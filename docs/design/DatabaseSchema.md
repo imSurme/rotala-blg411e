@@ -2,11 +2,11 @@
 
 | | |
 |---|---|
-| **Status** | Draft v0.2 (31 Oct 2026), place data agreed with Deniz. Becomes v1.0 when the open questions in §6 are answered. |
+| **Status** | Draft v0.3 (31 Oct 2026): Deniz's v0.2 proposal merged into this document; place data agreed. Becomes v1.0 when the open questions in §6 are answered. |
 | **Owner** | Celil Aslan (WBS-2.1 schema and migrations) |
 | **Reviewers** | Deniz (place data, §3.1), Mustafa (validation needs, travel times), İbrahim (trip request and interests, LLM log), Hikmet (what the screens show) |
 | **Based on** | `docs/Charter.md`, `docs/ProjectPlan.md` (T-01–T-14, D-01, NFR table, R-07), Customer Meeting 1 (R3, R4), Week 5 slides (data model, data dictionary) |
-| **Prepared with** | v0.1 drafted with Claude (Celil); v0.2 changes proposed by Deniz after a review with Gemini. Every decision is open to the team |
+| **Prepared with** | v0.1 drafted with Claude (Celil); v0.2 proposed by Deniz after a review with Gemini (diagram shared as a PDF); v0.3 merges both (Celil, with Claude). Every decision is open to the team |
 
 **How to review:** comment on the PR next to the line you want to change, or answer the questions in §6.
 After the review, the same PR adds the SQLAlchemy models, the Alembic migration and their tests.
@@ -57,9 +57,12 @@ erDiagram
         smallint visit_minutes "null = category default"
         text opening_hours_raw "as collected from OSM"
         text hours_status "verified, osm, default, unknown"
+        text hours_source_url "source of verified hours"
         date hours_checked_at
         text fee_status "verified, osm, default, synthetic, unknown"
         boolean is_active
+        timestamptz created_at
+        timestamptz updated_at
     }
     place_opening_hours {
         bigint id PK
@@ -74,6 +77,7 @@ erDiagram
         text visitor_type "standard, foreign, citizen"
         numeric amount_try "0 = free"
         boolean is_synthetic
+        text source_url "page the fee was taken from"
         date checked_at
     }
     users {
@@ -82,6 +86,7 @@ erDiagram
         text password_hash "Argon2id, never the password"
         text role "traveler, admin"
         boolean is_active
+        timestamptz created_at
     }
     routes {
         uuid id PK
@@ -97,6 +102,8 @@ erDiagram
         geography accommodation_location
         jsonb constraints "saved edits"
         jsonb warnings "last validation result"
+        timestamptz created_at
+        timestamptz updated_at
     }
     route_interests {
         uuid route_id PK, FK
@@ -133,6 +140,7 @@ erDiagram
         integer completion_tokens
         integer latency_ms
         text outcome "ok, invalid_output, timeout, error"
+        timestamptz created_at
     }
 ```
 
@@ -368,4 +376,5 @@ before the route row exists. It gives real numbers for the AI-usage/cost report 
 | Version | Date | Change |
 |---|---|---|
 | 0.1 | 31 Oct 2026 | First draft (Celil, with Claude) |
-| 0.2 | 31 Oct 2026 | Deniz's review (with Gemini): category codes from OSM tags; `wikidata_sitelinks`, `description`, `name_en` on places; Wikidata ID unique among active places; `synthetic` fee status; hours past midnight in one row; `checked_at` dates; `routes.visitor_type` and `routes.constraints`; budget levels economy/mid_range/high; `fetched_at` and `created_at` timestamps; `timeout` outcome. Celil kept `created_at`/`sort_order` and added the fee lookup order and Q-11, Q-12 |
+| 0.2 | 31 Oct 2026 | Deniz's proposal after a review with Gemini (shared as a PDF diagram): category codes from OSM tags; `wikidata_sitelinks`, `description`, `name_en` on places; Wikidata ID unique among active places; `synthetic` fee status; hours past midnight in one row; `checked_at` dates; `routes.visitor_type` and `routes.constraints`; budget levels economy/mid_range/high; `fetched_at` and `created_at` timestamps; `timeout` outcome |
+| 0.3 | 31 Oct 2026 | Deniz's v0.2 merged into this document (Celil, with Claude). Kept `sort_order`, `address`, `website` and the `created_at` convention from v0.1; added the fee lookup order and questions Q-11, Q-12. The diagram shows every column of Deniz's v0.2 diagram |
