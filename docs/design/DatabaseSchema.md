@@ -213,7 +213,7 @@ Several rows per day are allowed (e.g. a lunch break). A day with no rows means 
 `hours_status = 'unknown'`, in which case the validator warns instead of rejecting.
 An interval that ends after midnight stays in one row with `closes_minute` above 1440: Friday
 20:00–02:00 is `weekday = 4, 1200–1560`. So "is it open on Saturday at 01:00?" also checks
-Friday's rows with `closes_minute > 1440` (Q-09: Mustafa confirms this suits the validator).
+Friday's rows with `closes_minute > 1440` (Q-09a: Mustafa confirms this suits the validator).
 
 **`place_fees`**: entry fees, one row per visitor type.
 
@@ -259,11 +259,11 @@ drafts can be cleaned up after some days (Q-08).
 | `user_id` | uuid | FK → `users`, delete cascades, index with `updated_at` | Owner; every query filters by it |
 | `status` | text | `draft` or `saved` | |
 | `title` | text | **required when saved** | "3 days in Istanbul", editable |
-| `start_date` | date | not null | First day of the trip; needed to check closed days (Q-07) |
-| `day_count` | smallint | 1–7 (Q-07) | |
+| `start_date` | date | not null | First day of the trip; needed to check closed days (Q-07a) |
+| `day_count` | smallint | 1–7 (Q-07b) | |
 | `budget_try` | numeric(10,2) | > 0 | Total budget |
-| `budget_level` | text | `economy`, `mid_range`, `high` (Q-07) | Sets meal cost estimates |
-| `pace` | text | `relaxed`, `normal`, `intensive` (Q-07) | Sets the daily load limit |
+| `budget_level` | text | `economy`, `mid_range`, `high` (Q-07c) | Sets meal cost estimates |
+| `pace` | text | `relaxed`, `normal`, `intensive` (Q-07c) | Sets the daily load limit |
 | `visitor_type` | text | `foreign` or `citizen`, not null, default `foreign` (Q-11) | Selects which fee applies (R3) |
 | `accommodation_name`, `accommodation_location` | text, geography(Point) | null; a name needs a location | Where the traveler stays (optional; a point picked on the map may have no name) |
 | `constraints` | jsonb | not null, default `{}` | Changes from edits that must survive regeneration, e.g. `{"max_walking_minutes": 60, "category_weights": {"museum": 2}, "removed_place_ids": [42]}` (T-06) |
@@ -347,8 +347,8 @@ keeps the LLM log. These checks become pytest tests together with migration `000
 | Who | Uses | Needs to agree on |
 |---|---|---|
 | Deniz | Loads `categories`, `places`, `place_opening_hours`, `place_fees`; updates by `(osm_type, osm_id)`; deactivates Wikidata duplicates | Q-12 |
-| Mustafa | Reads hours, fees, visit minutes; reads and writes `travel_times`; writes `routes.warnings` | Q-09 |
-| İbrahim | Route schema (WBS-4.1) uses the `route_stops` fields; edit parser writes `routes.constraints`; writes `llm_calls` | Q-01, Q-07, Q-08, Q-10, Q-11 |
+| Mustafa | Reads hours, fees, visit minutes; reads and writes `travel_times`; writes `routes.warnings` | Q-09a, Q-09b |
+| İbrahim | Route schema (WBS-4.1) uses the `route_stops` fields; edit parser writes `routes.constraints`; writes `llm_calls` | Q-01, Q-07a–c, Q-08, Q-10, Q-11 |
 | Hikmet | Route view shows stops, costs, explanations and warnings | Q-08 |
 | Celil | Models, migration, tests; auth uses `users` | Merges the decisions into v1.0 |
 
@@ -366,15 +366,21 @@ keeps the LLM log. These checks become pytest tests together with migration `000
 
 ### Open
 
-| ID | Question | Proposal | Who answers |
-|---|---|---|---|
-| Q-01 | Are the eight category codes also the interests users choose from? | Yes; the UI shows `name_en`/`name_tr` | İbrahim |
-| Q-07 | Trip request: start date? Maximum days? Values for budget level and pace? | Start date yes; 1–7 days; economy/mid_range/high; relaxed/normal/intensive | İbrahim (Requirements Spec) |
-| Q-08 | Keep unsaved drafts? For how long? | Keep 7 days, then delete | İbrahim, Hikmet |
-| Q-09 | Opening hours after midnight in one row (`closes_minute` > 1440): fine for the validator? Cache both walking and driving, and store straight-line fallbacks? | Yes; both modes; fallbacks stored and marked | Mustafa |
-| Q-10 | Keep the `llm_calls` log? | Yes, without prompt text | İbrahim |
-| Q-11 | Is the visitor type asked in the trip form? Default value? | Asked, default `foreign` (most users are tourists) | İbrahim |
-| Q-12 | `fee_status = 'synthetic'` and `place_fees.is_synthetic` say the same thing twice. Keep both? | Keep both; the loader sets `synthetic` when any fee row is synthetic | Deniz |
+These questions came up while drafting the schema with Claude. Instead of guessing, they are
+listed here with a proposal; please answer on the PR ("OK" is enough if you agree).
+
+| ID | Question | Why it matters | Proposal | Who answers |
+|---|---|---|---|---|
+| Q-01 | Are the eight category codes also the interests users choose in the trip form? | Then a chosen interest maps straight to places, with no translation table in between | Yes; the UI shows `name_en`/`name_tr` | İbrahim |
+| Q-07a | Does the trip form ask for a start date? | With only a number of days we don't know which weekdays the trip covers, so closed days ("Topkapı is closed on Tuesdays") cannot be checked | Yes | İbrahim (Requirements Spec) |
+| Q-07b | Maximum number of days? | Longer trips mean more candidates, longer LLM calls and longer validation (30-second target) | 1–7 | İbrahim |
+| Q-07c | Values for budget level and pace? | Budget level sets the meal cost estimates; pace sets how many stops fit in a day | `economy`/`mid_range`/`high`; `relaxed`/`normal`/`intensive` | İbrahim |
+| Q-08 | How long are unsaved draft routes kept? | Every generated route is stored as a draft; without a limit the table keeps growing | 7 days, then deleted | İbrahim, Hikmet (how the UI shows drafts) |
+| Q-09a | Hours past midnight in one row (Fri 20:00–02:00 = 1200–1560): fine for the validator? | "Open on Saturday at 01:00?" must then also look at Friday's rows; the alternative is splitting the interval into two rows | Keep one row (Deniz's v0.2) | Mustafa |
+| Q-09b | Cache both walking and driving times? Store straight-line fallbacks? | The ORS free tier has a daily limit; fallbacks marked as estimates avoid asking again but must not look exact | Both modes; store fallbacks with `source = 'straight_line'` | Mustafa |
+| Q-10 | Keep the `llm_calls` log? | Gives real token and latency numbers for the AI-usage/cost report and the 30-second target | Yes, numbers only, no prompt text | İbrahim |
+| Q-11 | Is the visitor type asked in the trip form? Default? | Museum fees differ for foreign visitors and citizens (Customer Meeting 1, R3) | Asked; default `foreign` (most users are tourists) | İbrahim |
+| Q-12 | Keep both `places.fee_status = 'synthetic'` and `place_fees.is_synthetic`? | The same fact is stored twice, so the two could disagree | Keep both; the loader sets them together | Deniz |
 
 ## 7. Later, if the scope grows
 
@@ -399,4 +405,4 @@ keeps the LLM log. These checks become pytest tests together with migration `000
 |---|---|---|
 | 0.1 | 31 Oct 2026 | First draft (Celil, with Claude) |
 | 0.2 | 31 Oct 2026 | Deniz's proposal after a review with Gemini (shared as a PDF diagram): category codes from OSM tags; `wikidata_sitelinks`, `description`, `name_en` on places; Wikidata ID unique among active places; `synthetic` fee status; hours past midnight in one row; `checked_at` dates; `routes.visitor_type` and `routes.constraints`; budget levels economy/mid_range/high; `fetched_at` and `created_at` timestamps; `timeout` outcome |
-| 0.3 | 31 Oct 2026 | Deniz's v0.2 merged into this document (Celil, with Claude). Kept `sort_order`, `address`, `website` and the `created_at` convention from v0.1; added the fee lookup order and questions Q-11, Q-12. The diagram shows every column and note of Deniz's v0.2 diagram. After a full review: timestamp rule made explicit, `users.updated_at`, unique opening intervals, accommodation rule relaxed, `visitor_type` default, delete rules for interests and LLM log, index list; schema checked in PostGIS (§3.6) |
+| 0.3 | 31 Oct 2026 | Deniz's v0.2 merged into this document (Celil, with Claude). Kept `sort_order`, `address`, `website` and the `created_at` convention from v0.1; added the fee lookup order and questions Q-11, Q-12. The diagram shows every column and note of Deniz's v0.2 diagram. After a full review: timestamp rule made explicit, `users.updated_at`, unique opening intervals, accommodation rule relaxed, `visitor_type` default, delete rules for interests and LLM log, index list; schema checked in PostGIS (§3.6); open questions explained with a "why it matters" column |
