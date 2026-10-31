@@ -35,6 +35,18 @@ runs an agent reviews its output and is accountable for it.
   `uv run alembic -c backend/alembic.ini revision --autogenerate -m "<message>" --rev-id <nnnn>`,
   then read and edit the generated file.
 
+## Limits for AI agents
+
+- **No agent reviews its own output.** Code or documents produced with one agent are reviewed by a
+  human teammate, optionally helped by a different agent (for example, written with Claude and
+  reviewed with ChatGPT). Do not approve or "self-check" work you generated as if it were a review.
+- **Humans do every action on GitHub.** Agents may read the repository, pull requests and CI logs,
+  and may edit files in a local working copy when asked. They do not push, open, merge or close
+  pull requests or issues, write review comments, or create releases or labels.
+- **Log every AI-assisted task** in `docs/ai-usage/<name>.md` of the member who used the agent, in
+  the same PR as the work, with the columns and error categories from `docs/ai-usage/README.md`.
+  Record errors the agent introduced, how they were detected and how they were fixed.
+
 ## Constraints
 
 - Stack (charter): FastAPI, SQLAlchemy 2 + Alembic, PostgreSQL/PostGIS, Pydantic; React (Vite) +

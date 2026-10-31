@@ -116,8 +116,10 @@ reasoning written in the issue.
 ## 10. AI teammates
 
 AI agents (Claude, ChatGPT, Gemini) write code, tests and drafts; the member who uses them
-reviews the output, commits it from their own account and logs it in the AI-usage log (task,
-what the AI produced, effort, review effort, errors found and how they were fixed). No agent
-reviews its own output. Add the `ai-assisted` label to PRs with substantial AI-generated content.
+reviews the output, commits it from their own account and logs it in their own file
+`docs/ai-usage/<name>.md`, **in the same PR as the work** (columns and error categories:
+[docs/ai-usage/README.md](docs/ai-usage/README.md)). No agent reviews its own output, and every
+action on GitHub (push, PRs, issues, review comments, releases) is done by a person.
+Add the `ai-assisted` label to PRs with substantial AI-generated content.
 Coding agents read [AGENTS.md](AGENTS.md); when an agent hits an unclear or TBD requirement it
 writes a question to `docs/QUESTIONS.md` instead of guessing, and the requirements owner answers.
