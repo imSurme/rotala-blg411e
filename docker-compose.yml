@@ -1,0 +1,56 @@
+# Local development stack: PostGIS + Rotala API.
+#
+#   docker compose up --build     everything; API on http://localhost:8000 (docs at /docs)
+#   docker compose up -d db       only the database, to run the API or tests with uv
+#   docker compose down -v        stop and delete the local database volume
+#
+# The credentials below are for local development only. Deployments get DATABASE_URL
+# from Render's environment settings.
+name: rotala
+
+services:
+  db:
+    image: postgis/postgis:17-3.6
+    environment:
+      POSTGRES_USER: rotala
+      POSTGRES_PASSWORD: rotala
+      POSTGRES_DB: rotala
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rotala -d rotala"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://rotala:rotala@db:5432/rotala
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  # The frontend (Vite dev server) joins here once frontend/ exists.
+
+volumes:
+  db-data:

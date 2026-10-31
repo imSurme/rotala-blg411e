@@ -1,0 +1,48 @@
+"""Application settings, read from environment variables or a local `.env` file.
+
+Every setting is documented in `.env.example` at the repository root.
+"""
+
+from functools import lru_cache
+from typing import Annotated, Literal
+
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+_POSTGRES_PREFIXES = ("postgres://", "postgresql://")
+
+
+def normalize_database_url(url: str) -> str:
+    """Use the psycopg 3 driver for plain Postgres URLs (as given by Neon and Render)."""
+    for prefix in _POSTGRES_PREFIXES:
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url.removeprefix(prefix)
+    return url
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    app_name: str = "Rotala API"
+    environment: Literal["local", "test", "staging", "production"] = "local"
+    # Local default matches docker-compose.yml; deployments set DATABASE_URL.
+    database_url: str = "postgresql+psycopg://rotala:rotala@localhost:5432/rotala"
+    # Comma-separated in the environment, e.g. CORS_ORIGINS=http://localhost:5173,https://x.app
+    cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
+
+    @field_validator("database_url")
+    @classmethod
+    def _use_psycopg_driver(cls, value: str) -> str:
+        return normalize_database_url(value)
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def _split_origins(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [origin.strip() for origin in value.split(",") if origin.strip()]
+        return value
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

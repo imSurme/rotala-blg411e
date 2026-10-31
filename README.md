@@ -9,3 +9,16 @@
 | Celil Aslan | Backend Developer: backend API and system architecture, database schema, authentication | Configuration and Release Manager: branches, releases, CI/CD, Code Freeze |
 | Mustafa Çağşak | Route Engine Developer: route validation and optimization, distance service | Quality and Test Lead: test plan, coverage, test report |
 | Hikmet Gültekin | Frontend Developer: user interface, map view, route editing screens | Documentation Coordinator: consistency of deliverables |
+
+## Development
+
+Requirements: [uv](https://docs.astral.sh/uv/) and Docker.
+
+```bash
+uv sync                    # Python environment with the backend and dev tools
+docker compose up --build  # PostGIS + API on http://localhost:8000 (docs at /docs)
+uv run pytest --cov        # tests (integration tests need: docker compose up -d db)
+```
+
+Branching, reviews, releases and the rest of our working rules: [CONTRIBUTING.md](CONTRIBUTING.md).
+Rules for AI coding agents: [AGENTS.md](AGENTS.md).

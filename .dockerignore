@@ -1,0 +1,19 @@
+# Keep the API image small and free of secrets: only pyproject.toml, uv.lock,
+# .python-version and backend/ are needed.
+.git
+.github
+.venv
+**/__pycache__
+**/*.py[cod]
+.pytest_cache
+.ruff_cache
+.coverage
+coverage.xml
+htmlcov
+.env
+.env.*
+docs
+data
+tests
+frontend
+node_modules
