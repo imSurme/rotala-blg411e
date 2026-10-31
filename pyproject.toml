@@ -1,0 +1,68 @@
+[project]
+name = "rotala"
+version = "0.1.0"
+description = "Rotala: LLM-powered travel route planner (BLG 411E term project). Python side: backend API and data pipeline."
+requires-python = ">=3.13"
+dependencies = [
+    # Backend API (installed in the Docker image)
+    "alembic>=1.20",
+    "fastapi>=0.162",
+    "psycopg[binary]>=3.3",
+    "pydantic-settings>=2.16",
+    "sqlalchemy>=2.1",
+    "uvicorn[standard]>=0.54",
+]
+
+[dependency-groups]
+# Installed by `uv sync` for local development and CI, never in the Docker image.
+dev = [
+    "httpx2>=2.16",
+    "pytest>=9.2",
+    "pytest-cov>=7.1",
+    "ruff>=0.17",
+]
+# Data pipeline (data/scripts). Install with `uv sync --group data`.
+data = []
+
+[tool.uv]
+# The repository is not a Python package; uv only manages the environment.
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["backend", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F",  # pycodestyle, pyflakes
+    "I",            # import order
+    "B",            # likely bugs
+    "UP",           # modern syntax
+    "S",            # security (bandit)
+    "SIM", "N", "RUF", "PT",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]                # assert is how pytest works
+"backend/migrations/versions/**" = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
+
+[tool.pytest.ini_options]
+pythonpath = ["backend"]
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers", "--import-mode=importlib"]
+markers = [
+    "integration: needs a PostgreSQL/PostGIS server (skipped locally when none is running, required in CI)",
+]
+
+[tool.coverage.run]
+source = ["backend/app"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 80
+show_missing = true
+skip_covered = true

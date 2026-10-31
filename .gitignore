@@ -1,0 +1,29 @@
+data/raw/
+.env
+.venv/
+__pycache__/
+
+# Secrets and local settings (.env.example is committed on purpose)
+.env.*
+!.env.example
+
+# Python tooling
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Node / frontend
+node_modules/
+dist/
+
+# Editors and operating systems
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db

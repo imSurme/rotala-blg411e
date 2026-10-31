@@ -1,0 +1,30 @@
+name: Task
+description: A unit of work from the WBS, normally finished by one PR.
+title: "[WBS-x.y] "
+projects: ["imSurme/1"]
+body:
+  - type: input
+    id: wbs
+    attributes:
+      label: WBS activity
+      placeholder: "WBS-2.2 Authentication and access control"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What needs to be done
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance-criteria
+    attributes:
+      label: Acceptance criteria
+      description: How the reviewer can tell it is done. These become the first tests.
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies and notes
+      description: Issues or PRs this needs first, related FR/NFR IDs.

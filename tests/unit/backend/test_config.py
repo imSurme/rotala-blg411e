@@ -1,0 +1,77 @@
+"""AC3: settings come from the environment or .env; database URLs are normalized."""
+
+from pathlib import Path
+
+import pytest
+
+from app.core.config import Settings, get_settings, normalize_database_url
+
+PSYCOPG_URL = "postgresql+psycopg://user:pw@host:5432/rotala"
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("postgres://user:pw@host:5432/rotala", PSYCOPG_URL),  # Render/Heroku style
+        ("postgresql://user:pw@host:5432/rotala", PSYCOPG_URL),  # Neon style
+        (PSYCOPG_URL, PSYCOPG_URL),  # already explicit
+        (
+            "postgresql://user:pw@ep-x.neon.tech/rotala?sslmode=require",
+            "postgresql+psycopg://user:pw@ep-x.neon.tech/rotala?sslmode=require",
+        ),
+        ("sqlite:///local.db", "sqlite:///local.db"),  # other schemes are left alone
+    ],
+)
+def test_normalize_database_url(raw: str, expected: str) -> None:
+    assert normalize_database_url(raw) == expected
+
+
+def test_settings_read_from_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", "postgres://user:pw@host:5432/rotala")
+    monkeypatch.setenv("CORS_ORIGINS", "https://rotala.onrender.com, http://localhost:5173")
+    monkeypatch.setenv("ENVIRONMENT", "staging")
+
+    settings = Settings(_env_file=None)
+
+    assert settings.database_url == PSYCOPG_URL
+    assert settings.cors_origins == ["https://rotala.onrender.com", "http://localhost:5173"]
+    assert settings.environment == "staging"
+
+
+def test_empty_cors_origins_means_no_cross_origin_access(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CORS_ORIGINS", "")
+
+    assert Settings(_env_file=None).cors_origins == []
+
+
+def test_defaults_point_to_local_docker_database(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("DATABASE_URL", "CORS_ORIGINS", "ENVIRONMENT"):
+        monkeypatch.delenv(name, raising=False)
+
+    settings = Settings(_env_file=None)
+
+    assert settings.database_url == "postgresql+psycopg://rotala:rotala@localhost:5432/rotala"
+    assert settings.cors_origins == ["http://localhost:5173"]
+    assert settings.environment == "local"
+
+
+def test_env_file_is_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    env_file = tmp_path / ".env"
+    env_file.write_text("DATABASE_URL=postgresql://a:b@db.example:5432/rotala\n", encoding="utf-8")
+
+    settings = Settings(_env_file=env_file)
+
+    assert settings.database_url == "postgresql+psycopg://a:b@db.example:5432/rotala"
+
+
+def test_invalid_environment_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ENVIRONMENT", "prod")
+
+    with pytest.raises(ValueError, match="environment"):
+        Settings(_env_file=None)
+
+
+@pytest.mark.usefixtures("fresh_caches")
+def test_get_settings_is_cached() -> None:
+    assert get_settings() is get_settings()

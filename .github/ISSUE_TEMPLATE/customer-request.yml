@@ -1,0 +1,69 @@
+name: Customer request
+description: One request from a customer (TA) meeting. Open it within 48 hours of the meeting.
+title: "[CR] "
+labels: ["customer-requests"]
+projects: ["imSurme/1"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One issue per request, in our own words. Right after creating it, **assign someone and set a board status**.
+        Close it with the PR that implements it (`Closes #N` in the PR), or close it as **not planned** with the reasoning below.
+  - type: dropdown
+    id: meeting
+    attributes:
+      label: Source meeting
+      options:
+        - Customer Meeting 1 (15 Oct)
+        - Customer Meeting 2 (week 5)
+        - Customer Meeting 3 (week 10)
+        - Customer Meeting 4 (week 12)
+        - Other (explain in the request)
+    validations:
+      required: true
+  - type: input
+    id: meeting-date
+    attributes:
+      label: Meeting date
+      placeholder: "2026-10-29"
+    validations:
+      required: true
+  - type: textarea
+    id: request
+    attributes:
+      label: Request (in our words)
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance-criteria
+    attributes:
+      label: Acceptance criteria
+      description: Testable conditions, preferably Given / When / Then.
+      value: |
+        - Given ...
+          When ...
+          Then ...
+    validations:
+      required: true
+  - type: dropdown
+    id: decision
+    attributes:
+      label: Team decision
+      options:
+        - Accepted (baseline scope)
+        - Accepted (stretch goal)
+        - Deferred
+        - Declined
+        - To be discussed
+    validations:
+      required: true
+  - type: textarea
+    id: rationale
+    attributes:
+      label: Reasoning and impact on scope or plan
+      description: Required when deferred or declined; the issue is then closed as "not planned".
+  - type: input
+    id: trace
+    attributes:
+      label: Related requirement / WBS IDs
+      placeholder: "FR-07, WBS-3.1"
