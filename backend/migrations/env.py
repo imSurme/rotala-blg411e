@@ -9,6 +9,7 @@ from logging.config import fileConfig
 from pathlib import Path
 
 from alembic import context
+from geoalchemy2.alembic_helpers import render_item
 from sqlalchemy import create_engine, pool
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -49,6 +50,7 @@ def run_migrations_offline() -> None:
         dialect_opts={"paramstyle": "named"},
         include_object=include_object,
         compare_type=True,
+        render_item=render_item,  # autogenerate writes `import geoalchemy2` for PostGIS columns
     )
     with context.begin_transaction():
         context.run_migrations()
@@ -62,6 +64,7 @@ def run_migrations_online() -> None:
             target_metadata=target_metadata,
             include_object=include_object,
             compare_type=True,
+            render_item=render_item,
         )
         with context.begin_transaction():
             context.run_migrations()

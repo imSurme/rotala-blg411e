@@ -33,7 +33,8 @@ runs an agent reviews its output and is accountable for it.
 - Lint and format: `uv run ruff check . --fix` and `uv run ruff format .`
 - Migrations: `uv run alembic -c backend/alembic.ini upgrade head`; a new one:
   `uv run alembic -c backend/alembic.ini revision --autogenerate -m "<message>" --rev-id <nnnn>`,
-  then read and edit the generated file.
+  then read and edit the generated file. Models and migrations must agree
+  (`tests/integration/backend/test_schema_matches_models.py`).
 
 ## Limits for AI agents
 

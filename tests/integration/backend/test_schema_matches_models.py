@@ -6,7 +6,9 @@ fails this test.
 """
 
 import pytest
+from alembic import command
 from alembic.autogenerate import compare_metadata
+from alembic.config import Config
 from alembic.migration import MigrationContext
 from sqlalchemy import Engine
 
@@ -31,3 +33,8 @@ def test_migrated_database_matches_the_models(engine: Engine) -> None:
         )
         differences = compare_metadata(context, Base.metadata)
     assert differences == []
+
+
+def test_alembic_check_finds_nothing_to_migrate(alembic_cfg: Config) -> None:
+    """The same comparison through backend/migrations/env.py, as `alembic check` runs it."""
+    command.check(alembic_cfg)
