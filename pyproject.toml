@@ -7,6 +7,7 @@ dependencies = [
     # Backend API (installed in the Docker image)
     "alembic>=1.20",
     "fastapi>=0.162",
+    "geoalchemy2>=0.20",
     "psycopg[binary]>=3.3",
     "pydantic-settings>=2.16",
     "sqlalchemy>=2.1",

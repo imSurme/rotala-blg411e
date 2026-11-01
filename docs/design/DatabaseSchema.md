@@ -2,12 +2,16 @@
 
 | | |
 |---|---|
-| **Status** | v1.0 (1 Nov 2026): agreed by the team; every question that affects the schema is answered (§6). Next: tests, SQLAlchemy models and migration `0002` in this PR. |
+| **Status** | v1.1 (1 Nov 2026): agreed by the team (§6); SQLAlchemy models, migration `0002` and pytest tests added in this PR. Category default values follow in a small data migration once Deniz sends them. |
 | **Owner** | Celil Aslan (WBS-2.1 schema and migrations) |
 | **Reviewers** | Deniz (place data, §3.1), Mustafa (validation needs, travel times), İbrahim (trip request, edits and interests, LLM log), Hikmet (what the screens show) |
 | **Based on** | `docs/Charter.md` (§3 scope, edit types, out of scope), `docs/ProjectPlan.md` (§1.1 data constraints, T-01–T-14, D-01, NFR table, R-07, R-08), Customer Meeting 1 (R3, R4), Week 5 slides (data model, data dictionary) |
 | **Prepared with** | v0.1 drafted with Claude (Celil); v0.2 proposed by Deniz after a review with Gemini (diagram shared as a PDF); v0.3 merges both (Celil, with Claude); v0.4 is a second full review (Celil, with Claude). Every decision is open to the team |
 
+> **New in v1.1.** The schema is now code: SQLAlchemy models (`backend/app/models/`), migration
+> `0002` and the checks of §3.6 as pytest tests that run in CI. Writing the tests caught one bug in
+> the fee query of §3.7 (b): the exchange rate must be cast to `numeric`.
+>
 > **New in v1.0.** Mustafa's answers are recorded, so every question that affects the schema is
 > answered (§6). Straight-line travel times are temporary: the distance service asks ORS again for
 > them (§3.4). How draft routes look in the UI (Q-08) is Hikmet's design question and does not
@@ -435,8 +439,10 @@ were run on 1 Nov. All of them pass:
   fallback and euro conversion; candidate places; draft cleanup.
 
 A rejection counts only if the error names the intended constraint, so a typo cannot pass as
-"rejected". Two checks are negative controls that must fail. The checks become pytest integration
-tests together with migration `0002`.
+"rejected". Two checks are negative controls that must fail. The checks now run as pytest
+integration tests in CI on PostgreSQL 17 + PostGIS 3.6 (`tests/integration/backend/test_schema_rules.py`
+and `test_schema_queries.py`). A further test checks that the database built by the migrations
+matches the SQLAlchemy models (`test_schema_matches_models.py`).
 
 ### 3.7 Example queries (tested)
 
@@ -478,11 +484,13 @@ Checked cases include: Topkapı on a winter Saturday (open), on a Tuesday (close
 after the last entry (closed), a summer Saturday in 2027 (open, summer rows), December 2027 with
 no rows entered (unknown), and a place open Friday 20:00–02:00 on Saturday at 01:00 (open).
 
-**(b) Fee in lira for the route's visitor type** (null = unknown):
+**(b) Fee in lira for the route's visitor type** (null = unknown). The rate is cast to `numeric`:
+sent as a Python float it would make `round` fail, and money is never a float anyway.
 
 ```sql
 SELECT COALESCE(
-  (SELECT round(f.amount * CASE f.currency WHEN 'EUR' THEN :eur_try_rate ELSE 1 END, 2)
+  (SELECT round(f.amount * CASE f.currency WHEN 'EUR' THEN CAST(:eur_try_rate AS numeric)
+                                ELSE 1 END, 2)
    FROM place_fees f
    WHERE f.place_id = p.id AND f.visitor_type IN (:visitor_type, 'standard')
    ORDER BY f.visitor_type = 'standard'                          -- exact visitor type first
@@ -633,9 +641,10 @@ None. Hikmet's view on how draft routes appear in the UI (Q-08) goes into the UI
 
 1. Deniz sends the category defaults for the seed data. Hikmet decides how draft routes appear
    in the UI (Q-08) for the UI Spec Lite.
-2. Celil writes the tests first: the 110 checks become pytest integration tests. Then come the
-   SQLAlchemy models (GeoAlchemy2 for the geography columns, one new dependency) and migration
-   `0002` (`btree_gist`, tables, the `updated_at` trigger, category seed data), in this same PR.
+2. Done in this PR: tests first (the checks of §3.6 as pytest tests), then the SQLAlchemy models
+   (GeoAlchemy2 for the geography columns, one new dependency) and migration `0002` (`btree_gist`,
+   tables, the `updated_at` trigger). The category rows follow in migration `0003` with Deniz's
+   default values.
 3. The final diagram and a data dictionary in the course format (Week 5, slide 15) go into the
    Requirements Analysis (due Sun 29 Nov).
 
@@ -649,3 +658,4 @@ None. Hikmet's view on how draft routes appear in the UI (Q-08) goes into the UI
 | 0.4 | 1 Nov 2026 | Second full review (Celil, with Claude) against the charter's edit types, the plan's data rules, real Istanbul data and every route flow. New questions Q-13 (extra categories), Q-14a/b (seasonal hours, last entry) and Q-15 (fee currency), drawn into the schema as proposals. The opening-hours overlap rule replaces the unique key. New CHECKs: coordinates inside Istanbul, `http(s)` links only, text limits, non-negative numbers, paired columns, JSON shapes. Also new: one stop per place per route, `routes.version` (optimistic locking), `updated_at` set by a trigger, the draft cleanup index, indexes on `llm_calls` and `travel_times`. Documented: edit types and JSON shapes, loader rules, local time and weekday rules, security and personal data, tested example queries; 108 checks in PostGIS |
 | 0.5 | 1 Nov 2026 | Answers recorded (Celil, with Claude): Deniz (Q-12, Q-13; OK on Q-09a, Q-14a, Q-14b, Q-15, with last entry filled only when the official page states it) and İbrahim (Q-01, Q-07a–c, Q-08, Q-10, Q-11, Q-13). From İbrahim's review: `rate_limited` LLM outcome, token counts explicitly optional. New Q-13b (main category order, from Deniz's review). Answered and open questions in one table each; 110 checks |
 | 1.0 | 1 Nov 2026 | Mustafa's answers recorded (Q-09a, Q-09b, Q-14a, Q-14b, Q-15), so every question that affects the schema is answered; Q-08 and Q-13b moved to Answered. Straight-line travel times documented as temporary, with a warning code (Q-09b). Agreed version (Celil, with Claude) |
+| 1.1 | 1 Nov 2026 | Schema implemented (Celil, with Claude): SQLAlchemy models, migration `0002`, the checks of §3.6 as pytest tests (rules, example queries, models match migrations). Fee query of §3.7 (b): exchange rate cast to `numeric`, found by the tests |

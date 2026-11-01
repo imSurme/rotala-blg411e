@@ -1,0 +1,163 @@
+"""Routes: one trip, the interests the traveler chose and the ordered stops of every day.
+
+Implements DatabaseSchema.md §3.3 (WBS-2.1). The shapes of `constraints` and `warnings` are defined
+by Pydantic models in app.schemas; the database only checks that they are an object and a list.
+"""
+
+import uuid
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Any
+
+from geoalchemy2 import Geography, WKBElement
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    Date,
+    DateTime,
+    FetchedValue,
+    ForeignKey,
+    Identity,
+    Index,
+    Integer,
+    Numeric,
+    SmallInteger,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db.base import Base
+from app.models.rules import inside_istanbul, max_length
+
+
+class Route(Base):
+    __tablename__ = "routes"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    status: Mapped[str] = mapped_column(Text, server_default=text("'draft'"))
+    title: Mapped[str | None] = mapped_column(Text)
+    start_date: Mapped[date] = mapped_column(Date)
+    day_count: Mapped[int] = mapped_column(SmallInteger)
+    budget_try: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    budget_level: Mapped[str] = mapped_column(Text)
+    pace: Mapped[str] = mapped_column(Text)
+    visitor_type: Mapped[str] = mapped_column(Text, server_default=text("'foreign'"))
+    accommodation_name: Mapped[str | None] = mapped_column(Text)
+    accommodation_location: Mapped[WKBElement | None] = mapped_column(
+        Geography(geometry_type="POINT", srid=4326, spatial_index=False)
+    )
+    constraints: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
+    total_cost_try: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    total_travel_minutes: Mapped[int | None] = mapped_column(Integer)
+    warnings: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSONB, server_default=text("'[]'::jsonb")
+    )
+    version: Mapped[int] = mapped_column(Integer, server_default=text("1"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), server_onupdate=FetchedValue()
+    )
+
+    # Every change increases `version`; an edit sent with an old version fails (409 in the API).
+    __mapper_args__ = {"version_id_col": version}  # noqa: RUF012
+
+    __table_args__ = (
+        CheckConstraint("status IN ('draft', 'saved')", name="status"),
+        CheckConstraint("char_length(title) BETWEEN 1 AND 200", name="title_length"),
+        CheckConstraint("day_count BETWEEN 1 AND 7", name="day_count"),
+        CheckConstraint("budget_try > 0", name="budget_positive"),
+        CheckConstraint("budget_level IN ('economy', 'mid_range', 'high')", name="budget_level"),
+        CheckConstraint("pace IN ('relaxed', 'normal', 'intensive')", name="pace"),
+        CheckConstraint("visitor_type IN ('foreign', 'citizen')", name="visitor_type"),
+        CheckConstraint(
+            "char_length(accommodation_name) BETWEEN 1 AND 200", name="accommodation_name_length"
+        ),
+        CheckConstraint(
+            inside_istanbul("accommodation_location"), name="accommodation_in_istanbul"
+        ),
+        CheckConstraint("jsonb_typeof(constraints) = 'object'", name="constraints_object"),
+        CheckConstraint("total_cost_try >= 0", name="total_cost_not_negative"),
+        CheckConstraint("total_travel_minutes >= 0", name="total_travel_not_negative"),
+        CheckConstraint("jsonb_typeof(warnings) = 'array'", name="warnings_array"),
+        CheckConstraint("version >= 1", name="version_positive"),
+        CheckConstraint("status <> 'saved' OR title IS NOT NULL", name="saved_has_title"),
+        CheckConstraint(
+            "accommodation_name IS NULL OR accommodation_location IS NOT NULL",
+            name="accommodation_name_needs_location",
+        ),
+        Index("ix_routes_user_updated", "user_id", text("updated_at DESC")),
+        Index("ix_routes_draft_updated", "updated_at", postgresql_where=text("status = 'draft'")),
+    )
+
+
+class RouteInterest(Base):
+    __tablename__ = "route_interests"
+
+    route_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("routes.id", ondelete="CASCADE"), primary_key=True
+    )
+    category_code: Mapped[str] = mapped_column(ForeignKey("categories.code"), primary_key=True)
+
+
+class RouteStop(Base):
+    __tablename__ = "route_stops"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    route_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("routes.id", ondelete="CASCADE"))
+    day_number: Mapped[int] = mapped_column(SmallInteger)
+    position: Mapped[int] = mapped_column(SmallInteger)
+    kind: Mapped[str] = mapped_column(Text)
+    place_id: Mapped[int | None] = mapped_column(ForeignKey("places.id", ondelete="RESTRICT"))
+    label: Mapped[str | None] = mapped_column(Text)
+    arrival_minute: Mapped[int | None] = mapped_column(SmallInteger)
+    departure_minute: Mapped[int | None] = mapped_column(SmallInteger)
+    travel_minutes_from_previous: Mapped[int | None] = mapped_column(SmallInteger)
+    travel_mode: Mapped[str | None] = mapped_column(Text)
+    cost_try: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))  # null = unknown, 0 = free
+    explanation: Mapped[str | None] = mapped_column(Text)
+
+    __table_args__ = (
+        CheckConstraint("day_number BETWEEN 1 AND 7", name="day_number"),
+        CheckConstraint("position >= 1", name="position"),
+        CheckConstraint("kind IN ('visit', 'meal')", name="kind"),
+        CheckConstraint("char_length(label) BETWEEN 1 AND 200", name="label_length"),
+        CheckConstraint("arrival_minute BETWEEN 0 AND 2880", name="arrival_range"),
+        CheckConstraint("departure_minute BETWEEN 0 AND 2880", name="departure_range"),
+        CheckConstraint("travel_minutes_from_previous >= 0", name="travel_not_negative"),
+        CheckConstraint("travel_mode IN ('walking', 'driving')", name="travel_mode"),
+        CheckConstraint("cost_try >= 0", name="cost_not_negative"),
+        CheckConstraint(max_length("explanation", 1000), name="explanation_length"),
+        CheckConstraint("(kind = 'visit') = (place_id IS NOT NULL)", name="visit_has_place"),
+        CheckConstraint("arrival_minute <= departure_minute", name="arrival_before_departure"),
+        CheckConstraint(
+            "(arrival_minute IS NULL) = (departure_minute IS NULL)", name="times_together"
+        ),
+        CheckConstraint(
+            "(travel_minutes_from_previous IS NULL) = (travel_mode IS NULL)",
+            name="travel_together",
+        ),
+        # Checked at commit, so one edit can swap two stops (positions or places).
+        UniqueConstraint(
+            "route_id",
+            "day_number",
+            "position",
+            name="uq_route_stops_order",
+            deferrable=True,
+            initially="DEFERRED",
+        ),
+        UniqueConstraint(
+            "route_id",
+            "place_id",
+            name="uq_route_stops_place",
+            deferrable=True,
+            initially="DEFERRED",
+        ),
+        Index("ix_route_stops_place", "place_id"),
+    )
