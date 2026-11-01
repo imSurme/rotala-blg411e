@@ -37,7 +37,7 @@ database, so your local data is never touched.
 |---|---|
 | `backend/app/` | FastAPI app: `api/routes/` (endpoints), `core/` (settings), `db/` (engine, sessions), `models/` (ORM) |
 | `backend/migrations/` | Database migrations (Alembic) |
-| `data/` | Data pipeline: `scripts/`, `manual/` corrections, `processed/` exports. Tests for the scripts go to `tests/unit/data/` and import a script by its file name, e.g. `from <script_name> import ...` (pytest puts `data/scripts` on the path) |
+| `data/` | Data pipeline: `scripts/`, `manual/` corrections, `processed/` exports. Tests for the scripts go to `tests/unit/data/` and import from the `data.scripts` package, e.g. `from data.scripts.<script_name> import ...` |
 | `frontend/` | React (Vite) app |
 | `tests/` | **All** tests (course rule): `unit/<module>/`, `integration/<module>/`, `acceptance/` (the Requirements Spec's Gherkin scenarios in `features/*.feature`, with tests named after their scenario IDs, e.g. `test_SC06_...`), later `e2e/`, `performance/`, `security/` |
 | `AGENTS.md` | Rules and commands for AI coding agents (source of truth, test-first, ask instead of guessing) |
