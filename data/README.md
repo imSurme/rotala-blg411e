@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Rotala Data Pipeline (`T-01` / `D-01`)
 
 Scripts and data artifacts that collect, clean, enrich, and load Istanbul places into PostgreSQL/PostGIS.
@@ -57,3 +58,6 @@ uv run pytest tests/unit/data/test_collect_places.py --cov=data/scripts
 - **Wikidata**: Structured entity data (Q-IDs, sitelink counts, descriptions) is licensed under CC0.
 - **Google Places API**: Used only for live lookup verification, never stored permanently in the repository or database (Project Plan §1.1).
 
+=======
+# Data pipeline
+>>>>>>> origin/main

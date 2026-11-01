@@ -52,7 +52,11 @@ select = [
 known-first-party = ["app", "data"]
 
 [tool.pytest.ini_options]
+<<<<<<< HEAD
 pythonpath = ["backend", "."]
+=======
+pythonpath = ["backend", "data/scripts"]
+>>>>>>> origin/main
 testpaths = ["tests"]
 addopts = ["-ra", "--strict-markers", "--import-mode=importlib"]
 markers = [
