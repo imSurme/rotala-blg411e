@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -12,18 +13,21 @@ import pytest
 from data.scripts.collect_places import (
     CATEGORIES,
     ISTANBUL_BBOX,
+    CategoryCoverage,
     CollectedPlaceRecord,
     CollectionError,
     OverpassCollector,
     RawOsmPlace,
     WikidataCollector,
     WikidataEntity,
+    build_coverage_report,
     build_overpass_query,
     build_wikidata_sparql_query,
     classify_osm_tags,
     collect_istanbul_places,
     compute_osm_tag_completeness,
     extract_address,
+    format_coverage_report,
     main,
     merge_osm_and_wikidata,
     normalize_http_url,
@@ -69,11 +73,27 @@ def test_categories_constant_matches_schema() -> None:
             {
                 "amenity": "place_of_worship",
                 "building": "mosque",
+                "tourism": "museum",
                 "historic": "monument",
-                "tourism": "attraction",
+                "name": "Ayasofya",
             },
             "place_of_worship",
-            ["historic", "attraction"],
+            ["museum", "historic"],
+        ),
+        (
+            {"tourism": "museum", "amenity": "marketplace", "name": "Müze Çarşı"},
+            "museum",
+            ["market"],
+        ),
+        (
+            {"amenity": "marketplace", "leisure": "park", "tourism": "viewpoint"},
+            "market",
+            ["park", "viewpoint"],
+        ),
+        (
+            {"leisure": "park", "tourism": "viewpoint", "historic": "tower"},
+            "park",
+            ["viewpoint", "historic"],
         ),
         (
             {"tourism": "viewpoint", "historic": "tower"},
@@ -132,6 +152,7 @@ def test_classify_osm_tags_priority_and_extras(
         {"amenity": "bank", "name": "Ziraat"},
         {"historic": "no", "tourism": "hotel"},
         {"leisure": "pitch", "sport": "soccer"},
+        {"building": "retail", "name": "Generic Shop"},
     ],
 )
 def test_classify_osm_tags_returns_none_for_unmatched(tags: dict[str, str]) -> None:
@@ -224,12 +245,12 @@ def test_build_overpass_query_includes_bbox_and_categories() -> None:
     query = build_overpass_query(ISTANBUL_BBOX, timeout_seconds=60)
     assert "[out:json][timeout:60]" in query
     assert "40.7,27.9,41.7,30.0" in query
-    assert '["tourism"="museum"]' in query
-    assert '["historic"="palace"]' in query
-    assert '["amenity"="place_of_worship"]' in query
-    assert '["tourism"="viewpoint"]' in query
-    assert '["leisure"="park"]' in query
-    assert '["amenity"="marketplace"]' in query
+    assert 'nwr["tourism"="museum"]' in query
+    assert 'nwr["historic"="palace"]' in query
+    assert 'nwr["amenity"="place_of_worship"]' in query
+    assert 'nwr["tourism"="viewpoint"]' in query
+    assert 'nwr["leisure"="park"]' in query
+    assert 'nwr["amenity"="marketplace"]' in query
     assert "out center tags;" in query
 
 
@@ -256,8 +277,8 @@ def test_parse_overpass_element_node_way_and_relation() -> None:
     assert parsed_node.osm_id == 1001
     assert parsed_node.name == "Ayasofya-i Kebir Cami-i Şerifi"
     assert parsed_node.name_en == "Hagia Sophia"
-    assert parsed_node.category_code == "museum"
-    assert parsed_node.extra_categories == ["place_of_worship"]
+    assert parsed_node.category_code == "place_of_worship"
+    assert parsed_node.extra_categories == ["museum"]
     assert parsed_node.wikidata_id == "Q12506"
     assert parsed_node.opening_hours_raw == "24/7"
     assert parsed_node.fee_raw == "yes"
@@ -611,6 +632,68 @@ def test_compute_osm_tag_completeness() -> None:
     assert full_score == 1.0
 
 
+def test_brand_wikidata_is_ignored_for_place_identity_and_completeness() -> None:
+    mall_el = {
+        "type": "way",
+        "id": 9999,
+        "center": {"lat": 41.05, "lon": 29.01},
+        "tags": {
+            "name": "Örnek AVM",
+            "shop": "mall",
+            "brand:wikidata": "Q55555",
+        },
+    }
+    parsed = parse_overpass_element(mall_el)
+    assert parsed is not None
+    assert parsed.wikidata_id is None
+    # Only `name` is present (1/7 tags); `brand:wikidata` must not count as place `wikidata`
+    assert compute_osm_tag_completeness(mall_el["tags"]) == round(1 / 7, 4)
+
+
+def test_build_and_format_coverage_report() -> None:
+    records = [
+        CollectedPlaceRecord(
+            osm_type="way",
+            osm_id=1,
+            wikidata_id="Q47476",
+            name="Topkapı Sarayı",
+            category_code="palace",
+            lat=41.01,
+            lon=28.98,
+            opening_hours_raw="09:00-18:00",
+            fee_raw="yes",
+        ),
+        CollectedPlaceRecord(
+            osm_type="node",
+            osm_id=2,
+            wikidata_id=None,
+            name="Küçük Müzesi",
+            category_code="museum",
+            lat=41.02,
+            lon=28.99,
+            opening_hours_raw="10:00-17:00",
+            fee_raw=None,
+        ),
+    ]
+    report = build_coverage_report(records)
+    by_cat = {row.category_code: row for row in report}
+    assert isinstance(by_cat["palace"], CategoryCoverage)
+    assert by_cat["palace"].place_count == 1
+    assert by_cat["palace"].with_opening_hours == 1
+    assert by_cat["palace"].with_fee_info == 1
+    assert by_cat["palace"].with_wikidata_id == 1
+
+    assert by_cat["museum"].place_count == 1
+    assert by_cat["museum"].with_opening_hours == 1
+    assert by_cat["museum"].with_fee_info == 0
+    assert by_cat["museum"].with_wikidata_id == 0
+
+    formatted = format_coverage_report(report)
+    assert "palace" in formatted
+    assert "museum" in formatted
+    assert "Total" in formatted
+
+
 def test_merge_osm_and_wikidata_enriches_fields() -> None:
     osm_place = RawOsmPlace(
         osm_type="way",
@@ -694,20 +777,23 @@ def test_collect_istanbul_places_end_to_end_and_cli(tmp_path: Path) -> None:
         return httpx2.Response(200, json=overpass_payload)
 
     client = httpx2.Client(transport=httpx2.MockTransport(handler))
+    test_date = date(2026, 11, 1)
     records = collect_istanbul_places(
         output_dir=tmp_path,
         use_cache=False,
+        collection_date=test_date,
         client=client,
         sleep_fn=lambda _: None,
     )
 
     assert len(records) == 2
-    assert (tmp_path / "overpass_places.json").exists()
-    assert (tmp_path / "wikidata_entities.json").exists()
+    assert (tmp_path / "overpass_places_2026-11-01.json").exists()
+    assert (tmp_path / "wikidata_entities_2026-11-01.json").exists()
     assert (tmp_path / "collected_places.json").exists()
+    assert (tmp_path / "coverage_report.json").exists()
 
     # Verify CLI main() runs cleanly from the populated cache without network calls
-    exit_code = main(["--output-dir", str(tmp_path)])
+    exit_code = main(["--output-dir", str(tmp_path), "--date", "2026-11-01"])
     assert exit_code == 0
 
     saved_records = json.loads((tmp_path / "collected_places.json").read_text(encoding="utf-8"))

@@ -11,6 +11,7 @@ import re
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Literal
 from urllib.parse import urlparse
@@ -30,16 +31,16 @@ CATEGORIES: tuple[str, ...] = (
     "attraction",
 )
 
-# Priority order when an OSM element matches multiple categories (Schema §3.1 Q-13).
-# For example, Topkapı Palace has both `historic=palace` and `tourism=museum`:
-# main category is `palace` and `museum` is stored in `extra_categories`.
+# Priority order when an OSM element matches multiple categories (Schema §6 Q-13b).
+# Most specific first: Topkapı → palace with museum as extra;
+# Ayasofya → place_of_worship with museum/historic as extra.
 _CATEGORY_PRIORITY: tuple[str, ...] = (
     "palace",
-    "museum",
     "place_of_worship",
-    "viewpoint",
-    "park",
+    "museum",
     "market",
+    "park",
+    "viewpoint",
     "historic",
     "attraction",
 )
@@ -62,7 +63,7 @@ _WORSHIP_BUILDINGS: frozenset[str] = frozenset(
     {"mosque", "church", "cathedral", "chapel", "synagogue", "temple", "shrine"}
 )
 _PARK_LEISURE_VALUES: frozenset[str] = frozenset({"park", "garden", "nature_reserve"})
-_MARKET_BUILDING_VALUES: frozenset[str] = frozenset({"bazaar", "marketplace", "retail"})
+_MARKET_BUILDING_VALUES: frozenset[str] = frozenset({"bazaar", "marketplace"})
 _HISTORIC_EXCLUDED_VALUES: frozenset[str] = frozenset({"no", "false", "0", "palace"})
 _ATTRACTION_TOURISM_VALUES: frozenset[str] = frozenset(
     {"attraction", "theme_park", "gallery", "aquarium", "zoo", "artwork"}
@@ -272,9 +273,9 @@ def build_overpass_query(
 ) -> str:
     """Build an Overpass QL query for all 8 Istanbul place categories.
 
-    Uses only exact `["key"="value"]` tag selectors and a global `[bbox:...]`
-    header so Overpass uses its primary B-tree tag index without expensive
-    key-existence (`["name"]`) or regex scans.
+    Uses `nwr` (nodes, ways, relations) with exact `["key"="value"]` tag
+    selectors and a global `[bbox:...]` header so Overpass uses its primary
+    B-tree tag index without expensive key-existence (`["name"]`) or regex scans.
 
     Implements T-01 (WBS-1.1).
     """
@@ -282,30 +283,31 @@ def build_overpass_query(
     return (
         f"[out:json][timeout:{timeout_seconds}][bbox:{box}];\n"
         "(\n"
-        '  nw["tourism"="museum"];\n'
-        '  nw["historic"="palace"];\n'
-        '  nw["castle_type"="palace"];\n'
-        '  nw["historic"="castle"];\n'
-        '  nw["historic"="fort"];\n'
-        '  nw["historic"="city_gate"];\n'
-        '  nw["historic"="archaeological_site"];\n'
-        '  nw["historic"="monument"];\n'
-        '  nw["historic"="ruins"];\n'
-        '  nw["historic"="aqueduct"];\n'
-        '  nw["historic"="cistern"];\n'
-        '  nw["historic"="tower"];\n'
-        '  nw["amenity"="place_of_worship"]["wikidata"];\n'
-        '  nw["tourism"="viewpoint"];\n'
-        '  nw["leisure"="park"]["wikidata"];\n'
-        '  nw["leisure"="garden"];\n'
-        '  nw["leisure"="nature_reserve"];\n'
-        '  nw["amenity"="marketplace"];\n'
-        '  nw["shop"="mall"]["wikidata"];\n'
-        '  nw["tourism"="attraction"];\n'
-        '  nw["tourism"="theme_park"];\n'
-        '  nw["tourism"="gallery"];\n'
-        '  nw["tourism"="aquarium"];\n'
-        '  nw["tourism"="zoo"];\n'
+        '  nwr["tourism"="museum"];\n'
+        '  nwr["historic"="palace"];\n'
+        '  nwr["castle_type"="palace"];\n'
+        '  nwr["building"="palace"];\n'
+        '  nwr["historic"="castle"];\n'
+        '  nwr["historic"="fort"];\n'
+        '  nwr["historic"="city_gate"];\n'
+        '  nwr["historic"="archaeological_site"];\n'
+        '  nwr["historic"="monument"];\n'
+        '  nwr["historic"="ruins"];\n'
+        '  nwr["historic"="aqueduct"];\n'
+        '  nwr["historic"="cistern"];\n'
+        '  nwr["historic"="tower"];\n'
+        '  nwr["amenity"="place_of_worship"]["wikidata"];\n'
+        '  nwr["tourism"="viewpoint"];\n'
+        '  nwr["leisure"="park"]["wikidata"];\n'
+        '  nwr["leisure"="garden"]["wikidata"];\n'
+        '  nwr["leisure"="nature_reserve"]["wikidata"];\n'
+        '  nwr["amenity"="marketplace"];\n'
+        '  nwr["shop"="mall"]["wikidata"];\n'
+        '  nwr["tourism"="attraction"]["wikidata"];\n'
+        '  nwr["tourism"="theme_park"];\n'
+        '  nwr["tourism"="gallery"]["wikidata"];\n'
+        '  nwr["tourism"="aquarium"];\n'
+        '  nwr["tourism"="zoo"];\n'
         ");\n"
         "out center tags;"
     )
@@ -358,7 +360,7 @@ def parse_overpass_element(
     name_en_raw = (tags.get("name:en") or tags.get("int_name") or "").strip()
     name_en = name_en_raw[:200] if name_en_raw else None
 
-    wikidata_id = normalize_wikidata_id(tags.get("wikidata") or tags.get("brand:wikidata"))
+    wikidata_id = normalize_wikidata_id(tags.get("wikidata"))
     opening_hours_raw = tags.get("opening_hours") or None
     fee_raw = tags.get("fee") or tags.get("charge") or None
     website = normalize_http_url(
@@ -722,7 +724,7 @@ def compute_osm_tag_completeness(tags: Mapping[str, str]) -> float:
     checks = (
         bool(tags.get("name") or tags.get("name:tr")),
         bool(tags.get("name:en") or tags.get("int_name")),
-        bool(normalize_wikidata_id(tags.get("wikidata") or tags.get("brand:wikidata"))),
+        bool(normalize_wikidata_id(tags.get("wikidata"))),
         bool(tags.get("opening_hours")),
         bool(tags.get("website") or tags.get("contact:website") or tags.get("url")),
         bool(tags.get("fee") or tags.get("charge")),
@@ -734,6 +736,68 @@ def compute_osm_tag_completeness(tags: Mapping[str, str]) -> float:
         ),
     )
     return round(sum(1 for passed in checks if passed) / len(checks), 4)
+
+
+class CategoryCoverage(BaseModel):
+    """Per-category coverage metrics for collected Istanbul places (Issue #8 AC)."""
+
+    category_code: str
+    place_count: int = Field(ge=0)
+    with_opening_hours: int = Field(ge=0)
+    with_fee_info: int = Field(ge=0)
+    with_wikidata_id: int = Field(ge=0)
+
+
+def build_coverage_report(
+    records: Sequence[CollectedPlaceRecord],
+) -> list[CategoryCoverage]:
+    """Compute per-category counts for total places, opening hours, fee info, and Wikidata ID.
+
+    Implements T-01 (WBS-1.1, Issue #8).
+    """
+    by_category: dict[str, list[CollectedPlaceRecord]] = {cat: [] for cat in _CATEGORY_PRIORITY}
+    for rec in records:
+        by_category.setdefault(rec.category_code, []).append(rec)
+
+    report: list[CategoryCoverage] = []
+    for cat in _CATEGORY_PRIORITY:
+        items = by_category.get(cat, [])
+        report.append(
+            CategoryCoverage(
+                category_code=cat,
+                place_count=len(items),
+                with_opening_hours=sum(1 for p in items if p.opening_hours_raw is not None),
+                with_fee_info=sum(1 for p in items if p.fee_raw is not None),
+                with_wikidata_id=sum(1 for p in items if p.wikidata_id is not None),
+            )
+        )
+    return report
+
+
+def format_coverage_report(report: Sequence[CategoryCoverage]) -> str:
+    """Format the per-category coverage report as an aligned Markdown table."""
+    lines = [
+        "| Category | Places | Opening Hours | Fee Info | Wikidata ID |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    total_places = 0
+    total_hours = 0
+    total_fees = 0
+    total_wikidata = 0
+    for row in report:
+        total_places += row.place_count
+        total_hours += row.with_opening_hours
+        total_fees += row.with_fee_info
+        total_wikidata += row.with_wikidata_id
+        lines.append(
+            f"| `{row.category_code}` | {row.place_count} | "
+            f"{row.with_opening_hours} | {row.with_fee_info} | {row.with_wikidata_id} |"
+        )
+    lines.append(
+        f"| **Total** | **{total_places}** | "
+        f"**{total_hours}** | **{total_fees}** | **{total_wikidata}** |"
+    )
+    return "\n".join(lines)
 
 
 def merge_osm_and_wikidata(
@@ -787,22 +851,26 @@ def collect_istanbul_places(
     *,
     use_cache: bool = True,
     batch_size: int = 50,
+    collection_date: date | None = None,
     client: httpx2.Client | None = None,
     sleep_fn: Callable[[float], None] = time.sleep,
 ) -> list[CollectedPlaceRecord]:
     """Execute the full WBS-1.1 collection pipeline (Overpass + Wikidata) and save outputs.
 
     Writes:
-    - `<output_dir>/overpass_places.json`: raw Overpass API response cache
-    - `<output_dir>/wikidata_entities.json`: cached Wikidata entity dictionary
+    - `<output_dir>/overpass_places_<YYYY-MM-DD>.json`: dated raw Overpass API response cache
+    - `<output_dir>/wikidata_entities_<YYYY-MM-DD>.json`: dated cached Wikidata entity dictionary
     - `<output_dir>/collected_places.json`: merged `CollectedPlaceRecord` list for WBS-1.2
+    - `<output_dir>/coverage_report.json`: per-category coverage breakdown
 
     Implements T-01 (WBS-1.1, D-01, R-08).
     """
     output_dir.mkdir(parents=True, exist_ok=True)
-    overpass_cache = output_dir / "overpass_places.json"
-    wikidata_cache = output_dir / "wikidata_entities.json"
+    date_str = (collection_date or datetime.now(UTC).date()).isoformat()
+    overpass_cache = output_dir / f"overpass_places_{date_str}.json"
+    wikidata_cache = output_dir / f"wikidata_entities_{date_str}.json"
     combined_output = output_dir / "collected_places.json"
+    report_output = output_dir / "coverage_report.json"
 
     print("[1/3] Collecting Istanbul OSM places via Overpass...", flush=True)
     overpass_collector = OverpassCollector(
@@ -829,6 +897,13 @@ def collect_istanbul_places(
         json.dumps([r.model_dump() for r in records], ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
+
+    coverage = build_coverage_report(records)
+    report_output.write_text(
+        json.dumps([row.model_dump() for row in coverage], ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    print("\n" + format_coverage_report(coverage) + "\n", flush=True)
     print(f"[DONE] Saved {len(records)} places to {combined_output}", flush=True)
     return records
 
@@ -855,12 +930,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=50,
         help="Number of Wikidata Q-IDs per SPARQL batch query (default: 50)",
     )
+    parser.add_argument(
+        "--date",
+        type=date.fromisoformat,
+        default=None,
+        help="Collection date in YYYY-MM-DD format for raw cache filenames (default: today UTC)",
+    )
     args = parser.parse_args(list(argv) if argv is not None else None)
 
     records = collect_istanbul_places(
         output_dir=args.output_dir,
         use_cache=not args.refresh,
         batch_size=args.batch_size,
+        collection_date=args.date,
     )
     with_wikidata = sum(1 for r in records if r.wikidata_id is not None)
     print(

@@ -8,7 +8,7 @@ Scripts and data artifacts that collect, clean, enrich, and load Istanbul places
 | Path | Tracked in Git | Purpose |
 |---|---|---|
 | `data/scripts/` | Yes | Collection (`WBS-1.1`), cleaning/loading (`WBS-1.2`), and verification scripts (`WBS-1.3`) |
-| `data/raw/` | No (`.gitignore`) | Cached raw Overpass JSON, Wikidata SPARQL JSON, and merged `collected_places.json` |
+| `data/raw/` | No (`.gitignore`) | Dated raw Overpass JSON (`overpass_places_YYYY-MM-DD.json`), Wikidata SPARQL JSON (`wikidata_entities_YYYY-MM-DD.json`), `collected_places.json`, and `coverage_report.json` |
 | `data/processed/` | Yes | Cleaned and normalized datasets ready for database loading (`WBS-1.2`) |
 | `data/manual/` | Yes | Manually verified hours and fees for the Top-100 places with source URLs (`WBS-1.3`) |
 
@@ -16,20 +16,20 @@ Scripts and data artifacts that collect, clean, enrich, and load Istanbul places
 
 Collects Istanbul places across the 8 schema categories from **OpenStreetMap (Overpass API)** and enriches linked entities via **Wikidata SPARQL**.
 
-### Target Categories (`categories.code`)
+### Target Categories (`categories.code`, Q-13b Priority Order)
 
 | Priority | Category Code | Primary OSM Tags |
 |---|---|---|
 | 1 | `palace` | `historic=palace`, `castle_type=palace`, `building=palace` |
-| 2 | `museum` | `tourism=museum`, `amenity=museum` |
-| 3 | `place_of_worship` | `amenity=place_of_worship`, `building` in `mosque`, `church`, `synagogue`, ... |
-| 4 | `viewpoint` | `tourism=viewpoint` |
+| 2 | `place_of_worship` | `amenity=place_of_worship`, `building` in `mosque`, `church`, `synagogue`, ... |
+| 3 | `museum` | `tourism=museum`, `amenity=museum` |
+| 4 | `market` | `amenity=marketplace`, `shop=mall`, `historic=bazaar`, `building=bazaar` |
 | 5 | `park` | `leisure` in `park`, `garden`, `nature_reserve` |
-| 6 | `market` | `amenity=marketplace`, `shop=mall`, `historic=bazaar`, `building=bazaar` |
+| 6 | `viewpoint` | `tourism=viewpoint` |
 | 7 | `historic` | `historic=*` (monument, cistern, castle, fort, ruins, tower, ...) |
 | 8 | `attraction` | `tourism` in `attraction`, `theme_park`, `gallery`, `aquarium`, `zoo`, `artwork` |
 
-When an OSM element matches multiple categories (e.g. Topkapı Palace has both `historic=palace` and `tourism=museum`), the highest-priority match becomes `category_code` and the remaining matches are stored in `extra_categories` (`place_extra_categories`).
+When an OSM element matches multiple categories (e.g. Topkapı Palace has both `historic=palace` and `tourism=museum`; Ayasofya has `amenity=place_of_worship` and `historic=monument`), the highest-priority match becomes `category_code` and the remaining matches are stored in `extra_categories` (`place_extra_categories`).
 
 ### Running the Collector
 
