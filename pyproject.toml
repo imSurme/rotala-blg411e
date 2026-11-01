@@ -31,9 +31,10 @@ package = false
 [tool.ruff]
 line-length = 100
 target-version = "py313"
-src = ["backend", "tests"]
+src = ["backend", "data", "tests"]
 
 [tool.ruff.lint]
+allowed-confusables = ["ı", "İ"]
 select = [
     "E", "W", "F",  # pycodestyle, pyflakes
     "I",            # import order
@@ -48,10 +49,10 @@ select = [
 "backend/migrations/versions/**" = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["app"]
+known-first-party = ["app", "data"]
 
 [tool.pytest.ini_options]
-pythonpath = ["backend"]
+pythonpath = ["backend", "."]
 testpaths = ["tests"]
 addopts = ["-ra", "--strict-markers", "--import-mode=importlib"]
 markers = [
@@ -59,7 +60,7 @@ markers = [
 ]
 
 [tool.coverage.run]
-source = ["backend/app"]
+source = ["backend/app", "data/scripts"]
 branch = true
 
 [tool.coverage.report]
