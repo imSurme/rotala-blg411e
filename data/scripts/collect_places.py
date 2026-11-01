@@ -1,0 +1,956 @@
+"""Collect Istanbul place data from OpenStreetMap (Overpass API) and Wikidata SPARQL.
+
+Implements T-01 (WBS-1.1, D-01) and rate-limit/caching mitigation for R-08.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import time
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from pathlib import Path
+from typing import Any, Literal
+from urllib.parse import urlparse
+
+import httpx2
+from pydantic import BaseModel, Field
+
+# Eight fixed place categories defined in the Rotala Database Schema (WBS-2.1 §3.1).
+CATEGORIES: tuple[str, ...] = (
+    "museum",
+    "palace",
+    "historic",
+    "place_of_worship",
+    "viewpoint",
+    "park",
+    "market",
+    "attraction",
+)
+
+# Priority order when an OSM element matches multiple categories (Schema §6 Q-13b).
+# Most specific first: Topkapı → palace with museum as extra;
+# Ayasofya → place_of_worship with museum/historic as extra.
+_CATEGORY_PRIORITY: tuple[str, ...] = (
+    "palace",
+    "place_of_worship",
+    "museum",
+    "market",
+    "park",
+    "viewpoint",
+    "historic",
+    "attraction",
+)
+
+OVERPASS_ENDPOINTS: tuple[str, ...] = (
+    "https://overpass-api.de/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+)
+WIKIDATA_SPARQL_ENDPOINT: str = "https://query.wikidata.org/sparql"
+DEFAULT_USER_AGENT: str = (
+    "RotalaDataCollector/0.1 "
+    "(https://github.com/imSurme/rotala-blg411e; ITU BLG411E student project)"
+)
+
+_WIKIDATA_QID_RE = re.compile(r"Q[1-9][0-9]*")
+_RETRYABLE_STATUS_CODES: frozenset[int] = frozenset({408, 429, 500, 502, 503, 504})
+
+_WORSHIP_BUILDINGS: frozenset[str] = frozenset(
+    {"mosque", "church", "cathedral", "chapel", "synagogue", "temple", "shrine"}
+)
+_PARK_LEISURE_VALUES: frozenset[str] = frozenset({"park", "garden", "nature_reserve"})
+_MARKET_BUILDING_VALUES: frozenset[str] = frozenset({"bazaar", "marketplace"})
+_HISTORIC_EXCLUDED_VALUES: frozenset[str] = frozenset({"no", "false", "0", "palace"})
+_ATTRACTION_TOURISM_VALUES: frozenset[str] = frozenset(
+    {"attraction", "theme_park", "gallery", "aquarium", "zoo", "artwork"}
+)
+
+
+class CollectionError(RuntimeError):
+    """Raised when Overpass or Wikidata data collection fails after retries."""
+
+
+@dataclass(frozen=True, slots=True)
+class BoundingBox:
+    """Geographic bounding box in WGS84 degrees (Schema §3.1 Istanbul check)."""
+
+    min_lat: float = 40.7
+    min_lon: float = 27.9
+    max_lat: float = 41.7
+    max_lon: float = 30.0
+
+    def contains(self, lat: float, lon: float) -> bool:
+        """Return True if (lat, lon) lies within the bounding box (inclusive)."""
+        return self.min_lat <= lat <= self.max_lat and self.min_lon <= lon <= self.max_lon
+
+    def to_overpass_bbox(self) -> str:
+        """Format as Overpass QL `(south,west,north,east)` string."""
+        return f"{self.min_lat},{self.min_lon},{self.max_lat},{self.max_lon}"
+
+
+ISTANBUL_BBOX = BoundingBox()
+
+
+class RawOsmPlace(BaseModel):
+    """Normalized OpenStreetMap place extracted from Overpass API response.
+
+    Implements T-01 (WBS-1.1, D-01).
+    """
+
+    osm_type: Literal["node", "way", "relation"]
+    osm_id: int = Field(gt=0)
+    name: str = Field(min_length=1, max_length=200)
+    name_en: str | None = Field(default=None, max_length=200)
+    category_code: str
+    extra_categories: list[str] = Field(default_factory=list)
+    lat: float
+    lon: float
+    wikidata_id: str | None = None
+    opening_hours_raw: str | None = None
+    fee_raw: str | None = None
+    website: str | None = None
+    address: str | None = Field(default=None, max_length=200)
+    raw_tags: dict[str, str] = Field(default_factory=dict)
+
+
+class WikidataEntity(BaseModel):
+    """Metadata fetched from Wikidata SPARQL for a place entity (`Q...`).
+
+    Implements T-01 (WBS-1.1, D-01).
+    """
+
+    wikidata_id: str
+    label_tr: str | None = None
+    label_en: str | None = None
+    description_en: str | None = None
+    description_tr: str | None = None
+    sitelinks: int = Field(default=0, ge=0)
+    official_website: str | None = None
+
+
+class CollectedPlaceRecord(BaseModel):
+    """Combined OSM + Wikidata place record saved by WBS-1.1 for WBS-1.2 cleaning/loading.
+
+    Implements T-01 (WBS-1.1, D-01).
+    """
+
+    osm_type: Literal["node", "way", "relation"]
+    osm_id: int = Field(gt=0)
+    wikidata_id: str | None = None
+    name: str = Field(min_length=1, max_length=200)
+    name_en: str | None = Field(default=None, max_length=200)
+    description: str | None = Field(default=None, max_length=1000)
+    category_code: str
+    extra_categories: list[str] = Field(default_factory=list)
+    lat: float
+    lon: float
+    address: str | None = Field(default=None, max_length=200)
+    website: str | None = None
+    wikidata_sitelinks: int | None = Field(default=None, ge=0)
+    osm_tag_completeness: float = Field(default=0.0, ge=0.0, le=1.0)
+    opening_hours_raw: str | None = None
+    fee_raw: str | None = None
+    raw_tags: dict[str, str] = Field(default_factory=dict)
+
+
+def classify_osm_tags(tags: Mapping[str, str]) -> tuple[str, list[str]] | None:
+    """Map OSM tags to `(main_category, extra_categories)` across the 8 schema categories.
+
+    Implements T-01 (WBS-1.1, Schema §3.1 Q-13).
+    """
+    if not tags:
+        return None
+
+    tourism = tags.get("tourism", "").strip().lower()
+    historic = tags.get("historic", "").strip().lower()
+    amenity = tags.get("amenity", "").strip().lower()
+    leisure = tags.get("leisure", "").strip().lower()
+    building = tags.get("building", "").strip().lower()
+    castle_type = tags.get("castle_type", "").strip().lower()
+    shop = tags.get("shop", "").strip().lower()
+
+    matched: set[str] = set()
+
+    if historic == "palace" or castle_type == "palace" or building == "palace":
+        matched.add("palace")
+
+    if tourism == "museum" or amenity == "museum":
+        matched.add("museum")
+
+    if amenity == "place_of_worship" or building in _WORSHIP_BUILDINGS:
+        matched.add("place_of_worship")
+
+    if tourism == "viewpoint":
+        matched.add("viewpoint")
+
+    if leisure in _PARK_LEISURE_VALUES:
+        matched.add("park")
+
+    if (
+        amenity == "marketplace"
+        or shop == "mall"
+        or tourism == "market"
+        or historic == "bazaar"
+        or building in _MARKET_BUILDING_VALUES
+    ):
+        matched.add("market")
+
+    if historic and historic not in _HISTORIC_EXCLUDED_VALUES:
+        matched.add("historic")
+
+    if tourism in _ATTRACTION_TOURISM_VALUES:
+        matched.add("attraction")
+
+    if not matched:
+        return None
+
+    ordered = [cat for cat in _CATEGORY_PRIORITY if cat in matched]
+    return ordered[0], ordered[1:]
+
+
+def normalize_wikidata_id(raw_value: str | None) -> str | None:
+    """Extract a canonical Wikidata Q-ID (`Q` followed by positive digits) or None.
+
+    Implements T-01 (WBS-1.1, Schema §3.1 `ck_places_wikidata_id`).
+    """
+    if not raw_value:
+        return None
+    match = _WIKIDATA_QID_RE.search(raw_value.strip())
+    return match.group(0) if match else None
+
+
+def normalize_http_url(raw_url: str | None) -> str | None:
+    """Normalize a URL to `http(s)://...` or return None if empty/unsafe.
+
+    Implements T-01 (WBS-1.1, Schema §3.1 loader rule 4 & §4.2 security).
+    """
+    if not raw_url:
+        return None
+    cleaned = raw_url.strip()
+    if not cleaned:
+        return None
+
+    if "://" not in cleaned:
+        if ":" in cleaned.split("/", maxsplit=1)[0]:
+            # Rejects schemes without `//` such as `javascript:alert(1)` or `mailto:...`
+            return None
+        cleaned = f"https://{cleaned}"
+
+    parsed = urlparse(cleaned)
+    if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
+        return None
+    return cleaned
+
+
+def extract_address(tags: Mapping[str, str]) -> str | None:
+    """Assemble a concise address string (<= 200 chars) from OSM `addr:*` tags.
+
+    Implements T-01 (WBS-1.1, Schema §3.1).
+    """
+    full = tags.get("addr:full", "").strip()
+    if full:
+        return full[:200]
+
+    street = tags.get("addr:street", "").strip()
+    house_number = tags.get("addr:housenumber", "").strip()
+    suburb = (tags.get("addr:suburb") or tags.get("addr:neighbourhood") or "").strip()
+    district = (tags.get("addr:district") or tags.get("addr:city") or "").strip()
+
+    street_line = f"{street} {house_number}".strip()
+    parts = [part for part in (street_line, suburb, district) if part]
+    if not parts:
+        return None
+    return ", ".join(parts)[:200]
+
+
+def build_overpass_query(
+    bbox: BoundingBox = ISTANBUL_BBOX,
+    timeout_seconds: int = 60,
+) -> str:
+    """Build an Overpass QL query for all 8 Istanbul place categories.
+
+    Uses `nwr` (nodes, ways, relations) with exact `["key"="value"]` tag
+    selectors and a global `[bbox:...]` header so Overpass uses its primary
+    B-tree tag index without expensive key-existence (`["name"]`) or regex scans.
+
+    Implements T-01 (WBS-1.1).
+    """
+    box = bbox.to_overpass_bbox()
+    return (
+        f"[out:json][timeout:{timeout_seconds}][bbox:{box}];\n"
+        "(\n"
+        '  nwr["tourism"="museum"];\n'
+        '  nwr["historic"="palace"];\n'
+        '  nwr["castle_type"="palace"];\n'
+        '  nwr["building"="palace"];\n'
+        '  nwr["historic"="castle"];\n'
+        '  nwr["historic"="fort"];\n'
+        '  nwr["historic"="city_gate"];\n'
+        '  nwr["historic"="archaeological_site"];\n'
+        '  nwr["historic"="monument"];\n'
+        '  nwr["historic"="ruins"];\n'
+        '  nwr["historic"="aqueduct"];\n'
+        '  nwr["historic"="cistern"];\n'
+        '  nwr["historic"="tower"];\n'
+        '  nwr["amenity"="place_of_worship"]["wikidata"];\n'
+        '  nwr["tourism"="viewpoint"];\n'
+        '  nwr["leisure"="park"]["wikidata"];\n'
+        '  nwr["leisure"="garden"]["wikidata"];\n'
+        '  nwr["leisure"="nature_reserve"]["wikidata"];\n'
+        '  nwr["amenity"="marketplace"];\n'
+        '  nwr["shop"="mall"]["wikidata"];\n'
+        '  nwr["tourism"="attraction"]["wikidata"];\n'
+        '  nwr["tourism"="theme_park"];\n'
+        '  nwr["tourism"="gallery"]["wikidata"];\n'
+        '  nwr["tourism"="aquarium"];\n'
+        '  nwr["tourism"="zoo"];\n'
+        ");\n"
+        "out center tags;"
+    )
+
+
+def parse_overpass_element(
+    element: Mapping[str, Any],
+    bbox: BoundingBox = ISTANBUL_BBOX,
+) -> RawOsmPlace | None:
+    """Validate and convert a raw Overpass element dict into a `RawOsmPlace` or None.
+
+    Implements T-01 (WBS-1.1, D-01, Schema §3.1).
+    """
+    osm_type = element.get("type")
+    if osm_type not in {"node", "way", "relation"}:
+        return None
+
+    raw_id = element.get("id")
+    if not isinstance(raw_id, int) or raw_id <= 0:
+        return None
+
+    tags_obj = element.get("tags")
+    if not isinstance(tags_obj, Mapping):
+        return None
+    tags: dict[str, str] = {str(k): str(v).strip() for k, v in tags_obj.items() if str(v).strip()}
+
+    name = (tags.get("name") or tags.get("name:tr") or tags.get("name:en") or "").strip()
+    if not name:
+        return None
+
+    classification = classify_osm_tags(tags)
+    if classification is None:
+        return None
+    category_code, extra_categories = classification
+
+    lat: float | None = None
+    lon: float | None = None
+    if "lat" in element and "lon" in element:
+        lat = float(element["lat"])
+        lon = float(element["lon"])
+    elif isinstance(element.get("center"), Mapping):
+        center = element["center"]
+        if "lat" in center and "lon" in center:
+            lat = float(center["lat"])
+            lon = float(center["lon"])
+
+    if lat is None or lon is None or not bbox.contains(lat, lon):
+        return None
+
+    name_en_raw = (tags.get("name:en") or tags.get("int_name") or "").strip()
+    name_en = name_en_raw[:200] if name_en_raw else None
+
+    wikidata_id = normalize_wikidata_id(tags.get("wikidata"))
+    opening_hours_raw = tags.get("opening_hours") or None
+    fee_raw = tags.get("fee") or tags.get("charge") or None
+    website = normalize_http_url(
+        tags.get("website") or tags.get("contact:website") or tags.get("url")
+    )
+    address = extract_address(tags)
+
+    return RawOsmPlace(
+        osm_type=osm_type,
+        osm_id=raw_id,
+        name=name[:200],
+        name_en=name_en,
+        category_code=category_code,
+        extra_categories=extra_categories,
+        lat=lat,
+        lon=lon,
+        wikidata_id=wikidata_id,
+        opening_hours_raw=opening_hours_raw,
+        fee_raw=fee_raw,
+        website=website,
+        address=address,
+        raw_tags=tags,
+    )
+
+
+def parse_overpass_response(
+    payload: Mapping[str, Any],
+    bbox: BoundingBox = ISTANBUL_BBOX,
+) -> list[RawOsmPlace]:
+    """Parse an Overpass JSON payload into deduplicated, sorted `RawOsmPlace` items.
+
+    Implements T-01 (WBS-1.1, D-01).
+    """
+    elements = payload.get("elements")
+    if not isinstance(elements, Sequence):
+        return []
+
+    by_key: dict[tuple[str, int], RawOsmPlace] = {}
+    for item in elements:
+        if not isinstance(item, Mapping):
+            continue
+        parsed = parse_overpass_element(item, bbox=bbox)
+        if parsed is not None:
+            key = (parsed.osm_type, parsed.osm_id)
+            if key not in by_key:
+                by_key[key] = parsed
+
+    return [by_key[k] for k in sorted(by_key)]
+
+
+class OverpassCollector:
+    """Collects Istanbul places from Overpass API with local file caching and endpoint fallback.
+
+    Implements T-01 (WBS-1.1, D-01) and R-08 rate-limit mitigation.
+    """
+
+    def __init__(
+        self,
+        cache_path: Path,
+        *,
+        bbox: BoundingBox = ISTANBUL_BBOX,
+        endpoints: Sequence[str] = OVERPASS_ENDPOINTS,
+        timeout_seconds: int = 90,
+        max_retries_per_endpoint: int = 3,
+        backoff_seconds: float = 2.0,
+        user_agent: str = DEFAULT_USER_AGENT,
+        client: httpx2.Client | None = None,
+        sleep_fn: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self.cache_path = cache_path
+        self.bbox = bbox
+        self.endpoints = tuple(endpoints)
+        self.timeout_seconds = timeout_seconds
+        self.max_retries_per_endpoint = max_retries_per_endpoint
+        self.backoff_seconds = backoff_seconds
+        self.user_agent = user_agent
+        self._client = client
+        self._sleep = sleep_fn
+
+    def collect(self, *, use_cache: bool = True) -> list[RawOsmPlace]:
+        """Return parsed OSM places from cache (if enabled and present) or live Overpass API."""
+        if use_cache and self.cache_path.exists():
+            raw_payload = json.loads(self.cache_path.read_text(encoding="utf-8"))
+            return parse_overpass_response(raw_payload, bbox=self.bbox)
+
+        raw_payload = self._fetch_overpass_payload()
+        self.cache_path.parent.mkdir(parents=True, exist_ok=True)
+        self.cache_path.write_text(
+            json.dumps(raw_payload, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        return parse_overpass_response(raw_payload, bbox=self.bbox)
+
+    def _fetch_overpass_payload(self) -> dict[str, Any]:
+        query = build_overpass_query(self.bbox, timeout_seconds=self.timeout_seconds)
+        headers = {"User-Agent": self.user_agent, "Accept": "application/json"}
+        last_error: str = "no endpoints configured"
+
+        owns_client = self._client is None
+        client = self._client or httpx2.Client(timeout=float(self.timeout_seconds + 15))
+        try:
+            for endpoint in self.endpoints:
+                for attempt in range(1, self.max_retries_per_endpoint + 1):
+                    try:
+                        max_att = self.max_retries_per_endpoint
+                        print(
+                            f"  -> POST {endpoint} (attempt {attempt}/{max_att})...",
+                            flush=True,
+                        )
+                        response = client.post(
+                            endpoint,
+                            data={"data": query},
+                            headers=headers,
+                        )
+                        if response.status_code == 200:
+                            data = response.json()
+                            if isinstance(data, dict):
+                                return data
+                        last_error = f"HTTP {response.status_code} from {endpoint}"
+                        if response.status_code not in _RETRYABLE_STATUS_CODES:
+                            break
+                    except httpx2.HTTPError as exc:
+                        last_error = f"{type(exc).__name__} from {endpoint}: {exc}"
+
+                    print(f"  -> Overpass retry needed ({last_error})", flush=True)
+                    if attempt < self.max_retries_per_endpoint:
+                        self._sleep(self.backoff_seconds * attempt)
+        finally:
+            if owns_client:
+                client.close()
+
+        raise CollectionError(f"Overpass collection failed across all endpoints ({last_error})")
+
+
+def build_wikidata_sparql_query(wikidata_ids: Sequence[str]) -> str:
+    """Build a Wikidata SPARQL query for a batch of Q-IDs.
+
+    Fetches Turkish/English labels, descriptions, sitelink count (`wikibase:sitelinks`),
+    and official website (`wdt:P856`).
+
+    Implements T-01 (WBS-1.1, D-01).
+    """
+    valid_ids = [qid for qid in (normalize_wikidata_id(x) for x in wikidata_ids) if qid]
+    if not valid_ids:
+        raise ValueError("build_wikidata_sparql_query requires at least one valid Wikidata Q-ID")
+
+    values_clause = " ".join(f"wd:{qid}" for qid in valid_ids)
+    return (
+        "SELECT ?item ?label_tr ?label_en ?desc_tr ?desc_en ?sitelinks ?website WHERE {\n"
+        f"  VALUES ?item {{ {values_clause} }}\n"
+        "  OPTIONAL { ?item wikibase:sitelinks ?sitelinks . }\n"
+        "  OPTIONAL { ?item wdt:P856 ?website . }\n"
+        '  OPTIONAL { ?item rdfs:label ?label_tr FILTER(LANG(?label_tr) = "tr") }\n'
+        '  OPTIONAL { ?item rdfs:label ?label_en FILTER(LANG(?label_en) = "en") }\n'
+        '  OPTIONAL { ?item schema:description ?desc_tr FILTER(LANG(?desc_tr) = "tr") }\n'
+        '  OPTIONAL { ?item schema:description ?desc_en FILTER(LANG(?desc_en) = "en") }\n'
+        "}"
+    )
+
+
+def parse_wikidata_response(payload: Mapping[str, Any]) -> dict[str, WikidataEntity]:
+    """Parse a Wikidata SPARQL JSON response into `WikidataEntity` objects keyed by Q-ID.
+
+    Implements T-01 (WBS-1.1, D-01).
+    """
+    results = payload.get("results")
+    if not isinstance(results, Mapping):
+        return {}
+    bindings = results.get("bindings")
+    if not isinstance(bindings, Sequence):
+        return {}
+
+    entities: dict[str, WikidataEntity] = {}
+    for row in bindings:
+        if not isinstance(row, Mapping):
+            continue
+        item_uri = _binding_str(row, "item")
+        qid = normalize_wikidata_id(item_uri)
+        if qid is None:
+            continue
+
+        sitelinks_str = _binding_str(row, "sitelinks")
+        try:
+            sitelinks = max(0, int(sitelinks_str)) if sitelinks_str else 0
+        except ValueError:
+            sitelinks = 0
+
+        label_tr = _binding_str(row, "label_tr")
+        label_en = _binding_str(row, "label_en")
+        desc_en = _binding_str(row, "desc_en")
+        desc_tr = _binding_str(row, "desc_tr")
+        website = normalize_http_url(_binding_str(row, "website"))
+
+        existing = entities.get(qid)
+        if existing is None:
+            entities[qid] = WikidataEntity(
+                wikidata_id=qid,
+                label_tr=label_tr[:200] if label_tr else None,
+                label_en=label_en[:200] if label_en else None,
+                description_en=desc_en[:1000] if desc_en else None,
+                description_tr=desc_tr[:1000] if desc_tr else None,
+                sitelinks=sitelinks,
+                official_website=website,
+            )
+        else:
+            # Merge additional bindings (e.g. multiple P856 website statements)
+            if existing.official_website is None and website is not None:
+                existing.official_website = website
+            if sitelinks > existing.sitelinks:
+                existing.sitelinks = sitelinks
+
+    return entities
+
+
+def _binding_str(row: Mapping[str, Any], key: str) -> str | None:
+    cell = row.get(key)
+    if not isinstance(cell, Mapping):
+        return None
+    val = cell.get("value")
+    if not isinstance(val, str):
+        return None
+    stripped = val.strip()
+    return stripped if stripped else None
+
+
+class WikidataCollector:
+    """Collects Wikidata entity metadata in batches with local caching and retry backoff.
+
+    Implements T-01 (WBS-1.1, D-01) and R-08 rate-limit mitigation.
+    """
+
+    def __init__(
+        self,
+        cache_path: Path,
+        *,
+        endpoint: str = WIKIDATA_SPARQL_ENDPOINT,
+        batch_size: int = 50,
+        timeout_seconds: int = 45,
+        max_retries: int = 3,
+        backoff_seconds: float = 2.0,
+        user_agent: str = DEFAULT_USER_AGENT,
+        client: httpx2.Client | None = None,
+        sleep_fn: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self.cache_path = cache_path
+        self.endpoint = endpoint
+        self.batch_size = max(1, batch_size)
+        self.timeout_seconds = timeout_seconds
+        self.max_retries = max_retries
+        self.backoff_seconds = backoff_seconds
+        self.user_agent = user_agent
+        self._client = client
+        self._sleep = sleep_fn
+
+    def collect(
+        self,
+        wikidata_ids: Sequence[str],
+        *,
+        use_cache: bool = True,
+    ) -> dict[str, WikidataEntity]:
+        """Fetch `WikidataEntity` mappings for the given Q-IDs, using cache when available."""
+        unique_ids = sorted(
+            {qid for qid in (normalize_wikidata_id(x) for x in wikidata_ids) if qid is not None}
+        )
+        if not unique_ids:
+            return {}
+
+        cached: dict[str, WikidataEntity] = {}
+        if use_cache and self.cache_path.exists():
+            raw_cached = json.loads(self.cache_path.read_text(encoding="utf-8"))
+            if isinstance(raw_cached, Mapping):
+                cached = {
+                    qid: WikidataEntity.model_validate(data)
+                    for qid, data in raw_cached.items()
+                    if isinstance(data, Mapping)
+                }
+
+        missing_ids = [qid for qid in unique_ids if qid not in cached]
+        if not missing_ids and use_cache:
+            return {qid: cached[qid] for qid in unique_ids if qid in cached}
+
+        ids_to_fetch = missing_ids if use_cache else unique_ids
+        fetched = self._fetch_batches(ids_to_fetch)
+
+        combined = {**cached, **fetched} if use_cache else fetched
+        self.cache_path.parent.mkdir(parents=True, exist_ok=True)
+        serialized = {qid: combined[qid].model_dump() for qid in sorted(combined)}
+        self.cache_path.write_text(
+            json.dumps(serialized, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        return {qid: combined[qid] for qid in unique_ids if qid in combined}
+
+    def _fetch_batches(self, qids: Sequence[str]) -> dict[str, WikidataEntity]:
+        headers = {
+            "User-Agent": self.user_agent,
+            "Accept": "application/sparql-results+json",
+        }
+        collected: dict[str, WikidataEntity] = {}
+
+        owns_client = self._client is None
+        client = self._client or httpx2.Client(timeout=float(self.timeout_seconds))
+        total_batches = (len(qids) + self.batch_size - 1) // self.batch_size
+        try:
+            for batch_idx, start in enumerate(range(0, len(qids), self.batch_size), start=1):
+                batch = qids[start : start + self.batch_size]
+                print(
+                    f"  -> Wikidata batch {batch_idx}/{total_batches} ({len(batch)} Q-IDs)...",
+                    flush=True,
+                )
+                query = build_wikidata_sparql_query(batch)
+                batch_entities = self._execute_batch_query(client, query, headers)
+                collected.update(batch_entities)
+        finally:
+            if owns_client:
+                client.close()
+
+        return collected
+
+    def _execute_batch_query(
+        self,
+        client: httpx2.Client,
+        query: str,
+        headers: Mapping[str, str],
+    ) -> dict[str, WikidataEntity]:
+        last_error = "unknown error"
+        for attempt in range(1, self.max_retries + 1):
+            try:
+                response = client.get(
+                    self.endpoint,
+                    params={"query": query, "format": "json"},
+                    headers=headers,
+                )
+                if response.status_code == 200:
+                    payload = response.json()
+                    if isinstance(payload, Mapping):
+                        return parse_wikidata_response(payload)
+                last_error = f"HTTP {response.status_code}"
+                if response.status_code not in _RETRYABLE_STATUS_CODES:
+                    break
+            except httpx2.HTTPError as exc:
+                last_error = f"{type(exc).__name__}: {exc}"
+
+            if attempt < self.max_retries:
+                self._sleep(self.backoff_seconds * attempt)
+
+        raise CollectionError(f"Wikidata SPARQL query failed after retries ({last_error})")
+
+
+def compute_osm_tag_completeness(tags: Mapping[str, str]) -> float:
+    """Compute a normalized [0.0, 1.0] tag completeness score for D-01 Top-100 ranking.
+
+    Evaluates 7 signals: local name, English name, Wikidata link, opening hours,
+    website, fee/charge tag, and address/description.
+
+    Implements T-01 (WBS-1.1, D-01).
+    """
+    if not tags:
+        return 0.0
+
+    checks = (
+        bool(tags.get("name") or tags.get("name:tr")),
+        bool(tags.get("name:en") or tags.get("int_name")),
+        bool(normalize_wikidata_id(tags.get("wikidata"))),
+        bool(tags.get("opening_hours")),
+        bool(tags.get("website") or tags.get("contact:website") or tags.get("url")),
+        bool(tags.get("fee") or tags.get("charge")),
+        bool(
+            tags.get("addr:street")
+            or tags.get("addr:district")
+            or tags.get("addr:full")
+            or tags.get("description")
+        ),
+    )
+    return round(sum(1 for passed in checks if passed) / len(checks), 4)
+
+
+class CategoryCoverage(BaseModel):
+    """Per-category coverage metrics for collected Istanbul places (Issue #8 AC)."""
+
+    category_code: str
+    place_count: int = Field(ge=0)
+    with_opening_hours: int = Field(ge=0)
+    with_fee_info: int = Field(ge=0)
+    with_wikidata_id: int = Field(ge=0)
+
+
+def build_coverage_report(
+    records: Sequence[CollectedPlaceRecord],
+) -> list[CategoryCoverage]:
+    """Compute per-category counts for total places, opening hours, fee info, and Wikidata ID.
+
+    Implements T-01 (WBS-1.1, Issue #8).
+    """
+    by_category: dict[str, list[CollectedPlaceRecord]] = {cat: [] for cat in _CATEGORY_PRIORITY}
+    for rec in records:
+        by_category.setdefault(rec.category_code, []).append(rec)
+
+    report: list[CategoryCoverage] = []
+    for cat in _CATEGORY_PRIORITY:
+        items = by_category.get(cat, [])
+        report.append(
+            CategoryCoverage(
+                category_code=cat,
+                place_count=len(items),
+                with_opening_hours=sum(1 for p in items if p.opening_hours_raw is not None),
+                with_fee_info=sum(1 for p in items if p.fee_raw is not None),
+                with_wikidata_id=sum(1 for p in items if p.wikidata_id is not None),
+            )
+        )
+    return report
+
+
+def format_coverage_report(report: Sequence[CategoryCoverage]) -> str:
+    """Format the per-category coverage report as an aligned Markdown table."""
+    lines = [
+        "| Category | Places | Opening Hours | Fee Info | Wikidata ID |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    total_places = 0
+    total_hours = 0
+    total_fees = 0
+    total_wikidata = 0
+    for row in report:
+        total_places += row.place_count
+        total_hours += row.with_opening_hours
+        total_fees += row.with_fee_info
+        total_wikidata += row.with_wikidata_id
+        lines.append(
+            f"| `{row.category_code}` | {row.place_count} | "
+            f"{row.with_opening_hours} | {row.with_fee_info} | {row.with_wikidata_id} |"
+        )
+    lines.append(
+        f"| **Total** | **{total_places}** | "
+        f"**{total_hours}** | **{total_fees}** | **{total_wikidata}** |"
+    )
+    return "\n".join(lines)
+
+
+def merge_osm_and_wikidata(
+    osm_places: Sequence[RawOsmPlace],
+    wikidata_map: Mapping[str, WikidataEntity],
+) -> list[CollectedPlaceRecord]:
+    """Merge `RawOsmPlace` records with `WikidataEntity` metadata.
+
+    Implements T-01 (WBS-1.1, D-01).
+    """
+    merged: list[CollectedPlaceRecord] = []
+    for place in osm_places:
+        wd = wikidata_map.get(place.wikidata_id) if place.wikidata_id else None
+
+        name_en = place.name_en or (wd.label_en if wd else None)
+        description = (
+            (wd.description_en or wd.description_tr)
+            if wd
+            else (place.raw_tags.get("description:en") or place.raw_tags.get("description"))
+        )
+        website = place.website or (wd.official_website if wd else None)
+        sitelinks = wd.sitelinks if wd is not None else None
+        completeness = compute_osm_tag_completeness(place.raw_tags)
+
+        merged.append(
+            CollectedPlaceRecord(
+                osm_type=place.osm_type,
+                osm_id=place.osm_id,
+                wikidata_id=place.wikidata_id,
+                name=place.name,
+                name_en=name_en[:200] if name_en else None,
+                description=description[:1000] if description else None,
+                category_code=place.category_code,
+                extra_categories=list(place.extra_categories),
+                lat=place.lat,
+                lon=place.lon,
+                address=place.address,
+                website=website,
+                wikidata_sitelinks=sitelinks,
+                osm_tag_completeness=completeness,
+                opening_hours_raw=place.opening_hours_raw,
+                fee_raw=place.fee_raw,
+                raw_tags=dict(place.raw_tags),
+            )
+        )
+    return merged
+
+
+def collect_istanbul_places(
+    output_dir: Path,
+    *,
+    use_cache: bool = True,
+    batch_size: int = 50,
+    collection_date: date | None = None,
+    client: httpx2.Client | None = None,
+    sleep_fn: Callable[[float], None] = time.sleep,
+) -> list[CollectedPlaceRecord]:
+    """Execute the full WBS-1.1 collection pipeline (Overpass + Wikidata) and save outputs.
+
+    Writes:
+    - `<output_dir>/overpass_places_<YYYY-MM-DD>.json`: dated raw Overpass API response cache
+    - `<output_dir>/wikidata_entities_<YYYY-MM-DD>.json`: dated cached Wikidata entity dictionary
+    - `<output_dir>/collected_places.json`: merged `CollectedPlaceRecord` list for WBS-1.2
+    - `<output_dir>/coverage_report.json`: per-category coverage breakdown
+
+    Implements T-01 (WBS-1.1, D-01, R-08).
+    """
+    output_dir.mkdir(parents=True, exist_ok=True)
+    date_str = (collection_date or datetime.now(UTC).date()).isoformat()
+    overpass_cache = output_dir / f"overpass_places_{date_str}.json"
+    wikidata_cache = output_dir / f"wikidata_entities_{date_str}.json"
+    combined_output = output_dir / "collected_places.json"
+    report_output = output_dir / "coverage_report.json"
+
+    print("[1/3] Collecting Istanbul OSM places via Overpass...", flush=True)
+    overpass_collector = OverpassCollector(
+        cache_path=overpass_cache,
+        client=client,
+        sleep_fn=sleep_fn,
+    )
+    osm_places = overpass_collector.collect(use_cache=use_cache)
+    print(f"      Parsed {len(osm_places)} OSM places inside Istanbul bounding box.", flush=True)
+
+    qids = [p.wikidata_id for p in osm_places if p.wikidata_id is not None]
+    print(f"[2/3] Enriching {len(set(qids))} unique Wikidata Q-IDs via SPARQL...", flush=True)
+    wikidata_collector = WikidataCollector(
+        cache_path=wikidata_cache,
+        batch_size=batch_size,
+        client=client,
+        sleep_fn=sleep_fn,
+    )
+    wikidata_map = wikidata_collector.collect(qids, use_cache=use_cache)
+
+    print("[3/3] Merging OSM and Wikidata records...", flush=True)
+    records = merge_osm_and_wikidata(osm_places, wikidata_map)
+    combined_output.write_text(
+        json.dumps([r.model_dump() for r in records], ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+
+    coverage = build_coverage_report(records)
+    report_output.write_text(
+        json.dumps([row.model_dump() for row in coverage], ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    print("\n" + format_coverage_report(coverage) + "\n", flush=True)
+    print(f"[DONE] Saved {len(records)} places to {combined_output}", flush=True)
+    return records
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """CLI entry point for WBS-1.1 place data collection."""
+    parser = argparse.ArgumentParser(
+        description="Collect Istanbul places from OpenStreetMap (Overpass) and Wikidata (WBS-1.1)."
+    )
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=Path("data/raw"),
+        help="Directory for cached raw responses and collected_places.json (default: data/raw)",
+    )
+    parser.add_argument(
+        "--refresh",
+        action="store_true",
+        help="Bypass existing cache files in --output-dir and fetch fresh data from APIs",
+    )
+    parser.add_argument(
+        "--batch-size",
+        type=int,
+        default=50,
+        help="Number of Wikidata Q-IDs per SPARQL batch query (default: 50)",
+    )
+    parser.add_argument(
+        "--date",
+        type=date.fromisoformat,
+        default=None,
+        help="Collection date in YYYY-MM-DD format for raw cache filenames (default: today UTC)",
+    )
+    args = parser.parse_args(list(argv) if argv is not None else None)
+
+    records = collect_istanbul_places(
+        output_dir=args.output_dir,
+        use_cache=not args.refresh,
+        batch_size=args.batch_size,
+        collection_date=args.date,
+    )
+    with_wikidata = sum(1 for r in records if r.wikidata_id is not None)
+    print(
+        f"Collected {len(records)} Istanbul places "
+        f"({with_wikidata} linked to Wikidata) -> {args.output_dir / 'collected_places.json'}"
+    )
+    return 0
+
+
+if __name__ == "__main__":  # pragma: no cover
+    raise SystemExit(main())
