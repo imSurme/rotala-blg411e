@@ -8,3 +8,4 @@
 | 2026-10-31 | WBS-10.1 / #5 | Claude | (same task) | – | Logic error: an integration test imported from `conftest.py` with a relative import, which fails in pytest's importlib mode | review | Turned the helper into a pytest fixture |
 | 2026-10-31 | WBS-10.1 / #5 | Claude | (same task) | – | Style or project convention violation: test client used `httpx`, which Starlette now marks as deprecated | running the code (test warning) | Switched the dev dependency to `httpx2` |
 | 2026-10-31 | WBS-10.1 / #5 | Claude | Add agent limits and the AI-usage log rule to AGENTS.md and CONTRIBUTING.md (review comment by İbrahim) | AI: a few minutes / review: _fill in_ | None | – | – |
+| 2026-11-01 | WBS-10.1 / chore/pytest-data-path | Claude | Add `data/scripts` to pytest's pythonpath (requested by Deniz), checked with a sample data test; one line in CONTRIBUTING.md | AI: ~5 min / review: _fill in_ | None | – | – |
