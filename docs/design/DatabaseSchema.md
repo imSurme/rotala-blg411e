@@ -2,12 +2,16 @@
 
 | | |
 |---|---|
-| **Status** | Draft v0.4 (1 Nov 2026): second full review; three new questions (Q-13 to Q-15). Becomes v1.0 when the open questions in §6 are answered. |
+| **Status** | Draft v0.5 (1 Nov 2026): Deniz's and İbrahim's answers recorded; waiting for Mustafa, Hikmet and one follow-up (Q-13b). Becomes v1.0 when the open questions in §6 are answered. |
 | **Owner** | Celil Aslan (WBS-2.1 schema and migrations) |
 | **Reviewers** | Deniz (place data, §3.1), Mustafa (validation needs, travel times), İbrahim (trip request, edits and interests, LLM log), Hikmet (what the screens show) |
 | **Based on** | `docs/Charter.md` (§3 scope, edit types, out of scope), `docs/ProjectPlan.md` (§1.1 data constraints, T-01–T-14, D-01, NFR table, R-07, R-08), Customer Meeting 1 (R3, R4), Week 5 slides (data model, data dictionary) |
 | **Prepared with** | v0.1 drafted with Claude (Celil); v0.2 proposed by Deniz after a review with Gemini (diagram shared as a PDF); v0.3 merges both (Celil, with Claude); v0.4 is a second full review (Celil, with Claude). Every decision is open to the team |
 
+> **New in v0.5.** Answers from Deniz and İbrahim are recorded in §6. Following İbrahim's review,
+> `llm_calls` gets the outcome `rate_limited`, and its token counts are explicitly optional (§3.4).
+> Deniz asked for the main category order to be confirmed (new Q-13b).
+>
 > **New in v0.4.** Three questions for the team (§6): Q-13 extra categories, Q-14a/b seasonal hours
 > and last entry, Q-15 fee currency. Each is already drawn into the schema as a proposal, so you
 > can see what "OK" means. The database now enforces more rules (§2, §3). The routes section
@@ -155,10 +159,10 @@ erDiagram
         text purpose "generate, repair, edit_parse"
         text provider
         text model
-        integer prompt_tokens
-        integer completion_tokens
+        integer prompt_tokens "null if the provider returns no usage"
+        integer completion_tokens "null if the provider returns no usage"
         integer latency_ms
-        text outcome "ok, invalid_output, timeout, error"
+        text outcome "ok, invalid_output, timeout, rate_limited, error"
         timestamptz created_at
     }
 ```
@@ -387,7 +391,9 @@ from the accommodation are not cached, because the accommodation is not a place.
 
 **`llm_calls`** (İbrahim): one row per LLM request with `purpose`, `provider`, `model`,
 `prompt_tokens`, `completion_tokens`, `latency_ms` (all ≥ 0) and `outcome` (`ok`,
-`invalid_output`, `timeout`, `error`). Generation runs within
+`invalid_output`, `timeout`, `rate_limited`, `error`). The token counts are null when the
+provider returns no usage, for example after a timeout or an error. `rate_limited` counts the
+free-tier limit hits separately from other errors (R-08). Generation runs within
 the request, and the route row is written only once a valid route exists; so `route_id` is empty
 for the calls of a failed generation, and becomes empty when the route is deleted (the log row
 stays; it holds no personal data). It gives real numbers for the AI-usage/cost report and the
@@ -410,14 +416,14 @@ references to `categories`, which are never deleted.
 
 ### 3.6 Checked in a real database
 
-The schema was created from this document as SQL in PostgreSQL 16 + PostGIS 3, and **108 checks**
+The schema was created from this document as SQL in PostgreSQL 16 + PostGIS 3, and **110 checks**
 were run on 1 Nov. All of them pass:
 
 - **38 rules kept from v0.3.** Duplicate places, verified hours without a source, a visit without
   a place, deleting a place a route still uses, overlapping stop positions, cascades, and so on.
-- **47 new rules.** Swapped coordinates, `javascript:` links, overlapping and seasonal hours, last
-  entry, euro fees, the same place twice in a route, JSON shapes, the `updated_at` trigger and
-  optimistic locking, among others.
+- **49 new rules.** Swapped coordinates, `javascript:` links, overlapping and seasonal hours, last
+  entry, euro fees, the same place twice in a route, JSON shapes, the `updated_at` trigger,
+  optimistic locking and the `rate_limited` LLM outcome, among others.
 - **23 results of the example queries in §3.7 on sample data.** Open, closed or unknown; fees with
   fallback and euro conversion; candidate places; draft cleanup.
 
@@ -548,46 +554,46 @@ shows this. Places in `required_place_ids` are added to the result.
 
 | Who | Uses | Needs to agree on |
 |---|---|---|
-| Deniz | Loads `places`, `place_extra_categories`, `place_opening_hours` (with seasons and last entry), `place_fees` (with currency); gives the category defaults for migration `0002`; follows the loader rules in §3.1 | Q-12, Q-13, Q-14a, Q-14b, Q-15 |
+| Deniz | Loads `places`, `place_extra_categories`, `place_opening_hours` (with seasons and last entry), `place_fees` (with currency); gives the category defaults for migration `0002`; follows the loader rules in §3.1 | Answered |
 | Mustafa | Hours rule of §3.1 (open, closed, unknown), fees in lira via the configured rate, visit minutes; reads and writes `travel_times`; writes `routes.warnings` as codes | Q-09a, Q-09b, Q-14a, Q-14b, Q-15 |
-| İbrahim | Route schema (WBS-4.1) uses the `route_stops` fields; edit parser writes `routes.constraints` (keys in §3.3, including `required_place_ids`); writes `llm_calls`; the accommodation never goes into a prompt | Q-01, Q-07a–c, Q-08, Q-10, Q-11, Q-13 |
+| İbrahim | Route schema (WBS-4.1) uses the `route_stops` fields; edit parser writes `routes.constraints` (keys in §3.3, including `required_place_ids`); writes `llm_calls`; the accommodation never goes into a prompt | Q-13b |
 | Hikmet | Route view shows stops, costs, explanations and warnings (codes → text); sends the route `version` back with every edit and reloads on 409; shows place text as plain text | Q-08 |
 | Celil | Models, migration, tests; auth uses `users`; the API rules of §3.3 and §4.2 | Merges the decisions into v1.0 |
 
 ## 6. Questions
 
-### Answered (Deniz, 31 Oct, v0.2)
+These questions came up while drafting the schema with Claude. Instead of guessing, they were
+listed with a proposal, and the team answers on the PR ("OK" is enough if you agree).
 
-| ID | Question | Decision |
-|---|---|---|
-| Q-02 | Update key; keep the Wikidata ID? | `(osm_type, osm_id)`; Wikidata ID kept, unique among active places |
-| Q-03 | Who turns OSM hours into rows? | The loader, at import time (also for category defaults) |
-| Q-04 | Fees and "free" | One row per visitor type, `standard` for the general ticket; free = 0 |
-| Q-05 | Popularity | Wikidata sitelinks (stored) scaled to 0–1 |
-| Q-06 | Visit time | Category default, overridable per place |
+### Answered
+
+| ID | Question | Decision | Answered by |
+|---|---|---|---|
+| Q-01 | Are the eight category codes also the interests users choose in the trip form? | Yes; the UI shows `name_en`/`name_tr` | İbrahim, 1 Nov |
+| Q-02 | Update key; keep the Wikidata ID? | `(osm_type, osm_id)`; Wikidata ID kept, unique among active places | Deniz, 31 Oct |
+| Q-03 | Who turns OSM hours into rows? | The loader, at import time (also for category defaults) | Deniz, 31 Oct |
+| Q-04 | Fees and "free" | One row per visitor type, `standard` for the general ticket; free = 0 | Deniz, 31 Oct |
+| Q-05 | Popularity | Wikidata sitelinks (stored) scaled to 0–1 | Deniz, 31 Oct |
+| Q-06 | Visit time | Category default, overridable per place | Deniz, 31 Oct |
+| Q-07a | Does the trip form ask for a start date? | Yes | İbrahim, 1 Nov |
+| Q-07b | Maximum number of days? | 1–7 | İbrahim, 1 Nov |
+| Q-07c | Values for budget level and pace? | `economy`/`mid_range`/`high`; `relaxed`/`normal`/`intensive` | İbrahim, 1 Nov |
+| Q-10 | Keep the `llm_calls` log? | Yes, numbers only, no prompt text. Token counts are optional, and `rate_limited` is a separate outcome (İbrahim's review) | İbrahim, 1 Nov |
+| Q-11 | Is the visitor type asked in the trip form? Default? | Asked; default `foreign`. Fees per visitor type (part of T-14) move into the baseline | İbrahim, 1 Nov |
+| Q-12 | Keep both `places.fee_status = 'synthetic'` and `place_fees.is_synthetic`? | Keep both; the loader sets them together | Deniz, 1 Nov |
+| Q-13 | Can a place have extra categories besides its main one? | Yes: the main category stays on `places` and sets the defaults; extra categories in `place_extra_categories`, used only to match interests | Deniz, İbrahim, 1 Nov |
 
 ### Open
 
-These questions came up while drafting the schema with Claude. Instead of guessing, they are
-listed here with a proposal; please answer on the PR ("OK" is enough if you agree). Q-13 to Q-15
-are new in v0.4, and their proposals are already in the tables above.
-
 | ID | Question | Why it matters | Proposal | Who answers |
 |---|---|---|---|---|
-| Q-01 | Are the eight category codes also the interests users choose in the trip form? | Then a chosen interest maps straight to places, with no translation table in between | Yes; the UI shows `name_en`/`name_tr` | İbrahim |
-| Q-07a | Does the trip form ask for a start date? | With only a number of days we don't know which weekdays the trip covers, so closed days ("Topkapı is closed on Tuesdays") cannot be checked | Yes | İbrahim (Requirements Spec) |
-| Q-07b | Maximum number of days? | Longer trips mean more candidates, longer LLM calls and longer validation (30-second target) | 1–7 | İbrahim |
-| Q-07c | Values for budget level and pace? | Budget level sets the meal cost estimates; pace sets how many stops fit in a day | `economy`/`mid_range`/`high`; `relaxed`/`normal`/`intensive` | İbrahim |
-| Q-08 | How long are unsaved draft routes kept? | Every generated route is stored as a draft; without a limit the table keeps growing | 7 days without a change, then deleted | İbrahim, Hikmet (how the UI shows drafts) |
-| Q-09a | Hours past midnight in one row (Fri 20:00–02:00 = 1200–1560): fine for the validator? | "Open on Saturday at 01:00?" must then also look at Friday's rows; the alternative is splitting the interval into two rows | Keep one row (Deniz's v0.2) | Mustafa |
+| Q-08 | How long are unsaved draft routes kept, and how does the UI show them? | Every generated route is stored as a draft; without a limit the table keeps growing | 7 days without a change, then deleted (İbrahim: OK, 1 Nov) | Hikmet (how the UI shows drafts) |
+| Q-09a | Hours past midnight in one row (Fri 20:00–02:00 = 1200–1560): fine for the validator? | "Open on Saturday at 01:00?" must then also look at Friday's rows; the alternative is splitting the interval into two rows | Keep one row (Deniz's v0.2; Deniz: OK, 1 Nov) | Mustafa |
 | Q-09b | Cache both walking and driving times? Store straight-line fallbacks? | The ORS free tier has a daily limit; fallbacks marked as estimates avoid asking again but must not look exact | Both modes; store fallbacks with `source = 'straight_line'` | Mustafa |
-| Q-10 | Keep the `llm_calls` log? | Gives real token and latency numbers for the AI-usage/cost report and the 30-second target | Yes, numbers only, no prompt text | İbrahim |
-| Q-11 | Is the visitor type asked in the trip form? Default? | Museum fees differ for foreign visitors and citizens (Customer Meeting 1, R3) | Asked; default `foreign` (most users are tourists) | İbrahim |
-| Q-12 | Keep both `places.fee_status = 'synthetic'` and `place_fees.is_synthetic`? | The same fact is stored twice, so the two could disagree | Keep both; the loader sets them together | Deniz |
-| Q-13 | Can a place have extra categories besides its main one? | With one category, a traveler who picks only "museum" never gets Topkapı or Dolmabahçe (main category `palace`); OSM tags often give such places several types | Main category stays on `places` and sets the defaults; extra categories in `place_extra_categories`, used only to match interests | Deniz (loader), İbrahim (interests) |
-| Q-14a | Store opening hours per season? | Many museums have summer and winter hours (Topkapı closes earlier in winter). The demo is in December, but users can plan any date, and the switch dates change from year to year | `valid_from`/`valid_to` on hours rows; collect the winter 2026–27 hours now; rows without dates apply all year | Deniz, Mustafa |
-| Q-14b | Store the last entry time? | Ticket offices close 45–60 minutes before the museum. A 45-minute visit planned at 16:10 at a place that closes at 17:00 passes "the visit ends before closing", but the visitor cannot get in | Optional `last_entry_minute`, filled at least for the verified top 100 | Deniz, Mustafa |
-| Q-15 | Store each fee in the currency it is published in? | Ministry museums publish foreign-visitor prices in euros (e.g. Galata Tower €30), National Palaces in lira; a euro price converted once goes stale as the exchange rate moves | `amount` + `currency` (`TRY`/`EUR`); the API converts with one rate from the settings; route costs stay in lira | Deniz, Mustafa |
+| Q-13b | When a place has several types, which one becomes the main category? (Deniz's review) | The main category sets the default visit time, fee and hours, so the loader needs one fixed order | Most specific first: `palace`, `place_of_worship`, `museum`, `market`, `park`, `viewpoint`, `historic`, `attraction` (Topkapı → palace with museum as extra; Ayasofya → place_of_worship with historic as extra) | İbrahim |
+| Q-14a | Store opening hours per season? | Many museums have summer and winter hours (Topkapı closes earlier in winter). The demo is in December, but users can plan any date, and the switch dates change from year to year | `valid_from`/`valid_to` on hours rows; collect the winter 2026–27 hours now; rows without dates apply all year (Deniz: OK, 1 Nov) | Mustafa |
+| Q-14b | Store the last entry time? | Ticket offices close 45–60 minutes before the museum. A 45-minute visit planned at 16:10 at a place that closes at 17:00 passes "the visit ends before closing", but the visitor cannot get in | Optional `last_entry_minute`, filled when the official page states it (Deniz: OK, 1 Nov) | Mustafa |
+| Q-15 | Store each fee in the currency it is published in? | Ministry museums publish foreign-visitor prices in euros (e.g. Galata Tower €30), National Palaces in lira; a euro price converted once goes stale as the exchange rate moves | `amount` + `currency` (`TRY`/`EUR`); the API converts with one rate from the settings; route costs stay in lira (Deniz: OK, 1 Nov) | Mustafa |
 
 ## 7. Not modelled on purpose, and later
 
@@ -619,9 +625,9 @@ are new in v0.4, and their proposals are already in the tables above.
 
 ## 8. Next steps
 
-1. Team answers the open questions on the PR (target: Tue 3 Nov). Deniz sends the category
-   defaults for the seed data.
-2. Celil writes the tests first: the 108 checks become pytest integration tests. Then come the
+1. Mustafa and Hikmet answer their questions, and İbrahim confirms Q-13b, on the PR (target:
+   Tue 3 Nov). Deniz sends the category defaults for the seed data.
+2. Celil writes the tests first: the 110 checks become pytest integration tests. Then come the
    SQLAlchemy models (GeoAlchemy2 for the geography columns, one new dependency) and migration
    `0002` (`btree_gist`, tables, the `updated_at` trigger, category seed data), in this same PR.
 3. The final diagram and a data dictionary in the course format (Week 5, slide 15) go into the
@@ -635,3 +641,4 @@ are new in v0.4, and their proposals are already in the tables above.
 | 0.2 | 31 Oct 2026 | Deniz's proposal after a review with Gemini (shared as a PDF diagram): category codes from OSM tags; `wikidata_sitelinks`, `description`, `name_en` on places; Wikidata ID unique among active places; `synthetic` fee status; hours past midnight in one row; `checked_at` dates; `routes.visitor_type` and `routes.constraints`; budget levels economy/mid_range/high; `fetched_at` and `created_at` timestamps; `timeout` outcome |
 | 0.3 | 31 Oct 2026 | Deniz's v0.2 merged into this document (Celil, with Claude). Kept `sort_order`, `address`, `website` and the `created_at` convention from v0.1; added the fee lookup order and questions Q-11, Q-12. The diagram shows every column and note of Deniz's v0.2 diagram. After a full review: timestamp rule made explicit, `users.updated_at`, unique opening intervals, accommodation rule relaxed, `visitor_type` default, delete rules for interests and LLM log, index list; schema checked in PostGIS (§3.6); open questions explained with a "why it matters" column |
 | 0.4 | 1 Nov 2026 | Second full review (Celil, with Claude) against the charter's edit types, the plan's data rules, real Istanbul data and every route flow. New questions Q-13 (extra categories), Q-14a/b (seasonal hours, last entry) and Q-15 (fee currency), drawn into the schema as proposals. The opening-hours overlap rule replaces the unique key. New CHECKs: coordinates inside Istanbul, `http(s)` links only, text limits, non-negative numbers, paired columns, JSON shapes. Also new: one stop per place per route, `routes.version` (optimistic locking), `updated_at` set by a trigger, the draft cleanup index, indexes on `llm_calls` and `travel_times`. Documented: edit types and JSON shapes, loader rules, local time and weekday rules, security and personal data, tested example queries; 108 checks in PostGIS |
+| 0.5 | 1 Nov 2026 | Answers recorded (Celil, with Claude): Deniz (Q-12, Q-13; OK on Q-09a, Q-14a, Q-14b, Q-15, with last entry filled only when the official page states it) and İbrahim (Q-01, Q-07a–c, Q-08, Q-10, Q-11, Q-13). From İbrahim's review: `rate_limited` LLM outcome, token counts explicitly optional. New Q-13b (main category order, from Deniz's review). Answered and open questions in one table each; 110 checks |
