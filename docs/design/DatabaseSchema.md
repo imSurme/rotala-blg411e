@@ -2,12 +2,16 @@
 
 | | |
 |---|---|
-| **Status** | v1.1 (1 Nov 2026): agreed by the team (§6); SQLAlchemy models, migration `0002` and pytest tests added in this PR. Category default values follow in a small data migration once Deniz sends them. |
+| **Status** | v1.2 (2 Nov 2026): agreed by the team (§6) and implemented (SQLAlchemy models, migration `0002`, pytest tests). v1.2 adds the category default values (§3.1, migration `0003`) for Deniz to confirm. |
 | **Owner** | Celil Aslan (WBS-2.1 schema and migrations) |
 | **Reviewers** | Deniz (place data, §3.1), Mustafa (validation needs, travel times), İbrahim (trip request, edits and interests, LLM log), Hikmet (what the screens show) |
 | **Based on** | `docs/Charter.md` (§3 scope, edit types, out of scope), `docs/ProjectPlan.md` (§1.1 data constraints, T-01–T-14, D-01, NFR table, R-07, R-08), Customer Meeting 1 (R3, R4), Week 5 slides (data model, data dictionary) |
-| **Prepared with** | v0.1 drafted with Claude (Celil); v0.2 proposed by Deniz after a review with Gemini (diagram shared as a PDF); v0.3 merges both (Celil, with Claude); v0.4 is a second full review (Celil, with Claude). Every decision is open to the team |
+| **Prepared with** | v0.1 drafted with Claude (Celil); v0.2 proposed by Deniz after a review with Gemini (diagram shared as a PDF); v0.3 merges both (Celil, with Claude); v0.4 is a second full review (Celil, with Claude); the v1.2 category defaults were proposed by Claude (Celil). Every decision is open to the team |
 
+> **New in v1.2.** The eight categories get their default values: visit time, fee and opening
+> hours, each with its reason, and the rule for how the loader uses them (§3.1). Migration `0003`
+> inserts them. Deniz confirms the values.
+>
 > **New in v1.1.** The schema is now code: SQLAlchemy models (`backend/app/models/`), migration
 > `0002` and the checks of §3.6 as pytest tests that run in CI. Writing the tests caught one bug in
 > the fee query of §3.7 (b): the exchange rate must be cast to `numeric`.
@@ -62,7 +66,7 @@ erDiagram
         text name_tr
         smallint default_visit_minutes
         numeric default_fee_try "null = unknown, 0 = free"
-        text default_opening_hours "OSM syntax, e.g. 24/7, expanded into place_opening_hours rows at load"
+        text default_opening_hours "OSM syntax, e.g. Tu-Su 10:00-17:00, expanded into place_opening_hours rows at load"
     }
     places {
         bigint id PK
@@ -201,8 +205,8 @@ notation (Week 5 slides 9–11); we redraw this picture in that notation there.
 
 ### 3.1 Place data (Deniz's pipeline fills these; the app reads them)
 
-**`categories`**: the fixed list of place types. Migration `0002` inserts the eight rows, with the
-default values Deniz provides; changing them later is a small data change, never a schema change.
+**`categories`**: the fixed list of place types. Migration `0003` inserts the eight rows (values
+below); changing a value later is a new data migration, never a schema change.
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
@@ -210,12 +214,40 @@ default values Deniz provides; changing them later is a small data change, never
 | `name_en`, `name_tr` | text | not null | Labels for the UI |
 | `default_visit_minutes` | smallint | not null, > 0 | Used when a place has no visit time of its own (daily-load check) |
 | `default_fee_try` | numeric(10,2) | null or ≥ 0 | Fee when a place has none; `0` = free (e.g. parks), null = unknown |
-| `default_opening_hours` | text | null | Default hours in OSM syntax, e.g. `24/7` for parks; the loader expands them into `place_opening_hours` rows (R-07 mitigation) |
+| `default_opening_hours` | text | null | Default hours in OSM syntax, e.g. `Tu-Su 10:00-17:00` for museums; the loader expands them into `place_opening_hours` rows (R-07 mitigation); null = unknown |
 | `sort_order` | smallint | not null | Order in the interest picker |
 
 Codes (v0.2, follow the OSM tags in Deniz's data): `museum`, `palace`, `historic`,
 `place_of_worship`, `viewpoint`, `park`, `market`, `attraction`. The list is final once İbrahim
 confirms that these are also the interests users choose from (Q-01).
+
+**Default values (v1.2).** Proposed by Claude for Celil, from the published hours of well-known
+places (checked 2 Nov 2026); Deniz confirms them. A default may make a plan more careful, never
+more optimistic: the hours are a window that nearly every place of the category is open in, and
+the fee is `0` only where entry is free by nature. A category whose places share no such window
+or price gets null (unknown). Visit times are typical lengths, rounded up so that a day is not
+overfilled; big places such as Topkapı or the Grand Bazaar get their own `visit_minutes`.
+
+| Code | Labels (EN / TR) | Visit | Fee (TRY) | Hours | Why |
+|---|---|---|---|---|---|
+| `museum` | Museums / Müzeler | 90 min | unknown | `Tu-Su 10:00-17:00` | Most museums close on Monday (Istanbul Modern, Pera, Sakıp Sabancı), and private museums open at 10:00. Prices run from free to tens of euros, so there is no single fee |
+| `palace` | Palaces / Saraylar | 120 min | unknown | `Tu-Su 09:00-17:00` | The National Palaces close on Monday, and Dolmabahçe sells its last ticket at 17:00. Topkapı (closed Tuesday) and Yıldız (closed Wednesday) need their own hours |
+| `historic` | Historic sites / Tarihi yerler | 30 min | unknown | `Mo-Su 09:00-17:00` | Monuments, walls and gates are always open; the paid cisterns and towers open daily in the daytime. Free monuments and paid cisterns share no fee |
+| `place_of_worship` | Places of worship / İbadet yerleri | 30 min | 0 | `Mo-Su 09:00-17:00` | Fixed hours with a warning, as the charter says; prayer-time closures are out of scope (§7). Entry is free; Hagia Sophia's fee for foreign visitors is its own `place_fees` row |
+| `viewpoint` | Viewpoints / Seyir noktaları | 30 min | 0 | `Mo-Su 09:00-22:00` | Many are inside parks and groves, so they get the park hours; public and free |
+| `park` | Parks and gardens / Parklar ve bahçeler | 60 min | 0 | `Mo-Su 09:00-22:00` | Gates close at night (Gülhane at 22:00), so not `24/7` as in the R-07 example; some groves open at 09:00. Free for pedestrians |
+| `market` | Markets and bazaars / Çarşılar ve pazarlar | 60 min | 0 | unknown | Weekly street markets open one day a week, the Grand Bazaar closes on Sunday and malls open daily: no common window. Walking in is free |
+| `attraction` | Other attractions / Diğer gezilecek yerler | 60 min | unknown | unknown | Zoos, aquariums, theme parks, galleries and towers have no common hours or price |
+
+`sort_order` is 10 to 80 in the order of this table; the gaps leave room for a new category, and
+the order of the interest picker can change with a data migration.
+
+**How the loader uses the defaults.** A place's own data always wins. A place without hours of its
+own gets rows from `default_opening_hours` (all year, no dates) and `hours_status = 'default'`;
+when the default is null it gets no rows and `hours_status = 'unknown'`. A place without fees gets
+`fee_status = 'default'` (the fee lookup below falls back to `default_fee_try`), or `unknown` when
+that is null. A null `visit_minutes` means the category default. The UI shows "check opening hours"
+for `default` and `unknown` hours alike (R-07), so a default never hides the warning.
 
 **`places`**: one row per place in Istanbul.
 
@@ -442,7 +474,8 @@ A rejection counts only if the error names the intended constraint, so a typo ca
 "rejected". Two checks are negative controls that must fail. The checks now run as pytest
 integration tests in CI on PostgreSQL 17 + PostGIS 3.6 (`tests/integration/backend/test_schema_rules.py`
 and `test_schema_queries.py`). A further test checks that the database built by the migrations
-matches the SQLAlchemy models (`test_schema_matches_models.py`).
+matches the SQLAlchemy models (`test_schema_matches_models.py`), and `test_category_defaults.py`
+checks the eight category rows of migration `0003`.
 
 ### 3.7 Example queries (tested)
 
@@ -569,7 +602,7 @@ shows this. Places in `required_place_ids` are added to the result.
 
 | Who | Uses | Needs to agree on |
 |---|---|---|
-| Deniz | Loads `places`, `place_extra_categories`, `place_opening_hours` (with seasons and last entry), `place_fees` (with currency); gives the category defaults for migration `0002`; follows the loader rules in §3.1 | Answered |
+| Deniz | Loads `places`, `place_extra_categories`, `place_opening_hours` (with seasons and last entry), `place_fees` (with currency); follows the loader rules and the use of the category defaults in §3.1 | Category defaults (§3.1, v1.2) |
 | Mustafa | Hours rule of §3.1 (open, closed, unknown), fees in lira via the configured rate, visit minutes; reads and writes `travel_times`; writes `routes.warnings` as codes | Answered |
 | İbrahim | Route schema (WBS-4.1) uses the `route_stops` fields; edit parser writes `routes.constraints` (keys in §3.3, including `required_place_ids`); writes `llm_calls`; the accommodation never goes into a prompt | Answered |
 | Hikmet | Route view shows stops, costs, explanations and warnings (codes → text); sends the route `version` back with every edit and reloads on 409; shows place text as plain text | How drafts appear in the UI (Q-08, no schema change) |
@@ -617,7 +650,8 @@ None. Hikmet's view on how draft routes appear in the UI (Q-08) goes into the UI
   museums open at 13:00 and most National Palaces stay closed. No holiday falls on the demo days
   (26–28 Dec). Temporary closures are handled by setting `is_active = false`. Later: a
   `place_closures` table (place, date, hours).
-- **Mosque prayer times.** Out of scope in the charter: fixed hours with a warning.
+- **Mosque prayer times.** Out of scope in the charter: fixed hours with a warning (the category
+  default, §3.1).
 - **Public transport and ferries.** Stretch goal T-13; travel modes are walking and driving.
 - **Child, student and museum-card prices.** The museum card is R5 (below).
 - **Price changes during the year.** `checked_at` shows how old a fee is; the top 100 are
@@ -639,12 +673,11 @@ None. Hikmet's view on how draft routes appear in the UI (Q-08) goes into the UI
 
 ## 8. Next steps
 
-1. Deniz sends the category defaults for the seed data. Hikmet decides how draft routes appear
-   in the UI (Q-08) for the UI Spec Lite.
-2. Done in this PR: tests first (the checks of §3.6 as pytest tests), then the SQLAlchemy models
+1. Hikmet decides how draft routes appear in the UI (Q-08) for the UI Spec Lite.
+2. Done in v1.1: tests first (the checks of §3.6 as pytest tests), then the SQLAlchemy models
    (GeoAlchemy2 for the geography columns, one new dependency) and migration `0002` (`btree_gist`,
-   tables, the `updated_at` trigger). The category rows follow in migration `0003` with Deniz's
-   default values.
+   tables, the `updated_at` trigger). Done in v1.2: the category rows in migration `0003`, with
+   the default values of §3.1 (Deniz confirms them).
 3. The final diagram and a data dictionary in the course format (Week 5, slide 15) go into the
    Requirements Analysis (due Sun 29 Nov).
 
@@ -659,3 +692,4 @@ None. Hikmet's view on how draft routes appear in the UI (Q-08) goes into the UI
 | 0.5 | 1 Nov 2026 | Answers recorded (Celil, with Claude): Deniz (Q-12, Q-13; OK on Q-09a, Q-14a, Q-14b, Q-15, with last entry filled only when the official page states it) and İbrahim (Q-01, Q-07a–c, Q-08, Q-10, Q-11, Q-13). From İbrahim's review: `rate_limited` LLM outcome, token counts explicitly optional. New Q-13b (main category order, from Deniz's review). Answered and open questions in one table each; 110 checks |
 | 1.0 | 1 Nov 2026 | Mustafa's answers recorded (Q-09a, Q-09b, Q-14a, Q-14b, Q-15), so every question that affects the schema is answered; Q-08 and Q-13b moved to Answered. Straight-line travel times documented as temporary, with a warning code (Q-09b). Agreed version (Celil, with Claude) |
 | 1.1 | 1 Nov 2026 | Schema implemented (Celil, with Claude): SQLAlchemy models, migration `0002`, the checks of §3.6 as pytest tests (rules, example queries, models match migrations). Fee query of §3.7 (b): exchange rate cast to `numeric`, found by the tests |
+| 1.2 | 2 Nov 2026 | Category default values (§3.1) proposed by Claude for Celil, for Deniz to confirm: visit times, fees and hours with the reason for each, and how the loader uses them. Migration `0003` inserts the eight rows; tests for the rows and for two more category rules (visit time, fee) |

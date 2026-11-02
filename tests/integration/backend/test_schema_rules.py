@@ -25,18 +25,10 @@ def conn(engine: Engine) -> Iterator[Connection]:
 
 @pytest.fixture
 def ids(conn: Connection) -> dict[str, Any]:
-    """Seed: five categories, one place, one user, one draft route with a visit and a meal."""
-    conn.execute(
-        text(
-            "INSERT INTO categories (code, name_en, name_tr, default_visit_minutes,"
-            " default_fee_try, default_opening_hours, sort_order) VALUES"
-            " ('museum', 'Museum', 'Müze', 90, NULL, NULL, 1),"
-            " ('park', 'Park', 'Park', 45, 0, '24/7', 2),"
-            " ('palace', 'Palace', 'Saray', 120, NULL, NULL, 3),"
-            " ('historic', 'Historic site', 'Tarihi yer', 60, NULL, NULL, 4),"
-            " ('viewpoint', 'Viewpoint', 'Seyir noktası', 45, NULL, NULL, 5)"
-        )
-    )
+    """Seed: one place, one user, one draft route with a visit and a meal.
+
+    The categories are the eight rows of migration 0003.
+    """
     place = conn.execute(
         text(
             "INSERT INTO places (osm_type, osm_id, wikidata_id, name, category_code, location,"
@@ -101,6 +93,16 @@ REJECTED = [
         "category code with capitals",
         "ck_categories_code_format",
         "INSERT INTO categories VALUES ('Museum2', 'x', 'x', 10, NULL, NULL, 9)",
+    ),
+    (
+        "category visit time of zero",
+        "ck_categories_visit_positive",
+        "INSERT INTO categories VALUES ('zoo', 'x', 'x', 0, NULL, NULL, 90)",
+    ),
+    (
+        "negative category fee",
+        "ck_categories_fee_not_negative",
+        "INSERT INTO categories VALUES ('zoo', 'x', 'x', 10, -1, NULL, 90)",
     ),
     (
         "same osm_type + osm_id again",
