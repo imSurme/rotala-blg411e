@@ -35,7 +35,7 @@ database, so your local data is never touched.
 
 | Path | Contents |
 |---|---|
-| `backend/app/` | FastAPI app: `api/routes/` (endpoints), `core/` (settings), `db/` (engine, sessions), `models/` (ORM) |
+| `backend/app/` | FastAPI app: `api/routes/` (endpoints), `core/` (settings), `db/` (engine, sessions), `models/` (ORM, the database tables), `schemas/` (Pydantic data shapes for the API, the LLM and the route engine; no logic) |
 | `backend/migrations/` | Database migrations (Alembic) |
 | `data/` | Data pipeline: `scripts/`, `manual/` corrections, `processed/` exports. Tests for the scripts go to `tests/unit/data/` and import from the `data.scripts` package, e.g. `from data.scripts.<script_name> import ...` |
 | `frontend/` | React (Vite) app |
@@ -73,12 +73,19 @@ Keep branches short-lived (a few days). Before asking for a review, update the b
   AI-generated code, also check that the libraries and APIs it uses really exist.
 - Every review comment gets a reply saying what changed. Resolve a conversation only after the
   fix, or after replying with reasoning when we disagree.
-- Merge: **Squash and merge** for code PRs; **Create a merge commit** for document PRs (keeps
-  the reviewed revision history).
+- Merge: **Create a merge commit** for every PR, code and documents. Each commit stays on `main`
+  with its author, and the commits that document releases point to stay in `main`'s history. Do
+  not use squash or rebase merging.
+- After the merge, delete the branch on GitHub (except `docs/...` branches, which releases point
+  to) and locally with `git branch -d <branch>`; start new work on a new branch from `main`.
 
 ## 6. Database migrations
 
-- One migration per PR, created with `--autogenerate` and then **read and edited by hand**.
+- One migration per PR, created with `--autogenerate` and then **read and edited by hand**
+  (`env.py` writes the GeoAlchemy2 import for PostGIS columns). A migration may also be frozen
+  SQL compiled from the models, as `0002` is.
+- Either way, the models and the migrations must agree: `test_schema_matches_models.py` fails when
+  they differ, for example when a model changed without a new migration.
 - Never edit a migration that is already on `main`; add a new one.
 - If someone merged a migration before you, re-point yours (`down_revision`) to theirs. The test
   `test_migration_history_has_a_single_head` fails until you do.
