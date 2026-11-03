@@ -53,6 +53,7 @@ Rotala sessions only, as asked in the course announcement of 2 Nov. All my AI wo
 | S7 | 2026-10-31 – 11-02 | Rotala repository work | Project | WBS-10.1 (#5), WBS-2.1 (#6, #13), reviews of #11 and #12, `chore/pytest-data-path` | 82 | 176 | 281,134 | 22,119,443 | 111,640 | 3.33M | Metered, lower bound: the part before the chat's summary and one reply are not on record |
 | S8 | 2026-11-02 | Inbox sync and usage tracking | Mixed: course material sync + Requirements Spec template analysis, tracker update | Requirements Spec preparation | 25 | 54 | 117,475 | 4,054,120 | 15,287 | 0.72M | Metered |
 | S9 | 2026-11-03 | AI token reporting setup | Project | This section; check of local logs with ccusage | _fill in_ | | | | | | Metered |
-| S10 | 2026-11-04 | Course overview and repository setup (Claude Code) | Mixed: course folder overview + Rotala repository | Claude Code setup (`chore/claude-md`), #13 update | _fill in_ | | | | | | Metered (ccusage) |
+| S10 | 2026-11-04 | Course overview and repository setup (Claude Code, Opus 5.5) | Mixed: course folder overview + Rotala repository | Claude Code setup (`chore/claude-md`), #13 follow-up (Q-16), repository checks with gh | – | 222 | 314,661 | 24,664,112 | 79,143 | 3.49M | Metered (ccusage), lower bound: measured before the session ended |
+| S11 | 2026-11-04 | Three headless test sessions (Claude Code, Haiku 5.5) | Project | Check that CLAUDE.md, CLAUDE.local.md, the push deny rule and the format hook work (S10) | 3 | 12 | 54,526 | 216,825 | 1,743 | 0.14M | Metered (ccusage) |
 
 From S9 on, every Rotala chat is measured at its end with `/explain-usage`, and course work is kept in separate chats.
