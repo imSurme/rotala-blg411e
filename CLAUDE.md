@@ -3,7 +3,7 @@
 Shared agent rules live in AGENTS.md. This file imports them explicitly so they also load
 when Claude-specific project or local instructions are present. Change shared rules in
 AGENTS.md, not here. Claude Code can also load AGENTS.md directly; see the
-[instruction-loading rules](https://code.claude.com/docs/en/memory#agentsmd).
+[instruction-loading rules](https://code.claude.com/docs/en/memory#agents-md).
 
 @AGENTS.md
 
