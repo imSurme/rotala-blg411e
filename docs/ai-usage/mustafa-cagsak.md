@@ -1,0 +1,7 @@
+# AI Usage Log – Mustafa Çağşak
+
+| Date | WBS / PR | Agent | Task | Effort (AI / review) | Errors | Detected by | Fix |
+|---|---|---|---|---|---|---|---|
+| 2026-11-01 | WBS-2.1 / #6 | Claude Code | Draft my answers to the schema questions Q-09a, Q-09b, Q-14a, Q-14b, Q-15 from the validator's side | AI: part of one session (token count not shown) / review: included in the 30 min below | Style or project convention violation: the first draft was one long comment with warning-code names the validator does not have yet; the team answers each question in a short "OK" plus one sentence | review | Rewritten as short answers without fixed code names, posted as one comment |
+| 2026-11-01 | WBS-4.1 / #12 | Claude Code | Decide the `Route` format with me (nested days, explicit positions, max 15 stops per day, warning codes, time order), then tests first (`tests/unit/backend/test_route.py`, 84 tests) and the `Route` model (`backend/app/schemas/route.py`) | AI: part of one session (token count not shown) / review: 30 min | Missing or wrong test: the test for a null `total_cost_try` expected the wrong Pydantic error text | running the code | Expected text corrected; then each of the 20 rules in the model was broken on purpose and a test failed every time |
+| 2026-11-01 | WBS-4.1 / #12 | Claude Code | (same task) | – | Style or project convention violation: one test signature was longer than 100 characters (ruff `E501`) | running the code (ruff check) | Reformatted with `ruff format` |

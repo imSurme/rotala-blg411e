@@ -1,0 +1,7 @@
+# AI Usage Log – İbrahim Mert Sürme
+
+| Date | WBS / PR | Agent | Task | Effort (AI / review) | Errors | Detected by | Fix |
+|---|---|---|---|---|---|---|---|
+| 2026-11-01 | WBS-4.1 / #12 | Claude Code | Tests first, then the `LLMRoute` Pydantic schema (`backend/app/schemas/llm_route.py`) and 27 unit tests (`tests/unit/backend/test_llm_route.py`) | AI: ~12.5k output + 2.1M cached input tokens, ≈ $0.78 / review: 15 min | Missing or wrong test: the first test version matched error text with `pytest.raises(match=...)`; Pydantic error text also contains the input data, so tests such as `match="10"` could pass for the wrong reason | review | Tests now check each error's location and message; each validation rule was broken on purpose to confirm its test fails |
+| 2026-11-01 | WBS-4.1 / #12 | Claude Code | Fix the two review comments from Mustafa | AI: ~5.5k output + 1.8M cached input tokens, $0.53 / review: 5 min | Style or project convention violation: `day_number` was a plain `int`, so `"1"` and `1.0` were accepted, while `place_id` and every integer in `Route` are strict | review (Mustafa) | `day_number` is now `StrictInt`, with tests |
+| 2026-11-01 | WBS-4.1 / #12 | Claude Code | (same task) | – | Requirement mismatch: no limit on stops per day, while `Route` allows at most 15, so an over-long LLM answer would only fail in the route engine | review (Mustafa) | Same limit (`MAX_STOPS_PER_DAY = 15`) in `LLMRoute`, with tests and a test that keeps it equal to `Route`'s |

@@ -1,0 +1,38 @@
+name: Bug
+description: Something that does not work as specified.
+title: "[Bug] "
+labels: ["bug"]
+projects: ["imSurme/1"]
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      description: Error messages, logs or screenshots. Remove tokens, passwords and personal data first.
+    validations:
+      required: true
+  - type: dropdown
+    id: environment
+    attributes:
+      label: Where
+      options:
+        - Local (docker compose)
+        - CI
+        - Staging / Render
+    validations:
+      required: true
