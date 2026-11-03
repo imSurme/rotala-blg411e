@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | v1.2 (2 Nov 2026): agreed by the team (§6) and implemented (SQLAlchemy models, migration `0002`, pytest tests). v1.2 adds the category default values (§3.1, migration `0003`) for Deniz to confirm. |
+| **Status** | v1.3 (4 Nov 2026): agreed by the team (§6) and implemented (SQLAlchemy models, migrations `0002` and `0003`, pytest tests). The category default values of v1.2 (§3.1) are confirmed by Deniz (Q-16). |
 | **Owner** | Celil Aslan (WBS-2.1 schema and migrations) |
 | **Reviewers** | Deniz (place data, §3.1), Mustafa (validation needs, travel times), İbrahim (trip request, edits and interests, LLM log), Hikmet (what the screens show) |
 | **Based on** | `docs/Charter.md` (§3 scope, edit types, out of scope), `docs/ProjectPlan.md` (§1.1 data constraints, T-01–T-14, D-01, NFR table, R-07, R-08), Customer Meeting 1 (R3, R4), Week 5 slides (data model, data dictionary) |
@@ -10,7 +10,7 @@
 
 > **New in v1.2.** The eight categories get their default values: visit time, fee and opening
 > hours, each with its reason, and the rule for how the loader uses them (§3.1). Migration `0003`
-> inserts them. Deniz confirms the values.
+> inserts them. Deniz confirmed the values in the review of #13 (Q-16).
 >
 > **New in v1.1.** The schema is now code: SQLAlchemy models (`backend/app/models/`), migration
 > `0002` and the checks of §3.6 as pytest tests that run in CI. Writing the tests caught one bug in
@@ -222,7 +222,7 @@ Codes (v0.2, follow the OSM tags in Deniz's data): `museum`, `palace`, `historic
 confirms that these are also the interests users choose from (Q-01).
 
 **Default values (v1.2).** Proposed by Claude for Celil, from the published hours of well-known
-places (checked 2 Nov 2026); Deniz confirms them. A default may make a plan more careful, never
+places (checked 2 Nov 2026); Deniz confirmed them (Q-16). A default may make a plan more careful, never
 more optimistic: the hours are a window that nearly every place of the category is open in, and
 the fee is `0` only where entry is free by nature. A category whose places share no such window
 or price gets null (unknown). Visit times are typical lengths, rounded up so that a day is not
@@ -602,7 +602,7 @@ shows this. Places in `required_place_ids` are added to the result.
 
 | Who | Uses | Needs to agree on |
 |---|---|---|
-| Deniz | Loads `places`, `place_extra_categories`, `place_opening_hours` (with seasons and last entry), `place_fees` (with currency); follows the loader rules and the use of the category defaults in §3.1 | Category defaults (§3.1, v1.2) |
+| Deniz | Loads `places`, `place_extra_categories`, `place_opening_hours` (with seasons and last entry), `place_fees` (with currency); follows the loader rules and the use of the category defaults in §3.1 | Answered |
 | Mustafa | Hours rule of §3.1 (open, closed, unknown), fees in lira via the configured rate, visit minutes; reads and writes `travel_times`; writes `routes.warnings` as codes | Answered |
 | İbrahim | Route schema (WBS-4.1) uses the `route_stops` fields; edit parser writes `routes.constraints` (keys in §3.3, including `required_place_ids`); writes `llm_calls`; the accommodation never goes into a prompt | Answered |
 | Hikmet | Route view shows stops, costs, explanations and warnings (codes → text); sends the route `version` back with every edit and reloads on 409; shows place text as plain text | How drafts appear in the UI (Q-08, no schema change) |
@@ -637,6 +637,7 @@ listed with a proposal, and the team answers on the PR ("OK" is enough if you ag
 | Q-14a | Store opening hours per season? | Yes: `valid_from`/`valid_to` on hours rows; only rows valid on the stop's date are used, and no row for that date means unknown (warning), not closed | Mustafa, Deniz, 1 Nov |
 | Q-14b | Store the last entry time? | Yes, optional `last_entry_minute`, filled when the official page states it; when set, the arrival must be at or before it | Mustafa, Deniz, 1 Nov |
 | Q-15 | Store each fee in the currency it is published in? | Yes: `amount` + `currency`; converted once with `EUR_TRY_RATE` into `route_stops.cost_try`, so costs and the budget check stay in lira; a missing fee stays null (unknown + warning), never 0 | Mustafa, Deniz, 1 Nov |
+| Q-16 | Default visit time, fee and opening hours of each category? | As in §3.1: never more optimistic than a real place of the category, null (unknown) where places share no window or price. Confirmed value by value in the review of #13, including the park and viewpoint hours instead of `24/7` and the Tuesday–Sunday windows of museums and palaces | Deniz, 3 Nov |
 
 ### Open
 
@@ -677,7 +678,7 @@ None. Hikmet's view on how draft routes appear in the UI (Q-08) goes into the UI
 2. Done in v1.1: tests first (the checks of §3.6 as pytest tests), then the SQLAlchemy models
    (GeoAlchemy2 for the geography columns, one new dependency) and migration `0002` (`btree_gist`,
    tables, the `updated_at` trigger). Done in v1.2: the category rows in migration `0003`, with
-   the default values of §3.1 (Deniz confirms them).
+   the default values of §3.1 (confirmed by Deniz, Q-16).
 3. The final diagram and a data dictionary in the course format (Week 5, slide 15) go into the
    Requirements Analysis (due Sun 29 Nov).
 
@@ -693,3 +694,4 @@ None. Hikmet's view on how draft routes appear in the UI (Q-08) goes into the UI
 | 1.0 | 1 Nov 2026 | Mustafa's answers recorded (Q-09a, Q-09b, Q-14a, Q-14b, Q-15), so every question that affects the schema is answered; Q-08 and Q-13b moved to Answered. Straight-line travel times documented as temporary, with a warning code (Q-09b). Agreed version (Celil, with Claude) |
 | 1.1 | 1 Nov 2026 | Schema implemented (Celil, with Claude): SQLAlchemy models, migration `0002`, the checks of §3.6 as pytest tests (rules, example queries, models match migrations). Fee query of §3.7 (b): exchange rate cast to `numeric`, found by the tests |
 | 1.2 | 2 Nov 2026 | Category default values (§3.1) proposed by Claude for Celil, for Deniz to confirm: visit times, fees and hours with the reason for each, and how the loader uses them. Migration `0003` inserts the eight rows; tests for the rows and for two more category rules (visit time, fee) |
+| 1.3 | 4 Nov 2026 | Deniz's confirmation of the category defaults (review of #13, 3 Nov) recorded as Q-16 (Celil, with Claude). No value changed |

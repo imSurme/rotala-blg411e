@@ -30,6 +30,7 @@
 | 2026-11-02 | WBS-2.1 / #13 | Claude | Propose default values for the eight categories (visit time, fee, opening hours) from the published hours of well-known places (web search); tests first, then migration 0003; DatabaseSchema.md v1.2 | AI: ~45 min / review: _fill in_ | Requirement mismatch: the first draft left the hours of places of worship empty (unknown), against the charter's "fixed hours with a warning" | review (Claude's re-read of the charter before writing the migration) | Default `Mo-Su 09:00-17:00`; the UI warning stays |
 | 2026-11-02 | WBS-2.1 / #13 | Claude | (same task) | – | Requirement mismatch: DatabaseSchema.md v1.1 (#6) said in §3.1 and §5 that migration 0002 inserts the category rows, while 0002 only creates the tables and §8 named 0003 | review (Claude's re-read of the document) | Corrected in v1.2 |
 | 2026-11-02 | WBS-2.1 / #13 | Claude | (same task) | – | Style or project convention violation: the PR descriptions drafted for #6 and #13 left out the checklist of the PR template | review (Claude's check of the repository after #13 was opened) | Checklist added to the description of #13; #6 is already merged, so it is recorded here |
+| 2026-11-04 | WBS-2.1 / #13 | Claude (Claude Code) | Check what still blocks #13; record Deniz's confirmation of the category defaults (DatabaseSchema.md v1.3, Q-16); update the branch with main | AI: session S10 / review: _fill in_ | Requirement mismatch: without access to GitHub, Claude assumed Deniz had not replied and wrote "no reply" into Q-16 as a fact; Deniz had approved #13 on 3 Nov | review (Celil remembered the approval) | Installed gh, read the review, rewrote Q-16 from it; the wrong commit was never pushed |
 
 ## Token usage per session
 
@@ -50,5 +51,6 @@ Rotala sessions only, as asked in the course announcement of 2 Nov. All my AI wo
 | S7 | 2026-10-31 – 11-02 | Rotala repository work | Project | WBS-10.1 (#5), WBS-2.1 (#6, #13), reviews of #11 and #12, `chore/pytest-data-path` | 82 | 176 | 281,134 | 22,119,443 | 111,640 | 3.33M | Metered, lower bound: the part before the chat's summary and one reply are not on record |
 | S8 | 2026-11-02 | Inbox sync and usage tracking | Mixed: course material sync + Requirements Spec template analysis, tracker update | Requirements Spec preparation | 25 | 54 | 117,475 | 4,054,120 | 15,287 | 0.72M | Metered |
 | S9 | 2026-11-03 | AI token reporting setup | Project | This section; check of local logs with ccusage | _fill in_ | | | | | | Metered |
+| S10 | 2026-11-04 | Course overview and repository setup (Claude Code) | Mixed: course folder overview + Rotala repository | Claude Code setup (`chore/claude-md`), #13 update | _fill in_ | | | | | | Metered (ccusage) |
 
 From S9 on, every Rotala chat is measured at its end with `/explain-usage`, and course work is kept in separate chats.
