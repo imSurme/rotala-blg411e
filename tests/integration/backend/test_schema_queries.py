@@ -95,13 +95,10 @@ def data(conn: Connection) -> dict[str, Any]:
     def run(sql: str, **params: Any) -> Any:
         return conn.execute(text(sql), params)
 
-    run(
-        "INSERT INTO categories (code, name_en, name_tr, default_visit_minutes, default_fee_try,"
-        " sort_order) VALUES ('museum', 'Museum', 'Müze', 90, NULL, 1),"
-        " ('park', 'Park', 'Park', 45, 0, 2), ('palace', 'Palace', 'Saray', 120, NULL, 3),"
-        " ('historic', 'Historic site', 'Tarihi yer', 60, NULL, 4),"
-        " ('viewpoint', 'Viewpoint', 'Seyir noktası', 45, NULL, 5)"
-    )
+    # The categories come from migration 0003. The fee tests need one free and one unknown default,
+    # so they are set here: a later change to the real defaults must not break these tests.
+    run("UPDATE categories SET default_fee_try = 0 WHERE code = 'park'")
+    run("UPDATE categories SET default_fee_try = NULL WHERE code = 'viewpoint'")
     ids: dict[str, Any] = {}
     for name, (osm_type, osm_id), category, lon, lat, popularity, status, active in PLACES:
         ids[name] = run(
