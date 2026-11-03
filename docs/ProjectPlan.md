@@ -11,7 +11,7 @@
 | **Group members** | Deniz İnan Doğan — 150220115, İbrahim Mert Sürme — 150220052, Celil Aslan — 150210703, Mustafa Çağşak — 150220060, Hikmet Gültekin — 150220321 |
 | **Instructor** | Prof. Dr. Tolga Ovatman, Assoc. Prof. Dr. Ayşe Tosun |
 | **Submission date** | 2026-10-25 |
-| **Document version** | 1.0 |
+| **Document version** | 1.1 |
 
 ---
 
@@ -97,6 +97,7 @@ People planning a short city trip usually build their plan from blogs, maps and 
 | Usability | Mobile-friendly interface; clear error and warning messages; a first-time user can create a route without help | End-to-end tests on desktop and mobile viewports (WBS-10.2); short usability test with 5 users (WBS-10.3) |
 | Reliability | If the main LLM fails or hits its limit, the system switches to the fallback; the app shows an error instead of crashing | Tests with simulated LLM failures and timeouts (WBS-4.3, WBS-10.3) |
 | Data correctness | Every place in a route exists in the database; hours and fees come only from the database | Tests that reject unknown place IDs (WBS-4.4); validation tests (WBS-5.2) |
+| Cost | The system is developed, tested, hosted and demonstrated at zero monetary cost: only the free tiers listed in §1.1 are used, and LLM, OpenRouteService, Overpass and Google Places usage stays within their free quotas | Token counts and outcome of every LLM request are logged (`llm_calls`, WBS-4.3) and compared with the free-tier quotas; provider usage pages are checked at each sprint review (WBS-11.2); behaviour at a free-tier limit is tested with simulated rate-limit errors (WBS-10.3) |
 
 ---
 
@@ -107,6 +108,7 @@ People planning a short city trip usually build their plan from blogs, maps and 
 | WBS-1.1 | T-01 | Collect place data | Overpass and Wikidata scripts collect Istanbul places in the selected categories *(in progress, week 1)* | M |
 | WBS-1.2 | T-01 | Clean and load place data | Data is cleaned, categorized and loaded into PostGIS | M |
 | WBS-1.3 | T-01 | Complete hours and fees | Hours and fees of the top 100 places (by Wikidata sitelinks and OSM tag completeness) are verified and stored with their source | M |
+| WBS-1.4 | T-01 | Google Places verification | Live lookup helper checks opening hours and venue status via Google Places API without permanent storage | S |
 | WBS-2.1 | T-02 | Database schema | Tables and migrations for places, users and routes *(completed in week 1)* | S |
 | WBS-2.2 | T-02 | Authentication and access control | Register, login, JWT and route-ownership checks work and are tested | M |
 | WBS-2.3 | T-02 | Login and register UI | Register and login pages, token handling and route protection in the React app | S |
@@ -154,6 +156,7 @@ Each activity is small enough for one member (or a pair on shared activities) an
 | WBS-1.1 | M | 0.30 | New APIs to learn; several categories |
 | WBS-1.2 | M | 0.30 | Deduplication and category mapping |
 | WBS-1.3 | M | 0.30 | Mostly manual work; AI-assisted lookup, human verification |
+| WBS-1.4 | S | 0.15 | API wrapper within monthly free quota; no permanent storage |
 | WBS-2.1 | S | 0.15 | Standard schema with SQLAlchemy and Alembic |
 | WBS-2.2 | M | 0.30 | Security-critical; needs careful tests |
 | WBS-2.3 | S | 0.15 | Two forms, token storage and protected routes |
@@ -183,15 +186,29 @@ Each activity is small enough for one member (or a pair on shared activities) an
 | WBS-11.1 | XL | 1.00 | Five course documents written by all members |
 | WBS-11.2 | M | 0.30 | Spread over the whole term |
 | WBS-11.3 | S | 0.15 | Updated throughout, finalized at Code Freeze |
-| **Total (baseline)** | — | **7.15** | — |
+| **Total (baseline)** | — | **7.30** | — |
 | WBS-12.1 *(optional)* | M | 0.30 | Not in baseline |
 | WBS-13.1 *(optional)* | L | 0.50 | Not in baseline; depends on data availability |
 | WBS-14.1 *(optional)* | M | 0.30 | Not in baseline |
 
+**Effort distribution by category (baseline):**
+
+| Category | WBS activities | Effort (man-weeks) | Hours | Share |
+|---|---|---|---|---|
+| Data collection and preparation | WBS-1.1–1.4 | 1.05 | 42 | 14.4% |
+| Development (code and unit tests) | WBS-2.1–9.2 | 3.90 | 156 | 53.4% |
+| Integration, system and non-functional testing | WBS-10.2, WBS-10.3 | 0.45 | 18 | 6.2% |
+| DevOps, deployment and release | WBS-10.1, WBS-10.4, WBS-10.5 | 0.45 | 18 | 6.2% |
+| Documentation | WBS-11.1, WBS-11.3 | 1.15 | 46 | 15.7% |
+| Project management and customer meetings | WBS-11.2 | 0.30 | 12 | 4.1% |
+| **Total** | — | **7.30** | **292** | **100%** |
+
+Unit tests are written test-first inside each development activity, so they are counted under development rather than testing; the testing category covers only cross-module and non-functional tests.
+
 **Estimation method:**  
 The team sized each activity by comparison with the others and converted sizes with a fixed scale: T = 0.05, S = 0.15, M = 0.30, L = 0.50 and XL = 1.00 man-weeks (1 man-week = 40 hours). Estimates are human effort and already assume heavy AI-assisted work: AI teammates generate boilerplate code, test drafts and document drafts, while human hours focus on architecture, prompting, reviewing and fixing AI output.
 
-**Capacity check:** 5 members × 10 weeks × 0.20 FTE (8 hours/week) = 10.0 man-weeks, reduced to about 9.5 man-weeks for Republic Day, the mid-semester break and the November midterm period. The baseline needs 7.15 man-weeks, which leaves about 2.35 man-weeks of effort reserve for estimation errors, rework after reviews and customer requests. Because effort reserve alone cannot absorb calendar slips on the critical path, members whose streams finish in week 7 (Deniz, İbrahim Mert) are available in weeks 8–9 to assist on testing and bug fixing. Only smaller optional activities (WBS-12.1 or WBS-14.1) are candidates to be pulled in after the Design Spec if the baseline is ahead of schedule; WBS-13.1 is kept last because of its size and external data risk.
+**Capacity check:** 5 members × 10 weeks × 0.20 FTE (8 hours/week) = 10.0 man-weeks, reduced to about 9.5 man-weeks for Republic Day, the mid-semester break and the November midterm period. The baseline needs 7.30 man-weeks, which leaves about 2.20 man-weeks of effort reserve for estimation errors, rework after reviews and customer requests. Because effort reserve alone cannot absorb calendar slips on the critical path, members whose streams finish in weeks 7–8 (İbrahim Mert, Deniz) are available in weeks 8–9 to assist on testing and bug fixing. Only smaller optional activities (WBS-12.1 or WBS-14.1) are candidates to be pulled in after the Design Spec if the baseline is ahead of schedule; WBS-13.1 is kept last because of its size and external data risk.
 
 **Effort versus duration:** In general, if an activity requires **2 man-weeks** and **2 fully allocated team members** can work in parallel, its estimated duration is **1 week** (assuming no other constraints). In our team, each member allocates **0.15 FTE** (6 hours/week) to development and **0.05 FTE** (2 hours/week) to documents and project management, so a single member completes an **S (0.15 man-week)** activity in **1 week** and an **M (0.30 man-week)** activity in **2 weeks**. AI teammates are already reflected in the estimates (see above).
 
@@ -219,6 +236,7 @@ The team sized each activity by comparison with the others and converted sizes w
 | WBS-1.1 | Deniz İnan Doğan | Collection scripts | 0.15 |
 | WBS-1.2 | Deniz İnan Doğan | Cleaning and loading | 0.15 |
 | WBS-1.3 | Deniz İnan Doğan | Hours and fees | 0.15 |
+| WBS-1.4 | Deniz İnan Doğan | Google Places verification | 0.15 |
 | WBS-2.1 | Celil Aslan | Schema and migrations | 0.15 |
 | WBS-2.2 | Celil Aslan | Authentication and access control | 0.15 |
 | WBS-2.3 | Hikmet Gültekin | Login and register UI | 0.15 |
@@ -256,7 +274,7 @@ The team sized each activity by comparison with the others and converted sizes w
 | WBS-14.1 *(optional)* | Deniz İnan Doğan, İbrahim Mert Sürme | Museum fees and card comparison (if pulled in from reserve) | — |
 
 **Availability or allocation constraints:**  
-Each member works 8 hours per week (0.20 FTE) on the project: 0.15 FTE (6 hours/week) on the development activity of the week and the remaining 0.05 FTE (2 hours/week) on documents, reviews and meetings. Availability drops in the November midterm period and the mid-semester break (16–20 Nov); Republic Day (29 Oct) is a holiday. During WBS-5.3, Mustafa Çağşak works 0.17 FTE on reordering/repair and keeps 0.03 FTE for documents and meetings; during week 5 (WBS-9.2, 0.05 FTE), Hikmet Gültekin uses the freed 0.10 FTE for document coordination before the Requirements Analysis deadline. In weeks 8–9, İbrahim Mert Sürme and Deniz İnan Doğan join Mustafa Çağşak and Hikmet Gültekin on WBS-10.2 and WBS-10.3 so that critical-path testing is shared across four members. Every member reviews teammates' PRs as the designated backup in §4.1. Estimated baseline loads per member are between 1.35 and 1.50 man-weeks (54–60 hours total over the 10-week term), so the work is evenly distributed.
+Each member works 8 hours per week (0.20 FTE) on the project: 0.15 FTE (6 hours/week) on the development activity of the week and the remaining 0.05 FTE (2 hours/week) on documents, reviews and meetings. Availability drops in the November midterm period and the mid-semester break (16–20 Nov); Republic Day (29 Oct) is a holiday. During WBS-5.3, Mustafa Çağşak works 0.17 FTE on reordering/repair and keeps 0.03 FTE for documents and meetings; during week 5 (WBS-9.2, 0.05 FTE), Hikmet Gültekin uses the freed 0.10 FTE for document coordination before the Requirements Analysis deadline. In weeks 8–9, İbrahim Mert Sürme and Deniz İnan Doğan join Mustafa Çağşak and Hikmet Gültekin on WBS-10.2 and WBS-10.3 so that critical-path testing is shared across four members. Every member reviews teammates' PRs as the designated backup in §4.1. Estimated baseline loads per member are between 1.35 and 1.60 man-weeks (54–63 hours total over the 10-week term), so the work is evenly distributed.
 
 ---
 
@@ -273,6 +291,7 @@ flowchart LR
     W21 --> W12
     W12 --> W42["WBS-4.2<br/>Candidate selection<br/>1w"]
     W12 --> W13["WBS-1.3<br/>Hours and fees<br/>2w"]
+    W13 --> W14["WBS-1.4<br/>Google Places verification<br/>1w"]
     START --> W41["WBS-4.1<br/>Route data format<br/>1w (done)"]
     W41 --> W43["WBS-4.3<br/>Prompt and LLM client<br/>2w"]
     W43 --> W61["WBS-6.1<br/>Edit parser<br/>2w"]
@@ -305,6 +324,7 @@ flowchart LR
     W71 --> W102
     W72 --> W102
     W13 --> W102
+    W14 --> W103
     W71 --> W104["WBS-10.4<br/>Cloud deployment<br/>1w"]
     W104 --> W103["WBS-10.3<br/>Perf, rel, sec & usability tests<br/>1w"]
     W102 --> W105["WBS-10.5<br/>Release, demo & pres.<br/>1w"]
@@ -322,7 +342,7 @@ flowchart LR
 ```
 
 **PERT notes (activity durations and dependencies):**  
-The project runs in four parallel streams: data (Deniz), LLM (İbrahim Mert), route engine (Mustafa) and backend/frontend (Celil, Hikmet). In week 1 (completed on 25 Oct), the database schema (WBS-2.1), route data format (WBS-4.1), distance service (WBS-5.1) and frontend skeleton (WBS-3.2) were completed, allowing the streams to proceed in parallel from week 2 using agreed schemas and fixture data while full place loading (WBS-1.2, which depends on WBS-2.1) completes in weeks 3–4. While waiting for candidate selection (WBS-4.2) and the trip request API (WBS-3.1) to finish in week 5, İbrahim builds the edit parser (WBS-6.1) in weeks 4–5 and completes the generation endpoint (WBS-4.4, which also uses the constraint checks from WBS-5.2) in week 6. The streams join at the edit endpoint (WBS-6.2) in week 7 and in integration testing (WBS-10.2) in weeks 8–9. Links within a single member's stream (such as `WBS-6.1 → WBS-4.4` for İbrahim, `WBS-2.1 → WBS-10.1 → WBS-2.2` for Celil, and the frontend sequence `WBS-3.2 → 8.1 → 8.2 → 2.3 → 9.2 → 6.3 → 7.2` for Hikmet) are resource-sequencing links reflecting one active task per developer per week, whereas cross-stream arrows are logical data/interface dependencies. Course documents (WBS-11.1), project management (WBS-11.2) and the README/AI-usage report (WBS-11.3) run through the whole term next to development.
+The project runs in four parallel streams: data (Deniz), LLM (İbrahim Mert), route engine (Mustafa) and backend/frontend (Celil, Hikmet). In week 1 (completed on 25 Oct), the database schema (WBS-2.1), route data format (WBS-4.1), distance service (WBS-5.1) and frontend skeleton (WBS-3.2) were completed, allowing the streams to proceed in parallel from week 2 using agreed schemas and fixture data while full place loading (WBS-1.2, which depends on WBS-2.1) completes in weeks 3–4. While waiting for candidate selection (WBS-4.2) and the trip request API (WBS-3.1) to finish in week 5, İbrahim builds the edit parser (WBS-6.1) in weeks 4–5 and completes the generation endpoint (WBS-4.4, which also uses the constraint checks from WBS-5.2) in week 6. The streams join at the edit endpoint (WBS-6.2) in week 7 and in integration testing (WBS-10.2) in weeks 8–9. Links within a single member's stream (such as `WBS-1.3 → WBS-1.4` for Deniz, `WBS-6.1 → WBS-4.4` for İbrahim, `WBS-2.1 → WBS-10.1 → WBS-2.2` for Celil, and the frontend sequence `WBS-3.2 → 8.1 → 8.2 → 2.3 → 9.2 → 6.3 → 7.2` for Hikmet) are resource-sequencing links reflecting one active task per developer per week, whereas cross-stream arrows are logical data/interface dependencies. Course documents (WBS-11.1), project management (WBS-11.2) and the README/AI-usage report (WBS-11.3) run through the whole term next to development.
 
 ### 5.2 Critical Path and Total Project Duration
 
@@ -341,7 +361,7 @@ The project runs in four parallel streams: data (Deniz), LLM (İbrahim Mert), ro
 **Total project schedule:** **10 weeks**, from **2026-10-19** to **2026-12-28** (Code Freeze on 2026-12-25, demo on 2026-12-26 and final presentation on 2026-12-28).
 
 **Critical-path explanation:**  
-The critical path (`WBS-5.1 → WBS-5.2 → WBS-5.3 → WBS-6.2 → WBS-10.2 → WBS-10.5`) is the longest pure technical dependency chain in the network: 1 + 2 + 3 + 1 + 2 + 1 = 10 weeks, so it has zero technical float. By contrast, the data, backend and LLM streams each contain at least 1 week of technical float before `WBS-6.2` (for example, `WBS-4.4` depends technically on `WBS-4.3` rather than `WBS-6.1`, `WBS-2.2` does not depend technically on `WBS-10.1`, and `WBS-4.2` can run against initial seeded data from `WBS-1.1`), even though single-developer resource levelling schedules `WBS-4.4` in week 6. To protect the critical path against November midterms and algorithmic complexity, (1) week 1 tasks are already completed, (2) WBS-5.3 can fall back to nearest-neighbor ordering without 2-opt (R-04), and (3) Deniz and İbrahim join integration and non-functional testing in weeks 8–9 after their development streams finish in week 7.
+The critical path (`WBS-5.1 → WBS-5.2 → WBS-5.3 → WBS-6.2 → WBS-10.2 → WBS-10.5`) is the longest pure technical dependency chain in the network: 1 + 2 + 3 + 1 + 2 + 1 = 10 weeks, so it has zero technical float. By contrast, the data, backend and LLM streams each contain at least 1 week of technical float before `WBS-6.2` (for example, `WBS-4.4` depends technically on `WBS-4.3` rather than `WBS-6.1`, `WBS-2.2` does not depend technically on `WBS-10.1`, and `WBS-4.2` can run against initial seeded data from `WBS-1.1`), even though single-developer resource levelling schedules `WBS-4.4` in week 6. To protect the critical path against November midterms and algorithmic complexity, (1) week 1 tasks are already completed, (2) WBS-5.3 can fall back to nearest-neighbor ordering without 2-opt (R-04), and (3) Deniz and İbrahim join integration and non-functional testing in weeks 8–9 after their development streams finish in weeks 7–8.
 
 ### 5.3 Gantt Chart — Project Timeline
 
@@ -386,6 +406,7 @@ gantt
     WBS-1.2 Clean and load (2w)               :w12, 2026-11-02, 2026-11-16
     WBS-4.2 Candidate selection (1w)          :w42, 2026-11-16, 2026-11-23
     WBS-1.3 Complete hours and fees (2w)      :w13, 2026-11-23, 2026-12-07
+    WBS-1.4 Google Places verification (1w)   :w14, 2026-12-07, 2026-12-14
 
     section LLM (İbrahim Mert)
     WBS-4.1 Route data format (1w)            :done, w41, 2026-10-19, 2026-10-26
@@ -449,13 +470,13 @@ Durations in the PERT chart and Gantt chart follow effort ÷ allocation from §3
 | Risk ID | Risk description | Probability (1–5) | Impact (1–5) | Risk score (P × I) | Affected WBS activity ID(s) |
 |---|---|---|---|---|---|
 | R-01 | Free hosting tiers (Render, Neon) sleep on inactivity or hit connection/resource limits during testing and demo | 4 | 3 | 12 | WBS-10.4, WBS-10.5 |
-| R-02 | A member becomes unavailable (illness, workload) and their stream stops | 2 | 4 | 8 | WBS-4.3, WBS-5.3, WBS-6.2 |
-| R-03 | The LLM returns invalid output or invents places | 3 | 3 | 9 | WBS-4.3, WBS-4.4, WBS-6.1 |
+| R-06 | Midterms, holidays and other courses reduce availability in November | 4 | 3 | 12 | WBS-1.3, WBS-5.3, WBS-6.1, WBS-11.1 |
+| R-07 | OpenStreetMap data has missing hours and fees | 4 | 3 | 12 | WBS-1.2, WBS-1.3, WBS-1.4, WBS-5.2 |
+| R-08 | External API free-tier rate limits (Gemini, Groq, OpenRouteService, Overpass, Google Places) are reached or models change | 4 | 3 | 12 | WBS-1.1, WBS-1.4, WBS-4.3, WBS-4.4, WBS-5.1, WBS-6.1, WBS-10.2 |
 | R-04 | Reordering and repair are harder than estimated | 3 | 4 | 12 | WBS-5.3, WBS-6.2 |
 | R-05 | Modules do not fit together at integration (format or API mismatch) | 3 | 4 | 12 | WBS-4.4, WBS-6.2, WBS-10.2 |
-| R-06 | Midterms, holidays and other courses reduce availability in November | 4 | 3 | 12 | WBS-1.3, WBS-5.3, WBS-6.1, WBS-11.1 |
-| R-07 | OpenStreetMap data has missing hours and fees | 4 | 3 | 12 | WBS-1.2, WBS-1.3, WBS-5.2 |
-| R-08 | External API free-tier rate limits (Gemini, Groq, OpenRouteService, Overpass) are reached or models change | 4 | 3 | 12 | WBS-1.1, WBS-4.3, WBS-4.4, WBS-5.1, WBS-6.1, WBS-10.2 |
+| R-03 | The LLM returns invalid output or invents places | 3 | 3 | 9 | WBS-4.3, WBS-4.4, WBS-6.1 |
+| R-02 | A member becomes unavailable (illness, workload) and their stream stops | 2 | 4 | 8 | WBS-4.3, WBS-5.3, WBS-6.2 |
 
 | Impact ↓ / Probability → | 1 (Very low) | 2 (Low) | 3 (Medium) | 4 (High) | 5 (Very high) |
 |---|---|---|---|---|---|
@@ -475,5 +496,5 @@ Durations in the PERT chart and Gantt chart follow effort ÷ allocation from §3
 | R-04 | WBS-5.3, WBS-6.2 | Start with a simple heuristic and improve it step by step; the goal is a feasible route, not an optimal one | Mustafa Çağşak | Keep nearest neighbor without 2-opt; drop stops that cannot be repaired and show a warning |
 | R-05 | WBS-4.4, WBS-6.2, WBS-10.2 | Route schema agreed in week 1 (WBS-4.1 completed); contract tests in CI; integrate continuously in week 6–7, not only at the end | Celil Aslan | Freeze the interface and fix mismatches in a joint integration session |
 | R-06 | WBS-1.3, WBS-5.3, WBS-6.1, WBS-11.1 | Plan lighter weeks around midterms; finish documents early; reallocate freed week 8–9 capacity from Deniz and İbrahim | Deniz İnan Doğan | Use nearest-neighbor fallback on WBS-5.3 and drop optional scope |
-| R-07 | WBS-1.2, WBS-1.3, WBS-5.2 | Verify the top 100 places by hand; use category defaults (e.g. parks always open and free) | Deniz İnan Doğan | Show a "check opening hours" warning for places with default values |
-| R-08 | WBS-1.1, WBS-4.3, WBS-4.4, WBS-5.1, WBS-6.1, WBS-10.2 | LiteLLM fallback chain (Gemini → Groq); cache OpenRouteService distance matrices and Overpass responses; mocked APIs in CI tests | İbrahim Mert Sürme | Switch LLM provider via config; fall back to Haversine walking/driving estimates if OpenRouteService is rate-limited |
+| R-07 | WBS-1.2, WBS-1.3, WBS-1.4, WBS-5.2 | Verify the top 100 places by hand; use Google Places live lookup verification and category defaults (e.g. parks always open and free) | Deniz İnan Doğan | Show a "check opening hours" warning for places with default values |
+| R-08 | WBS-1.1, WBS-1.4, WBS-4.3, WBS-4.4, WBS-5.1, WBS-6.1, WBS-10.2 | LiteLLM fallback chain (Gemini → Groq); cache OpenRouteService distance matrices and Overpass responses; restrict Google Places lookups to top-100 verification within the monthly free quota; mocked APIs in CI tests | İbrahim Mert Sürme | Switch LLM provider via config; fall back to Haversine walking/driving estimates if OpenRouteService is rate-limited; skip live Google Places check if monthly quota is reached |
