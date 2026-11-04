@@ -36,6 +36,17 @@ runs an agent reviews its output and is accountable for it.
   then read and edit the generated file. Models and migrations must agree
   (`tests/integration/backend/test_schema_matches_models.py`).
 
+## Before finishing
+
+- Before calling a task done, run the local lint, formatting and test checks from the
+  repository root: `uv run ruff check .`, `uv run ruff format --check .` and
+  `uv run pytest --cov`. Integration tests need `docker compose up -d db`; without the
+  database they are skipped locally, not failed. Report skipped tests or checks you could
+  not run; do not describe them as passing.
+- End each task with a ready-to-paste row for the AI-usage log of the member who ran you
+  (`docs/ai-usage/<name>.md`, columns in `docs/ai-usage/README.md`), including every error you
+  made and how it was caught.
+
 ## Limits for AI agents
 
 - **No agent reviews its own output.** Code or documents produced with one agent are reviewed by a
