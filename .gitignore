@@ -27,3 +27,8 @@ dist/
 !.vscode/extensions.json
 .DS_Store
 Thumbs.db
+
+# Personal AI agent settings (each member keeps their own)
+CLAUDE.md
+CLAUDE.local.md
+.claude/settings.local.json
