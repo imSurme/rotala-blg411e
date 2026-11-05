@@ -6,7 +6,7 @@ Scripts and data artifacts that collect, clean, enrich, and load Istanbul places
 
 | Path | Tracked in Git | Purpose |
 |---|---|---|
-| `data/scripts/` | Yes | Collection (`WBS-1.1`), cleaning/loading (`WBS-1.2`), and verification scripts (`WBS-1.3`) |
+| `data/scripts/` | Yes | Collection (`WBS-1.1`), cleaning/loading (`WBS-1.2`), and verification scripts (`WBS-1.3`, `WBS-1.4`) |
 | `data/raw/` | No (`.gitignore`) | Dated raw Overpass JSON (`overpass_places_YYYY-MM-DD.json`), Wikidata SPARQL JSON (`wikidata_entities_YYYY-MM-DD.json`), `collected_places.json`, and `coverage_report.json` |
 | `data/processed/` | Yes | Cleaned and normalized datasets ready for database loading (`WBS-1.2`) |
 | `data/manual/` | Yes | Manually verified hours and fees for the Top-100 places with source URLs (`WBS-1.3`) |
@@ -56,13 +56,37 @@ uv run python -m data.scripts.collect_places
 uv run python -m data.scripts.collect_places --refresh
 
 # Custom output directory, collection date, and Wikidata batch size
+# Note: Since raw files are dated (e.g. overpass_places_YYYY-MM-DD.json), pass --date YYYY-MM-DD to reuse a past snapshot
 uv run python -m data.scripts.collect_places --output-dir data/raw --date 2026-11-01 --batch-size 50
+```
+
+## WBS-1.2: Clean and Load Place Data (`data/scripts/clean_places.py` & `load_places.py`)
+
+Processes raw places into the cleaned, deduplicated dataset ([data/processed/cleaned_places.json](cleaned_places.json)) and upserts records into PostgreSQL/PostGIS.
+
+### Transformations Applied:
+1. **Market Noise Filter**: Drops `amenity=marketplace` records without a Wikidata Q-ID (181 neighborhood street/livestock markets), keeping 30 major tourist bazaars, historic hans, and shopping malls (1,419 cleaned records: 1,396 active, 23 inactive).
+2. **Deduplication (`uq_places_wikidata_active`)**: 11 multi-element Wikidata Q-IDs (e.g. Topkapı Sarayı polygon vs point) are resolved to a single active canonical record (`relation > way > node`), merging missing metadata (`opening_hours_raw`, `fee_raw`, `website`, `address`) and secondary categories into `place_extra_categories` while marking duplicate OSM elements `is_active = false`.
+3. **Text & URL Normalization**: Caps `name`/`name_en` and `address` at `<= 200` characters, `description` at `<= 1000` characters, converts empty strings to `null`, and enforces `http(s)://` on URLs (`DatabaseSchema.md` §2 & §3.1).
+4. **Popularity Scoring**: Computes normalized `popularity_score` (`0.0..1.0`) from log-scaled `wikidata_sitelinks` and `osm_tag_completeness`.
+5. **Opening Hours Expansion**: Parses OSM syntax (including multi-rule, day-override, `off`, and past-midnight intervals) into non-overlapping weekday/minute rows (`place_opening_hours`, `ex_place_opening_hours_overlap`) with fallback to category defaults (`hours_status` in `osm`, `default`, `unknown`).
+6. **Fee Status**: Maps free/numeric OSM fees (`fee_status = 'osm'`) and falls back to `categories.default_fee_try` (`fee_status = 'default'` or `'unknown'`) per `DatabaseSchema.md` v1.2 §3.1.
+7. **Idempotent Upsert & Deactivation (`load_places.py`)**: Upserts places via `INSERT ... ON CONFLICT (osm_type, osm_id) DO UPDATE`, replaces child tables inside one transaction, and deactivates (`is_active = false`) any database place that disappears from the source without deleting it.
+
+### Running Cleaning and Loading
+
+```bash
+# Clean raw places and export to data/processed/cleaned_places.json
+uv run python -m data.scripts.clean_places
+
+# Load cleaned places into PostgreSQL/PostGIS
+uv run python -m data.scripts.load_places
 ```
 
 ### Running Unit Tests
 
 ```bash
-uv run pytest tests/unit/data/test_collect_places.py --cov=data/scripts
+uv run pytest tests/unit/data/ --cov=data/scripts
 ```
 
 ### Data Licensing & Constraints

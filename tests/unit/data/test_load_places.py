@@ -1,0 +1,135 @@
+"""Unit tests for database place loader (WBS-1.2)."""
+
+from __future__ import annotations
+
+import json
+from decimal import Decimal
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from data.scripts.load_places import load_places_to_db, run_load_pipeline
+
+
+def test_load_places_to_db_upsert_and_deactivate_missing() -> None:
+    session = MagicMock()
+    session.scalars.return_value.all.return_value = ["park", "museum", "historic"]
+    session.scalar.return_value = 101
+
+    # Simulate an existing active place in DB that is missing from the new batch
+    session.execute.return_value.all.return_value = [
+        SimpleNamespace(id=101, osm_type="way", osm_id=123),
+        SimpleNamespace(id=999, osm_type="node", osm_id=88888),
+    ]
+
+    sample_places = [
+        {
+            "osm_type": "way",
+            "osm_id": 123,
+            "wikidata_id": "Q101",
+            "name": "Test Park",
+            "name_en": "Test Park EN",
+            "description": "A beautiful park",
+            "category_code": "park",
+            "extra_categories": ["historic", "historic", "park"],
+            "lat": 41.01,
+            "lon": 28.97,
+            "address": "Fatih",
+            "website": "www.example.com",
+            "wikidata_sitelinks": 20,
+            "popularity_score": 0.75,
+            "visit_minutes": 60,
+            "opening_hours_raw": "24/7",
+            "hours_status": "default",
+            "fee_status": "osm",
+            "is_active": True,
+            "opening_hours_intervals": [{"weekday": 0, "opens_minute": 0, "closes_minute": 1440}],
+            "fees": [
+                {"visitor_type": "standard", "amount": 0.0, "currency": "TRY"},
+                {"visitor_type": "standard", "amount": 10.0, "currency": "TRY"},
+            ],
+        },
+        # Unknown category -> skipped
+        {
+            "osm_type": "node",
+            "osm_id": 456,
+            "name": "Unknown Cat",
+            "category_code": "unknown_cat",
+            "lat": 41.01,
+            "lon": 28.97,
+        },
+        # Empty name -> skipped
+        {
+            "osm_type": "node",
+            "osm_id": 457,
+            "name": "   ",
+            "category_code": "park",
+            "lat": 41.01,
+            "lon": 28.97,
+        },
+        # Outside Istanbul bounding box -> skipped
+        {
+            "osm_type": "node",
+            "osm_id": 458,
+            "name": "Swapped Coords",
+            "category_code": "park",
+            "lat": 28.97,
+            "lon": 41.01,
+        },
+    ]
+
+    stats = load_places_to_db(sample_places, session, deactivate_missing=True)
+
+    assert stats["places_upserted"] == 1
+    assert stats["places_deactivated"] == 1
+    assert stats["extra_categories_inserted"] == 1
+    assert stats["opening_hours_inserted"] == 1
+    assert stats["fees_inserted"] == 1
+    assert session.commit.called
+
+    # Verify PlaceFee received a Decimal amount, not a float
+    added_objs = [call.args[0] for call in session.add.call_args_list]
+    fee_objs = [obj for obj in added_objs if hasattr(obj, "amount")]
+    assert len(fee_objs) == 1
+    assert isinstance(fee_objs[0].amount, Decimal)
+    assert fee_objs[0].amount == Decimal("0.0")
+
+
+def test_run_load_pipeline_reads_json_and_calls_session(tmp_path: Path) -> None:
+    json_file = tmp_path / "cleaned_places.json"
+    json_file.write_text(
+        json.dumps(
+            [
+                {
+                    "osm_type": "node",
+                    "osm_id": 10,
+                    "name": "Galata Kulesi",
+                    "category_code": "historic",
+                    "lat": 41.0256,
+                    "lon": 28.9741,
+                    "popularity_score": 0.9,
+                    "hours_status": "osm",
+                    "fee_status": "unknown",
+                    "is_active": True,
+                }
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    mock_session = MagicMock()
+    mock_session.__enter__.return_value = mock_session
+    mock_session.scalars.return_value.all.return_value = ["historic"]
+    mock_session.scalar.return_value = 1
+    mock_session.execute.return_value.all.return_value = []
+
+    mock_factory = MagicMock(return_value=mock_session)
+
+    with patch("data.scripts.load_places.get_sessionmaker", return_value=mock_factory):
+        stats = run_load_pipeline(json_file)
+        assert stats["places_upserted"] == 1
+
+    with pytest.raises(FileNotFoundError):
+        run_load_pipeline(tmp_path / "missing.json")
