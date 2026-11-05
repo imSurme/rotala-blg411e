@@ -1,0 +1,406 @@
+"""Distance service: walking and driving times between places, cached in `travel_times`.
+
+Implements WBS-5.1 (DatabaseSchema.md §3.4, Q-09b; ProjectPlan R-08).
+
+- Times come from the OpenRouteService (ORS) matrix API, one request for all missing pairs.
+- Results are cached per (origin, destination, mode), so a pair is never asked twice.
+- When ORS is not available (no key, timeout, 429, 5xx, bad answer) or cannot route a pair, a
+  straight-line (Haversine) estimate is used and stored with `source = 'straight_line'`. Such rows
+  are temporary: the next call asks ORS for those pairs again. Callers turn an estimate into a
+  warning code (`TravelEstimate.estimated`), so it never looks exact.
+- Legs from the accommodation are not cached, because the accommodation is not a place.
+
+The ORS API key is sent only in the `Authorization` header and is never logged.
+"""
+
+import json
+import logging
+import math
+import urllib.error
+import urllib.request
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
+from typing import Literal
+
+from geoalchemy2 import Geometry
+from sqlalchemy import cast, func, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from app.core.config import Settings
+from app.models import Place, TravelTime
+
+logger = logging.getLogger(__name__)
+
+Mode = Literal["walking", "driving"]
+Source = Literal["ors", "straight_line"]
+
+ORS_PROFILES: dict[Mode, str] = {"walking": "foot-walking", "driving": "driving-car"}
+ORS_TIMEOUT_SECONDS = 10.0
+
+# Straight-line fallback (R-08). Proposed values, waiting for the team's approval (Q-22).
+EARTH_RADIUS_METERS = 6_371_008.8  # mean Earth radius (IUGG)
+STRAIGHT_LINE_DETOUR = 1.3  # streets are longer than the straight line
+WALKING_KMH = 5.0
+DRIVING_KMH = 25.0  # city traffic
+_SPEED_KMH: dict[Mode, float] = {"walking": WALKING_KMH, "driving": DRIVING_KMH}
+
+# (url, headers, body, timeout seconds) -> response body; raises OrsUnavailableError.
+PostJson = Callable[[str, dict[str, str], bytes, float], bytes]
+
+
+@dataclass(frozen=True)
+class Coordinate:
+    lat: float
+    lon: float
+
+
+@dataclass(frozen=True)
+class TravelEstimate:
+    """One leg. `source = 'straight_line'` means an estimate that needs a warning (Q-09b)."""
+
+    duration_seconds: int
+    distance_meters: int
+    source: Source
+
+    @property
+    def minutes(self) -> int:
+        """Whole minutes, rounded up, so a planned timeline is never too tight."""
+        return math.ceil(self.duration_seconds / 60)
+
+    @property
+    def estimated(self) -> bool:
+        return self.source == "straight_line"
+
+
+SAME_PLACE = TravelEstimate(0, 0, "ors")
+
+
+class OrsUnavailableError(Exception):
+    """ORS did not give a usable answer. The message is a short reason without secrets."""
+
+
+# --- Straight-line estimate --------------------------------------------------------------------
+
+
+def haversine_meters(a: Coordinate, b: Coordinate) -> float:
+    """Great-circle distance in metres. Implements WBS-5.1 (R-08 fallback)."""
+    lat1, lon1, lat2, lon2 = map(math.radians, (a.lat, a.lon, b.lat, b.lon))
+    h = (
+        math.sin((lat2 - lat1) / 2) ** 2
+        + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
+    )
+    return 2 * EARTH_RADIUS_METERS * math.asin(math.sqrt(h))
+
+
+def straight_line_estimate(a: Coordinate, b: Coordinate, mode: Mode) -> TravelEstimate:
+    """Estimate a leg from the straight-line distance. Implements WBS-5.1 (R-08, Q-09b)."""
+    meters = haversine_meters(a, b) * STRAIGHT_LINE_DETOUR
+    meters_per_second = _SPEED_KMH[mode] * 1000 / 3600
+    return TravelEstimate(round(meters / meters_per_second), round(meters), "straight_line")
+
+
+# --- ORS client --------------------------------------------------------------------------------
+
+
+def urllib_post(url: str, headers: dict[str, str], body: bytes, timeout: float) -> bytes:
+    """POST with the standard library (no new dependency, Q-24); failures become short reasons."""
+    # The URL is always https: OrsClient rejects other base URLs.
+    request = urllib.request.Request(url, data=body, headers=headers, method="POST")  # noqa: S310
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
+            return response.read()
+    except urllib.error.HTTPError as error:
+        raise OrsUnavailableError(f"HTTP {error.code}") from None
+    except TimeoutError:
+        raise OrsUnavailableError("timeout") from None
+    except (urllib.error.URLError, OSError):
+        raise OrsUnavailableError("network error") from None
+
+
+def _chunks(items: Sequence[int], size: int) -> Iterable[Sequence[int]]:
+    for start in range(0, len(items), size):
+        yield items[start : start + size]
+
+
+class OrsClient:
+    """OpenRouteService matrix API. Implements WBS-5.1.
+
+    `post` is the HTTP call; tests pass a fake, so CI never calls the real ORS (R-08).
+    """
+
+    def __init__(
+        self,
+        api_key: str,
+        base_url: str = "https://api.openrouteservice.org",
+        max_elements: int = 3500,
+        timeout: float = ORS_TIMEOUT_SECONDS,
+        post: PostJson = urllib_post,
+    ) -> None:
+        if not base_url.startswith("https://"):
+            raise ValueError("the ORS base URL must start with https://")
+        if max_elements < 1:
+            raise ValueError("max_elements must be at least 1")
+        self._api_key = api_key
+        self.base_url = base_url.rstrip("/")
+        self.max_elements = max_elements
+        self.timeout = timeout
+        self._post = post
+
+    def __repr__(self) -> str:
+        return f"OrsClient(base_url={self.base_url!r}, max_elements={self.max_elements})"
+
+    def matrix(
+        self,
+        locations: Sequence[Coordinate],
+        sources: Sequence[int],
+        destinations: Sequence[int],
+        mode: Mode,
+    ) -> list[list[TravelEstimate | None]]:
+        """Times from each source to each destination (indexes into `locations`).
+
+        Returns one row per source; an entry is None when ORS found no route for that pair.
+        Requests over `max_elements` (sources x destinations) are split. Raises
+        OrsUnavailableError when any request fails.
+        """
+        if not sources or not destinations:
+            return []
+        rows: list[list[TravelEstimate | None]] = [[] for _ in sources]
+        destination_size = min(len(destinations), self.max_elements)
+        source_size = max(1, self.max_elements // destination_size)
+        for destination_chunk in _chunks(destinations, destination_size):
+            row_index = 0
+            for source_chunk in _chunks(sources, source_size):
+                part = self._request(locations, source_chunk, destination_chunk, mode)
+                for row in part:
+                    rows[row_index].extend(row)
+                    row_index += 1
+        return rows
+
+    def _request(
+        self,
+        locations: Sequence[Coordinate],
+        sources: Sequence[int],
+        destinations: Sequence[int],
+        mode: Mode,
+    ) -> list[list[TravelEstimate | None]]:
+        used = list(dict.fromkeys([*sources, *destinations]))  # only the locations needed
+        position = {index: i for i, index in enumerate(used)}
+        body = {
+            "locations": [[locations[i].lon, locations[i].lat] for i in used],  # ORS: [lon, lat]
+            "sources": [position[i] for i in sources],
+            "destinations": [position[i] for i in destinations],
+            "metrics": ["duration", "distance"],
+            "units": "m",
+        }
+        headers = {
+            "Authorization": self._api_key,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        }
+        url = f"{self.base_url}/v2/matrix/{ORS_PROFILES[mode]}"
+        raw = self._post(url, headers, json.dumps(body).encode(), self.timeout)
+        return _parse_matrix(raw, len(sources), len(destinations))
+
+
+def _parse_matrix(
+    raw: bytes, n_sources: int, n_destinations: int
+) -> list[list[TravelEstimate | None]]:
+    try:
+        answer = json.loads(raw)
+        durations = answer["durations"]
+        distances = answer["distances"]
+    except (ValueError, TypeError, KeyError):
+        raise OrsUnavailableError("unexpected answer") from None
+    if not _is_grid(durations, n_sources, n_destinations) or not _is_grid(
+        distances, n_sources, n_destinations
+    ):
+        raise OrsUnavailableError("unexpected answer")
+    rows: list[list[TravelEstimate | None]] = []
+    for duration_row, distance_row in zip(durations, distances, strict=True):
+        row: list[TravelEstimate | None] = []
+        for seconds, meters in zip(duration_row, distance_row, strict=True):
+            if seconds is None or meters is None:
+                row.append(None)
+            else:
+                row.append(TravelEstimate(round(seconds), round(meters), "ors"))
+        rows.append(row)
+    return rows
+
+
+def _is_grid(value: object, n_rows: int, n_columns: int) -> bool:
+    return (
+        isinstance(value, list)
+        and len(value) == n_rows
+        and all(
+            isinstance(row, list)
+            and len(row) == n_columns
+            and all(
+                v is None or (isinstance(v, int | float) and not isinstance(v, bool) and v >= 0)
+                for v in row
+            )
+            for row in value
+        )
+    )
+
+
+def ors_client_from_settings(settings: Settings) -> OrsClient | None:
+    """The ORS client, or None without an API key (then only estimates are used)."""
+    if settings.ors_api_key is None:
+        return None
+    return OrsClient(
+        api_key=settings.ors_api_key.get_secret_value(),
+        base_url=settings.ors_base_url,
+        max_elements=settings.ors_matrix_max_elements,
+    )
+
+
+# --- Cached matrix -----------------------------------------------------------------------------
+
+
+def _coordinates(session: Session, place_ids: Sequence[int]) -> dict[int, Coordinate]:
+    geometry = cast(Place.location, Geometry)
+    rows = session.execute(
+        select(Place.id, func.ST_Y(geometry), func.ST_X(geometry)).where(Place.id.in_(place_ids))
+    )
+    found = {place_id: Coordinate(lat=lat, lon=lon) for place_id, lat, lon in rows}
+    missing = [place_id for place_id in place_ids if place_id not in found]
+    if missing:
+        raise LookupError(f"unknown place ids: {missing}")
+    return found
+
+
+def _ask_ors(
+    client: OrsClient | None,
+    locations: Sequence[Coordinate],
+    sources: Sequence[int],
+    destinations: Sequence[int],
+    mode: Mode,
+    n_pairs: int,
+) -> list[list[TravelEstimate | None]] | None:
+    """The ORS rows, or None after logging why ORS cannot be used."""
+    if client is None:
+        logger.info("No ORS API key; using straight-line estimates for %d pairs", n_pairs)
+        return None
+    try:
+        return client.matrix(locations, sources, destinations, mode)
+    except OrsUnavailableError as error:
+        logger.warning(
+            "ORS unavailable (%s); using straight-line estimates for %d pairs", error, n_pairs
+        )
+        return None
+
+
+def get_travel_matrix(
+    session: Session, place_ids: Sequence[int], mode: Mode, client: OrsClient | None
+) -> dict[tuple[int, int], TravelEstimate]:
+    """Travel estimates for every ordered pair of the given places, including (p, p) = 0.
+
+    Implements WBS-5.1 (DatabaseSchema.md §3.4, Q-09b, R-08). Cached ORS rows are reused;
+    missing pairs and temporary straight-line rows are asked from ORS in one matrix request
+    (split if too large). Pairs ORS cannot answer get a straight-line estimate, stored as
+    `straight_line`. The rows are written in the session's transaction; the caller commits.
+    Raises LookupError for an unknown place id.
+    """
+    ids = list(dict.fromkeys(place_ids))
+    result: dict[tuple[int, int], TravelEstimate] = {(p, p): SAME_PLACE for p in ids}
+    if len(ids) < 2:
+        return result
+
+    cached = session.scalars(
+        select(TravelTime).where(
+            TravelTime.mode == mode,
+            TravelTime.origin_place_id.in_(ids),
+            TravelTime.destination_place_id.in_(ids),
+            TravelTime.source == "ors",
+        )
+    )
+    for row in cached:
+        result[(row.origin_place_id, row.destination_place_id)] = TravelEstimate(
+            row.duration_seconds, row.distance_meters, "ors"
+        )
+    missing = [(o, d) for o in ids for d in ids if o != d and (o, d) not in result]
+    if not missing:
+        return result
+
+    origins = list(dict.fromkeys(o for o, _ in missing))
+    destinations = list(dict.fromkeys(d for _, d in missing))
+    involved = list(dict.fromkeys([*origins, *destinations]))
+    coordinates = _coordinates(session, involved)
+    index = {place_id: i for i, place_id in enumerate(involved)}
+    rows = _ask_ors(
+        client,
+        [coordinates[p] for p in involved],
+        [index[o] for o in origins],
+        [index[d] for d in destinations],
+        mode,
+        len(missing),
+    )
+    row_of = {o: i for i, o in enumerate(origins)}
+    column_of = {d: i for i, d in enumerate(destinations)}
+
+    new: dict[tuple[int, int], TravelEstimate] = {}
+    for o, d in missing:
+        answer = rows[row_of[o]][column_of[d]] if rows is not None else None
+        new[(o, d)] = answer or straight_line_estimate(coordinates[o], coordinates[d], mode)
+    _store(session, new, mode)
+    result.update(new)
+    return result
+
+
+def _store(session: Session, legs: dict[tuple[int, int], TravelEstimate], mode: Mode) -> None:
+    statement = insert(TravelTime).values(
+        [
+            {
+                "origin_place_id": o,
+                "destination_place_id": d,
+                "mode": mode,
+                "duration_seconds": leg.duration_seconds,
+                "distance_meters": leg.distance_meters,
+                "source": leg.source,
+            }
+            for (o, d), leg in legs.items()
+        ]
+    )
+    session.execute(
+        statement.on_conflict_do_update(
+            index_elements=["origin_place_id", "destination_place_id", "mode"],
+            set_={
+                "duration_seconds": statement.excluded.duration_seconds,
+                "distance_meters": statement.excluded.distance_meters,
+                "source": statement.excluded.source,
+                "fetched_at": func.now(),
+            },
+        )
+    )
+
+
+def get_travel_from_point(
+    session: Session,
+    origin: Coordinate,
+    place_ids: Sequence[int],
+    mode: Mode,
+    client: OrsClient | None,
+) -> dict[int, TravelEstimate]:
+    """Travel estimates from a point (the accommodation) to each place; never cached.
+
+    Implements WBS-5.1 (DatabaseSchema.md §3.4: the accommodation is not a place). Falls back to
+    straight-line estimates like `get_travel_matrix`.
+    """
+    ids = list(dict.fromkeys(place_ids))
+    if not ids:
+        return {}
+    coordinates = _coordinates(session, ids)
+    rows = _ask_ors(
+        client,
+        [origin, *(coordinates[p] for p in ids)],
+        [0],
+        list(range(1, len(ids) + 1)),
+        mode,
+        len(ids),
+    )
+    return {
+        p: (rows[0][i] if rows is not None else None)
+        or straight_line_estimate(origin, coordinates[p], mode)
+        for i, p in enumerate(ids)
+    }
