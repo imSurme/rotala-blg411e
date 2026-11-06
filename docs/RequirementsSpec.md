@@ -465,7 +465,7 @@ Caner has a 2-day draft for 19–20 December at the economy level. The total is 
 **Persona:** P-01 — Elena Rostova  
 **Related requirements:** FR-43, FR-50 to FR-53, FR-58
 
-Looking at day 2, Elena wants to see the Spice Bazaar before the Archaeology Museums, so she presses "Move up" on the bazaar. Rotala swaps the two stops exactly as she asked, recalculates the arrival times and legs from her hotel and redraws the line on the map. Because the museum now starts after its last entry, it gets a warning, but it stays where she put it. She searches for "suleymaniye", adds Süleymaniye Mosque to day 2 and removes a stop she does not care about. Each change is checked and stored at once. Later text edits keep the mosque and do not bring the removed stop back.
+Looking at day 2, Elena wants to see the Spice Bazaar before the Archaeology Museums, so she presses "Move up" on the bazaar. Rotala swaps the two stops exactly as she asked, recalculates the arrival times and legs from her hotel and redraws the line on the map. Because the museum now starts after its last entry, it gets a warning, but it stays where she put it. She searches for "suleymaniye", adds Süleymaniye Camii (the Süleymaniye Mosque) to day 2 and removes a stop she does not care about. Each change is checked and stored at once. Later text edits keep the mosque and do not bring the removed stop back.
 
 **SC-04 — Elena saves her plan and uses it during the trip**  
 **Persona:** P-01 — Elena Rostova  
@@ -525,19 +525,19 @@ Every WBS activity of Project Plan v1.1 is listed with its original ID. User-fac
 | SC-06 | WBS-1.2 | **US-02** As a data maintainer, I want to clean and load the collected places as often as needed without creating duplicates, so that the database stays consistent with its sources. | FR-01, FR-04, FR-06 |
 | SC-01, SC-06 | WBS-1.3 | **US-03** As a traveler, I want the opening hours and fees of the most popular places checked against official sources, with the date of the check, so that I can trust my schedule and budget. | FR-03, FR-05 |
 | SC-06 | WBS-1.4 | **US-04** As a data maintainer, I want a list of popular places whose stored hours differ from Google Places, so that I can re-check them before the demo without storing Google data. | FR-07 |
-| – | WBS-2.1 | No user story: the database schema and migrations are internal. They enforce the data rules behind FR-01 to FR-06, FR-27, FR-63, NFR-27 and NFR-28 (`docs/design/DatabaseSchema.md` v1.3). | FR-01, NFR-27 |
+| – | WBS-2.1 | No user story: the database schema and migrations are internal. They enforce the data rules behind FR-01 to FR-06, FR-27, FR-63, NFR-27 and NFR-28 (`docs/design/DatabaseSchema.md` v1.3). | FR-01 to FR-06, FR-27, FR-63, NFR-27, NFR-28 |
 | SC-01, SC-04 | WBS-2.2 | **US-05** As a traveler, I want to register and log in so that only I can see and change my routes. | FR-08 to FR-12, FR-14, FR-15, FR-17 |
 | SC-07 | WBS-2.2 | **US-06** As an administrator, I want to deactivate a temporarily closed place and see the daily LLM usage, so that routes avoid closed places and the team stays within the free quotas. | FR-16, FR-65, FR-66 |
 | SC-01, SC-04 | WBS-2.3 | **US-07** As a guest on my phone, I want short registration and login pages that bring me back to where I was, so that I can start planning quickly. | FR-08, FR-10, FR-11, FR-13 |
 | SC-05 | WBS-3.1 | **US-08** As a traveler, I want my trip request checked with a clear message for each wrong field, so that I can fix it before anything is generated. | FR-18, FR-19 |
 | SC-01, SC-05 | WBS-3.2 | **US-09** As a traveler, I want one form for my dates, budget, pace, visitor type, interests and hotel, so that I can describe my trip in one place. | FR-18, FR-20, FR-21 |
-| – | WBS-4.1 | No user story: the route data format is the internal contract between the LLM module and the route engine (completed in #12). It supports FR-24, FR-25 and FR-30. | FR-24, FR-25 |
-| SC-01 | WBS-4.2 | **US-10** As a traveler, I want the plan built from places that match my interests and are near my hotel, so that each day is relevant and compact. | FR-22, FR-23 |
+| – | WBS-4.1 | No user story: the route data format is the internal contract between the LLM module and the route engine (completed in #12). It supports FR-24, FR-25 and FR-30. | FR-24, FR-25, FR-30 |
+| SC-01, SC-02 | WBS-4.2 | **US-10** As a traveler, I want the plan built from places that match my interests and are near my hotel, so that each day is relevant and compact. | FR-22, FR-23 |
 | SC-08 | WBS-4.3 | **US-11** As a traveler, I want to get a plan even when the AI service is busy or fails, so that I am never blocked. | FR-24, FR-26, FR-28 |
-| SC-01 | WBS-4.4 | **US-12** As a traveler, I want a day-by-day plan made only of real places from Rotala's database, each with a short reason, so that I never travel to a place that does not exist. | FR-24, FR-25, FR-27, FR-29 |
+| SC-01, SC-05, SC-08 | WBS-4.4 | **US-12** As a traveler, I want a day-by-day plan made only of real places from Rotala's database, each with a short reason, so that I never travel to a place that does not exist. | FR-24, FR-25, FR-27, FR-29 |
 | SC-01 | WBS-5.1 | **US-13** As a traveler, I want realistic walking and driving times between stops, marked when they are only estimates, so that my day is achievable. | FR-31, FR-32 |
 | SC-01, SC-05 | WBS-5.2 | **US-14** As a traveler, I want to be warned when a stop is closed, a fee is unknown, the budget is exceeded or a day is too full, so that I know where the plan is uncertain. | FR-30, FR-33 to FR-37, FR-42 |
-| SC-05 | WBS-5.3 | **US-15** As a traveler, I want Rotala to fix problems itself by reordering or replacing stops, so that I get a feasible plan without manual work. | FR-38 to FR-41 |
+| SC-01, SC-05 | WBS-5.3 | **US-15** As a traveler, I want Rotala to fix problems itself by reordering or replacing stops, so that I get a feasible plan without manual work. | FR-38 to FR-41 |
 | SC-02 | WBS-6.1 | **US-16** As a traveler, I want to describe a change in a sentence such as "lower the budget to 3000 TL" and be asked when I am unclear, so that I do not have to fill in the form again. | FR-45, FR-46, FR-49 |
 | SC-02 | WBS-6.2 | **US-17** As a traveler, I want my sentence applied and the route checked again, with my earlier changes kept, so that the new plan still works. | FR-23, FR-43, FR-47, FR-63 |
 | SC-02 | WBS-6.3 | **US-18** As a traveler on my phone, I want a text box next to my route and a short summary of what changed, so that editing feels like a conversation. | FR-44, FR-48 |
@@ -545,9 +545,9 @@ Every WBS activity of Project Plan v1.1 is listed with its original ID. User-fac
 | SC-03 | WBS-7.2 | **US-20** As a traveler, I want buttons to remove a stop, move it up or down and add a place I searched for, so that I can adjust a day quickly. | FR-50, FR-51, FR-52 |
 | SC-01, SC-03 | WBS-8.1 | **US-21** As a traveler, I want each day as a list with times, costs, reasons and warnings in plain words, so that I know what to do and when. | FR-54, FR-55, FR-58 |
 | SC-01 | WBS-8.2 | **US-22** As a traveler, I want each day's stops numbered on a map with my hotel, so that I can picture the walk. | FR-56, FR-57 |
-| SC-04 | WBS-9.1 | **US-23** As a traveler, I want my plans saved to my account, so that I can open them on any device during the trip. | FR-59, FR-60, FR-63, FR-64 |
+| SC-04, SC-07 | WBS-9.1 | **US-23** As a traveler, I want my plans saved to my account, so that I can open them on any device during the trip. | FR-59, FR-60, FR-63, FR-64 |
 | SC-04 | WBS-9.2 | **US-24** As a traveler, I want a list of my saved trips where I can open, rename or delete them, so that my plans stay organized. | FR-60, FR-61, FR-62 |
-| – | WBS-10.1 | No user story: repository, CI and Docker setup are development infrastructure. They enforce NFR-13 and NFR-22 and provide the local run of NFR-25. | NFR-13, NFR-22 |
+| – | WBS-10.1 | No user story: repository, CI and Docker setup are development infrastructure. They enforce NFR-13 and NFR-22 and provide the local run of NFR-25. | NFR-13, NFR-22, NFR-25 |
 | – | WBS-10.2 | No user story: integration and end-to-end tests verify the functional requirements through the acceptance criteria of §3.2.5, and NFR-19 and NFR-21. | NFR-19, NFR-21 |
 | – | WBS-10.3 | No user story: performance, reliability, security and usability tests verify NFR-01 to NFR-17. | NFR-01 to NFR-17 |
 | – | WBS-10.4 | No user story: cloud deployment makes Rotala reachable in a browser (NFR-25, NFR-06); it adds no behaviour. | NFR-06, NFR-25 |
@@ -715,14 +715,13 @@ Feature: Route generation
 
 Feature: Validation, optimization and repair
 
-  @SC-01 @US-14 @FR-34
-  Scenario: A place is planned only on a day it is open
+  @SC-01 @US-14 @US-15 @FR-34 @FR-39
+  Scenario: No place is planned on a day it is closed
     Given Topkapı Palace is closed on Tuesdays and its last entry is 16:00
-    And Elena requests 2 days from Tuesday 2026-12-29 with the interest "palace"
-    And she has added Topkapı Palace to her route
-    When the route is generated
-    Then Topkapı Palace is planned on Wednesday 2026-12-30
-    And its planned arrival is at or before 16:00
+    And the LLM plans Topkapı Palace on Tuesday 2026-12-29, day 1 of Elena's 2-day route
+    When the route is validated and repaired
+    Then Topkapı Palace is not planned on Tuesday 2026-12-29
+    And no visit of the route is classified as closed
 
   @SC-01 @US-14 @FR-34 @FR-42
   Scenario: Unknown opening hours give a warning, not a closed visit
@@ -788,10 +787,10 @@ Feature: Validation, optimization and repair
     Then the route keeps its meal breaks
     And it shows "Your budget does not cover the meal estimates"
 
-  @SC-03 @US-15 @FR-41
+  @SC-01 @US-15 @FR-41
   Scenario: A required place that is closed on every trip day is reported
-    Given Elena added Topkapı Palace to her 1-day trip on Tuesday 2026-12-29
-    When the route is validated and repaired
+    Given Elena added Topkapı Palace by hand to her 1-day trip on Tuesday 2026-12-29
+    When she sends the edit request "Lower the budget to 5000 TL"
     Then Topkapı Palace is not in the timeline
     And it is still one of her required places
     And she sees "Topkapı Palace is closed on Tuesday, 29 December"
@@ -959,7 +958,7 @@ Feature: Optional extensions
 
   @SC-09 @US-27 @FR-70
   Scenario: A museum card is chosen when it is cheaper
-    Given a museum card costs 2000 TL and covers "Museum A", "Museum B" and "Museum C"
+    Given a museum card costs 2000 TL and covers "Museum D", "Museum E" and "Museum F"
     And Elena's route visits all three, with single tickets of 900, 800 and 700 TL for a foreign visitor
     When the route is validated
     Then the budget uses the museum card at 2000 TL
@@ -1282,7 +1281,7 @@ An active account with the role `traveler` exists for the e-mail address, its pa
 | **Use case ID** | UC-02 |
 | **Use case name** | Log in and log out |
 | **Goal / Purpose** | A registered user starts and ends a session, so that their routes are reachable only by them |
-| **Actor(s)** | UT-01 — Guest (log in); UT-02 — Traveler and UT-03 — Administrator (log out, delete account) |
+| **Actor(s)** | UT-01 — Guest (log in); UT-02 — Traveler (log out, delete account); UT-03 — Administrator (log out) |
 | **Related Project Plan task(s)** | T-02 (WBS-2.2, WBS-2.3) |
 | **Related functional requirement(s)** | FR-11, FR-12, FR-13, FR-14, FR-17 |
 | **Related non-functional requirement(s)** | NFR-07, NFR-10, NFR-11 |
@@ -1586,7 +1585,7 @@ A route with ordered stops for each day and its trip values (start date, budget,
 1. **System:** Gets the travel times of all legs, from stored times or from the routing service (FR-31), and gives each leg a mode (FR-33).
 2. **System:** Adds the meal breaks (FR-37) and computes the timeline of every day (FR-30).
 3. **System:** Classifies every visit as open, closed or unknown, computes the total cost and checks the daily load and day window (FR-34 to FR-36).
-4. **System:** For a generated or text-edited route, reorders each day's stops to reduce travel time and repairs violations, then repeats steps 1–3 (FR-38, FR-39).
+4. **System:** For a generated or text-edited route, reorders each day's stops to reduce travel time and repairs violations, asking the LLM provider for a correction where needed, then repeats steps 1–3 (FR-38, FR-39).
 5. **System:** Records the totals and the warnings of the final route (FR-42).
 6. **System:** Returns the validated route to the including use case.
 
@@ -1681,7 +1680,7 @@ The places are loaded (UC-09), and the top 100 list is computed.
 **Alternative flows:**
 
 - **A1 — Museum publishes no fee (branches from step 2):**
-  1. The data maintainer enters synthetic foreign-visitor and citizen fees, marked as synthetic (R3).
+  1. The data maintainer enters synthetic foreign-visitor and citizen fees, marked as synthetic (customer request R3).
 - **A2 — Google quota reached (branches from step 5):**
   1. The check stops and reports which places were not checked (R-08).
 - **A3 — Place closed for good (branches from step 2 or 7):**
@@ -1849,7 +1848,7 @@ The total cost uses the cheaper option, and the explanation states the choice an
 ## Appendix A. Requirements traceability matrix
 
 <!-- APPENDIX-A -->
-Built from the tables of this document: user stories from §3.2.4, use cases from the "Related requirement" rows of §3.4, narrative scenarios from §3.2.3 and acceptance criteria from the Gherkin tags of §3.2.5 (listed by their scenario IDs). A dash means that the requirement is verified only by the method in its own row of §2.1 or §2.2 (unit, integration or performance test, inspection). The Test Specification extends this matrix with the test cases and the code that implements each requirement.
+Built from the tables of this document: user stories from §3.2.4, use cases from the "Related requirement" rows of §3.4, narrative scenarios from §3.2.3 and acceptance criteria from the Gherkin tags of §3.2.5 (listed by their scenario IDs). An acceptance criterion can belong to a narrative scenario that does not show the requirement itself, as for the error cases of FR-09, FR-10 and FR-12. A dash in the last column means that the requirement is verified only by the method in its own row of §2.1 or §2.2 (unit, integration or performance test, inspection). The Test Specification extends this matrix with the test cases and the code that implements each requirement.
 
 | Requirement | Priority | Task (WBS) | User stories | Use cases | Scenarios (narrative) | Acceptance criteria (Gherkin) |
 |---|---|---|---|---|---|---|
@@ -1891,9 +1890,9 @@ Built from the tables of this document: user stories from §3.2.4, use cases fro
 | FR-36 | Must | T-05 (WBS-5.2) | US-14 | UC-03, UC-08 | SC-01 | SC-01 |
 | FR-37 | Must | T-05 (WBS-5.2, WBS-5.3) | US-14 | UC-03, UC-08 | SC-01 | SC-01 |
 | FR-38 | Must | T-05 (WBS-5.3) | US-15 | UC-03, UC-08 | SC-01 | SC-01 |
-| FR-39 | Must | T-05 (WBS-5.3) | US-15 | UC-03, UC-08 | SC-01, SC-05 | SC-05 |
+| FR-39 | Must | T-05 (WBS-5.3) | US-15 | UC-03, UC-08 | SC-01, SC-05 | SC-01, SC-05 |
 | FR-40 | Must | T-05 (WBS-5.3) | US-15 | UC-03, UC-08 | SC-01, SC-05 | SC-05 |
-| FR-41 | Must | T-05 (WBS-5.3) | US-15 | UC-03, UC-08 | SC-01 | SC-03 |
+| FR-41 | Must | T-05 (WBS-5.3) | US-15 | UC-03, UC-08 | SC-01 | SC-01 |
 | FR-42 | Must | T-05 (WBS-5.2) | US-14 | UC-03, UC-08 | SC-01 | SC-01 |
 | FR-43 | Must | T-05, T-06, T-07 (WBS-6.2, WBS-7.1) | US-17, US-19 | UC-03, UC-05, UC-06, UC-08 | SC-02, SC-03 | SC-03 |
 | FR-44 | Must | T-06 (WBS-6.3) | US-18 | UC-05 | SC-02 | SC-02 |
