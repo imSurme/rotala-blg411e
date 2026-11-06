@@ -12,8 +12,9 @@ from typing import Annotated, Self
 from pydantic import BaseModel, Field, StrictInt, StringConstraints, model_validator
 
 MAX_DAYS = 7  # Q-07b in the database schema
-# Same limit as route.py, which imports from this module; a test keeps the two equal.
-MAX_STOPS_PER_DAY = 15
+# BR-04 (Q-37): a validated day (route.py) has at most 15 stops, two of them meal breaks added by
+# the route engine, so the LLM may choose at most 13 visits. A test keeps the two limits in step.
+MAX_VISITS_PER_DAY = 13
 MAX_EXPLANATION_LENGTH = 200  # route_stops.explanation allows 1000; LLM text stays short
 
 # Strict: "12", 12.5 and true are rejected instead of being turned into place IDs.
@@ -30,7 +31,7 @@ class LLMStop(BaseModel):
 
 class LLMDay(BaseModel):
     day_number: StrictInt
-    stops: list[LLMStop] = Field(min_length=1, max_length=MAX_STOPS_PER_DAY)
+    stops: list[LLMStop] = Field(min_length=1, max_length=MAX_VISITS_PER_DAY)
 
 
 class LLMRoute(BaseModel):

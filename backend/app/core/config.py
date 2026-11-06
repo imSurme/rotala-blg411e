@@ -6,7 +6,7 @@ Every setting is documented in `.env.example` at the repository root.
 from functools import lru_cache
 from typing import Annotated, Literal
 
-from pydantic import field_validator
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 _POSTGRES_PREFIXES = ("postgres://", "postgresql://")
@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://rotala:rotala@localhost:5432/rotala"
     # Comma-separated in the environment, e.g. CORS_ORIGINS=http://localhost:5173,https://x.app
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
+    # LLM providers (WBS-4.3): Gemini first, Groq as fallback. SecretStr keeps them out of logs.
+    gemini_api_key: SecretStr | None = None
+    groq_api_key: SecretStr | None = None
 
     @field_validator("database_url")
     @classmethod
