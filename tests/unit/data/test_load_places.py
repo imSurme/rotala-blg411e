@@ -90,11 +90,17 @@ def test_load_places_to_db_upsert_and_deactivate_missing() -> None:
     assert session.commit.called
 
     # Verify PlaceFee received a Decimal amount, not a float
-    added_objs = [call.args[0] for call in session.add.call_args_list]
-    fee_objs = [obj for obj in added_objs if hasattr(obj, "amount")]
-    assert len(fee_objs) == 1
-    assert isinstance(fee_objs[0].amount, Decimal)
-    assert fee_objs[0].amount == Decimal("0.0")
+    fee_batches = [
+        call.args[1]
+        for call in session.execute.call_args_list
+        if len(call.args) > 1
+        and isinstance(call.args[1], list)
+        and call.args[1]
+        and "amount" in call.args[1][0]
+    ]
+    assert len(fee_batches) == 1
+    assert isinstance(fee_batches[0][0]["amount"], Decimal)
+    assert fee_batches[0][0]["amount"] == Decimal("0.0")
 
 
 def test_run_load_pipeline_reads_json_and_calls_session(tmp_path: Path) -> None:

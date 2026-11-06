@@ -151,46 +151,55 @@ def load_places_to_db(
 
         # Insert deduplicated extra categories
         seen_extras: set[str] = set()
+        extra_rows: list[dict[str, Any]] = []
         for ec in p.get("extra_categories") or []:
             if ec in existing_categories and ec != cat_code and ec not in seen_extras:
                 seen_extras.add(ec)
-                session.add(PlaceExtraCategory(place_id=place_id, category_code=ec))
+                extra_rows.append({"place_id": place_id, "category_code": ec})
                 stats["extra_categories_inserted"] += 1
+        if extra_rows:
+            session.execute(insert(PlaceExtraCategory), extra_rows)
 
         # Insert opening hours intervals
+        hours_rows: list[dict[str, Any]] = []
         for interval in p.get("opening_hours_intervals") or []:
-            session.add(
-                PlaceOpeningHours(
-                    place_id=place_id,
-                    weekday=int(interval["weekday"]),
-                    opens_minute=int(interval["opens_minute"]),
-                    closes_minute=int(interval["closes_minute"]),
-                    last_entry_minute=interval.get("last_entry_minute"),
-                    valid_from=interval.get("valid_from"),
-                    valid_to=interval.get("valid_to"),
-                )
+            hours_rows.append(
+                {
+                    "place_id": place_id,
+                    "weekday": int(interval["weekday"]),
+                    "opens_minute": int(interval["opens_minute"]),
+                    "closes_minute": int(interval["closes_minute"]),
+                    "last_entry_minute": interval.get("last_entry_minute"),
+                    "valid_from": interval.get("valid_from"),
+                    "valid_to": interval.get("valid_to"),
+                }
             )
             stats["opening_hours_inserted"] += 1
+        if hours_rows:
+            session.execute(insert(PlaceOpeningHours), hours_rows)
 
         # Insert fees (DatabaseSchema.md §2: money is numeric(10,2), never float)
         seen_visitors: set[str] = set()
+        fee_rows: list[dict[str, Any]] = []
         for fee in p.get("fees") or []:
             v_type = fee.get("visitor_type", "standard")
             if v_type in seen_visitors:
                 continue
             seen_visitors.add(v_type)
-            session.add(
-                PlaceFee(
-                    place_id=place_id,
-                    visitor_type=v_type,
-                    amount=Decimal(str(fee["amount"])),
-                    currency=fee.get("currency", "TRY"),
-                    is_synthetic=bool(fee.get("is_synthetic", False)),
-                    source_url=normalize_url(fee.get("source_url")),
-                    checked_at=fee.get("checked_at"),
-                )
+            fee_rows.append(
+                {
+                    "place_id": place_id,
+                    "visitor_type": v_type,
+                    "amount": Decimal(str(fee["amount"])),
+                    "currency": fee.get("currency", "TRY"),
+                    "is_synthetic": bool(fee.get("is_synthetic", False)),
+                    "source_url": normalize_url(fee.get("source_url")),
+                    "checked_at": fee.get("checked_at"),
+                }
             )
             stats["fees_inserted"] += 1
+        if fee_rows:
+            session.execute(insert(PlaceFee), fee_rows)
 
     # Loader Rule 2: a place that disappears from the source gets is_active = false
     if deactivate_missing and seen_osm_keys:
