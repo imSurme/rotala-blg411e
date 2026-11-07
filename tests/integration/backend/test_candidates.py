@@ -58,6 +58,15 @@ def test_select_candidates_for_route_matches_extra_categories_and_constraints(
         ),
         {"pid": topkapi_id},
     )
+    # Topkapı open Mon (0) and Wed-Sun (2..6), closed Tue (1) with real 'osm' hours (Issue #26)
+    for day in (0, 2, 3, 4, 5, 6):
+        db_session.execute(
+            text(
+                "INSERT INTO place_opening_hours (place_id, weekday, opens_minute, closes_minute)"
+                " VALUES (:pid, :day, 540, 1080)"
+            ),
+            {"pid": topkapi_id, "day": day},
+        )
 
     arkeoloji_id = db_session.scalar(
         text(
@@ -124,8 +133,12 @@ def test_select_candidates_for_route_matches_extra_categories_and_constraints(
 
     assert [c.id for c in candidates] == [required_id, topkapi_id, arkeoloji_id]
     assert candidates[0].is_required is True
+    assert candidates[0].district == "Sarıyer"
     assert candidates[0].estimated_fee_try == Decimal("0.00")  # park default_fee_try = 0
+    assert candidates[1].district == "Fatih"
+    assert candidates[1].closed_weekdays == ["Tuesday"]  # hours_status = 'osm'
     assert candidates[1].estimated_fee_try == Decimal("2000.00")  # 50 EUR * 40.00
+    assert candidates[2].closed_weekdays == []  # hours_status = 'default' -> []
     assert candidates[2].visit_minutes == 90  # museum default_visit_minutes
 
 

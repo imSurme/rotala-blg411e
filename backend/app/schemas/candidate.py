@@ -19,6 +19,26 @@ DEFAULT_EXPANDED_RADIUS_METERS = 15000.0
 DEFAULT_MIN_CANDIDATES = 30
 DEFAULT_MAX_CANDIDATES = 60
 
+WeekdayName = Literal[
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+]
+
+WEEKDAY_NAMES: tuple[WeekdayName, ...] = (
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+)
+
 
 class RouteConstraints(BaseModel):
     """Persistent route edits stored in `routes.constraints` (DatabaseSchema.md §3.3).
@@ -49,6 +69,7 @@ class CandidateQueryParams(BaseModel):
     initial_radius_meters: Annotated[float, Field(gt=0.0)] = DEFAULT_INITIAL_RADIUS_METERS
     expanded_radius_meters: Annotated[float, Field(gt=0.0)] = DEFAULT_EXPANDED_RADIUS_METERS
     expand_radius_if_needed: bool = True
+    exclude_islands: bool = True
     eur_try_rate: Annotated[Decimal, Field(gt=0)] = DEFAULT_EUR_TRY_RATE
 
     @model_validator(mode="after")
@@ -73,6 +94,8 @@ class CandidatePlace(BaseModel):
     description: str | None = None
     category_code: str
     extra_categories: list[str] = Field(default_factory=list)
+    district: Label
+    closed_weekdays: list[WeekdayName] = Field(default_factory=list)
     lat: float = Field(ge=40.7, le=41.7)
     lon: float = Field(ge=27.9, le=30.0)
     visit_minutes: Annotated[StrictInt, Field(gt=0)]
@@ -84,3 +107,13 @@ class CandidatePlace(BaseModel):
     distance_meters: float | None = Field(default=None, ge=0.0)
     is_required: bool = False
     score: float = Field(ge=0.0)
+
+    @property
+    def place_id(self) -> int:
+        """Alias matching `PromptCandidate.place_id` in WBS-4.3."""
+        return self.id
+
+    @property
+    def main_category(self) -> str:
+        """Alias matching `PromptCandidate.main_category` in WBS-4.3."""
+        return self.category_code

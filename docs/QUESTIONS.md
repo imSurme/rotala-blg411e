@@ -14,12 +14,12 @@ recorded in the spec.
 
 | ID | Task | Question | Options we see | Asked by → answers | Answer |
 |---|---|---|---|---|---|
-| Q-38 | WBS-4.2 (candidates), FR-31/FR-32 | The Princes' Islands have 14 active places (#17's data); there are no cars and the crossing is a ferry. ORS cannot route those pairs, so they are asked again on every call (quota) and the fallback plans a 25 km/h drive across the sea. How are they handled? | (a) leave the islands out of the candidates for the MVP, (b) keep them, but only on a day of their own | Celil (review of #16) → İbrahim, Deniz | |
 
 ## Answered
 
 | ID | Task | Question | Answer | Answered by, date |
 |---|---|---|---|---|
+| Q-38 | WBS-4.2 (candidates), FR-31/FR-32 | The Princes' Islands have 14 active places (#17's data); there are no cars and the crossing is a ferry. ORS cannot route those pairs, so they are asked again on every call (quota) and the fallback plans a 25 km/h drive across the sea. How are they handled? | Option (a) for the MVP: Candidate selection (`WBS-4.2`, `exclude_islands=True`) leaves Princes' Islands (`Adalar`) places out of candidates for mainland trips unless the traveler's accommodation is on the islands or the place is explicitly in `required_place_ids` | Deniz, 7 Nov (WBS-4.2) |
 | Q-17 | WBS-5.2 (budget) | What is the meal cost per budget level (`economy`, `mid_range`, `high`), and how many meals per day are counted? The plan says "fixed per-tier meal estimates", but no value is written anywhere | Two meals per day, lunch and dinner (breakfast at the accommodation): economy 350 / 500, mid_range 800 / 1200, high 1800 / 3000 TRY (lunch / dinner). The budget also covers a fixed daily transport estimate: economy 200, mid_range 500, high 1000 TRY. All amounts are settings. If the budget does not cover them, the route gets a warning, not an error (BR-11, BR-05) | İbrahim, 6 Nov (PR #16) |
 | Q-18 | WBS-5.2 (daily load) | What is the daily load limit per pace (`relaxed`, `normal`, `intensive`)? Is it measured in minutes (visits + travel) or in number of stops? | Minutes of visits + travel per day; meals and waiting are not counted: relaxed 300, normal 420, intensive 480. The 15-stops-per-day limit of #12 still applies (BR-11) | İbrahim, 6 Nov (PR #16) |
 | Q-19 | WBS-5.2 (timeline) | At what time does a day start and end (e.g. 09:00–20:00)? Is it the same for every pace? | One window for every pace: 09:00–22:00. Pace changes the daily load (Q-18), not the window (BR-11) | İbrahim, 6 Nov (PR #16) |
