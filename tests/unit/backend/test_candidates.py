@@ -295,6 +295,16 @@ def test_rank_and_select_candidates_handles_required_removed_and_extra_categorie
     assert result[0].is_required is True
     assert result[1].is_required is False
 
+    # FR-23: Every active required place is included even beyond max_candidates
+    params_strict_cap = CandidateQueryParams(
+        interests=["museum"],
+        constraints=RouteConstraints(required_place_ids=[1, 3]),
+        min_candidates=1,
+        max_candidates=1,
+    )
+    res_strict = rank_and_select_candidates(records, params_strict_cap)
+    assert [c.id for c in res_strict] == [1, 3]
+
 
 def test_rank_and_select_candidates_excludes_islands_and_korugan() -> None:
     records = [

@@ -1,6 +1,7 @@
 """Pydantic schemas for candidate place selection and route constraints.
 
-Implements T-04 (WBS-4.2) and DatabaseSchema.md §3.3 (`RouteConstraints`) & §3.7(c).
+Implements T-04 (WBS-4.2, FR-22, FR-23, FR-05) and DatabaseSchema.md §3.3 (`RouteConstraints`)
+& §3.7(c).
 """
 
 from __future__ import annotations

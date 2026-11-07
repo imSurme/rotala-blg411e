@@ -1,8 +1,8 @@
 """Candidate place selection and scoring service.
 
-Implements T-04 (WBS-4.2), Issue #26, Q-38, and DatabaseSchema.md §3.7(b)-(c):
+Implements T-04 (WBS-4.2, FR-22, FR-23, FR-05), Issue #26, Q-38, and DatabaseSchema.md §3.7(b)-(c):
 - Selects 30-60 active places matching the traveler's chosen interests across both
-  `places.category_code` and `place_extra_categories.category_code` (Q-13).
+  `places.category_code` and `place_extra_categories.category_code` (Q-13, FR-22).
 - Filters by proximity to `accommodation_location` via PostGIS (`ST_DWithin` / `ST_Distance`),
   with progressive radius expansion (5 km -> 15 km -> city-wide) when needed to reach 30 candidates.
 - Resolves `district` (from OSM address or coordinates across Istanbul's 39 districts) so the LLM
@@ -12,9 +12,10 @@ Implements T-04 (WBS-4.2), Issue #26, Q-38, and DatabaseSchema.md §3.7(b)-(c):
   Issue #26).
 - Excludes Princes' Islands (`Adalar`) places by default for mainland trips (`exclude_islands=True`,
   Q-38) and deprioritizes unverified `historic` ruins lacking a Wikidata ID (e.g. "Korugan").
-- Respects `routes.constraints` (`removed_place_ids`, `required_place_ids`, `category_weights`).
+- Respects `routes.constraints` (`removed_place_ids`, `required_place_ids`, `category_weights`,
+  FR-23).
 - Resolves entry fees in Turkish Lira (`TRY`) for the traveler's `visitor_type` with fallback to
-  `'standard'` and `categories.default_fee_try`, converting `EUR` at `eur_try_rate`.
+  `'standard'` and `categories.default_fee_try`, converting `EUR` at `eur_try_rate` (FR-05).
 """
 
 from __future__ import annotations
@@ -698,7 +699,7 @@ def rank_and_select_candidates(
     if params.expand_radius_if_needed and len(selected) < params.min_candidates:
         selected.extend(tier_citywide)
 
-    return selected[: params.max_candidates]
+    return selected[: max(params.max_candidates, len(required_candidates))]
 
 
 def select_candidates(
