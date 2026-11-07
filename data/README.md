@@ -65,13 +65,13 @@ uv run python -m data.scripts.collect_places --output-dir data/raw --date 2026-1
 Processes raw places into the cleaned, deduplicated dataset ([data/processed/cleaned_places.json](cleaned_places.json)) and upserts records into PostgreSQL/PostGIS.
 
 ### Transformations Applied:
-1. **Market Noise Filter**: Drops `amenity=marketplace` records without a Wikidata Q-ID (181 neighborhood street/livestock markets), keeping 30 major tourist bazaars, historic hans, and shopping malls (1,419 cleaned records: 1,396 active, 23 inactive).
+1. **Market Noise & Province Boundary Filter**: Drops `amenity=marketplace` records without a Wikidata Q-ID (181 neighborhood street/livestock markets) and places outside the Istanbul administrative boundary polygon (`ISO3166-2: TR-34`), keeping 1,286 cleaned records (1,263 active, 23 inactive) strictly within Istanbul (FR-18).
 2. **Deduplication (`uq_places_wikidata_active`)**: 11 multi-element Wikidata Q-IDs (e.g. Topkapı Sarayı polygon vs point) are resolved to a single active canonical record (`relation > way > node`), merging missing metadata (`opening_hours_raw`, `fee_raw`, `website`, `address`) and secondary categories into `place_extra_categories` while marking duplicate OSM elements `is_active = false`.
-3. **Text & URL Normalization**: Caps `name`/`name_en` and `address` at `<= 200` characters, `description` at `<= 1000` characters, converts empty strings to `null`, and enforces `http(s)://` on URLs (`DatabaseSchema.md` §2 & §3.1).
+3. **Text & URL Normalization**: Caps `name`/`name_en` and `address` at `<= 200` characters, `description` at `<= 1000` characters, converts empty strings to `null`, enforces `http(s)://` on URLs, and strips internal `raw_tags` to minimize file size and avoid personal contact data (`DatabaseSchema.md` §2 & §3.1).
 4. **Popularity Scoring**: Computes normalized `popularity_score` (`0.0..1.0`) from log-scaled `wikidata_sitelinks` and `osm_tag_completeness`.
 5. **Opening Hours Expansion**: Parses OSM syntax (including multi-rule, day-override, `off`, and past-midnight intervals) into non-overlapping weekday/minute rows (`place_opening_hours`, `ex_place_opening_hours_overlap`) with fallback to category defaults (`hours_status` in `osm`, `default`, `unknown`).
 6. **Fee Status**: Maps free/numeric OSM fees (`fee_status = 'osm'`) and falls back to `categories.default_fee_try` (`fee_status = 'default'` or `'unknown'`) per `DatabaseSchema.md` v1.2 §3.1.
-7. **Idempotent Upsert & Deactivation (`load_places.py`)**: Upserts places via `INSERT ... ON CONFLICT (osm_type, osm_id) DO UPDATE`, replaces child tables inside one transaction, and deactivates (`is_active = false`) any database place that disappears from the source without deleting it.
+7. **Idempotent Upsert & Deactivation (`load_places.py`)**: Upserts places via `INSERT ... ON CONFLICT (osm_type, osm_id) DO UPDATE`, replaces child tables inside one transaction, deactivates (`is_active = false`) places missing from source, and excludes rejected/skipped categories from deactivation per FR-06.
 
 ### Running Cleaning and Loading
 

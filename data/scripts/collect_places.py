@@ -270,44 +270,46 @@ def extract_address(tags: Mapping[str, str]) -> str | None:
 def build_overpass_query(
     bbox: BoundingBox = ISTANBUL_BBOX,
     timeout_seconds: int = 60,
+    area_code: str = "TR-34",
 ) -> str:
-    """Build an Overpass QL query for all 8 Istanbul place categories.
+    """Build an Overpass QL query for all 8 Istanbul place categories scoped to TR-34.
 
-    Uses `nwr` (nodes, ways, relations) with exact `["key"="value"]` tag
-    selectors and a global `[bbox:...]` header so Overpass uses its primary
-    B-tree tag index without expensive key-existence (`["name"]`) or regex scans.
+    Uses `nwr` (nodes, ways, relations) with exact `["key"="value"]` tag selectors,
+    restricted to the Istanbul administrative province (`area.ist`) together with a
+    global `[bbox:...]` header so Overpass uses its primary B-tree tag index.
 
-    Implements T-01 (WBS-1.1).
+    Implements T-01 (WBS-1.1, FR-18).
     """
     box = bbox.to_overpass_bbox()
     return (
         f"[out:json][timeout:{timeout_seconds}][bbox:{box}];\n"
+        f'area["ISO3166-2"="{area_code}"]->.ist;\n'
         "(\n"
-        '  nwr["tourism"="museum"];\n'
-        '  nwr["historic"="palace"];\n'
-        '  nwr["castle_type"="palace"];\n'
-        '  nwr["building"="palace"];\n'
-        '  nwr["historic"="castle"];\n'
-        '  nwr["historic"="fort"];\n'
-        '  nwr["historic"="city_gate"];\n'
-        '  nwr["historic"="archaeological_site"];\n'
-        '  nwr["historic"="monument"];\n'
-        '  nwr["historic"="ruins"];\n'
-        '  nwr["historic"="aqueduct"];\n'
-        '  nwr["historic"="cistern"];\n'
-        '  nwr["historic"="tower"];\n'
-        '  nwr["amenity"="place_of_worship"]["wikidata"];\n'
-        '  nwr["tourism"="viewpoint"];\n'
-        '  nwr["leisure"="park"]["wikidata"];\n'
-        '  nwr["leisure"="garden"]["wikidata"];\n'
-        '  nwr["leisure"="nature_reserve"]["wikidata"];\n'
-        '  nwr["amenity"="marketplace"];\n'
-        '  nwr["shop"="mall"]["wikidata"];\n'
-        '  nwr["tourism"="attraction"]["wikidata"];\n'
-        '  nwr["tourism"="theme_park"];\n'
-        '  nwr["tourism"="gallery"]["wikidata"];\n'
-        '  nwr["tourism"="aquarium"];\n'
-        '  nwr["tourism"="zoo"];\n'
+        '  nwr["tourism"="museum"](area.ist);\n'
+        '  nwr["historic"="palace"](area.ist);\n'
+        '  nwr["castle_type"="palace"](area.ist);\n'
+        '  nwr["building"="palace"](area.ist);\n'
+        '  nwr["historic"="castle"](area.ist);\n'
+        '  nwr["historic"="fort"](area.ist);\n'
+        '  nwr["historic"="city_gate"](area.ist);\n'
+        '  nwr["historic"="archaeological_site"](area.ist);\n'
+        '  nwr["historic"="monument"](area.ist);\n'
+        '  nwr["historic"="ruins"](area.ist);\n'
+        '  nwr["historic"="aqueduct"](area.ist);\n'
+        '  nwr["historic"="cistern"](area.ist);\n'
+        '  nwr["historic"="tower"](area.ist);\n'
+        '  nwr["amenity"="place_of_worship"]["wikidata"](area.ist);\n'
+        '  nwr["tourism"="viewpoint"](area.ist);\n'
+        '  nwr["leisure"="park"]["wikidata"](area.ist);\n'
+        '  nwr["leisure"="garden"]["wikidata"](area.ist);\n'
+        '  nwr["leisure"="nature_reserve"]["wikidata"](area.ist);\n'
+        '  nwr["amenity"="marketplace"](area.ist);\n'
+        '  nwr["shop"="mall"]["wikidata"](area.ist);\n'
+        '  nwr["tourism"="attraction"]["wikidata"](area.ist);\n'
+        '  nwr["tourism"="theme_park"](area.ist);\n'
+        '  nwr["tourism"="gallery"]["wikidata"](area.ist);\n'
+        '  nwr["tourism"="aquarium"](area.ist);\n'
+        '  nwr["tourism"="zoo"](area.ist);\n'
         ");\n"
         "out center tags;"
     )

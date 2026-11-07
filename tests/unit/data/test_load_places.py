@@ -139,3 +139,50 @@ def test_run_load_pipeline_reads_json_and_calls_session(tmp_path: Path) -> None:
 
     with pytest.raises(FileNotFoundError):
         run_load_pipeline(tmp_path / "missing.json")
+
+
+def test_load_places_to_db_skips_deactivation_for_rejected_categories_per_fr06() -> None:
+    """Verify that categories with rejected records are excluded from deactivation (FR-06)."""
+    session = MagicMock()
+    # Database currently knows only 'park'
+    session.scalars.return_value.all.return_value = ["park"]
+    session.scalar.return_value = 101
+
+    # Active places in DB: one park, one unknown category (e.g. unmigrated category 'beach')
+    session.execute.return_value.all.return_value = [
+        SimpleNamespace(id=101, osm_type="way", osm_id=123, category_code="park"),
+    ]
+
+    sample_places = [
+        # Record with unknown category 'beach'
+        {
+            "osm_type": "node",
+            "osm_id": 999,
+            "name": "Kilyos Beach",
+            "category_code": "beach",
+            "lat": 41.25,
+            "lon": 29.03,
+        },
+        # Valid park
+        {
+            "osm_type": "way",
+            "osm_id": 123,
+            "name": "Valid Park",
+            "category_code": "park",
+            "lat": 41.01,
+            "lon": 28.97,
+            "is_active": True,
+        },
+    ]
+
+    stats = load_places_to_db(sample_places, session, deactivate_missing=True)
+    assert stats["places_upserted"] == 1
+    assert stats["places_deactivated"] == 0
+
+    # Ensure deactivation query filtered out the skipped category 'beach'
+    deact_calls = [
+        call.args[0]
+        for call in session.execute.call_args_list
+        if hasattr(call.args[0], "whereclause")
+    ]
+    assert any("category_code NOT IN" in str(c) for c in deact_calls)

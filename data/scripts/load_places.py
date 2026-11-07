@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 from app.db.session import get_sessionmaker
 from app.models.place import Category, Place, PlaceExtraCategory, PlaceFee, PlaceOpeningHours
 from data.scripts.clean_places import normalize_address, normalize_text, normalize_url
+from data.scripts.collect_places import ISTANBUL_BBOX
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +55,7 @@ def load_places_to_db(
     # `uq_places_wikidata_active` (WHERE is_active) never conflicts during QID swaps.
     sorted_places = sorted(places_data, key=lambda item: bool(item.get("is_active", True)))
     seen_osm_keys: set[tuple[str, int]] = set()
+    skipped_categories: set[str] = set()
 
     for p in sorted_places:
         cat_code = p.get("category_code")
@@ -64,6 +66,7 @@ def load_places_to_db(
                 p.get("osm_id"),
                 cat_code,
             )
+            skipped_categories.add(str(cat_code))
             continue
 
         osm_type = str(p["osm_type"])
@@ -78,7 +81,7 @@ def load_places_to_db(
 
         lon = float(p["lon"])
         lat = float(p["lat"])
-        if not (27.9 <= lon <= 30.0 and 40.7 <= lat <= 41.7):
+        if not ISTANBUL_BBOX.contains(lat, lon):
             logger.warning(
                 "Skipping place %s/%s outside Istanbul box (%s, %s)",
                 osm_type,
@@ -202,10 +205,18 @@ def load_places_to_db(
             session.execute(insert(PlaceFee), fee_rows)
 
     # Loader Rule 2: a place that disappears from the source gets is_active = false
+    # Per FR-06: categories with skipped/rejected records are excluded from deactivation
     if deactivate_missing and seen_osm_keys:
-        active_in_db = session.execute(
-            select(Place.id, Place.osm_type, Place.osm_id).where(Place.is_active.is_(True))
-        ).all()
+        deact_query = select(Place.id, Place.osm_type, Place.osm_id, Place.category_code).where(
+            Place.is_active.is_(True)
+        )
+        if skipped_categories:
+            logger.warning(
+                "Skipping deactivation for categories %s (FR-06 protection)",
+                skipped_categories,
+            )
+            deact_query = deact_query.where(Place.category_code.not_in(skipped_categories))
+        active_in_db = session.execute(deact_query).all()
         missing_ids = [
             row.id for row in active_in_db if (row.osm_type, row.osm_id) not in seen_osm_keys
         ]

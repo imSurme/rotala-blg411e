@@ -11,9 +11,12 @@ import json
 import logging
 import math
 import re
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
+
+from data.scripts.collect_places import ISTANBUL_BBOX
 
 logger = logging.getLogger(__name__)
 
@@ -78,11 +81,57 @@ _FEE_NUMERIC_RE = re.compile(
 )
 
 
+_ISTANBUL_BOUNDARY_PATH = Path(__file__).resolve().parent / "istanbul_boundary.json"
+_ISTANBUL_POLYGON: list[tuple[float, float]] | None = None
+
+
+def point_in_polygon(x: float, y: float, poly: Sequence[tuple[float, float]]) -> bool:
+    """Ray-casting algorithm to test if point (x, y) is inside polygon."""
+    n = len(poly)
+    inside = False
+    p1x, p1y = poly[0]
+    for i in range(n + 1):
+        p2x, p2y = poly[i % n]
+        if y > min(p1y, p2y) and y <= max(p1y, p2y) and x <= max(p1x, p2x):
+            if p1y != p2y:
+                xints = (y - p1y) * (p2x - p1x) / (p2y - p1y) + p1x
+            if p1x == p2x or x <= xints:
+                inside = not inside
+        p1x, p1y = p2x, p2y
+    return inside
+
+
+def _get_istanbul_polygon() -> list[tuple[float, float]] | None:
+    global _ISTANBUL_POLYGON
+    if _ISTANBUL_POLYGON is not None:
+        return _ISTANBUL_POLYGON
+    if _ISTANBUL_BOUNDARY_PATH.is_file():
+        try:
+            with open(_ISTANBUL_BOUNDARY_PATH, encoding="utf-8") as f:
+                geom = json.load(f)
+            coords = geom.get("coordinates", [[]])[0]
+            _ISTANBUL_POLYGON = [(float(pt[0]), float(pt[1])) for pt in coords]
+            return _ISTANBUL_POLYGON
+        except Exception as e:
+            logger.warning("Failed to load Istanbul boundary: %s", e)
+    return None
+
+
+def is_within_istanbul_province(lon: float, lat: float) -> bool:
+    """Check if (lon, lat) is within Istanbul province boundary polygon (FR-18)."""
+    if not ISTANBUL_BBOX.contains(lat, lon):
+        return False
+    poly = _get_istanbul_polygon()
+    if poly is None:
+        return True  # Fall back to bounding box if polygon file missing
+    return point_in_polygon(lon, lat, poly)
+
+
 def should_keep_place(place: dict[str, Any]) -> bool:
-    """Filter out noisy or unwanted places (Implements T-01, WBS-1.2).
+    """Filter out noisy or unwanted places (Implements T-01, WBS-1.2, FR-18).
 
     Drops neighborhood street markets (`amenity=marketplace`) lacking a Wikidata ID,
-    or records with empty names or coordinates outside the Istanbul bounding box.
+    records with empty names, or coordinates outside the Istanbul province boundary.
     """
     name = normalize_text(place.get("name"), max_length=200)
     if not name:
@@ -93,7 +142,7 @@ def should_keep_place(place: dict[str, Any]) -> bool:
     if (
         not isinstance(lat, (int, float))
         or not isinstance(lon, (int, float))
-        or not (40.7 <= float(lat) <= 41.7 and 27.9 <= float(lon) <= 30.0)
+        or not is_within_istanbul_province(float(lon), float(lat))
     ):
         return False
 
@@ -464,6 +513,9 @@ def clean_places_dataset(raw_places: list[dict[str, Any]]) -> list[dict[str, Any
         fee_status, fees = parse_fee_raw(p.get("fee_raw"), cat)
         p["fee_status"] = fee_status
         p["fees"] = fees
+
+        # Omit raw_tags from cleaned output to keep file/diff size small and avoid PII (phone/email)
+        p.pop("raw_tags", None)
 
     return deduped
 
