@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://rotala:rotala@localhost:5432/rotala"
     # Comma-separated in the environment, e.g. CORS_ORIGINS=http://localhost:5173,https://x.app
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
+    # LLM providers (WBS-4.3): Gemini first, Groq as fallback. SecretStr keeps them out of logs.
+    gemini_api_key: SecretStr | None = None
+    groq_api_key: SecretStr | None = None
     # OpenRouteService (WBS-5.1). Without a key, travel times are straight-line estimates.
     ors_api_key: SecretStr | None = None
     # api.openrouteservice.org is retired (EI-03); the paths stay /v2/matrix/<profile>.
