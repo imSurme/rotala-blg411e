@@ -23,7 +23,7 @@ from sqlalchemy.exc import OperationalError
 
 from app.core.config import get_settings, normalize_database_url
 
-ALEMBIC_INI = Path(__file__).resolve().parents[3] / "backend" / "alembic.ini"
+ALEMBIC_INI = Path(__file__).resolve().parents[1] / "backend" / "alembic.ini"
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 TEST_DATABASE_NAME = re.compile(r"^[a-z0-9_]+_test$")
 
