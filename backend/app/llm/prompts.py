@@ -77,7 +77,6 @@ same or nearby districts on the same day.
 - Prefer places that match the traveler's interests.
 - The visits of a day and the travel between them should take about {load} minutes per day \
 ({trip.pace} pace); "visit_minutes" is the time spent at a place. Meal breaks are added later.
-- If you know that a place is usually closed on a day's weekday, plan it on another day.
 - For every visit, write an explanation in English of at most {MAX_EXPLANATION_LENGTH} \
 characters saying why it suits this traveler. Do not mention prices, fees, opening hours or \
 travel times.

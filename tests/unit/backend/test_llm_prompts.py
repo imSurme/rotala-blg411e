@@ -104,6 +104,15 @@ def test_system_message_forbids_prices_and_opening_hours_in_explanations() -> No
     assert "Do not mention prices, fees, opening hours or travel times" in text
 
 
+def test_system_message_does_not_ask_for_the_llms_own_place_facts() -> None:
+    # Opening days come from the database and are checked by the route engine; the LLM must not
+    # rely on what it believes about closing days (PR #21 review).
+    text = system_text(messages()).lower()
+
+    assert "closed" not in text
+    assert "if you know" not in text
+
+
 def test_system_message_shows_the_answer_format() -> None:
     text = system_text(messages())
 

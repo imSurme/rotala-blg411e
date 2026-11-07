@@ -5,7 +5,7 @@ The real LLM is never called: every test passes a fake `completion` function.
 
 import dataclasses
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from functools import partial
 from types import SimpleNamespace
 from typing import Any
@@ -18,22 +18,29 @@ from app.core.config import Settings
 from app.llm.client import (
     CALL_TIMEOUT_SECONDS,
     ROUTE_MODELS,
+    ROUTE_REASONING_EFFORT,
     LLMCallRecord,
     LLMClient,
     route_client,
 )
 from app.llm.prompts import parse_route_answer
 
-MAIN, SECOND, FALLBACK = ROUTE_MODELS
+# A made-up chain for the client's behaviour, so these tests do not depend on the model order.
+CHAIN = ("gemini/main", "gemini/second", "gemini/third", "groq/fallback")
+MAIN, SECOND, THIRD, FALLBACK = CHAIN
 MESSAGES = [{"role": "system", "content": "rules"}, {"role": "user", "content": "{}"}]
 VALID = json.dumps(
     {"days": [{"day_number": 1, "stops": [{"place_id": 5, "explanation": "Great view."}]}]}
 )
 
 
-def response(content: str | None, usage: tuple[int, int] | None = (120, 40)) -> SimpleNamespace:
+def response(
+    content: str | None, usage: tuple[int, int] | None = (120, 40), *, choices: Any = ...
+) -> SimpleNamespace:
+    if choices is ...:
+        choices = [SimpleNamespace(message=SimpleNamespace(content=content))]
     return SimpleNamespace(
-        choices=[SimpleNamespace(message=SimpleNamespace(content=content))],
+        choices=choices,
         usage=None
         if usage is None
         else SimpleNamespace(prompt_tokens=usage[0], completion_tokens=usage[1]),
@@ -82,9 +89,26 @@ class FakeClock:
         return self.now
 
 
+class Recorder:
+    """Stands in for the call log: one call per attempt, with that attempt's records."""
+
+    def __init__(self) -> None:
+        self.batches: list[list[LLMCallRecord]] = []
+        self.records: list[LLMCallRecord] = []  # every record of the test, in order
+
+    def __call__(self, batch: Sequence[LLMCallRecord]) -> None:
+        self.batches.append(list(batch))
+        self.records.extend(batch)
+
+
 @pytest.fixture
-def records() -> list[LLMCallRecord]:
-    return []
+def recorder() -> Recorder:
+    return Recorder()
+
+
+@pytest.fixture
+def records(recorder: Recorder) -> list[LLMCallRecord]:
+    return recorder.records
 
 
 @pytest.fixture
@@ -94,13 +118,13 @@ def clock() -> FakeClock:
 
 @pytest.fixture
 def make_client(
-    records: list[LLMCallRecord], clock: FakeClock
+    recorder: Recorder, clock: FakeClock
 ) -> Callable[[dict[str, object]], tuple[LLMClient, FakeCompletion]]:
     def make(answers: dict[str, object]) -> tuple[LLMClient, FakeCompletion]:
         fake = FakeCompletion(answers, clock)
         client = LLMClient(
-            ROUTE_MODELS,
-            records.append,
+            CHAIN,
+            recorder,
             api_keys={"gemini": "g-key", "groq": "q-key"},
             completion=fake,
             clock=clock,
@@ -121,12 +145,18 @@ def outcomes(records: list[LLMCallRecord]) -> list[tuple[str, str]]:
 # Model chain
 
 
-def test_route_models_follow_the_agreed_chain() -> None:
+def test_route_models_follow_the_measured_chain() -> None:
+    # PR #21 measurements on the free tier (7 Nov): Flash Lite 1.7-3.9 s, Groq 2.3 s with low
+    # reasoning; 3.8 Flash timed out twice after 60 s and stays as the last resort.
     assert ROUTE_MODELS == (
-        "gemini/gemini-3.8-flash",
-        "gemini/gemini-3.6-flash",
+        "gemini/gemini-3.5-flash-lite",
         "groq/openai/gpt-oss-120b",
+        "gemini/gemini-3.8-flash",
     )
+
+
+def test_route_reasoning_effort_is_low() -> None:
+    assert ROUTE_REASONING_EFFORT == "low"
 
 
 def test_call_timeout_is_ten_seconds() -> None:
@@ -198,6 +228,16 @@ def test_request_options(make_client) -> None:
     assert call["num_retries"] == 0  # BR-12 counts every call; LiteLLM must not retry
     assert call["response_format"] == {"type": "json_object"}
     assert call["api_key"] == "g-key"
+    assert "reasoning_effort" not in call  # the provider's default unless the client sets one
+
+
+def test_reasoning_effort_is_sent_to_every_model(recorder) -> None:
+    fake = FakeCompletion({MAIN: rate_limit, SECOND: response(VALID)})
+    client = LLMClient(CHAIN, recorder, completion=fake, reasoning_effort="low")
+
+    attempt(client)
+
+    assert [c["reasoning_effort"] for c in fake.calls] == ["low", "low"]
 
 
 def test_purpose_is_recorded(make_client, records) -> None:
@@ -240,27 +280,100 @@ def test_failed_call_has_latency_and_no_tokens(make_client, records) -> None:
     assert (failed.prompt_tokens, failed.completion_tokens, failed.latency_ms) == (None, None, 1500)
 
 
-def test_groq_is_used_when_both_gemini_models_fail(make_client, records) -> None:
-    client, fake = make_client({MAIN: rate_limit, SECOND: timeout, FALLBACK: response(VALID)})
+def test_third_model_is_used_when_the_first_two_fail(make_client, records) -> None:
+    client, fake = make_client({MAIN: rate_limit, SECOND: rate_limit, THIRD: response(VALID)})
+
+    result = attempt(client)
+
+    assert result.model == THIRD
+    assert fake.calls[-1]["api_key"] == "g-key"
+    assert outcomes(records) == [(MAIN, "rate_limited"), (SECOND, "rate_limited"), (THIRD, "ok")]
+
+
+def test_last_model_is_used_when_every_other_model_fails(make_client, records) -> None:
+    client, fake = make_client(
+        {MAIN: rate_limit, SECOND: timeout, THIRD: server_error, FALLBACK: response(VALID)}
+    )
 
     result = attempt(client)
 
     assert result.model == FALLBACK
     assert fake.calls[-1]["api_key"] == "q-key"
     assert records[-1].provider == "groq"
-    assert outcomes(records) == [(MAIN, "rate_limited"), (SECOND, "timeout"), (FALLBACK, "ok")]
+    assert outcomes(records) == [
+        (MAIN, "rate_limited"),
+        (SECOND, "timeout"),
+        (THIRD, "error"),
+        (FALLBACK, "ok"),
+    ]
 
 
 def test_no_provider_when_every_model_fails(make_client, records) -> None:
-    client, fake = make_client({MAIN: rate_limit, SECOND: server_error, FALLBACK: timeout})
+    client, fake = make_client(
+        {MAIN: rate_limit, SECOND: server_error, THIRD: rate_limit, FALLBACK: timeout}
+    )
 
     result = attempt(client)
 
     assert result.status == "no_provider"
     assert result.value is None
     assert result.model is None
-    assert fake.models == list(ROUTE_MODELS)
-    assert [r.outcome for r in records] == ["rate_limited", "error", "timeout"]
+    assert fake.models == list(CHAIN)
+    assert [r.outcome for r in records] == ["rate_limited", "error", "rate_limited", "timeout"]
+
+
+# A response without an answer is a provider failure, not invalid output (PR #21 review)
+
+
+@pytest.mark.parametrize(
+    "choices",
+    [
+        pytest.param([], id="no-choices"),
+        pytest.param(None, id="choices-null"),
+        pytest.param([SimpleNamespace(message=None)], id="no-message"),
+    ],
+)
+def test_response_without_an_answer_goes_to_the_next_model(make_client, records, choices) -> None:
+    client, fake = make_client(
+        {MAIN: response(None, usage=(120, 0), choices=choices), SECOND: response(VALID)}
+    )
+
+    result = attempt(client)
+
+    assert result.status == "ok"
+    assert result.model == SECOND
+    assert fake.models == [MAIN, SECOND]
+    assert outcomes(records) == [(MAIN, "error"), (SECOND, "ok")]
+    # The provider reported usage, so the tokens are recorded although the answer is missing.
+    assert (records[0].prompt_tokens, records[0].completion_tokens) == (120, 0)
+
+
+# FR-28: the records of one attempt go to the call log together, once per attempt
+
+
+def test_one_recorder_call_per_attempt(make_client, recorder) -> None:
+    client, _ = make_client({MAIN: rate_limit, SECOND: timeout, THIRD: response(VALID)})
+
+    attempt(client)
+    attempt(client)
+
+    assert [[r.model for r in batch] for batch in recorder.batches] == [
+        [MAIN, SECOND, THIRD],
+        [MAIN, SECOND, THIRD],
+    ]
+
+
+def test_records_are_kept_when_parsing_raises_an_unexpected_error(make_client, recorder) -> None:
+    client, _ = make_client({MAIN: rate_limit, SECOND: response(VALID)})
+
+    def broken_parse(text: str) -> None:
+        raise RuntimeError("bug in the parser")
+
+    with pytest.raises(RuntimeError, match="bug in the parser"):
+        client.attempt("generate", MESSAGES, broken_parse)
+
+    # The calls made before the bug are still handed to the call log.
+    assert [[r.outcome for r in batch] for batch in recorder.batches] == [["rate_limited"]]
 
 
 # Invalid output: no fallback (BR-12); the caller asks again with the error (FR-25, WBS-4.4)
@@ -318,43 +431,46 @@ def test_no_call_after_the_deadline(make_client, records, clock) -> None:
     assert outcomes(records) == [(MAIN, "rate_limited")]
 
 
-def test_deadline_already_passed_makes_no_call(make_client, records, clock) -> None:
+def test_deadline_already_passed_makes_no_call(make_client, recorder, clock) -> None:
     client, fake = make_client({MAIN: response(VALID)})
 
     result = attempt(client, deadline=clock.now - 1)
 
     assert result.status == "no_provider"
     assert fake.calls == []
-    assert records == []
+    assert recorder.batches == []  # no request, so no call log transaction
 
 
 # Configuration
 
 
-def test_client_needs_at_least_one_model(records) -> None:
+def test_client_needs_at_least_one_model(recorder) -> None:
     with pytest.raises(ValueError, match="at least one model"):
-        LLMClient((), records.append)
+        LLMClient((), recorder)
 
 
-def test_missing_api_key_is_not_sent(records) -> None:
+def test_missing_api_key_is_not_sent(recorder) -> None:
     fake = FakeCompletion({MAIN: response(VALID)})
-    client = LLMClient(ROUTE_MODELS, records.append, api_keys={}, completion=fake)
+    client = LLMClient(CHAIN, recorder, api_keys={}, completion=fake)
 
     attempt(client)
 
     assert "api_key" not in fake.calls[0]
 
 
-def test_route_client_takes_the_keys_from_the_settings(records) -> None:
+def test_route_client_uses_the_route_chain_keys_and_reasoning(recorder) -> None:
     settings = Settings(
         _env_file=None, gemini_api_key=SecretStr("g-secret"), groq_api_key=SecretStr("q-secret")
     )
-    fake = FakeCompletion({MAIN: rate_limit, SECOND: rate_limit, FALLBACK: response(VALID)})
+    lite, groq, flash = ROUTE_MODELS
+    fake = FakeCompletion({lite: rate_limit, groq: rate_limit, flash: response(VALID)})
 
-    client = route_client(settings, records.append, completion=fake)
+    client = route_client(settings, recorder, completion=fake)
     attempt(client)
 
-    assert [c["api_key"] for c in fake.calls] == ["g-secret", "g-secret", "q-secret"]
+    assert fake.models == list(ROUTE_MODELS)
+    assert [c["api_key"] for c in fake.calls] == ["g-secret", "q-secret", "g-secret"]
+    assert {c["reasoning_effort"] for c in fake.calls} == {ROUTE_REASONING_EFFORT}
 
 
 def test_api_keys_are_secret_in_the_settings() -> None:
@@ -363,12 +479,10 @@ def test_api_keys_are_secret_in_the_settings() -> None:
     assert "g-secret" not in repr(settings)
 
 
-def test_works_with_litellm_mock_responses(records) -> None:
+def test_works_with_litellm_mock_responses(recorder, records) -> None:
     # The real litellm.completion with LiteLLM's built-in mock: no network call is made.
     completion = partial(litellm.completion, mock_response=VALID)
-    client = LLMClient(
-        ROUTE_MODELS, records.append, api_keys={"gemini": "x"}, completion=completion
-    )
+    client = LLMClient(ROUTE_MODELS, recorder, api_keys={"gemini": "x"}, completion=completion)
 
     result = attempt(client)
 
