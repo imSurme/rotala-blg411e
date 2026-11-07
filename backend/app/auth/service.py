@@ -1,7 +1,7 @@
-"""Accounts: register and authenticate travelers.
+"""Accounts: register, authenticate and delete travelers.
 
-Implements FR-08 to FR-12. The functions take plain values, so the API and the administrator
-setup command (BR-08, PR B) use the same rules.
+Implements FR-08 to FR-12 and FR-17. The functions take plain values, so the API and the
+administrator setup command (BR-08, `app.auth.admin_setup`) use the same rules.
 """
 
 from sqlalchemy import exists, func, select
@@ -13,6 +13,7 @@ from app.auth.passwords import hash_password, needs_rehash, verify_dummy, verify
 from app.models import User
 
 ROLE_TRAVELER = "traveler"
+ROLE_ADMIN = "admin"
 _UNIQUE_EMAIL = "uq_users_email"
 
 
@@ -70,3 +71,13 @@ def authenticate(db: Session, email: str, password: str) -> User | None:
         user.password_hash = hash_password(password)
     db.commit()
     return user
+
+
+def delete_account(db: Session, user: User) -> None:
+    """Delete an account and, through the foreign keys, all its routes. Implements FR-17.
+
+    The row is gone afterwards, so every token of the account gets 401 (`get_current_user`
+    finds no user). LLM call records keep their numbers without the route (DatabaseSchema §3.4).
+    """
+    db.delete(user)
+    db.commit()

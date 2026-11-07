@@ -14,6 +14,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.auth.service import ROLE_ADMIN
+from app.auth.throttle import LoginThrottle
 from app.auth.tokens import InvalidAccessTokenError, decode_access_token
 from app.core.config import Settings
 from app.db.session import get_db
@@ -21,6 +23,7 @@ from app.models import Route, User
 
 NOT_AUTHENTICATED = "Not authenticated"
 ROUTE_NOT_FOUND = "Route not found"
+ADMIN_REQUIRED = "Administrator role required"
 
 # Missing header or another scheme: 401 "Not authenticated" with `WWW-Authenticate: Bearer`.
 _bearer = HTTPBearer(
@@ -60,6 +63,40 @@ def get_current_user(
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+def require_admin(user: CurrentUser) -> User:
+    """The current user if their role is `admin`, otherwise 403. Implements FR-16.
+
+    The role comes from the database row loaded by `get_current_user`, never from the token or
+    the request (DatabaseSchema §4.2), so a change of role takes effect on the next request.
+    """
+    if user.role != ROLE_ADMIN:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ADMIN_REQUIRED)
+    return user
+
+
+AdminUser = Annotated[User, Depends(require_admin)]
+
+
+def client_ip(request: Request) -> str:
+    """The client address used by login throttling (NFR-11).
+
+    This is the address the server sees. Behind Render's proxy that is the proxy unless uvicorn
+    trusts its forwarded headers; the deployment decides how (WBS-10.4, Q-50).
+    """
+    return request.client.host if request.client else "unknown"
+
+
+ClientIp = Annotated[str, Depends(client_ip)]
+
+
+def get_login_throttle(request: Request) -> LoginThrottle:
+    """The app's login throttle (`create_app`), shared by all requests of the process."""
+    return request.app.state.login_throttle
+
+
+Throttle = Annotated[LoginThrottle, Depends(get_login_throttle)]
 
 
 def get_owned_route_or_404(db: Session, route_id: uuid.UUID, user: User) -> Route:

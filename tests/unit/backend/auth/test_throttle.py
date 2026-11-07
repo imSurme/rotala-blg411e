@@ -1,0 +1,128 @@
+"""Login throttling per account and IP address, with a fake clock (WBS-2.2; NFR-11)."""
+
+from app.auth.throttle import BLOCK_SECONDS, MAX_FAILED_LOGINS, WINDOW_SECONDS, LoginThrottle
+
+EMAIL = "elena@example.com"
+IP = "203.0.113.7"
+OTHER_IP = "198.51.100.9"
+
+
+class Clock:
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+    def advance(self, seconds: float) -> None:
+        self.now += seconds
+
+
+def make(max_keys: int = 10_000) -> tuple[LoginThrottle, Clock]:
+    clock = Clock()
+    return LoginThrottle(clock=clock, max_keys=max_keys), clock
+
+
+def fail(throttle: LoginThrottle, times: int, email: str = EMAIL, ip: str = IP) -> None:
+    for _ in range(times):
+        throttle.record_failure(email, ip)
+
+
+def test_the_limits_are_those_of_nfr_11() -> None:
+    assert (MAX_FAILED_LOGINS, WINDOW_SECONDS, BLOCK_SECONDS) == (10, 15 * 60, 15 * 60)
+
+
+def test_nine_failures_do_not_block() -> None:
+    throttle, _ = make()
+    fail(throttle, 9)
+
+    assert throttle.retry_after(EMAIL, IP) is None
+
+
+def test_ten_failures_block_the_next_attempt_for_15_minutes() -> None:
+    throttle, _ = make()
+    fail(throttle, 10)
+
+    assert throttle.retry_after(EMAIL, IP) == 900
+
+
+def test_the_block_ends_after_15_minutes() -> None:
+    throttle, clock = make()
+    fail(throttle, 10)
+
+    clock.advance(899.5)
+    assert throttle.retry_after(EMAIL, IP) == 1
+    clock.advance(0.5)
+    assert throttle.retry_after(EMAIL, IP) is None
+
+
+def test_failures_older_than_15_minutes_do_not_count() -> None:
+    throttle, clock = make()
+    fail(throttle, 5)
+    clock.advance(600)
+    fail(throttle, 4)
+    clock.advance(301)  # the first five are now older than 15 minutes
+
+    fail(throttle, 1)
+
+    assert throttle.retry_after(EMAIL, IP) is None
+
+
+def test_the_same_account_from_another_ip_is_not_blocked() -> None:
+    throttle, _ = make()
+    fail(throttle, 10)
+
+    assert throttle.retry_after(EMAIL, OTHER_IP) is None
+
+
+def test_another_account_from_the_same_ip_is_not_blocked() -> None:
+    throttle, _ = make()
+    fail(throttle, 10)
+
+    assert throttle.retry_after("caner@example.com", IP) is None
+
+
+def test_the_key_uses_the_lower_case_email() -> None:
+    throttle, _ = make()
+    fail(throttle, 10, email=" Elena@Example.COM")
+
+    assert throttle.retry_after(EMAIL, IP) == 900
+
+
+def test_a_success_clears_the_failures() -> None:
+    throttle, _ = make()
+    fail(throttle, 9)
+    throttle.record_success(EMAIL, IP)
+    fail(throttle, 9)
+
+    assert throttle.retry_after(EMAIL, IP) is None
+
+
+def test_attempts_during_a_block_do_not_extend_it() -> None:
+    throttle, clock = make()
+    fail(throttle, 10)
+    clock.advance(600)
+    fail(throttle, 5)
+
+    assert throttle.retry_after(EMAIL, IP) == 300
+
+
+def test_memory_stays_bounded() -> None:
+    throttle, _ = make(max_keys=100)
+
+    for number in range(1000):
+        throttle.record_failure(f"user{number}@example.com", IP)
+
+    assert throttle.tracked_keys() <= 100
+
+
+def test_expired_entries_are_dropped_first() -> None:
+    throttle, clock = make(max_keys=3)
+    fail(throttle, 10)  # blocked
+    throttle.record_failure("old@example.com", IP)
+    clock.advance(WINDOW_SECONDS + 1)  # "old" expired; the block of EMAIL too
+    throttle.record_failure("new1@example.com", IP)
+    throttle.record_failure("new2@example.com", IP)
+    throttle.record_failure("new3@example.com", IP)
+
+    assert throttle.tracked_keys() <= 3
