@@ -142,7 +142,7 @@ def test_matrix_request_uses_the_mode_profile_lon_lat_order_and_header_key(
     client(fake).matrix([SULTANAHMET, TAKSIM], [0], [1], mode)  # type: ignore[arg-type]
 
     (call,) = fake.calls
-    assert call["url"] == f"https://api.openrouteservice.org/v2/matrix/{profile}"
+    assert call["url"] == f"https://api.heigit.org/openrouteservice/v2/matrix/{profile}"
     assert call["headers"]["Authorization"] == API_KEY
     assert call["headers"]["Content-Type"] == "application/json"
     assert API_KEY not in call["url"]
@@ -249,7 +249,7 @@ def test_the_api_key_is_never_in_the_client_repr() -> None:
 
 def test_only_https_base_urls_are_accepted() -> None:
     with pytest.raises(ValueError, match="https"):
-        OrsClient(api_key=API_KEY, base_url="http://api.openrouteservice.org")
+        OrsClient(api_key=API_KEY, base_url="http://api.heigit.org/openrouteservice")
 
 
 def test_element_limit_must_be_positive() -> None:
@@ -341,6 +341,12 @@ def test_default_post_turns_failures_into_unavailable_without_the_key(
 
 
 # --- Settings -----------------------------------------------------------------------------------
+
+
+def test_the_default_host_is_heigit_not_the_retired_openrouteservice_host() -> None:
+    """EI-03: api.openrouteservice.org is retired in the first week of November 2026."""
+    assert Settings(_env_file=None).ors_base_url == "https://api.heigit.org/openrouteservice"
+    assert OrsClient(api_key=API_KEY).base_url == "https://api.heigit.org/openrouteservice"
 
 
 def test_no_client_without_an_api_key() -> None:

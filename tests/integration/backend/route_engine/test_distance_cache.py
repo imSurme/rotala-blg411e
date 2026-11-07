@@ -19,6 +19,7 @@ from app.route_engine.distance import (
     OrsClient,
     OrsUnavailableError,
     TravelEstimate,
+    _store,
     get_travel_from_point,
     get_travel_matrix,
     straight_line_estimate,
@@ -276,6 +277,37 @@ def test_straight_line_rows_are_asked_again_and_replaced_by_ors(
     assert matrix[(ids[0], ids[1])].source == "ors"
     assert {source for _, _, source in cached(conn).values()} == {"ors"}
     assert len(cached(conn)) == 2  # replaced, not duplicated
+
+
+def test_an_estimate_never_replaces_a_stored_ors_time(
+    session: Session, conn: Connection, ids: list[int]
+) -> None:
+    # A parallel request stored the ORS time after this one found the pair missing.
+    insert_cached(conn, ids[0], ids[1], 300, "ors")
+
+    _store(session, {(ids[0], ids[1]): TravelEstimate(999, 9990, "straight_line")}, "walking")
+
+    assert cached(conn)[(ids[0], ids[1])] == (300, 3000, "ors")
+
+
+def test_a_newer_estimate_replaces_an_older_estimate(
+    session: Session, conn: Connection, ids: list[int]
+) -> None:
+    insert_cached(conn, ids[0], ids[1], 999, "straight_line")
+
+    _store(session, {(ids[0], ids[1]): TravelEstimate(500, 5000, "straight_line")}, "walking")
+
+    assert cached(conn)[(ids[0], ids[1])] == (500, 5000, "straight_line")
+
+
+def test_a_new_ors_time_replaces_an_older_ors_time(
+    session: Session, conn: Connection, ids: list[int]
+) -> None:
+    insert_cached(conn, ids[0], ids[1], 300, "ors")
+
+    _store(session, {(ids[0], ids[1]): TravelEstimate(320, 3200, "ors")}, "walking")
+
+    assert cached(conn)[(ids[0], ids[1])] == (320, 3200, "ors")
 
 
 def test_an_unchanged_failure_keeps_one_straight_line_row_per_pair(

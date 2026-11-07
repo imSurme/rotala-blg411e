@@ -31,7 +31,8 @@ class Settings(BaseSettings):
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
     # OpenRouteService (WBS-5.1). Without a key, travel times are straight-line estimates.
     ors_api_key: SecretStr | None = None
-    ors_base_url: str = "https://api.openrouteservice.org"
+    # api.openrouteservice.org is retired (EI-03); the paths stay /v2/matrix/<profile>.
+    ors_base_url: str = "https://api.heigit.org/openrouteservice"
     # Sources x destinations per matrix request; larger requests are split (Q-26).
     ors_matrix_max_elements: int = Field(default=3500, gt=0)
 

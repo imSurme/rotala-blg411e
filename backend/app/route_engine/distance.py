@@ -1,6 +1,6 @@
 """Distance service: walking and driving times between places, cached in `travel_times`.
 
-Implements WBS-5.1 (DatabaseSchema.md §3.4, Q-09b; ProjectPlan R-08).
+Implements FR-31 and FR-32, WBS-5.1 (DatabaseSchema.md §3.4, Q-09b; ProjectPlan R-08).
 
 - Times come from the OpenRouteService (ORS) matrix API, one request for all missing pairs.
 - Results are cached per (origin, destination, mode), so a pair is never asked twice.
@@ -38,7 +38,7 @@ Source = Literal["ors", "straight_line"]
 ORS_PROFILES: dict[Mode, str] = {"walking": "foot-walking", "driving": "driving-car"}
 ORS_TIMEOUT_SECONDS = 10.0
 
-# Straight-line fallback (R-08). Proposed values, waiting for the team's approval (Q-22).
+# Straight-line fallback (R-08). Approved 6 Nov (Q-22, BR-11).
 EARTH_RADIUS_METERS = 6_371_008.8  # mean Earth radius (IUGG)
 STRAIGHT_LINE_DETOUR = 1.3  # streets are longer than the straight line
 WALKING_KMH = 5.0
@@ -84,7 +84,7 @@ class OrsUnavailableError(Exception):
 
 
 def haversine_meters(a: Coordinate, b: Coordinate) -> float:
-    """Great-circle distance in metres. Implements WBS-5.1 (R-08 fallback)."""
+    """Great-circle distance in metres. Implements FR-32 (R-08 fallback)."""
     lat1, lon1, lat2, lon2 = map(math.radians, (a.lat, a.lon, b.lat, b.lon))
     h = (
         math.sin((lat2 - lat1) / 2) ** 2
@@ -94,7 +94,7 @@ def haversine_meters(a: Coordinate, b: Coordinate) -> float:
 
 
 def straight_line_estimate(a: Coordinate, b: Coordinate, mode: Mode) -> TravelEstimate:
-    """Estimate a leg from the straight-line distance. Implements WBS-5.1 (R-08, Q-09b)."""
+    """Estimate a leg from the straight-line distance. Implements FR-32 (BR-11, Q-09b)."""
     meters = haversine_meters(a, b) * STRAIGHT_LINE_DETOUR
     meters_per_second = _SPEED_KMH[mode] * 1000 / 3600
     return TravelEstimate(round(meters / meters_per_second), round(meters), "straight_line")
@@ -124,7 +124,7 @@ def _chunks(items: Sequence[int], size: int) -> Iterable[Sequence[int]]:
 
 
 class OrsClient:
-    """OpenRouteService matrix API. Implements WBS-5.1.
+    """OpenRouteService matrix API (EI-03). Implements FR-31.
 
     `post` is the HTTP call; tests pass a fake, so CI never calls the real ORS (R-08).
     """
@@ -132,7 +132,7 @@ class OrsClient:
     def __init__(
         self,
         api_key: str,
-        base_url: str = "https://api.openrouteservice.org",
+        base_url: str = "https://api.heigit.org/openrouteservice",
         max_elements: int = 3500,
         timeout: float = ORS_TIMEOUT_SECONDS,
         post: PostJson = urllib_post,
@@ -296,7 +296,7 @@ def get_travel_matrix(
 ) -> dict[tuple[int, int], TravelEstimate]:
     """Travel estimates for every ordered pair of the given places, including (p, p) = 0.
 
-    Implements WBS-5.1 (DatabaseSchema.md §3.4, Q-09b, R-08). Cached ORS rows are reused;
+    Implements FR-31 and FR-32 (DatabaseSchema.md §3.4, Q-09b, R-08). Cached ORS rows are reused;
     missing pairs and temporary straight-line rows are asked from ORS in one matrix request
     (split if too large). Pairs ORS cannot answer get a straight-line estimate, stored as
     `straight_line`. The rows are written in the session's transaction; the caller commits.
@@ -371,6 +371,9 @@ def _store(session: Session, legs: dict[tuple[int, int], TravelEstimate], mode: 
                 "source": statement.excluded.source,
                 "fetched_at": func.now(),
             },
+            # A routed time is never replaced by an estimate (a parallel request may have stored
+            # it after this one found the pair missing).
+            where=(TravelTime.source == "straight_line") | (statement.excluded.source == "ors"),
         )
     )
 
@@ -384,7 +387,7 @@ def get_travel_from_point(
 ) -> dict[int, TravelEstimate]:
     """Travel estimates from a point (the accommodation) to each place; never cached.
 
-    Implements WBS-5.1 (DatabaseSchema.md §3.4: the accommodation is not a place). Falls back to
+    Implements FR-31 (DatabaseSchema.md §3.4: the accommodation is not a place). Falls back to
     straight-line estimates like `get_travel_matrix`.
     """
     ids = list(dict.fromkeys(place_ids))
