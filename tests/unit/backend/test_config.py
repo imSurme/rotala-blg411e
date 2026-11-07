@@ -30,6 +30,7 @@ def test_settings_read_from_environment(monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setenv("DATABASE_URL", "postgres://user:pw@host:5432/rotala")
     monkeypatch.setenv("CORS_ORIGINS", "https://rotala.onrender.com, http://localhost:5173")
     monkeypatch.setenv("ENVIRONMENT", "staging")
+    monkeypatch.setenv("JWT_SECRET_KEY", "s" * 32)  # required outside local and test (WBS-2.2)
 
     settings = Settings(_env_file=None)
 

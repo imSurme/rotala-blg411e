@@ -21,6 +21,14 @@ def test_engine_uses_configured_url_and_psycopg(monkeypatch: pytest.MonkeyPatch)
 
 
 @pytest.mark.usefixtures("fresh_caches")
+def test_engine_keeps_parameters_out_of_error_messages(monkeypatch: pytest.MonkeyPatch) -> None:
+    # An IntegrityError on users would otherwise log the e-mail address and the hash (NFR-07).
+    monkeypatch.setenv("DATABASE_URL", LOCAL_URL)
+
+    assert get_engine().hide_parameters is True
+
+
+@pytest.mark.usefixtures("fresh_caches")
 def test_get_db_yields_a_session_and_closes_it(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DATABASE_URL", LOCAL_URL)
 

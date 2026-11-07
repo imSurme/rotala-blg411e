@@ -1,0 +1,32 @@
+"""Error bodies shared by all endpoints (WBS-2.2; format pending Q-47).
+
+Field errors keep FastAPI's shape, `{"detail": [{"type", "loc", "msg"}]}`, but never include the
+submitted value (`input`) or its context (`ctx`): a too-short password would otherwise come back
+in the response (NFR-07), and an accommodation in a trip request (NFR-15).
+"""
+
+from fastapi import HTTPException, Request, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
+
+async def validation_error_handler(request: Request, exc: Exception) -> JSONResponse:
+    """422 for invalid requests, without the submitted values. Implements NFR-07."""
+    errors = exc.errors() if isinstance(exc, RequestValidationError) else []
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        content={
+            "detail": [
+                {"type": error["type"], "loc": list(error["loc"]), "msg": error["msg"]}
+                for error in errors
+            ]
+        },
+    )
+
+
+def field_error(field: str, error_type: str, message: str) -> HTTPException:
+    """A 422 for one body field, in the same shape as the validation errors (FR-10)."""
+    return HTTPException(
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        detail=[{"type": error_type, "loc": ["body", field], "msg": message}],
+    )

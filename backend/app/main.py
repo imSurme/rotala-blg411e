@@ -5,10 +5,12 @@ Run locally from the repository root:
 """
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
-from app.api.routes import health
+from app.api.errors import validation_error_handler
+from app.api.routes import auth, health
 from app.core.config import Settings, get_settings
 
 # Feature routers (auth, trips, routes, ...) are mounted under this prefix.
@@ -29,7 +31,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
     )
+    app.state.settings = settings  # read by app.api.deps.get_app_settings
+    # 422 bodies never echo submitted values, e.g. a password (NFR-07).
+    app.add_exception_handler(RequestValidationError, validation_error_handler)
     app.include_router(health.router)
+    app.include_router(auth.router, prefix=API_V1_PREFIX)
     return app
 
 

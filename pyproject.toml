@@ -6,10 +6,12 @@ requires-python = ">=3.13"
 dependencies = [
     # Backend API (installed in the Docker image)
     "alembic>=1.20",
+    "argon2-cffi>=25.1",
     "fastapi>=0.162",
     "geoalchemy2>=0.20",
     "psycopg[binary]>=3.3",
     "pydantic-settings>=2.16",
+    "pyjwt>=2.15",
     "sqlalchemy>=2.1",
     "uvicorn[standard]>=0.54",
 ]
@@ -47,6 +49,7 @@ select = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101"]                # assert is how pytest works
+"tests/acceptance/**" = ["N802"]      # names follow the scenario IDs, test_SC<nn>_... (AGENTS.md)
 "backend/migrations/versions/**" = ["E501"]
 
 [tool.ruff.lint.isort]
