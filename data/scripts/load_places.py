@@ -1,6 +1,7 @@
 """Database loader for cleaned Istanbul places.
 
-Implements T-01 (WBS-1.2, D-01) and DatabaseSchema.md §3.1 loader rules:
+Implements T-01 (WBS-1.2, D-01, FR-01, FR-02, FR-04, FR-06, FR-18) and DatabaseSchema.md §3.1
+loader rules:
 1. Alembic owns the tables (never drop or truncate).
 2. Upsert places with ON CONFLICT (osm_type, osm_id) DO UPDATE; deactivate places
    that disappear from the source (`is_active = false`, never delete).
@@ -13,6 +14,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Collection
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -35,10 +37,11 @@ def load_places_to_db(
     session: Session,
     *,
     deactivate_missing: bool = True,
+    incomplete_categories: Collection[str] = (),
 ) -> dict[str, int]:
     """Upsert places and replace hours/fees/extra categories inside a transaction.
 
-    Implements T-01 (WBS-1.2, D-01) and DatabaseSchema.md §3.1 Rules 1-5.
+    Implements T-01 (WBS-1.2, D-01, FR-01, FR-04, FR-06) and DatabaseSchema.md §3.1 Rules 1-5.
     """
     stats = {
         "places_upserted": 0,
@@ -55,7 +58,7 @@ def load_places_to_db(
     # `uq_places_wikidata_active` (WHERE is_active) never conflicts during QID swaps.
     sorted_places = sorted(places_data, key=lambda item: bool(item.get("is_active", True)))
     seen_osm_keys: set[tuple[str, int]] = set()
-    skipped_categories: set[str] = set()
+    skipped_categories: set[str] = {str(c) for c in incomplete_categories if c}
 
     for p in sorted_places:
         cat_code = p.get("category_code")
@@ -77,6 +80,7 @@ def load_places_to_db(
         name = normalize_text(p.get("name"), max_length=200)
         if not name:
             logger.warning("Skipping place %s/%s with empty name", osm_type, osm_id)
+            skipped_categories.add(str(cat_code))
             continue
 
         lon = float(p["lon"])
@@ -89,6 +93,7 @@ def load_places_to_db(
                 lon,
                 lat,
             )
+            skipped_categories.add(str(cat_code))
             continue
 
         seen_osm_keys.add((osm_type, osm_id))

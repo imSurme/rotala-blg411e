@@ -186,3 +186,17 @@ def test_load_places_to_db_skips_deactivation_for_rejected_categories_per_fr06()
         if hasattr(call.args[0], "whereclause")
     ]
     assert any("category_code NOT IN" in str(c) for c in deact_calls)
+
+    # Also verify explicit `incomplete_categories` parameter protects categories per FR-06 (@SC-06)
+    session.reset_mock()
+    session.scalars.return_value.all.return_value = ["park", "market"]
+    session.scalar.return_value = 101
+    session.execute.return_value.all.return_value = []
+    stats_inc = load_places_to_db(
+        [sample_places[1]],
+        session,
+        deactivate_missing=True,
+        incomplete_categories={"market"},
+    )
+    assert stats_inc["places_upserted"] == 1
+    assert stats_inc["places_deactivated"] == 0

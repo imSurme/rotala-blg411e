@@ -1,6 +1,7 @@
 """Collect Istanbul place data from OpenStreetMap (Overpass API) and Wikidata SPARQL.
 
-Implements T-01 (WBS-1.1, D-01) and rate-limit/caching mitigation for R-08.
+Implements T-01 (WBS-1.1, D-01, FR-01, FR-02, FR-18, NFR-30) and rate-limit/caching
+mitigation for R-08.
 """
 
 from __future__ import annotations
