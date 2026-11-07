@@ -23,15 +23,44 @@ from data.scripts.clean_places import (
     CATEGORY_DEFAULTS,
     compute_popularity_score,
     expand_days_range,
+    is_within_istanbul_province,
     normalize_address,
     normalize_text,
     normalize_url,
     parse_fee_raw,
     parse_opening_hours_to_intervals,
+    point_in_polygon,
     resolve_duplicate_wikidata_places,
     run_clean_pipeline,
     should_keep_place,
 )
+
+
+def test_istanbul_province_boundary_filter_and_no_silent_fallback(tmp_path: Path) -> None:
+    square = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0), (0.0, 0.0)]
+    assert point_in_polygon(5.0, 5.0, square) is True
+    assert point_in_polygon(15.0, 5.0, square) is False
+
+    # Inside Istanbul: Sultanahmet and Büyükada (Princes' Islands)
+    assert is_within_istanbul_province(28.9784, 41.0082) is True
+    assert is_within_istanbul_province(29.1186, 40.8542) is True
+
+    # Inside ISTANBUL_BBOX but outside Istanbul province: Kasr-ı Hümayun (İzmit) and Kıyıköy
+    assert is_within_istanbul_province(29.9197, 40.7636) is False
+    assert is_within_istanbul_province(28.0947, 41.6358) is False
+
+    # Outside ISTANBUL_BBOX entirely
+    assert is_within_istanbul_province(32.8597, 39.9334) is False
+
+    # No silent fallback when boundary file is missing or malformed
+    missing_file = tmp_path / "missing_boundary.json"
+    with pytest.raises(FileNotFoundError, match="Istanbul boundary file not found"):
+        is_within_istanbul_province(28.9784, 41.0082, boundary_path=missing_file)
+
+    empty_file = tmp_path / "empty_boundary.json"
+    empty_file.write_text(json.dumps({"type": "Polygon", "coordinates": [[]]}), encoding="utf-8")
+    with pytest.raises(ValueError, match="no coordinates"):
+        is_within_istanbul_province(28.9784, 41.0082, boundary_path=empty_file)
 
 
 def test_should_drop_marketplace_without_wikidata_and_invalid_coords() -> None:

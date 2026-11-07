@@ -3,6 +3,12 @@
 Implements T-01 (WBS-1.2, D-01) and R-07 mitigation (DatabaseSchema.md §3.1).
 Transforms collected place records into schema-compliant records ready for
 PostgreSQL/PostGIS loading.
+
+Province Boundary (`data/scripts/istanbul_boundary.json`):
+- Source: OpenStreetMap administrative boundary relation #223474
+  (`name="İstanbul"`, `admin_level="4"`, `ISO3166-2="TR-34"`).
+- Downloaded: 2026-11-07 via Nominatim/Overpass (`polygon_geojson=1`).
+- License: Open Data Commons Open Database License (ODbL), © OpenStreetMap contributors.
 """
 
 from __future__ import annotations
@@ -81,6 +87,24 @@ _FEE_NUMERIC_RE = re.compile(
 )
 
 
+# Known OSM Wikidata tag corrections identified during PR #17 data audit (imSurme):
+# - node/1620494633 ("Hatice Turhan Sultan Türbesi") is tagged in OSM with the person Q621548
+#   instead of the tomb's own Wikidata item Q66537010.
+# - node/6271751254 ("Aziz Yahya Kilisesi") is wrongly linked to Q25477759
+#   ("Karaköy Aya Nikola Kilisesi").
+_WIKIDATA_OVERRIDES: dict[tuple[str, int], dict[str, Any]] = {
+    ("node", 1620494633): {
+        "wikidata_id": "Q66537010",
+        "description": "Ottoman imperial tomb in Fatih, Istanbul",
+        "wikidata_sitelinks": 4,
+    },
+    ("node", 6271751254): {
+        "wikidata_id": None,
+        "description": "Turkish Orthodox church in Beyoğlu, Istanbul",
+        "wikidata_sitelinks": None,
+    },
+}
+
 _ISTANBUL_BOUNDARY_PATH = Path(__file__).resolve().parent / "istanbul_boundary.json"
 _ISTANBUL_POLYGON: list[tuple[float, float]] | None = None
 
@@ -101,29 +125,40 @@ def point_in_polygon(x: float, y: float, poly: Sequence[tuple[float, float]]) ->
     return inside
 
 
-def _get_istanbul_polygon() -> list[tuple[float, float]] | None:
+def _get_istanbul_polygon(
+    boundary_path: Path = _ISTANBUL_BOUNDARY_PATH,
+) -> list[tuple[float, float]]:
+    """Load and cache the Istanbul province outer ring polygon from GeoJSON.
+
+    Raises `FileNotFoundError` or `ValueError` if the boundary file is missing or invalid
+    so out-of-province places can never silently pass via bounding-box fallback.
+    """
     global _ISTANBUL_POLYGON
-    if _ISTANBUL_POLYGON is not None:
+    if boundary_path == _ISTANBUL_BOUNDARY_PATH and _ISTANBUL_POLYGON is not None:
         return _ISTANBUL_POLYGON
-    if _ISTANBUL_BOUNDARY_PATH.is_file():
-        try:
-            with open(_ISTANBUL_BOUNDARY_PATH, encoding="utf-8") as f:
-                geom = json.load(f)
-            coords = geom.get("coordinates", [[]])[0]
-            _ISTANBUL_POLYGON = [(float(pt[0]), float(pt[1])) for pt in coords]
-            return _ISTANBUL_POLYGON
-        except Exception as e:
-            logger.warning("Failed to load Istanbul boundary: %s", e)
-    return None
+    if not boundary_path.is_file():
+        raise FileNotFoundError(f"Istanbul boundary file not found: {boundary_path}")
+    with open(boundary_path, encoding="utf-8") as f:
+        geom = json.load(f)
+    coords = geom.get("coordinates", [[]])[0]
+    if not coords:
+        raise ValueError(f"Istanbul boundary polygon has no coordinates: {boundary_path}")
+    polygon = [(float(pt[0]), float(pt[1])) for pt in coords]
+    if boundary_path == _ISTANBUL_BOUNDARY_PATH:
+        _ISTANBUL_POLYGON = polygon
+    return polygon
 
 
-def is_within_istanbul_province(lon: float, lat: float) -> bool:
-    """Check if (lon, lat) is within Istanbul province boundary polygon (FR-18)."""
+def is_within_istanbul_province(
+    lon: float,
+    lat: float,
+    *,
+    boundary_path: Path = _ISTANBUL_BOUNDARY_PATH,
+) -> bool:
+    """Check if `(lon, lat)` is within the Istanbul province boundary polygon (FR-18)."""
     if not ISTANBUL_BBOX.contains(lat, lon):
         return False
-    poly = _get_istanbul_polygon()
-    if poly is None:
-        return True  # Fall back to bounding box if polygon file missing
+    poly = _get_istanbul_polygon(boundary_path)
     return point_in_polygon(lon, lat, poly)
 
 
@@ -453,7 +488,15 @@ def clean_places_dataset(raw_places: list[dict[str, Any]]) -> list[dict[str, Any
     Implements T-01 (WBS-1.2, D-01).
     """
     # Deep-copy dicts so caller input is not mutated in-place unexpectedly
-    filtered: list[dict[str, Any]] = [dict(p) for p in raw_places if should_keep_place(p)]
+    filtered: list[dict[str, Any]] = []
+    for raw in raw_places:
+        if not should_keep_place(raw):
+            continue
+        rec = dict(raw)
+        key = (str(rec.get("osm_type", "")), int(rec.get("osm_id", 0)))
+        if key in _WIKIDATA_OVERRIDES:
+            rec.update(_WIKIDATA_OVERRIDES[key])
+        filtered.append(rec)
 
     # 1. Deduplicate shared Wikidata Q-IDs first so canonical records inherit missing tags
     deduped = resolve_duplicate_wikidata_places(filtered)
