@@ -23,14 +23,19 @@ pytestmark = pytest.mark.integration
 @pytest.fixture
 def db_session(engine: Engine) -> Iterator[Session]:
     """Run each test inside a rolled-back transaction."""
-    with engine.connect() as connection:
-        transaction = connection.begin()
-        session = Session(bind=connection, join_transaction_mode="create_savepoint")
-        try:
-            yield session
-        finally:
-            session.close()
-            transaction.rollback()
+    try:
+        with engine.connect() as connection:
+            transaction = connection.begin()
+            session = Session(bind=connection, join_transaction_mode="create_savepoint")
+            try:
+                yield session
+            finally:
+                session.close()
+                transaction.rollback()
+    finally:
+        # Close pooled connections that cached PostGIS GIST operator OIDs via ST_DWithin
+        # before test_migrations drops and recreates the PostGIS extension.
+        engine.dispose()
 
 
 def test_select_candidates_for_route_matches_extra_categories_and_constraints(

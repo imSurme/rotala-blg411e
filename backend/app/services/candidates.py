@@ -372,8 +372,6 @@ def is_princes_island(lat: float, lon: float) -> bool:
 
 def _is_anatolian_side(lat: float, lon: float) -> bool:
     """Return True if `(lat, lon)` lies on the Anatolian (Asian) side of the Bosphorus."""
-    if is_princes_island(lat, lon):
-        return True
     if lon < 28.995:
         return False
     if lon > 29.13:

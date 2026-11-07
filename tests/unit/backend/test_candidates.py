@@ -90,6 +90,7 @@ def test_resolve_district_from_address_and_coordinates() -> None:
     # Coordinate-only fallback (when address is None or lacks district/neighborhood)
     assert resolve_district(None, 41.0086, 28.9802) == "Fatih"  # Ayasofya
     assert resolve_district("İstiklal Caddesi 160", 41.0303, 28.9754) == "Beyoğlu"
+    assert resolve_district(None, 41.0395, 28.9600) == "Beyoğlu"  # Upper Golden Horn North
     assert resolve_district(None, 41.0392, 29.0005) == "Beşiktaş"  # Dolmabahçe
     assert resolve_district(None, 41.0211, 29.0041) == "Üsküdar"  # Kız Kulesi
     assert resolve_district(None, 40.9900, 29.0250) == "Kadıköy"
@@ -267,6 +268,12 @@ def test_rank_and_select_candidates_handles_required_removed_and_extra_categorie
             category_code="museum",
             popularity_score=0.99,
             is_active=False,
+        ),
+        _make_record(
+            5,
+            name="Unmatched Park",
+            category_code="park",
+            popularity_score=0.80,
         ),
     ]
 
