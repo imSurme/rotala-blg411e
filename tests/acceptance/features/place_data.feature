@@ -1,6 +1,13 @@
 Feature: Place data
   The data maintainer collects, loads and checks the places (T-01, UC-09, UC-10).
 
+  @SC-06 @US-01 @US-02 @FR-01 @FR-02
+  Scenario: The loaded database has at least 300 active places across all eight categories
+    Given the collected places have been cleaned and loaded
+    When the data maintainer checks the loaded place database
+    Then at least 300 active Istanbul places are stored
+    And each of the eight categories has at least one active place
+
   @SC-06 @US-02 @FR-06
   Scenario: Loading the same data twice creates no duplicates
     Given the loader has loaded the collected places once
