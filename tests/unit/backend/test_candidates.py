@@ -10,7 +10,8 @@ Covers:
 - Matching traveler interests against both `category_code` and `extra_categories` (Q-13).
 - Applying `category_weights`, excluding `removed_place_ids`, prioritizing `required_place_ids`.
 - Q-38: Excluding Princes' Islands (`Adalar`) places for mainland trips unless required.
-- Filtering generic "Korugan" bunker ruins and deprioritizing Wikidata-less historic places.
+- Excludes Princes' Islands (`Adalar`) places by default for mainland trips (`exclude_islands=True`,
+  Q-38) and filters generic bunker ruins ("Korugan").
 - Progressive radius expansion (`initial_radius_meters` -> `expanded_radius_meters` -> city-wide).
 """
 

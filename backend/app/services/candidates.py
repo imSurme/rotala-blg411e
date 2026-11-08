@@ -724,7 +724,7 @@ def select_candidates_for_route(
     session: Session,
     route_id: uuid.UUID,
     *,
-    user_id: uuid.UUID | int | None = None,
+    user_id: uuid.UUID | None = None,
     min_candidates: int = DEFAULT_MIN_CANDIDATES,
     max_candidates: int = DEFAULT_MAX_CANDIDATES,
     initial_radius_meters: float = DEFAULT_INITIAL_RADIUS_METERS,

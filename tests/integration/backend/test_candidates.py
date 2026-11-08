@@ -7,6 +7,7 @@ fee resolution in TRY with EUR conversion, and returning 30-60 suitable places.
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Iterator
 from decimal import Decimal
 
@@ -152,7 +153,7 @@ def test_select_candidates_for_route_matches_extra_categories_and_constraints(
         select_candidates_for_route(
             db_session,
             route_id,
-            user_id=999999,
+            user_id=uuid.uuid4(),
         )
 
 
