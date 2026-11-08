@@ -447,10 +447,7 @@ def test_ranking_equal_popularity_ranks_closer_first() -> None:
 
 def test_ranking_fewer_than_30_qualifying_uses_all_of_them() -> None:
     # FR-22: when fewer than 30 places qualify, all of them shall be used
-    records = [
-        _make_record(i, name=f"Place {i}", popularity_score=0.50)
-        for i in range(1, 15)
-    ]
+    records = [_make_record(i, name=f"Place {i}", popularity_score=0.50) for i in range(1, 15)]
     params = CandidateQueryParams(
         interests=["museum"],
         min_candidates=30,

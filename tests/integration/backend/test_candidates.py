@@ -183,9 +183,7 @@ def test_select_candidates_required_place_inside_interests_and_inactive_required
 
     params = CandidateQueryParams(
         interests=["museum"],
-        constraints=RouteConstraints(
-            required_place_ids=[active_req_id, inactive_req_id]
-        ),
+        constraints=RouteConstraints(required_place_ids=[active_req_id, inactive_req_id]),
         min_candidates=1,
         max_candidates=60,
     )

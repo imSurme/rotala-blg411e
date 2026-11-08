@@ -737,10 +737,14 @@ def select_candidates_for_route(
 
     Enforces route ownership when `user_id` is supplied (DatabaseSchema.md §4.2, FR-15).
     """
-    route_row = session.execute(
-        text(ROUTE_METADATA_SQL),
-        {"route_id": route_id, "user_id": user_id},
-    ).mappings().first()
+    route_row = (
+        session.execute(
+            text(ROUTE_METADATA_SQL),
+            {"route_id": route_id, "user_id": user_id},
+        )
+        .mappings()
+        .first()
+    )
     if route_row is None:
         raise ValueError(f"Route {route_id} not found")
 
