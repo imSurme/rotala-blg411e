@@ -1,6 +1,6 @@
 """Database loader for cleaned Istanbul places.
 
-Implements T-01 (WBS-1.2, D-01, FR-01, FR-02, FR-04, FR-06, FR-18) and DatabaseSchema.md §3.1
+Implements T-01 (WBS-1.2, D-01, FR-01, FR-02, FR-04, FR-06) and DatabaseSchema.md §3.1
 loader rules:
 1. Alembic owns the tables (never drop or truncate).
 2. Upsert places with ON CONFLICT (osm_type, osm_id) DO UPDATE; deactivate places

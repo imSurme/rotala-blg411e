@@ -1,6 +1,6 @@
 """Collect Istanbul place data from OpenStreetMap (Overpass API) and Wikidata SPARQL.
 
-Implements T-01 (WBS-1.1, D-01, FR-01, FR-02, FR-18, NFR-30) and rate-limit/caching
+Implements T-01 (WBS-1.1, D-01, FR-01, FR-02) and rate-limit/caching
 mitigation for R-08.
 """
 
@@ -279,7 +279,7 @@ def build_overpass_query(
     restricted to the Istanbul administrative province (`area.ist`) together with a
     global `[bbox:...]` header so Overpass uses its primary B-tree tag index.
 
-    Implements T-01 (WBS-1.1, FR-18).
+    Implements T-01 (WBS-1.1, FR-01).
     """
     box = bbox.to_overpass_bbox()
     return (

@@ -226,13 +226,10 @@ def test_parse_opening_hours_to_intervals_comprehensive() -> None:
     assert past_mid[0]["opens_minute"] == 1200
     assert past_mid[0]["closes_minute"] == 1560
 
-    # Semicolon-separated disjoint shifts on the same day merge instead of overwriting
-    split_shift = parse_opening_hours_to_intervals("Mo-Fr 09:00-12:00; Mo-Fr 13:00-17:00")
-    monday_shifts = [r for r in split_shift if r["weekday"] == 0]
-    assert [(r["opens_minute"], r["closes_minute"]) for r in monday_shifts] == [
-        (540, 720),
-        (780, 1020),
-    ]
+    # In OSM syntax, a later ';' rule replaces the earlier rule for the same day
+    override_friday = parse_opening_hours_to_intervals("Mo-Su 09:00-12:00; Fr 14:00-18:00")
+    friday_shifts = [r for r in override_friday if r["weekday"] == 4]
+    assert [(r["opens_minute"], r["closes_minute"]) for r in friday_shifts] == [(840, 1080)]
 
 
 def test_parse_fee_raw_cases() -> None:

@@ -1,6 +1,6 @@
 """Place cleaning, deduplication, and normalization pipeline.
 
-Implements T-01 (WBS-1.2, D-01, FR-01, FR-02, FR-04, FR-18, NFR-30) and R-07 mitigation
+Implements T-01 (WBS-1.2, D-01, FR-01, FR-02, FR-04) and R-07 mitigation
 (DatabaseSchema.md §3.1). Transforms collected place records into schema-compliant records
 ready for PostgreSQL/PostGIS loading.
 
@@ -155,7 +155,7 @@ def is_within_istanbul_province(
     *,
     boundary_path: Path = _ISTANBUL_BOUNDARY_PATH,
 ) -> bool:
-    """Check if `(lon, lat)` is within the Istanbul province boundary polygon (FR-18)."""
+    """Check if `(lon, lat)` is within the Istanbul province boundary polygon (FR-01)."""
     if not ISTANBUL_BBOX.contains(lat, lon):
         return False
     poly = _get_istanbul_polygon(boundary_path)
@@ -163,7 +163,7 @@ def is_within_istanbul_province(
 
 
 def should_keep_place(place: dict[str, Any]) -> bool:
-    """Filter out noisy or unwanted places (Implements T-01, WBS-1.2, FR-18).
+    """Filter out noisy or unwanted places (Implements T-01, WBS-1.2, FR-01).
 
     Drops neighborhood street markets (`amenity=marketplace`) lacking a Wikidata ID,
     records with empty names, or coordinates outside the Istanbul province boundary.
@@ -364,13 +364,7 @@ def parse_opening_hours_to_intervals(raw_hours: str | None) -> list[dict[str, An
                 merged.append((o, c))
 
         for day in days:
-            existing = by_day.get(day)
-            if existing and all(
-                max(o1, o2) >= min(c1, c2) for o1, c1 in existing for o2, c2 in merged
-            ):
-                by_day[day] = sorted([*existing, *merged])
-            else:
-                by_day[day] = list(merged)
+            by_day[day] = list(merged)
 
     intervals: list[dict[str, Any]] = []
     for day in sorted(by_day):
