@@ -1,6 +1,6 @@
 """Candidate place selection and scoring service.
 
-Implements T-04 (WBS-4.2, FR-22, FR-23, FR-05), Issue #26, Q-38, and DatabaseSchema.md §3.7(b)-(c):
+Implements T-04 (WBS-4.2, FR-22, FR-23, BR-01), Issue #26, Q-38, and DatabaseSchema.md §3.7(b)-(c):
 - Selects 30-60 active places matching the traveler's chosen interests across both
   `places.category_code` and `place_extra_categories.category_code` (Q-13, FR-22).
 - Filters by proximity to `accommodation_location` via PostGIS (`ST_DWithin` / `ST_Distance`),
@@ -11,11 +11,11 @@ Implements T-04 (WBS-4.2, FR-22, FR-23, FR-05), Issue #26, Q-38, and DatabaseSch
   (`hours_status` in `'verified'`, `'osm'`), never from category defaults (`'default'`, `'unknown'`,
   Issue #26).
 - Excludes Princes' Islands (`Adalar`) places by default for mainland trips (`exclude_islands=True`,
-  Q-38) and deprioritizes unverified `historic` ruins lacking a Wikidata ID (e.g. "Korugan").
+  Q-38) and filters generic bunker ruins ("Korugan").
 - Respects `routes.constraints` (`removed_place_ids`, `required_place_ids`, `category_weights`,
   FR-23).
 - Resolves entry fees in Turkish Lira (`TRY`) for the traveler's `visitor_type` with fallback to
-  `'standard'` and `categories.default_fee_try`, converting `EUR` at `eur_try_rate` (FR-05).
+  `'standard'` and `categories.default_fee_try`, converting `EUR` at `eur_try_rate` (BR-01).
 """
 
 from __future__ import annotations
@@ -351,6 +351,7 @@ SELECT
   r.constraints
 FROM routes r
 WHERE r.id = :route_id
+  AND (:user_id IS NULL OR r.user_id = :user_id)
 """
 
 ROUTE_INTERESTS_SQL = """
@@ -499,10 +500,11 @@ def effective_category_weight(
     interests: Sequence[str],
     category_weights: Mapping[str, float],
 ) -> float:
-    """Compute effective category multiplier for a place (DatabaseSchema.md §3.1 Q-13 & §3.3)."""
-    if category_code in category_weights and float(category_weights[category_code]) <= 0.0:
-        return 0.0
+    """Compute effective category multiplier for a place (FR-22, DatabaseSchema.md §3.3).
 
+    Per FR-22, a place qualifies if its main category or any extra category matches
+    a chosen interest with a weight above zero.
+    """
     interest_set = set(interests)
     place_categories = [category_code, *extra_categories]
     matching_weights = [
@@ -662,15 +664,6 @@ def rank_and_select_candidates(
         if weight <= 0.0:
             continue
 
-        # Deprioritize historic places that lack a Wikidata Q-ID and have low popularity
-        if (
-            cat_code == "historic"
-            and "wikidata_id" in rec
-            and not has_wikidata
-            and float(rec["popularity_score"]) < 0.25
-        ):
-            weight *= 0.25
-
         score = compute_candidate_score(
             float(rec["popularity_score"]),
             distance_meters=dist_val if has_accommodation else None,
@@ -686,7 +679,12 @@ def rank_and_select_candidates(
         else:
             tier_citywide.append(candidate)
 
-    sort_key = lambda c: (-c.score, -c.popularity_score, c.id)  # noqa: E731
+    sort_key = lambda c: (  # noqa: E731
+        -c.score,
+        -c.popularity_score,
+        c.distance_meters if c.distance_meters is not None else float("inf"),
+        c.id,
+    )
     required_candidates.sort(key=sort_key)
     tier_initial.sort(key=sort_key)
     tier_expanded.sort(key=sort_key)
@@ -726,6 +724,7 @@ def select_candidates_for_route(
     session: Session,
     route_id: uuid.UUID,
     *,
+    user_id: uuid.UUID | int | None = None,
     min_candidates: int = DEFAULT_MIN_CANDIDATES,
     max_candidates: int = DEFAULT_MAX_CANDIDATES,
     initial_radius_meters: float = DEFAULT_INITIAL_RADIUS_METERS,
@@ -734,8 +733,14 @@ def select_candidates_for_route(
     exclude_islands: bool = True,
     eur_try_rate: Decimal = DEFAULT_EUR_TRY_RATE,
 ) -> list[CandidatePlace]:
-    """Select candidate places for a stored route ID (DatabaseSchema.md §3.7c, WBS-4.2)."""
-    route_row = session.execute(text(ROUTE_METADATA_SQL), {"route_id": route_id}).mappings().first()
+    """Select candidate places for a stored route ID (DatabaseSchema.md §3.3 & §3.7c, WBS-4.2).
+
+    Enforces route ownership when `user_id` is supplied (DatabaseSchema.md §4.2, FR-15).
+    """
+    route_row = session.execute(
+        text(ROUTE_METADATA_SQL),
+        {"route_id": route_id, "user_id": user_id},
+    ).mappings().first()
     if route_row is None:
         raise ValueError(f"Route {route_id} not found")
 

@@ -130,6 +130,7 @@ def test_select_candidates_for_route_matches_extra_categories_and_constraints(
     candidates = select_candidates_for_route(
         db_session,
         route_id,
+        user_id=user_id,
         min_candidates=1,
         max_candidates=60,
         expand_radius_if_needed=False,
@@ -145,6 +146,56 @@ def test_select_candidates_for_route_matches_extra_categories_and_constraints(
     assert candidates[1].estimated_fee_try == Decimal("2000.00")  # 50 EUR * 40.00
     assert candidates[2].closed_weekdays == []  # hours_status = 'default' -> []
     assert candidates[2].visit_minutes == 90  # museum default_visit_minutes
+
+    # Route ownership check (FR-15, DatabaseSchema.md §4.2): wrong user gets ValueError
+    with pytest.raises(ValueError, match="not found"):
+        select_candidates_for_route(
+            db_session,
+            route_id,
+            user_id=999999,
+        )
+
+
+def test_select_candidates_required_place_inside_interests_and_inactive_required_place(
+    db_session: Session,
+) -> None:
+    # FR-23: A required place inside the chosen interests is included as required.
+    # An inactive required place is NOT selected as a candidate.
+    active_req_id = db_session.scalar(
+        text(
+            "INSERT INTO places (osm_type, osm_id, name, category_code, location,"
+            " popularity_score, hours_status, fee_status, is_active)"
+            " VALUES ('way', 101, 'Active Required Museum', 'museum',"
+            " ST_SetSRID(ST_MakePoint(28.98, 41.01), 4326)::geography,"
+            " 0.60, 'default', 'unknown', true) RETURNING id"
+        )
+    )
+    inactive_req_id = db_session.scalar(
+        text(
+            "INSERT INTO places (osm_type, osm_id, name, category_code, location,"
+            " popularity_score, hours_status, fee_status, is_active)"
+            " VALUES ('way', 102, 'Inactive Closed Museum', 'museum',"
+            " ST_SetSRID(ST_MakePoint(28.98, 41.01), 4326)::geography,"
+            " 0.95, 'default', 'unknown', false) RETURNING id"
+        )
+    )
+
+    params = CandidateQueryParams(
+        interests=["museum"],
+        constraints=RouteConstraints(
+            required_place_ids=[active_req_id, inactive_req_id]
+        ),
+        min_candidates=1,
+        max_candidates=60,
+    )
+    candidates = select_candidates(db_session, params)
+    candidate_ids = [c.id for c in candidates]
+
+    assert active_req_id in candidate_ids
+    req_candidate = next(c for c in candidates if c.id == active_req_id)
+    assert req_candidate.is_required is True
+    # Inactive required place is excluded from candidate list (FR-23)
+    assert inactive_req_id not in candidate_ids
 
 
 def test_select_candidates_returns_30_to_60_suitable_places(db_session: Session) -> None:

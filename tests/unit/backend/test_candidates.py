@@ -172,7 +172,9 @@ def test_compute_candidate_score() -> None:
 def test_effective_category_weight_matches_main_and_extra_categories() -> None:
     assert effective_category_weight("museum", [], ["museum"], {}) == 1.0
     assert effective_category_weight("palace", ["museum"], ["museum"], {}) == 1.0
-    assert effective_category_weight("museum", ["historic"], ["historic"], {"museum": 0.0}) == 0.0
+    # FR-22: if extra category matches chosen interest with weight > 0, place qualifies
+    # even if main category weight is 0.0
+    assert effective_category_weight("museum", ["historic"], ["historic"], {"museum": 0.0}) == 1.0
     assert effective_category_weight("palace", ["museum"], ["museum"], {"museum": 0.0}) == 0.0
     assert effective_category_weight("park", [], ["museum"], {}) == 0.0
 
@@ -326,7 +328,7 @@ def test_rank_and_select_candidates_excludes_islands_and_korugan() -> None:
             wikidata_id=None,
             popularity_score=0.14,
         ),
-        # Unverified historic without Wikidata -> deprioritized (score * 0.25)
+        # Historic place without Wikidata
         _make_record(
             3,
             name="Minor Ruin",
@@ -356,7 +358,7 @@ def test_rank_and_select_candidates_excludes_islands_and_korugan() -> None:
     result = rank_and_select_candidates(records, params)
     assert [c.name for c in result] == ["Galata Kulesi", "Minor Ruin"]
     assert result[0].district == "Beyoğlu"
-    assert result[1].score < 0.10
+    assert result[1].score > 0.10
 
     # When accommodation is on the islands, island places are included
     island_params = params.model_copy(
@@ -399,6 +401,62 @@ def test_rank_and_select_candidates_progressive_radius_expansion_for_30_to_60_ta
     params_wide = params.model_copy(update={"min_candidates": 35})
     result_wide = rank_and_select_candidates(records, params_wide)
     assert len(result_wide) == 45
+
+
+def test_effective_category_weight_allows_extra_category_when_main_is_zero() -> None:
+    # FR-22: A place with main category weight 0 still qualifies if an extra category
+    # matches an interest with weight > 0
+    w = effective_category_weight(
+        "palace",
+        extra_categories=["museum"],
+        interests=["museum"],
+        category_weights={"palace": 0.0, "museum": 1.2},
+    )
+    assert w == 1.2
+
+
+def test_ranking_equal_distance_ranks_more_popular_first() -> None:
+    # FR-22: at equal distance, the more popular place ranks higher
+    r1 = _make_record(1, name="Popular", popularity_score=0.90, distance_meters=2000.0)
+    r2 = _make_record(2, name="Less Popular", popularity_score=0.50, distance_meters=2000.0)
+    params = CandidateQueryParams(
+        interests=["museum"],
+        accommodation_lon=28.98,
+        accommodation_lat=41.01,
+        min_candidates=2,
+    )
+    selected = rank_and_select_candidates([r2, r1], params)
+    assert [c.id for c in selected] == [1, 2]
+
+
+def test_ranking_equal_popularity_ranks_closer_first() -> None:
+    # FR-22: at equal popularity, the closer place ranks higher (both within and beyond 15 km)
+    r_close = _make_record(1, name="Close", popularity_score=0.80, distance_meters=20000.0)
+    r_far = _make_record(2, name="Far", popularity_score=0.80, distance_meters=40000.0)
+    params = CandidateQueryParams(
+        interests=["museum"],
+        accommodation_lon=28.98,
+        accommodation_lat=41.01,
+        min_candidates=2,
+        expand_radius_if_needed=True,
+    )
+    selected = rank_and_select_candidates([r_far, r_close], params)
+    assert [c.id for c in selected] == [1, 2]
+
+
+def test_ranking_fewer_than_30_qualifying_uses_all_of_them() -> None:
+    # FR-22: when fewer than 30 places qualify, all of them shall be used
+    records = [
+        _make_record(i, name=f"Place {i}", popularity_score=0.50)
+        for i in range(1, 15)
+    ]
+    params = CandidateQueryParams(
+        interests=["museum"],
+        min_candidates=30,
+        max_candidates=60,
+    )
+    selected = rank_and_select_candidates(records, params)
+    assert len(selected) == 14
 
 
 def test_select_candidates_and_for_route_with_mock_session() -> None:

@@ -1,6 +1,6 @@
 """Pydantic schemas for candidate place selection and route constraints.
 
-Implements T-04 (WBS-4.2, FR-22, FR-23, FR-05) and DatabaseSchema.md §3.3 (`RouteConstraints`)
+Implements T-04 (WBS-4.2, FR-22, FR-23, BR-01) and DatabaseSchema.md §3.3 (`RouteConstraints`)
 & §3.7(c).
 """
 
@@ -11,10 +11,11 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
 
+from app.core.config import get_settings
 from app.schemas.llm_route import PlaceId
 from app.schemas.route import Label, Money
 
-DEFAULT_EUR_TRY_RATE = Decimal("38.00")
+DEFAULT_EUR_TRY_RATE = Decimal(str(get_settings().eur_try_rate))
 DEFAULT_INITIAL_RADIUS_METERS = 5000.0
 DEFAULT_EXPANDED_RADIUS_METERS = 15000.0
 DEFAULT_MIN_CANDIDATES = 30
