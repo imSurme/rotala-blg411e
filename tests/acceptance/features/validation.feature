@@ -40,7 +40,7 @@ Feature: Validation, optimization and repair
     And its known costs add up to <known> TL and one visit has an unknown fee
     When the route is recalculated after a manual edit
     Then the total cost is shown as "at least <known> TL"
-    And the route has the warning "<warning>"
+    And the route has only the budget warning "<warning>"
     And the route is not shown as within budget
 
     Examples:
