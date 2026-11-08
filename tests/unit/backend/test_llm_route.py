@@ -7,7 +7,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.schemas import route as validated_route
-from app.schemas.llm_route import MAX_DAYS, MAX_EXPLANATION_LENGTH, MAX_STOPS_PER_DAY, LLMRoute
+from app.schemas.llm_route import MAX_DAYS, MAX_EXPLANATION_LENGTH, MAX_VISITS_PER_DAY, LLMRoute
 
 
 def stop(place_id: object, explanation: object = "Worth a visit.") -> dict[str, Any]:
@@ -116,26 +116,30 @@ def test_every_day_needs_at_least_one_stop() -> None:
     assert "at least 1 item" in message
 
 
-def test_day_with_max_stops_is_accepted() -> None:
-    place_ids = range(1, MAX_STOPS_PER_DAY + 1)
+def test_day_with_max_visits_is_accepted() -> None:
+    place_ids = range(1, MAX_VISITS_PER_DAY + 1)
 
     parsed = LLMRoute.model_validate(route(day(1, *place_ids)))
 
-    assert len(parsed.days[0].stops) == MAX_STOPS_PER_DAY
+    assert len(parsed.days[0].stops) == MAX_VISITS_PER_DAY
 
 
-def test_day_with_more_than_max_stops_is_rejected() -> None:
-    place_ids = range(1, MAX_STOPS_PER_DAY + 2)
+def test_day_with_more_than_max_visits_is_rejected() -> None:
+    place_ids = range(1, MAX_VISITS_PER_DAY + 2)
 
     [(location, message)] = validation_errors(route(day(1, *place_ids)))
 
     assert location == "days.0.stops"
-    assert f"at most {MAX_STOPS_PER_DAY} items" in message
+    assert f"at most {MAX_VISITS_PER_DAY} items" in message
 
 
-def test_stop_limit_matches_the_validated_route() -> None:
-    # Defined in both modules, because route.py already imports from llm_route.py.
-    assert MAX_STOPS_PER_DAY == validated_route.MAX_STOPS_PER_DAY
+def test_visit_limit_is_13() -> None:
+    assert MAX_VISITS_PER_DAY == 13  # BR-04, Q-37
+
+
+def test_visit_limit_leaves_room_for_two_meal_breaks_in_the_validated_route() -> None:
+    # BR-04 (Q-37): a validated day has at most 15 stops, two of them meal breaks.
+    assert MAX_VISITS_PER_DAY + 2 == validated_route.MAX_STOPS_PER_DAY
 
 
 # Stops
