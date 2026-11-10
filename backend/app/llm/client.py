@@ -1,0 +1,233 @@
+"""LiteLLM client: one attempt over a chain of models, with one call record per request.
+
+WBS-4.3 (issue #20). One *attempt* sends the messages to the main model and, after an error, a
+timeout or a rate limit, to the next model in the chain (BR-12). An answer that cannot be parsed
+ends the attempt: the caller decides whether to ask again with the error (FR-25, WBS-4.4).
+"""
+
+import time
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import Any, Literal
+
+import litellm
+
+from app.core.config import Settings
+
+Purpose = Literal["generate", "repair", "edit_parse"]
+Outcome = Literal["ok", "invalid_output", "timeout", "rate_limited", "error"]
+Status = Literal["ok", "invalid_output", "no_provider"]
+
+# Gemini as the main provider (EI-01), Groq as the fallback (EI-02), ordered by the PR #21
+# measurements on the free tier (7 Nov, 3-day request with 40 candidates): Flash Lite answered in
+# 1.7-3.9 s (500 requests per day, shared with edit parsing), Groq in 2.3 s with low reasoning
+# (8K tokens per minute, about 2-3 generations per minute). 3.8 Flash timed out twice after 60 s
+# (20 requests per day) and is only the last resort; 3.6 Flash took 15.8 s once and gave a 503.
+ROUTE_MODELS: tuple[str, ...] = (
+    "gemini/gemini-3.5-flash-lite",
+    "groq/openai/gpt-oss-120b",
+    "gemini/gemini-3.8-flash",
+)
+# Choosing and ordering candidates needs little reasoning; "low" cut Groq's latency and tokens to
+# about a third in the same measurements. LiteLLM maps it to Gemini 3's thinking level.
+ROUTE_REASONING_EFFORT = "low"
+# BR-12: confirmed by the measurements above; the first two models answer well within it.
+CALL_TIMEOUT_SECONDS = 10.0
+
+
+@dataclass(frozen=True)
+class LLMCallRecord:
+    """One LLM request for the `llm_calls` table: numbers only, never prompt or answer text."""
+
+    purpose: Purpose
+    provider: str
+    model: str
+    prompt_tokens: int | None
+    completion_tokens: int | None
+    latency_ms: int
+    outcome: Outcome
+
+
+# Receives the records of one attempt together, once per attempt (one transaction, FR-28).
+CallRecorder = Callable[[Sequence[LLMCallRecord]], None]
+
+
+@dataclass(frozen=True)
+class AttemptResult[T]:
+    """The result of one attempt.
+
+    `ok`: `value` is the parsed answer. `invalid_output`: `error` and `raw_text` are kept in memory
+    for the retry with error feedback (never logged). `no_provider`: every model failed or the
+    deadline passed.
+    """
+
+    status: Status
+    value: T | None = None
+    model: str | None = None
+    error: str | None = None
+    raw_text: str | None = None
+
+
+def _provider(model: str) -> str:
+    return model.split("/", 1)[0]
+
+
+def _outcome_of(error: Exception) -> Outcome:
+    # litellm.Timeout is a subclass of APIConnectionError, so it is checked first.
+    if isinstance(error, litellm.Timeout):
+        return "timeout"
+    if isinstance(error, litellm.RateLimitError):
+        return "rate_limited"
+    return "error"
+
+
+def _answer_text(response: Any) -> str:
+    # Raises (IndexError, TypeError, AttributeError) for a response without an answer, e.g.
+    # `choices=[]`; that is a provider failure, not invalid output.
+    return response.choices[0].message.content or ""
+
+
+def _usage(response: Any) -> tuple[int | None, int | None]:
+    usage = getattr(response, "usage", None)
+    if usage is None:
+        return None, None
+    return getattr(usage, "prompt_tokens", None), getattr(usage, "completion_tokens", None)
+
+
+class LLMClient:
+    """Sends chat messages through LiteLLM to a chain of models.
+
+    Implements FR-26 (fallback after an error, a timeout or a rate limit) and FR-28 (one record per
+    request; the records of an attempt go to `record` together, once per attempt). `completion`
+    and `clock` are replaceable so that tests never call a real LLM.
+    """
+
+    def __init__(
+        self,
+        models: Sequence[str],
+        record: CallRecorder,
+        *,
+        api_keys: Mapping[str, str] | None = None,
+        completion: Callable[..., Any] = litellm.completion,
+        clock: Callable[[], float] = time.monotonic,
+        timeout: float = CALL_TIMEOUT_SECONDS,
+        reasoning_effort: str | None = None,
+    ) -> None:
+        if not models:
+            raise ValueError("the client needs at least one model")
+        self._models = tuple(models)
+        self._record = record
+        self._api_keys = dict(api_keys or {})
+        self._completion = completion
+        self._clock = clock
+        self._timeout = timeout
+        self._reasoning_effort = reasoning_effort
+
+    def attempt[T](
+        self,
+        purpose: Purpose,
+        messages: list[dict[str, str]],
+        parse: Callable[[str], T],
+        *,
+        deadline: float | None = None,
+    ) -> AttemptResult[T]:
+        """Ask the models in order until one answers; parse that answer with `parse`.
+
+        `parse` raises ValueError (pydantic.ValidationError included) for an invalid answer.
+        `deadline` is a `clock()` value: no call starts after it, and a call's timeout is cut to
+        the time left (BR-12: Rotala's own ordering after 25 s).
+        """
+        records: list[LLMCallRecord] = []
+        try:
+            return self._attempt(purpose, messages, parse, deadline, records)
+        finally:
+            if records:
+                self._record(records)
+
+    def _attempt[T](
+        self,
+        purpose: Purpose,
+        messages: list[dict[str, str]],
+        parse: Callable[[str], T],
+        deadline: float | None,
+        records: list[LLMCallRecord],
+    ) -> AttemptResult[T]:
+        for model in self._models:
+            timeout = self._timeout
+            if deadline is not None:
+                timeout = min(timeout, deadline - self._clock())
+                if timeout <= 0:
+                    break
+
+            started = self._clock()
+            response = None
+            try:
+                response = self._completion(**self._request(model, messages, timeout))
+                text = _answer_text(response)
+            except Exception as error:  # any provider failure moves to the next model
+                records.append(
+                    self._call(purpose, model, started, _outcome_of(error), _usage(response))
+                )
+                continue
+
+            usage = _usage(response)
+            try:
+                value = parse(text)
+            except ValueError as error:
+                records.append(self._call(purpose, model, started, "invalid_output", usage))
+                return AttemptResult("invalid_output", model=model, error=str(error), raw_text=text)
+            records.append(self._call(purpose, model, started, "ok", usage))
+            return AttemptResult("ok", value=value, model=model)
+
+        return AttemptResult("no_provider")
+
+    def _request(
+        self, model: str, messages: list[dict[str, str]], timeout: float
+    ) -> dict[str, Any]:
+        request: dict[str, Any] = {
+            "model": model,
+            "messages": messages,
+            "timeout": timeout,
+            "num_retries": 0,  # BR-12 counts every call; retries are the caller's decision
+            "response_format": {"type": "json_object"},
+        }
+        if self._reasoning_effort:
+            request["reasoning_effort"] = self._reasoning_effort
+        api_key = self._api_keys.get(_provider(model))
+        if api_key:
+            request["api_key"] = api_key
+        return request
+
+    def _call(
+        self,
+        purpose: Purpose,
+        model: str,
+        started: float,
+        outcome: Outcome,
+        usage: tuple[int | None, int | None],
+    ) -> LLMCallRecord:
+        latency_ms = max(0, round((self._clock() - started) * 1000))
+        return LLMCallRecord(
+            purpose, _provider(model), model, usage[0], usage[1], latency_ms, outcome
+        )
+
+
+def _api_keys(settings: Settings) -> dict[str, str]:
+    keys = {"gemini": settings.gemini_api_key, "groq": settings.groq_api_key}
+    return {provider: key.get_secret_value() for provider, key in keys.items() if key}
+
+
+def route_client(
+    settings: Settings,
+    record: CallRecorder,
+    *,
+    completion: Callable[..., Any] = litellm.completion,
+) -> LLMClient:
+    """The client for route generation and repair, with the API keys from the settings."""
+    return LLMClient(
+        ROUTE_MODELS,
+        record,
+        api_keys=_api_keys(settings),
+        completion=completion,
+        reasoning_effort=ROUTE_REASONING_EFFORT,
+    )
