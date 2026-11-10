@@ -8,7 +8,7 @@ import secrets
 from functools import lru_cache
 from typing import Annotated, Literal, Self
 
-from pydantic import SecretStr, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 logger = logging.getLogger(__name__)
@@ -38,11 +38,25 @@ class Settings(BaseSettings):
     # Access-token signing key (WBS-2.2, NFR-10). Required in staging and production; locally a
     # random key is used when it is not set. Read it through `jwt_secret`.
     jwt_secret_key: SecretStr | None = None
+    # LLM providers (WBS-4.3): Gemini first, Groq as fallback. SecretStr keeps them out of logs.
+    gemini_api_key: SecretStr | None = None
+    groq_api_key: SecretStr | None = None
+    # OpenRouteService (WBS-5.1). Without a key, travel times are straight-line estimates.
+    ors_api_key: SecretStr | None = None
+    # api.openrouteservice.org is retired (EI-03); the paths stay /v2/matrix/<profile>.
+    ors_base_url: str = "https://api.heigit.org/openrouteservice"
+    # Sources x destinations per matrix request; larger requests are split (Q-26).
+    ors_matrix_max_elements: int = Field(default=3500, gt=0)
 
     @field_validator("database_url")
     @classmethod
     def _use_psycopg_driver(cls, value: str) -> str:
         return normalize_database_url(value)
+
+    @field_validator("ors_api_key", mode="before")
+    @classmethod
+    def _empty_key_is_no_key(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
 
     @field_validator("cors_origins", mode="before")
     @classmethod

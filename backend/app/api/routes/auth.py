@@ -86,6 +86,7 @@ def login(
 
 
 def _token_for(user: User, settings: Settings) -> TokenResponse:
+    """The token body after a registration or a login. Implements FR-08, FR-11, NFR-10."""
     return TokenResponse(
         access_token=create_access_token(user.id, settings.jwt_secret),
         expires_in=int(ACCESS_TOKEN_LIFETIME.total_seconds()),
