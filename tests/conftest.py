@@ -1,0 +1,242 @@
+"""Fixtures shared by all tests.
+
+Database fixtures (`database_url`, `migrated_database_url`, `alembic_cfg`, `engine`) are for
+tests that need a real PostgreSQL/PostGIS server. They moved here from
+`tests/integration/backend/conftest.py` unchanged, so that the acceptance tests can use them too.
+
+The tests never touch your development data: they create a separate database named
+`<your database>_test`, migrate it, and drop it at the end of the run. They run only
+against a local server (docker compose); to use another server, set TEST_DATABASE_URL
+to a database whose name ends in `_test`.
+
+Locally the tests are skipped when no server is running. In CI (CI=true) they fail instead,
+so a broken database setup can never pass silently.
+
+The API fixtures (`db_session`, `api_settings`, `api_client`, `make_user`, `make_route`,
+`issue_token`) build on them. They import the app lazily, so that this file loads even when a
+module under test does not exist yet.
+"""
+
+import os
+import re
+import secrets
+import uuid
+from collections.abc import Callable, Iterator
+from datetime import date, datetime
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import Engine, create_engine, text
+from sqlalchemy.engine import URL, make_url
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings, normalize_database_url
+
+ALEMBIC_INI = Path(__file__).resolve().parents[1] / "backend" / "alembic.ini"
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+TEST_DATABASE_NAME = re.compile(r"^[a-z0-9_]+_test$")
+
+# Generated for each run, never written in the code (no secrets in the repository, NFR-13).
+TEST_JWT_SECRET = secrets.token_urlsafe(48)
+
+
+def _test_database_url() -> URL:
+    explicit = os.environ.get("TEST_DATABASE_URL")
+    if explicit:
+        url = make_url(normalize_database_url(explicit))
+    else:
+        base = make_url(get_settings().database_url)
+        if base.host not in LOCAL_HOSTS:
+            pytest.skip("DATABASE_URL is not a local server; set TEST_DATABASE_URL to run these")
+        url = base.set(database=f"{base.database}_test")
+    if not TEST_DATABASE_NAME.match(url.database or ""):
+        pytest.fail(f"refusing to use database {url.database!r}: test databases must end in _test")
+    return url
+
+
+def _unavailable(reason: str) -> None:
+    if os.environ.get("CI"):
+        pytest.fail(f"integration database unavailable in CI: {reason}")
+    pytest.skip(f"PostGIS not reachable ({reason}); start it with: docker compose up -d db")
+
+
+def alembic_config(url: URL) -> Config:
+    config = Config(str(ALEMBIC_INI))
+    # ConfigParser treats % as interpolation, so escape it (URL-encoded passwords contain %).
+    config.set_main_option(
+        "sqlalchemy.url", url.render_as_string(hide_password=False).replace("%", "%%")
+    )
+    return config
+
+
+@pytest.fixture(scope="session")
+def database_url() -> Iterator[URL]:
+    """Create an empty test database for this run and drop it afterwards."""
+    url = _test_database_url()
+    name = url.database
+    admin = create_engine(
+        url.set(database="postgres"),
+        isolation_level="AUTOCOMMIT",
+        connect_args={"connect_timeout": 5},
+    )
+    try:
+        with admin.connect() as connection:
+            # The name is validated by TEST_DATABASE_NAME above, so it is safe to inline.
+            connection.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+            connection.execute(text(f'CREATE DATABASE "{name}"'))
+    except OperationalError as error:
+        admin.dispose()
+        _unavailable(str(error.orig).strip().splitlines()[0])
+    yield url
+    with admin.connect() as connection:
+        connection.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+    admin.dispose()
+
+
+@pytest.fixture(scope="session")
+def migrated_database_url(database_url: URL) -> URL:
+    """The test database upgraded to the latest migration."""
+    command.upgrade(alembic_config(database_url), "head")
+    return database_url
+
+
+@pytest.fixture
+def alembic_cfg(migrated_database_url: URL) -> Config:
+    """Alembic configuration bound to the migrated test database."""
+    return alembic_config(migrated_database_url)
+
+
+@pytest.fixture(scope="session")
+def engine(migrated_database_url: URL) -> Iterator[Engine]:
+    engine = create_engine(migrated_database_url)
+    yield engine
+    engine.dispose()
+
+
+# --- API fixtures (WBS-2.2) ------------------------------------------------------------------
+
+
+@pytest.fixture
+def db_session(engine: Engine) -> Iterator[Session]:
+    """A session like the app's whose changes, commits included, are undone after the test.
+
+    `commit()` only releases a savepoint inside one outer transaction, which is rolled back.
+    """
+    with engine.connect() as connection:
+        transaction = connection.begin()
+        session = Session(
+            bind=connection,
+            autoflush=False,
+            expire_on_commit=False,
+            join_transaction_mode="create_savepoint",
+        )
+        try:
+            yield session
+        finally:
+            session.close()
+            transaction.rollback()
+
+
+@pytest.fixture
+def api_settings() -> Any:
+    """Settings with a known token secret; a developer's `.env` is ignored."""
+    from app.core.config import Settings
+
+    return Settings(_env_file=None, jwt_secret_key=TEST_JWT_SECRET)
+
+
+@pytest.fixture
+def api_client(db_session: Session, api_settings: Any) -> Iterator[Any]:
+    """A test client of the real app on the test database, plus two test-only endpoints.
+
+    `GET /api/v1/_test/me` needs a valid token (FR-14); `GET /api/v1/_test/routes/{id}` uses the
+    ownership lookup (FR-15). They exist only here, never in the app.
+    """
+    from fastapi import APIRouter
+    from fastapi.testclient import TestClient
+
+    from app.api.deps import CurrentUser, DbSession, get_owned_route_or_404
+    from app.db.session import get_db
+    from app.main import API_V1_PREFIX, create_app
+
+    router = APIRouter(prefix="/_test", tags=["test only"])
+
+    @router.get("/me")
+    def me(user: CurrentUser) -> dict[str, str]:
+        return {"id": str(user.id), "role": user.role}
+
+    @router.get("/routes/{route_id}")
+    def owned_route(route_id: uuid.UUID, user: CurrentUser, db: DbSession) -> dict[str, str]:
+        return {"id": str(get_owned_route_or_404(db, route_id, user).id)}
+
+    app = create_app(api_settings)
+    app.include_router(router, prefix=API_V1_PREFIX)
+    app.dependency_overrides[get_db] = lambda: db_session
+    with TestClient(app) as client:
+        yield client
+
+
+@pytest.fixture
+def make_user(db_session: Session) -> Callable[..., Any]:
+    """Insert a user directly, as the database sees it (not through the API)."""
+    from app.auth.passwords import hash_password
+    from app.models import User
+
+    def make(
+        email: str,
+        password: str = "correct horse battery",  # noqa: S107 - test credential
+        *,
+        role: str = "traveler",
+        is_active: bool = True,
+        password_hash: str | None = None,
+    ) -> Any:
+        user = User(
+            email=email,
+            password_hash=password_hash or hash_password(password),
+            role=role,
+            is_active=is_active,
+        )
+        db_session.add(user)
+        db_session.flush()
+        return user
+
+    return make
+
+
+@pytest.fixture
+def make_route(db_session: Session) -> Callable[..., Any]:
+    """Insert a minimal route of a user (draft unless a title is given)."""
+    from app.models import Route
+
+    def make(user: Any, title: str | None = None) -> Any:
+        route = Route(
+            user_id=user.id,
+            status="saved" if title else "draft",
+            title=title,
+            start_date=date(2026, 12, 26),
+            day_count=3,
+            budget_try=Decimal("15000.00"),
+            budget_level="mid_range",
+            pace="relaxed",
+        )
+        db_session.add(route)
+        db_session.flush()
+        return route
+
+    return make
+
+
+@pytest.fixture
+def issue_token(api_settings: Any) -> Callable[..., str]:
+    """An access token as the app issues it, optionally issued at another time."""
+    from app.auth.tokens import create_access_token
+
+    def issue(user_id: uuid.UUID, now: datetime | None = None) -> str:
+        return create_access_token(user_id, api_settings.jwt_secret, now=now)
+
+    return issue
