@@ -15,7 +15,7 @@ from app.route_engine.hours import (
     check_opening_hours,
     classify_visit,
 )
-from app.route_engine.warnings import (
+from app.route_engine.warning_codes import (
     HOURS_UNKNOWN,
     HOURS_UNVERIFIED,
     PLACE_CLOSED,

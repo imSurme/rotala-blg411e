@@ -24,7 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Place, PlaceOpeningHours
-from app.route_engine.warnings import (
+from app.route_engine.warning_codes import (
     HOURS_UNKNOWN,
     HOURS_UNVERIFIED,
     PLACE_CLOSED,
@@ -144,7 +144,7 @@ def check_opening_hours(
 def load_place_hours(session: Session, place_ids: Sequence[int]) -> dict[int, PlaceHours]:
     """Hours status, main category and opening rows of the given places, in two queries.
 
-    Raises LookupError for an unknown place id.
+    Implements FR-34, FR-42 (the data both checks need). Raises LookupError for an unknown place id.
     """
     ids = list(dict.fromkeys(place_ids))
     if not ids:
