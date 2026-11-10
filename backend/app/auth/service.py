@@ -21,6 +21,11 @@ class EmailTakenError(Exception):
 
 
 def email_exists(db: Session, email: str) -> bool:
+    """True if an account has this address, in any letter case. Implements FR-10.
+
+    The address is normalized here, so a caller such as the setup command (BR-08) need not.
+    """
+    email = normalize_email(email)
     return bool(db.scalar(select(exists().where(User.email == email))))
 
 

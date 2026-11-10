@@ -1,4 +1,7 @@
-"""Error bodies shared by all endpoints (WBS-2.2; format pending Q-47).
+"""Error bodies shared by all endpoints (WBS-2.2; format decided in Q-47).
+
+A field to correct is always 422, also for an address that already has an account; 409 is kept
+for the version conflict of a route (FR-63), on which the frontend reloads.
 
 Field errors keep FastAPI's shape, `{"detail": [{"type", "loc", "msg"}]}`, but never include the
 submitted value (`input`) or its context (`ctx`): a too-short password would otherwise come back
