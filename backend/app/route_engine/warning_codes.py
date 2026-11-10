@@ -9,9 +9,19 @@ text, FR-58). A new code is added here first, so the frontend table can follow i
 | `HOURS_UNKNOWN` | stop | No opening hours are known for that date; not treated as closed (FR-34) |
 | `HOURS_UNVERIFIED` | stop | The hours are the category default; check before going (R-07, FR-42) |
 | `PRAYER_TIMES` | stop | A place of worship; visits may be restricted at prayer times (FR-42) |
+| `FEE_UNKNOWN` | stop | No fee is known for this visit; it is not counted as free (BR-01, FR-35) |
+| `FEE_SYNTHETIC` | stop | The fee is an estimate, not a published price (R3, FR-42) |
+| `BUDGET_INCOMPLETE` | route | A fee is unknown, so the total is only a lower bound (FR-35) |
+| `BUDGET_EXCEEDED` | route | The known costs alone are above the budget (FR-35) |
+| `BUDGET_BELOW_ESTIMATES` | route | The budget is below the meal and transport estimates (FR-40) |
 """
 
 PLACE_CLOSED = "PLACE_CLOSED"
 HOURS_UNKNOWN = "HOURS_UNKNOWN"
 HOURS_UNVERIFIED = "HOURS_UNVERIFIED"
 PRAYER_TIMES = "PRAYER_TIMES"
+FEE_UNKNOWN = "FEE_UNKNOWN"
+FEE_SYNTHETIC = "FEE_SYNTHETIC"
+BUDGET_INCOMPLETE = "BUDGET_INCOMPLETE"
+BUDGET_EXCEEDED = "BUDGET_EXCEEDED"
+BUDGET_BELOW_ESTIMATES = "BUDGET_BELOW_ESTIMATES"
