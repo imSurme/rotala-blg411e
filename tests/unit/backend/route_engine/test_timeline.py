@@ -1,0 +1,320 @@
+"""WBS-5.2c: timeline, travel mode per leg and meal breaks (no database).
+
+FR-30 (timeline), FR-33 (travel mode), FR-37 (meal breaks), BR-04 (route shape), BR-11 (day window
+09:00, meal windows, 20-minute walking limit).
+"""
+
+from datetime import date
+from decimal import Decimal
+
+import pytest
+
+from app.route_engine.costs import DayPlanCosts
+from app.route_engine.distance import TravelEstimate
+from app.route_engine.hours import OpeningInterval, PlaceHours, earliest_open_start
+from app.route_engine.timeline import (
+    DAY_START_MINUTE,
+    TravelTimes,
+    build_timeline,
+    choose_leg,
+    walking_limit,
+)
+from app.route_engine.warning_codes import MEAL_OUTSIDE_WINDOW, TRAVEL_ESTIMATED
+from app.schemas.route import Route, RouteStop, RouteWarning
+
+SATURDAY = date(2026, 12, 26)
+PLAN = DayPlanCosts(Decimal("800.00"), Decimal("1200.00"), Decimal("500.00"))  # mid-range
+
+
+def walk(minutes: int, estimated: bool = False) -> TravelEstimate:
+    return TravelEstimate(minutes * 60, minutes * 80, "straight_line" if estimated else "ors")
+
+
+def drive(minutes: int, estimated: bool = False) -> TravelEstimate:
+    return TravelEstimate(minutes * 60, minutes * 400, "straight_line" if estimated else "ors")
+
+
+ALWAYS_OPEN = PlaceHours("osm", "park", tuple(OpeningInterval(d, 0, 1440) for d in range(7)))
+
+
+def museum(opens: int, closes: int, last_entry: int | None = None) -> PlaceHours:
+    return PlaceHours(
+        "verified", "museum", tuple(OpeningInterval(d, opens, closes, last_entry) for d in range(7))
+    )
+
+
+def symmetric(
+    walking: dict[tuple[int, int], int], driving: dict[tuple[int, int], int]
+) -> TravelTimes:
+    w = {
+        **{k: walk(v) for k, v in walking.items()},
+        **{(b, a): walk(v) for (a, b), v in walking.items()},
+    }
+    d = {
+        **{k: drive(v) for k, v in driving.items()},
+        **{(b, a): drive(v) for (a, b), v in driving.items()},
+    }
+    return TravelTimes(walking=w, driving=d)
+
+
+def stops_of(
+    route: Route, day: int = 1
+) -> list[tuple[str, int | None, int, int, int | None, str | None]]:
+    return [
+        (
+            s.kind,
+            s.place_id,
+            s.arrival_minute,
+            s.departure_minute,
+            s.travel_minutes_from_previous,
+            s.travel_mode,
+        )
+        for s in route.days[day - 1].stops
+    ]
+
+
+def codes(warnings: list[RouteWarning]) -> list[tuple[str, int | None, int | None]]:
+    return [(w.code, w.day, w.position) for w in warnings]
+
+
+# --- FR-33 travel mode ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("walking_minutes", "limit", "mode", "minutes"),
+    [
+        (20, 20, "walking", 20),  # at the limit: walk
+        (21, 20, "driving", 6),  # above: drive
+        (5, 20, "walking", 5),
+        (15, 10, "driving", 6),  # the traveler lowered the limit ("less walking")
+        (10, 10, "walking", 10),
+    ],
+)
+def test_choose_leg_walks_up_to_the_limit_and_drives_above_it(
+    walking_minutes: int, limit: int, mode: str, minutes: int
+) -> None:
+    chosen_mode, leg = choose_leg(walk(walking_minutes), drive(6), limit)
+    assert chosen_mode == mode
+    assert leg.minutes == minutes
+
+
+@pytest.mark.parametrize(("setting", "limit"), [(None, 20), (15, 15), (0, 0), (20, 20), (40, 20)])
+def test_the_walking_limit_is_20_or_the_travelers_lower_one(
+    setting: int | None, limit: int
+) -> None:
+    assert walking_limit(setting) == limit
+
+
+# --- Waiting for the opening ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("hours", "arrive", "minutes", "expected"),
+    [
+        (museum(600, 1020), 540, 90, 600),  # waits until 10:00
+        (museum(600, 1020), 700, 90, 700),  # already open
+        (museum(600, 1020, 960), 970, 30, 970),  # after the last entry: cannot open, no change
+        (museum(600, 1020), 1000, 90, 1000),  # would not fit before 17:00: no change
+        (
+            PlaceHours(
+                "verified", "museum", (OpeningInterval(5, 540, 720), OpeningInterval(5, 780, 1020))
+            ),
+            700,
+            90,
+            780,  # does not fit before the lunch closure: waits for the afternoon interval
+        ),
+        (PlaceHours("unknown", "attraction", ()), 540, 60, 540),  # unknown hours: no waiting
+    ],
+)
+def test_earliest_open_start(hours: PlaceHours, arrive: int, minutes: int, expected: int) -> None:
+    assert earliest_open_start(hours, SATURDAY, arrive, minutes) == expected
+
+
+# --- FR-30 timeline ---------------------------------------------------------------------------
+
+
+def test_a_day_starts_at_nine_and_each_visit_follows_the_previous_one() -> None:
+    travel = symmetric({(1, 2): 12, (2, 3): 30}, {(1, 2): 5, (2, 3): 9})
+    route, warnings = build_timeline(
+        [[1, 2, 3]],
+        start_date=SATURDAY,
+        visit_minutes={1: 60, 2: 30, 3: 45},
+        travel=travel,
+        hours={1: ALWAYS_OPEN, 2: ALWAYS_OPEN, 3: ALWAYS_OPEN},
+        plan=PLAN,
+    )
+
+    assert DAY_START_MINUTE == 540
+    visits = [s for s in stops_of(route) if s[0] == "visit"]
+    assert visits == [
+        ("visit", 1, 540, 600, None, None),  # no accommodation: the first visit has no leg
+        ("visit", 2, 612, 642, 12, "walking"),
+        ("visit", 3, 651, 696, 9, "driving"),  # 30 min on foot is over 20: drive
+    ]
+    assert route.total_travel_minutes == 21
+    assert warnings == []
+
+
+def test_the_first_leg_starts_at_the_accommodation_when_there_is_one() -> None:
+    travel = TravelTimes(
+        walking={}, driving={}, walking_from_start={4: walk(8)}, driving_from_start={4: drive(4)}
+    )
+    route, _ = build_timeline(
+        [[4]],
+        start_date=SATURDAY,
+        visit_minutes={4: 60},
+        travel=travel,
+        hours={4: ALWAYS_OPEN},
+        plan=PLAN,
+    )
+    assert stops_of(route)[0] == ("visit", 4, 548, 608, 8, "walking")
+
+
+def test_a_visit_waits_for_the_opening() -> None:
+    travel = symmetric({(1, 2): 10}, {(1, 2): 5})
+    route, _ = build_timeline(
+        [[2, 1]],
+        start_date=SATURDAY,
+        visit_minutes={1: 30, 2: 90},
+        travel=travel,
+        hours={1: ALWAYS_OPEN, 2: museum(600, 1020)},
+        plan=PLAN,
+    )
+    assert stops_of(route)[0] == ("visit", 2, 600, 690, None, None)  # opens 10:00
+    assert stops_of(route)[1] == ("visit", 1, 700, 730, 10, "walking")
+
+
+def test_days_use_their_own_dates() -> None:
+    # A museum closed on Sundays (weekday 6): on day 2 it cannot open, so there is no waiting.
+    sunday_closed = PlaceHours(
+        "verified", "museum", tuple(OpeningInterval(d, 600, 1020) for d in range(6))
+    )
+    route, _ = build_timeline(
+        [[1], [2]],
+        start_date=SATURDAY,
+        visit_minutes={1: 60, 2: 60},
+        travel=TravelTimes({}, {}),
+        hours={1: sunday_closed, 2: sunday_closed},
+        plan=PLAN,
+    )
+    assert stops_of(route, 1)[0][2] == 600  # Saturday: waits for 10:00
+    assert stops_of(route, 2)[0][2] == 540  # Sunday: closed, the hours check will warn
+
+
+def test_an_estimated_leg_gets_travel_estimated() -> None:
+    travel = TravelTimes(
+        walking={(1, 2): walk(10, estimated=True), (2, 1): walk(10, estimated=True)},
+        driving={(1, 2): drive(4), (2, 1): drive(4)},
+    )
+    _, warnings = build_timeline(
+        [[1, 2]],
+        start_date=SATURDAY,
+        visit_minutes={1: 30, 2: 30},
+        travel=travel,
+        hours={1: ALWAYS_OPEN, 2: ALWAYS_OPEN},
+        plan=PLAN,
+    )
+    assert codes(warnings) == [(TRAVEL_ESTIMATED, 1, 2)]
+
+
+def test_the_travelers_walking_limit_is_used() -> None:
+    travel = symmetric({(1, 2): 15}, {(1, 2): 6})
+    route, _ = build_timeline(
+        [[1, 2]],
+        start_date=SATURDAY,
+        visit_minutes={1: 30, 2: 30},
+        travel=travel,
+        hours={1: ALWAYS_OPEN, 2: ALWAYS_OPEN},
+        plan=PLAN,
+        max_walking_minutes=10,
+    )
+    assert stops_of(route)[1][4:] == (6, "driving")
+
+
+# --- FR-37 meal breaks ------------------------------------------------------------------------
+
+
+def three_visits(minutes: dict[int, int]) -> tuple[Route, list[RouteWarning]]:
+    travel = symmetric({(1, 2): 10, (2, 3): 10, (1, 3): 10}, {(1, 2): 5, (2, 3): 5, (1, 3): 5})
+    return build_timeline(
+        [[1, 2, 3]],
+        start_date=SATURDAY,
+        visit_minutes=minutes,
+        travel=travel,
+        hours={1: ALWAYS_OPEN, 2: ALWAYS_OPEN, 3: ALWAYS_OPEN},
+        plan=PLAN,
+    )
+
+
+def test_lunch_follows_the_first_visit_that_ends_at_noon_or_later_and_dinner_at_six() -> None:
+    route, warnings = three_visits({1: 120, 2: 90, 3: 60})  # 09:00-11:00, 11:10-12:40, ...
+
+    assert stops_of(route) == [
+        ("visit", 1, 540, 660, None, None),
+        ("visit", 2, 670, 760, 10, "walking"),
+        ("meal", None, 760, 820, None, None),  # lunch 12:40-13:40
+        ("visit", 3, 830, 890, 10, "walking"),  # the leg after a meal starts at the last visit
+        ("meal", None, 1080, 1140, None, None),  # dinner waits for 18:00
+    ]
+    meals = [s for s in route.days[0].stops if s.kind == "meal"]
+    assert [(m.label, m.cost_try) for m in meals] == [
+        ("Lunch", Decimal("800.00")),
+        ("Dinner", Decimal("1200.00")),
+    ]
+    assert warnings == []
+
+
+def test_a_short_morning_waits_for_lunch_at_noon() -> None:
+    travel = TravelTimes({}, {})
+    route, _ = build_timeline(
+        [[1]],
+        start_date=SATURDAY,
+        visit_minutes={1: 60},
+        travel=travel,
+        hours={1: ALWAYS_OPEN},
+        plan=PLAN,
+    )
+    assert [(s.kind, s.arrival_minute) for s in route.days[0].stops] == [
+        ("visit", 540),
+        ("meal", 720),
+        ("meal", 1080),
+    ]
+
+
+def test_a_meal_that_cannot_start_in_its_window_gets_a_warning() -> None:
+    # 09:00-11:50, then a long visit 12:00-14:30: lunch can only start at 14:30, after 14:00.
+    route, warnings = three_visits({1: 170, 2: 150, 3: 30})
+    lunch = next(s for s in route.days[0].stops if s.label == "Lunch")
+    assert lunch.arrival_minute > 840
+    assert codes(warnings) == [(MEAL_OUTSIDE_WINDOW, 1, lunch.position)]
+
+
+def test_a_day_always_gets_exactly_one_lunch_and_one_dinner() -> None:
+    route, _ = three_visits({1: 60, 2: 60, 3: 60})
+    assert [s.label for s in route.days[0].stops if s.kind == "meal"] == ["Lunch", "Dinner"]
+
+
+def test_building_again_gives_the_same_route() -> None:
+    first, _ = three_visits({1: 120, 2: 90, 3: 60})
+    visits = [[s.place_id for s in day.stops if s.kind == "visit"] for day in first.days]
+    again, _ = three_visits({1: 120, 2: 90, 3: 60})
+    assert [[s.place_id for s in day.stops if s.kind == "visit"] for day in again.days] == visits
+    assert again == first
+
+
+def test_the_result_is_a_valid_route_with_its_warnings() -> None:
+    route, warnings = three_visits({1: 170, 2: 150, 3: 30})
+    Route.model_validate(route.model_dump() | {"warnings": [w.model_dump() for w in warnings]})
+    assert all(isinstance(s, RouteStop) for s in route.days[0].stops)
+
+
+def test_a_day_without_visits_is_rejected() -> None:
+    with pytest.raises(ValueError, match="visit"):
+        build_timeline(
+            [[]],
+            start_date=SATURDAY,
+            visit_minutes={},
+            travel=TravelTimes({}, {}),
+            hours={},
+            plan=PLAN,
+        )

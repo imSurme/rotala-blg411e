@@ -14,6 +14,8 @@ text, FR-58). A new code is added here first, so the frontend table can follow i
 | `BUDGET_INCOMPLETE` | route | A fee is unknown, so the total is only a lower bound (FR-35) |
 | `BUDGET_EXCEEDED` | route | The known costs alone are above the budget (FR-35) |
 | `BUDGET_BELOW_ESTIMATES` | route | The budget is below the meal and transport estimates (FR-40) |
+| `TRAVEL_ESTIMATED` | stop | The leg to this stop is a straight-line estimate (FR-32, Q-09b) |
+| `MEAL_OUTSIDE_WINDOW` | stop | The meal break cannot start inside its window (FR-37) |
 """
 
 PLACE_CLOSED = "PLACE_CLOSED"
@@ -25,3 +27,5 @@ FEE_SYNTHETIC = "FEE_SYNTHETIC"
 BUDGET_INCOMPLETE = "BUDGET_INCOMPLETE"
 BUDGET_EXCEEDED = "BUDGET_EXCEEDED"
 BUDGET_BELOW_ESTIMATES = "BUDGET_BELOW_ESTIMATES"
+TRAVEL_ESTIMATED = "TRAVEL_ESTIMATED"
+MEAL_OUTSIDE_WINDOW = "MEAL_OUTSIDE_WINDOW"
