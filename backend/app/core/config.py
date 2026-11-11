@@ -47,6 +47,8 @@ class Settings(BaseSettings):
     ors_base_url: str = "https://api.heigit.org/openrouteservice"
     # Sources x destinations per matrix request; larger requests are split (Q-26).
     ors_matrix_max_elements: int = Field(default=3500, gt=0)
+    # Seconds one ORS request may take (NFR-01, #25); after a timeout ORS is paused for 60 s.
+    ors_timeout_seconds: float = Field(default=5.0, gt=0)
 
     @field_validator("database_url")
     @classmethod

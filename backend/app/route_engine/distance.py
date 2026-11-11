@@ -16,6 +16,8 @@ The ORS API key is sent only in the `Authorization` header and is never logged.
 import json
 import logging
 import math
+import threading
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterable, Sequence
@@ -36,7 +38,10 @@ Mode = Literal["walking", "driving"]
 Source = Literal["ors", "straight_line"]
 
 ORS_PROFILES: dict[Mode, str] = {"walking": "foot-walking", "driving": "driving-car"}
-ORS_TIMEOUT_SECONDS = 10.0
+# NFR-01 (#25): one request may wait at most this long, and after a transient failure ORS is
+# skipped for a while, so a hanging ORS costs one timeout per validation, not four.
+ORS_TIMEOUT_SECONDS = 5.0
+ORS_COOLDOWN_SECONDS = 60.0
 
 # Straight-line fallback (R-08). Approved 6 Nov (Q-22, BR-11).
 EARTH_RADIUS_METERS = 6_371_008.8  # mean Earth radius (IUGG)
@@ -77,7 +82,44 @@ SAME_PLACE = TravelEstimate(0, 0, "ors")
 
 
 class OrsUnavailableError(Exception):
-    """ORS did not give a usable answer. The message is a short reason without secrets."""
+    """ORS did not give a usable answer. The message is a short reason without secrets.
+
+    `transient` is True for a timeout, a network error, 429 or 5xx: waiting may help, so ORS is
+    paused (#25). A refused request (other 4xx) or a malformed answer is not transient.
+    """
+
+    def __init__(self, reason: str, *, transient: bool = True) -> None:
+        super().__init__(reason)
+        self.transient = transient
+
+
+class OrsCooldown:
+    """After a transient failure, skip ORS for `seconds`. Implements NFR-01 (#25).
+
+    The pause is kept in memory and shared by the clients of one process (Rotala runs one API
+    process), so the four requests of one validation, and the validations right after it, use
+    straight-line estimates at once instead of waiting for a timeout each.
+    """
+
+    def __init__(
+        self, seconds: float = ORS_COOLDOWN_SECONDS, clock: Callable[[], float] = time.monotonic
+    ) -> None:
+        self.seconds = seconds
+        self._clock = clock
+        self._until = 0.0
+        self._lock = threading.Lock()
+
+    def remaining(self) -> float:
+        """Seconds until ORS may be asked again; 0 when it may be asked now."""
+        with self._lock:
+            return max(0.0, self._until - self._clock())
+
+    def pause(self) -> None:
+        with self._lock:
+            self._until = self._clock() + self.seconds
+
+
+_SHARED_COOLDOWN = OrsCooldown()
 
 
 # --- Straight-line estimate --------------------------------------------------------------------
@@ -111,7 +153,8 @@ def urllib_post(url: str, headers: dict[str, str], body: bytes, timeout: float) 
         with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
             return response.read()
     except urllib.error.HTTPError as error:
-        raise OrsUnavailableError(f"HTTP {error.code}") from None
+        transient = error.code == 429 or error.code >= 500
+        raise OrsUnavailableError(f"HTTP {error.code}", transient=transient) from None
     except TimeoutError:
         raise OrsUnavailableError("timeout") from None
     except (urllib.error.URLError, OSError):
@@ -136,6 +179,7 @@ class OrsClient:
         max_elements: int = 3500,
         timeout: float = ORS_TIMEOUT_SECONDS,
         post: PostJson = urllib_post,
+        cooldown: OrsCooldown | None = None,
     ) -> None:
         if not base_url.startswith("https://"):
             raise ValueError("the ORS base URL must start with https://")
@@ -146,6 +190,7 @@ class OrsClient:
         self.max_elements = max_elements
         self.timeout = timeout
         self._post = post
+        self._cooldown = cooldown if cooldown is not None else OrsCooldown()
 
     def __repr__(self) -> str:
         return f"OrsClient(base_url={self.base_url!r}, max_elements={self.max_elements})"
@@ -161,17 +206,26 @@ class OrsClient:
 
         Returns one row per source; an entry is None when ORS found no route for that pair.
         Requests over `max_elements` (sources x destinations) are split. Raises
-        OrsUnavailableError when any request fails.
+        OrsUnavailableError when any request fails, and without asking ORS while it is paused
+        after a transient failure (#25).
         """
         if not sources or not destinations:
             return []
+        wait = self._cooldown.remaining()
+        if wait > 0:
+            raise OrsUnavailableError(f"skipped for {math.ceil(wait)} s after a failure")
         rows: list[list[TravelEstimate | None]] = [[] for _ in sources]
         destination_size = min(len(destinations), self.max_elements)
         source_size = max(1, self.max_elements // destination_size)
         for destination_chunk in _chunks(destinations, destination_size):
             row_index = 0
             for source_chunk in _chunks(sources, source_size):
-                part = self._request(locations, source_chunk, destination_chunk, mode)
+                try:
+                    part = self._request(locations, source_chunk, destination_chunk, mode)
+                except OrsUnavailableError as error:
+                    if error.transient:
+                        self._cooldown.pause()
+                    raise
                 for row in part:
                     rows[row_index].extend(row)
                     row_index += 1
@@ -211,11 +265,11 @@ def _parse_matrix(
         durations = answer["durations"]
         distances = answer["distances"]
     except (ValueError, TypeError, KeyError):
-        raise OrsUnavailableError("unexpected answer") from None
+        raise OrsUnavailableError("unexpected answer", transient=False) from None
     if not _is_grid(durations, n_sources, n_destinations) or not _is_grid(
         distances, n_sources, n_destinations
     ):
-        raise OrsUnavailableError("unexpected answer")
+        raise OrsUnavailableError("unexpected answer", transient=False)
     rows: list[list[TravelEstimate | None]] = []
     for duration_row, distance_row in zip(durations, distances, strict=True):
         row: list[TravelEstimate | None] = []
@@ -252,6 +306,8 @@ def ors_client_from_settings(settings: Settings) -> OrsClient | None:
         api_key=settings.ors_api_key.get_secret_value(),
         base_url=settings.ors_base_url,
         max_elements=settings.ors_matrix_max_elements,
+        timeout=settings.ors_timeout_seconds,
+        cooldown=_SHARED_COOLDOWN,
     )
 
 
