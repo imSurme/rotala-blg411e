@@ -20,6 +20,9 @@ def get_engine() -> Engine:
         get_settings().database_url,
         pool_pre_ping=True,  # Neon closes idle connections; test them before use
         connect_args={"connect_timeout": 5},  # fail fast instead of hanging a request
+        # Error messages never show query values, e.g. an e-mail address or a password hash
+        # in an IntegrityError that gets logged (NFR-07, NFR-15).
+        hide_parameters=True,
     )
 
 
