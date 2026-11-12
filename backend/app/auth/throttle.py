@@ -9,7 +9,9 @@ within 15 minutes, further attempts for that address from that IP are refused fo
   successful login clears the count.
 - The state is kept in memory. Rotala runs one API process (Dockerfile; one Render instance),
   so this is enough; the count starts again after a restart or a deploy. The number of tracked
-  keys is bounded: expired entries are dropped first, then the least recently used ones.
+  keys is bounded: expired entries are dropped first, then the least recently used entries that
+  are not blocked, so failed logins for other addresses cannot lift a block. Only a table full
+  of blocks (10 failed logins each) drops the block that ends first.
 """
 
 import math
@@ -73,7 +75,7 @@ class LoginThrottle:
             if len(entry.failures) >= MAX_FAILED_LOGINS:
                 entry.blocked_until = now + BLOCK_SECONDS
                 entry.failures.clear()
-            self._limit_size(now)
+            self._limit_size(now, keep=key)
 
     def record_success(self, email: str, ip: str) -> None:
         """A successful login clears the count of this address and IP."""
@@ -84,14 +86,36 @@ class LoginThrottle:
         with self._lock:
             return len(self._entries)
 
-    def _limit_size(self, now: float) -> None:
+    def _limit_size(self, now: float, keep: tuple[str, str]) -> None:
+        """Keep at most `max_keys` entries without lifting blocks early. Implements NFR-11.
+
+        Drops expired entries, then the least recently used entries that are not blocked,
+        other than `keep` (the key just recorded, so that a table full of blocks still counts
+        new addresses). Only when blocks are all that is left does the block that ends first go.
+        """
         if len(self._entries) <= self._max_keys:
             return
         expired = [key for key, entry in self._entries.items() if not self._is_live(entry, now)]
         for key in expired:
             del self._entries[key]
+        if len(self._entries) > self._max_keys:
+            unblocked = [
+                key
+                for key, entry in self._entries.items()  # least recently used first
+                if key != keep and not self._is_blocked(entry, now)
+            ]
+            for key in unblocked[: len(self._entries) - self._max_keys]:
+                del self._entries[key]
         while len(self._entries) > self._max_keys:
-            self._entries.popitem(last=False)  # least recently used
+            ending_first = min(
+                (key for key in self._entries if key != keep),
+                key=lambda key: self._entries[key].blocked_until or now,
+            )
+            del self._entries[ending_first]
+
+    @staticmethod
+    def _is_blocked(entry: _Entry, now: float) -> bool:
+        return entry.blocked_until is not None and entry.blocked_until > now
 
     @staticmethod
     def _is_live(entry: _Entry, now: float) -> bool:

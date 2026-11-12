@@ -116,13 +116,52 @@ def test_memory_stays_bounded() -> None:
     assert throttle.tracked_keys() <= 100
 
 
-def test_expired_entries_are_dropped_first() -> None:
-    throttle, clock = make(max_keys=3)
-    fail(throttle, 10)  # blocked
-    throttle.record_failure("old@example.com", IP)
-    clock.advance(WINDOW_SECONDS + 1)  # "old" expired; the block of EMAIL too
-    throttle.record_failure("new1@example.com", IP)
-    throttle.record_failure("new2@example.com", IP)
-    throttle.record_failure("new3@example.com", IP)
+def test_expired_entries_are_dropped_before_live_ones() -> None:
+    throttle, clock = make(max_keys=2)
+    fail(throttle, 10, email="expired@example.com")  # blocked until 1900
+    clock.advance(100)
+    throttle.record_failure(EMAIL, IP)  # live until 2000, one failure
+    clock.advance(700)
+    throttle.retry_after("expired@example.com", IP)  # now used more recently than EMAIL
+    clock.advance(150)  # 1950: the block has ended, EMAIL's failure still counts
 
-    assert throttle.tracked_keys() <= 3
+    throttle.record_failure("new@example.com", IP)  # three keys for two places
+    fail(throttle, 9)
+
+    assert throttle.retry_after(EMAIL, IP) == BLOCK_SECONDS  # its first failure was kept
+
+
+def test_failures_for_other_addresses_do_not_remove_a_block() -> None:
+    throttle, _ = make(max_keys=100)
+    fail(throttle, 10)
+
+    for number in range(100):
+        throttle.record_failure(f"fake{number}@example.com", IP)
+
+    assert throttle.retry_after(EMAIL, IP) == BLOCK_SECONDS
+    assert throttle.tracked_keys() <= 100
+
+
+def test_when_only_blocks_are_left_the_one_ending_first_is_dropped() -> None:
+    throttle, clock = make(max_keys=2)
+    fail(throttle, 10, email="first@example.com")  # blocked until 1900
+    clock.advance(10)
+    fail(throttle, 10, email="second@example.com")  # blocked until 1910
+    clock.advance(10)
+    throttle.retry_after("first@example.com", IP)  # "first" is now the most recently used
+
+    throttle.record_failure(EMAIL, IP)
+
+    assert throttle.retry_after("first@example.com", IP) is None
+    assert throttle.retry_after("second@example.com", IP) == BLOCK_SECONDS - 10
+    assert throttle.tracked_keys() == 2
+
+
+def test_a_full_table_of_blocks_still_counts_a_new_address() -> None:
+    throttle, _ = make(max_keys=2)
+    fail(throttle, 10, email="first@example.com")
+    fail(throttle, 10, email="second@example.com")
+
+    fail(throttle, 10)
+
+    assert throttle.retry_after(EMAIL, IP) == BLOCK_SECONDS
