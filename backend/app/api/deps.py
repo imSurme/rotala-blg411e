@@ -92,7 +92,11 @@ ClientIp = Annotated[str, Depends(client_ip)]
 
 
 def get_login_throttle(request: Request) -> LoginThrottle:
-    """The app's login throttle (`create_app`), shared by all requests of the process."""
+    """The app's login throttle (`create_app`), shared by all requests. Implements NFR-11.
+
+    Login and account deletion use the same instance, so their password checks share one limit
+    (Q-52).
+    """
     return request.app.state.login_throttle
 
 

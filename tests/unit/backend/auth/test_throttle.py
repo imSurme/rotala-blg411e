@@ -25,7 +25,7 @@ def make(max_keys: int = 10_000) -> tuple[LoginThrottle, Clock]:
 
 def fail(throttle: LoginThrottle, times: int, email: str = EMAIL, ip: str = IP) -> None:
     for _ in range(times):
-        throttle.record_failure(email, ip)
+        throttle.begin_attempt(email, ip)
 
 
 def test_the_limits_are_those_of_nfr_11() -> None:
@@ -107,11 +107,40 @@ def test_attempts_during_a_block_do_not_extend_it() -> None:
     assert throttle.retry_after(EMAIL, IP) == 300
 
 
+def test_begin_attempt_counts_the_attempt_before_the_password_is_checked() -> None:
+    # Twenty requests at the same time: all ask before any password check has finished.
+    throttle, _ = make()
+
+    waits = [throttle.begin_attempt(EMAIL, IP) for _ in range(20)]
+
+    assert waits == [None] * 10 + [BLOCK_SECONDS] * 10
+
+
+def test_a_success_after_begin_attempt_clears_the_count() -> None:
+    throttle, _ = make()
+    for _ in range(9):
+        throttle.begin_attempt(EMAIL, IP)
+    throttle.record_success(EMAIL, IP)
+
+    waits = [throttle.begin_attempt(EMAIL, IP) for _ in range(10)]
+
+    assert waits == [None] * 10
+
+
+def test_begin_attempt_during_a_block_does_not_extend_it() -> None:
+    throttle, clock = make()
+    fail(throttle, 10)
+    clock.advance(600)
+
+    assert throttle.begin_attempt(EMAIL, IP) == 300
+    assert throttle.retry_after(EMAIL, IP) == 300
+
+
 def test_memory_stays_bounded() -> None:
     throttle, _ = make(max_keys=100)
 
     for number in range(1000):
-        throttle.record_failure(f"user{number}@example.com", IP)
+        throttle.begin_attempt(f"user{number}@example.com", IP)
 
     assert throttle.tracked_keys() <= 100
 
@@ -120,12 +149,12 @@ def test_expired_entries_are_dropped_before_live_ones() -> None:
     throttle, clock = make(max_keys=2)
     fail(throttle, 10, email="expired@example.com")  # blocked until 1900
     clock.advance(100)
-    throttle.record_failure(EMAIL, IP)  # live until 2000, one failure
+    throttle.begin_attempt(EMAIL, IP)  # live until 2000, one failure
     clock.advance(700)
     throttle.retry_after("expired@example.com", IP)  # now used more recently than EMAIL
     clock.advance(150)  # 1950: the block has ended, EMAIL's failure still counts
 
-    throttle.record_failure("new@example.com", IP)  # three keys for two places
+    throttle.begin_attempt("new@example.com", IP)  # three keys for two places
     fail(throttle, 9)
 
     assert throttle.retry_after(EMAIL, IP) == BLOCK_SECONDS  # its first failure was kept
@@ -136,7 +165,7 @@ def test_failures_for_other_addresses_do_not_remove_a_block() -> None:
     fail(throttle, 10)
 
     for number in range(100):
-        throttle.record_failure(f"fake{number}@example.com", IP)
+        throttle.begin_attempt(f"fake{number}@example.com", IP)
 
     assert throttle.retry_after(EMAIL, IP) == BLOCK_SECONDS
     assert throttle.tracked_keys() <= 100
@@ -150,7 +179,7 @@ def test_when_only_blocks_are_left_the_one_ending_first_is_dropped() -> None:
     clock.advance(10)
     throttle.retry_after("first@example.com", IP)  # "first" is now the most recently used
 
-    throttle.record_failure(EMAIL, IP)
+    throttle.begin_attempt(EMAIL, IP)
 
     assert throttle.retry_after("first@example.com", IP) is None
     assert throttle.retry_after("second@example.com", IP) == BLOCK_SECONDS - 10

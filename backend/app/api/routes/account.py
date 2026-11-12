@@ -1,14 +1,15 @@
 """The caller's own account (WBS-2.2, API contract in #22).
 
-- POST /api/v1/account/delete  204; 422 for a wrong password; 403 for an administrator
+- POST /api/v1/account/delete  204; 422 for a wrong password; 403 for an administrator;
+  429 after 10 wrong passwords or failed logins for the account from one IP address (Q-52)
 
 The password goes in the body, never in the URL, so the operation is a POST.
 """
 
 from fastapi import APIRouter, HTTPException, Response, status
 
-from app.api.deps import CurrentUser, DbSession
-from app.api.errors import field_error
+from app.api.deps import ClientIp, CurrentUser, DbSession, Throttle
+from app.api.errors import field_error, too_many_attempts
 from app.auth.passwords import verify_password
 from app.auth.service import ROLE_ADMIN, delete_account
 from app.schemas.auth import AccountDeletionRequest
@@ -17,6 +18,7 @@ router = APIRouter(prefix="/account", tags=["account"])
 
 ADMIN_DELETION = "Administrator accounts are removed with the setup command, not through the app"
 PASSWORD_INCORRECT = "Password is incorrect"  # noqa: S105 - a message, not a secret
+TOO_MANY_WRONG_PASSWORDS = "Too many wrong passwords. Try again in {wait}."
 
 
 @router.post(
@@ -28,17 +30,33 @@ PASSWORD_INCORRECT = "Password is incorrect"  # noqa: S105 - a message, not a se
         status.HTTP_422_UNPROCESSABLE_CONTENT: {
             "description": "The password is wrong (`password_incorrect`) or the body is invalid"
         },
+        status.HTTP_429_TOO_MANY_REQUESTS: {
+            "description": "10 wrong passwords or failed logins for this account from this IP "
+            "within 15 minutes; `Retry-After` gives the seconds to wait"
+        },
     },
 )
-def delete_my_account(body: AccountDeletionRequest, user: CurrentUser, db: DbSession) -> Response:
+def delete_my_account(
+    body: AccountDeletionRequest,
+    user: CurrentUser,
+    db: DbSession,
+    throttle: Throttle,
+    ip: ClientIp,
+) -> Response:
     """Delete the caller's account after the password is confirmed. Implements FR-17 and BR-08.
 
     A wrong password is a 422 on the password field, not a 401, so the frontend does not log
-    the traveler out (Q-42).
+    the traveler out (Q-42). The password check shares the login's attempt limit for the
+    account's address and the IP address (NFR-11, Q-52), so a stolen token does not allow
+    guessing the password; while it blocks, even the right password gets 429.
     """
     if user.role == ROLE_ADMIN:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ADMIN_DELETION)
+    wait = throttle.begin_attempt(user.email, ip)
+    if wait is not None:
+        raise too_many_attempts(TOO_MANY_WRONG_PASSWORDS, wait)
     if not verify_password(user.password_hash, body.password):
         raise field_error("password", "password_incorrect", PASSWORD_INCORRECT)
     delete_account(db, user)
+    throttle.record_success(user.email, ip)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

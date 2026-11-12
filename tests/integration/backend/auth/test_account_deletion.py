@@ -1,5 +1,6 @@
-"""POST /api/v1/account/delete on a real database (WBS-2.2; FR-17, BR-08, NFR-12)."""
+"""POST /api/v1/account/delete on a real database (WBS-2.2; FR-17, BR-08, NFR-11, NFR-12)."""
 
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -12,13 +13,25 @@ from app.models import RouteInterest
 pytestmark = pytest.mark.integration
 
 DELETE_ACCOUNT = "/api/v1/account/delete"
+LOGIN = "/api/v1/auth/login"
 ME = "/api/v1/_test/me"
 EMAIL = "elena@example.com"
 PASSWORD = "correct horse battery"  # noqa: S105 - test credential
+WRONG = "wrong password 123"
+TOO_MANY = {"detail": "Too many wrong passwords. Try again in 15 minutes."}
 
 
 def bearer(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
+
+
+def delete(client: TestClient, token: str, password: str) -> Any:
+    return client.post(DELETE_ACCOUNT, json={"password": password}, headers=bearer(token))
+
+
+def fail_deletion(client: TestClient, token: str, times: int = 10) -> None:
+    for _ in range(times):
+        assert delete(client, token, WRONG).status_code == 422
 
 
 def count(db: Session, sql: str, **params: Any) -> int:
@@ -128,3 +141,77 @@ def test_an_administrator_cannot_delete_their_account_through_the_api(
         "detail": "Administrator accounts are removed with the setup command, not through the app"
     }
     assert accounts(db_session, "zeynep@example.com") == 1
+
+
+# --- Attempt limit (NFR-11, Q-52): the login throttle, keyed by the account's address and IP ---
+
+
+def test_ten_wrong_passwords_block_deletion_for_15_minutes(
+    api_client: TestClient, db_session: Session, elena: Any, issue_token: Any
+) -> None:
+    token = issue_token(elena.id)
+    fail_deletion(api_client, token)
+
+    response = delete(api_client, token, PASSWORD)  # even the right password
+
+    assert (response.status_code, response.json()) == (429, TOO_MANY)
+    assert response.headers["retry-after"] == "900"
+    assert accounts(db_session, EMAIL) == 1
+
+
+def test_failed_logins_count_towards_the_deletion_limit(
+    api_client: TestClient, db_session: Session, elena: Any, issue_token: Any
+) -> None:
+    for _ in range(10):
+        response = api_client.post(LOGIN, json={"email": EMAIL, "password": WRONG})
+        assert response.status_code == 401
+
+    assert delete(api_client, issue_token(elena.id), PASSWORD).status_code == 429
+    assert accounts(db_session, EMAIL) == 1
+
+
+def test_wrong_deletion_passwords_count_towards_the_login_limit(
+    api_client: TestClient, elena: Any, issue_token: Any
+) -> None:
+    fail_deletion(api_client, issue_token(elena.id))
+
+    response = api_client.post(LOGIN, json={"email": EMAIL, "password": PASSWORD})
+
+    assert response.status_code == 429
+
+
+def test_deletion_from_another_ip_address_is_not_blocked(
+    api_client: TestClient,
+    client_from: Callable[[str], TestClient],
+    db_session: Session,
+    elena: Any,
+    issue_token: Any,
+) -> None:
+    token = issue_token(elena.id)
+    fail_deletion(api_client, token)
+
+    response = delete(client_from("198.51.100.9"), token, PASSWORD)
+
+    assert response.status_code == 204
+    assert accounts(db_session, EMAIL) == 0
+
+
+def test_a_deletion_clears_the_count_of_the_address(
+    api_app: Any, api_client: TestClient, elena: Any, issue_token: Any
+) -> None:
+    token = issue_token(elena.id)
+    fail_deletion(api_client, token, times=3)
+
+    assert delete(api_client, token, PASSWORD).status_code == 204
+    assert api_app.state.login_throttle.tracked_keys() == 0
+
+
+def test_an_administrator_gets_403_and_is_not_counted(
+    api_app: Any, api_client: TestClient, make_user: Any, issue_token: Any
+) -> None:
+    zeynep = make_user("zeynep@example.com", PASSWORD, role="admin")
+
+    for _ in range(11):
+        response = delete(api_client, issue_token(zeynep.id), WRONG)
+        assert response.status_code == 403
+    assert api_app.state.login_throttle.tracked_keys() == 0

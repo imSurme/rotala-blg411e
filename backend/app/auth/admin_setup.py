@@ -99,7 +99,8 @@ def main(
 ) -> int:
     """Run `create-admin` or `remove-admin`; returns the exit code (0 done, 1 refused).
 
-    The input is checked before a database session is opened.
+    Implements BR-08. The input is checked before a database session is opened, and the
+    messages never contain the address or the password (NFR-07).
     """
     parser = argparse.ArgumentParser(prog="manage.py", description="Rotala administrator setup")
     commands = parser.add_subparsers(dest="command", required=True)

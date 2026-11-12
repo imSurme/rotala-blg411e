@@ -7,12 +7,10 @@ There is no logout endpoint: the server keeps no list of tokens, so the frontend
 token, and a copied token stays valid until it expires (FR-13).
 """
 
-import math
-
 from fastapi import APIRouter, HTTPException, status
 
 from app.api.deps import AppSettings, ClientIp, DbSession, Throttle
-from app.api.errors import field_error
+from app.api.errors import field_error, too_many_attempts
 from app.auth.service import EmailTakenError, authenticate, register_user
 from app.auth.tokens import ACCESS_TOKEN_LIFETIME, create_access_token
 from app.core.config import Settings
@@ -64,18 +62,14 @@ def login(
 ) -> TokenResponse:
     """Return an access token valid for 60 minutes. Implements FR-11, FR-12 and NFR-11.
 
-    While an address is blocked from an IP, even the right password gets 429.
+    While an address is blocked from an IP, even the right password gets 429. The attempt is
+    counted before the password is checked, so parallel requests cannot pass the limit.
     """
-    wait = throttle.retry_after(body.email, ip)
+    wait = throttle.begin_attempt(body.email, ip)
     if wait is not None:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail=TOO_MANY_FAILED_LOGINS.format(wait=_minutes(wait)),
-            headers={"Retry-After": str(wait)},
-        )
+        raise too_many_attempts(TOO_MANY_FAILED_LOGINS, wait)
     user = authenticate(db, body.email, body.password)
     if user is None:
-        throttle.record_failure(body.email, ip)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=INCORRECT_CREDENTIALS,
@@ -91,8 +85,3 @@ def _token_for(user: User, settings: Settings) -> TokenResponse:
         access_token=create_access_token(user.id, settings.jwt_secret),
         expires_in=int(ACCESS_TOKEN_LIFETIME.total_seconds()),
     )
-
-
-def _minutes(seconds: int) -> str:
-    minutes = math.ceil(seconds / 60)
-    return "1 minute" if minutes == 1 else f"{minutes} minutes"

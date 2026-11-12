@@ -1,6 +1,8 @@
 """Login throttling through the API (WBS-2.2; NFR-11, FR-12, UC-02 A2)."""
 
+import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import pytest
@@ -61,6 +63,22 @@ def test_another_ip_address_is_not_blocked(
     response = client_from("198.51.100.9").post(LOGIN, json={"email": EMAIL, "password": PASSWORD})
 
     assert response.status_code == 200
+
+
+def test_parallel_attempts_cannot_pass_the_check_together(
+    api_client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The password check takes long enough that all requests overlap; no database query runs.
+    def slow_wrong_password(db: Any, email: str, password: str) -> None:
+        time.sleep(0.3)
+
+    monkeypatch.setattr("app.api.routes.auth.authenticate", slow_wrong_password)
+    body = {"email": EMAIL, "password": WRONG}
+
+    with ThreadPoolExecutor(max_workers=20) as pool:
+        codes = list(pool.map(lambda _: api_client.post(LOGIN, json=body).status_code, range(20)))
+
+    assert sorted(codes) == [401] * 10 + [429] * 10
 
 
 def test_a_successful_login_clears_the_count(api_client: TestClient, make_user: Any) -> None:
