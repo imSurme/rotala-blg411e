@@ -10,7 +10,7 @@ Implements FR-35 and the cost warnings of FR-42 (BR-01, BR-05, BR-11; DatabaseSc
 - **Total (FR-35):** visit fees + the meal breaks' costs + the daily transport estimate * days. The
   meal breaks get their estimate when they are placed (WBS-5.2c), so here they must have a cost.
   With an unknown fee the total is a lower bound and the route gets `BUDGET_INCOMPLETE`; when the
-  known costs alone exceed the budget it also gets `BUDGET_EXCEEDED`.
+  known costs alone exceed the budget it gets only `BUDGET_EXCEEDED` (FR-35, PO on #18, 8 Nov).
 - **Budget below the estimates (BR-05, Q-17):** when the budget does not even cover the meal and
   transport estimates, the route gets `BUDGET_BELOW_ESTIMATES`, so the traveler sees why.
 
@@ -164,11 +164,12 @@ def check_costs(
     total += plan.transport_try * len(route.days)
 
     route_warnings: list[RouteWarning] = []
-    if not complete:
+    exceeded = total > budget_try
+    if not complete and not exceeded:
         route_warnings.append(RouteWarning(code=BUDGET_INCOMPLETE))
     if budget_try < plan.per_day * len(route.days):
         route_warnings.append(RouteWarning(code=BUDGET_BELOW_ESTIMATES))
-    if total > budget_try:
+    if exceeded:
         route_warnings.append(RouteWarning(code=BUDGET_EXCEEDED))
 
     priced = route.model_copy(update={"days": days, "total_cost_try": total})

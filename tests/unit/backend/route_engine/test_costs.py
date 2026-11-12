@@ -239,7 +239,8 @@ def test_a_total_equal_to_the_budget_is_within_budget() -> None:
     [
         # validation.feature @FR-35 @FR-42 outline: known costs below / above the 3,000 budget.
         (2, "1050.00", [BUDGET_INCOMPLETE]),  # free park + estimates
-        (1, "3800.00", [BUDGET_INCOMPLETE, BUDGET_EXCEEDED]),  # Topkapı 2,750 + estimates
+        # Known costs over the budget: only "budget exceeded" (FR-35 v0.8, PO on #18, 8 Nov).
+        (1, "3800.00", [BUDGET_EXCEEDED]),  # Topkapı 2,750 + estimates
     ],
 )
 def test_an_unknown_fee_makes_the_total_a_lower_bound(
