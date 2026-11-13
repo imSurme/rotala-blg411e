@@ -245,12 +245,13 @@ def test_build_overpass_query_includes_bbox_and_categories() -> None:
     query = build_overpass_query(ISTANBUL_BBOX, timeout_seconds=60)
     assert "[out:json][timeout:60]" in query
     assert "40.7,27.9,41.7,30.0" in query
-    assert 'nwr["tourism"="museum"]' in query
-    assert 'nwr["historic"="palace"]' in query
-    assert 'nwr["amenity"="place_of_worship"]' in query
-    assert 'nwr["tourism"="viewpoint"]' in query
-    assert 'nwr["leisure"="park"]' in query
-    assert 'nwr["amenity"="marketplace"]' in query
+    assert 'area["ISO3166-2"="TR-34"]->.ist;' in query
+    assert 'nwr["tourism"="museum"](area.ist);' in query
+    assert 'nwr["historic"="palace"](area.ist);' in query
+    assert 'nwr["amenity"="place_of_worship"]["wikidata"](area.ist);' in query
+    assert 'nwr["tourism"="viewpoint"](area.ist);' in query
+    assert 'nwr["leisure"="park"]["wikidata"](area.ist);' in query
+    assert 'nwr["amenity"="marketplace"](area.ist);' in query
     assert "out center tags;" in query
 
 
