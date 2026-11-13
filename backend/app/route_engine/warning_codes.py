@@ -3,17 +3,19 @@
 The validator owns this list (DatabaseSchema.md §3.3: warnings are codes, the UI turns them into
 text, FR-58). A new code is added here first, so the frontend table can follow it.
 
-| Code | Where | Meaning |
-|---|---|---|
-| `PLACE_CLOSED` | stop | The visit is outside the place's opening hours on that date (FR-34) |
-| `HOURS_UNKNOWN` | stop | No opening hours are known for that date; not treated as closed (FR-34) |
-| `HOURS_UNVERIFIED` | stop | The hours are the category default; check before going (R-07, FR-42) |
-| `PRAYER_TIMES` | stop | A place of worship; visits may be restricted at prayer times (FR-42) |
-| `FEE_UNKNOWN` | stop | No fee is known for this visit; it is not counted as free (BR-01, FR-35) |
-| `FEE_SYNTHETIC` | stop | The fee is an estimate, not a published price (R3, FR-42) |
-| `BUDGET_INCOMPLETE` | route | A fee is unknown, so the total is only a lower bound (FR-35) |
-| `BUDGET_EXCEEDED` | route | The known costs alone are above the budget (FR-35) |
-| `BUDGET_BELOW_ESTIMATES` | route | The budget is below the meal and transport estimates (FR-40) |
+Each code, where it applies (a stop, a day or the route) and what it means:
+
+- `PLACE_CLOSED` (stop): The visit is outside the place's opening hours on that date (FR-34)
+- `HOURS_UNKNOWN` (stop): No opening hours are known for that date; not treated as closed (FR-34)
+- `HOURS_UNVERIFIED` (stop): The hours are the category default; check before going (R-07, FR-42)
+- `PRAYER_TIMES` (stop): A place of worship; visits may be restricted at prayer times (FR-42)
+- `FEE_UNKNOWN` (stop): No fee is known for this visit; it is not counted as free (BR-01, FR-35)
+- `FEE_SYNTHETIC` (stop): The fee is an estimate, not a published price (R3, FR-42)
+- `BUDGET_INCOMPLETE` (route): A fee is unknown and the known costs are within the budget, so the
+  total is only a lower bound (FR-35)
+- `BUDGET_EXCEEDED` (route): The known costs alone are above the budget; given instead of
+  `BUDGET_INCOMPLETE` (FR-35)
+- `BUDGET_BELOW_ESTIMATES` (route): The budget is below the meal and transport estimates (FR-40)
 """
 
 PLACE_CLOSED = "PLACE_CLOSED"
