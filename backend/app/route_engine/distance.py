@@ -13,6 +13,7 @@ Implements FR-31 and FR-32, WBS-5.1 (DatabaseSchema.md §3.4, Q-09b; ProjectPlan
 The ORS API key is sent only in the `Authorization` header and is never logged.
 """
 
+import http.client
 import json
 import logging
 import math
@@ -38,8 +39,9 @@ Mode = Literal["walking", "driving"]
 Source = Literal["ors", "straight_line"]
 
 ORS_PROFILES: dict[Mode, str] = {"walking": "foot-walking", "driving": "driving-car"}
-# NFR-01 (#25): one request may wait at most this long, and after a transient failure ORS is
-# skipped for a while, so a hanging ORS costs one timeout per validation, not four.
+# NFR-01 (#25): seconds ORS may stay silent before we give up (urllib applies it to the connect
+# and to each read, not to the whole request), and after a transient failure ORS is skipped for a
+# while, so a hanging ORS costs one timeout per validation, not four.
 ORS_TIMEOUT_SECONDS = 5.0
 ORS_COOLDOWN_SECONDS = 60.0
 
@@ -157,7 +159,8 @@ def urllib_post(url: str, headers: dict[str, str], body: bytes, timeout: float) 
         raise OrsUnavailableError(f"HTTP {error.code}", transient=transient) from None
     except TimeoutError:
         raise OrsUnavailableError("timeout") from None
-    except (urllib.error.URLError, OSError):
+    except (urllib.error.URLError, OSError, http.client.HTTPException):
+        # HTTPException: a connection dropped mid-answer (IncompleteRead) or a broken status line.
         raise OrsUnavailableError("network error") from None
 
 
@@ -170,6 +173,10 @@ class OrsClient:
     """OpenRouteService matrix API (EI-03). Implements FR-31.
 
     `post` is the HTTP call; tests pass a fake, so CI never calls the real ORS (R-08).
+
+    Production code builds its clients with `ors_client_from_settings`, which gives them the
+    shared pause after a failure (#25). A client built directly gets a pause of its own, which is
+    what tests need, but then the requests of one validation do not share it.
     """
 
     def __init__(

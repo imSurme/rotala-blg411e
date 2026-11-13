@@ -5,6 +5,7 @@ from the accommodation). Without a pause, a hanging ORS would cost four timeouts
 30-second target of NFR-01; with it, at most one.
 """
 
+import http.client
 import json
 import urllib.error
 from dataclasses import dataclass, field
@@ -195,3 +196,22 @@ def test_urllib_post_marks_timeouts_and_network_errors_transient(
     with pytest.raises(OrsUnavailableError) as raised:
         distance.urllib_post("https://ors.example/x", {}, b"{}", 1.0)
     assert raised.value.transient
+
+
+@pytest.mark.parametrize(
+    "error",
+    [http.client.IncompleteRead(b""), http.client.BadStatusLine("garbage")],
+)
+def test_a_dropped_connection_or_broken_answer_is_transient(
+    monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    """Review of #39: without this, validation would answer 500 instead of falling back (FR-32)."""
+
+    def urlopen(request: object, timeout: float) -> None:
+        raise error
+
+    monkeypatch.setattr(distance.urllib.request, "urlopen", urlopen)
+    with pytest.raises(OrsUnavailableError) as raised:
+        distance.urllib_post("https://ors.example/x", {}, b"{}", 1.0)
+    assert raised.value.transient
+    assert str(raised.value) == "network error"
