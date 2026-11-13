@@ -1,0 +1,82 @@
+"""Dependencies shared by the API routers (WBS-2.2).
+
+Every endpoint that needs a login takes `user: CurrentUser`; every endpoint that reads or
+changes a route loads it with `get_owned_route_or_404`. A test fails when an `/api/v1` endpoint
+other than register and login answers without a token or does not declare the bearer token in
+the OpenAPI document (`tests/unit/backend/auth/test_protected_endpoints.py`).
+"""
+
+import uuid
+from typing import Annotated
+
+from fastapi import Depends, HTTPException, Request, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.auth.tokens import InvalidAccessTokenError, decode_access_token
+from app.core.config import Settings
+from app.db.session import get_db
+from app.models import Route, User
+
+NOT_AUTHENTICATED = "Not authenticated"
+ROUTE_NOT_FOUND = "Route not found"
+
+# Missing header or another scheme: 401 "Not authenticated" with `WWW-Authenticate: Bearer`.
+_bearer = HTTPBearer(
+    description="Access token from `POST /api/v1/auth/login` or `/register`; valid 60 minutes"
+)
+
+DbSession = Annotated[Session, Depends(get_db)]
+
+
+def get_app_settings(request: Request) -> Settings:
+    """The settings the app was created with (`create_app`)."""
+    return request.app.state.settings
+
+
+AppSettings = Annotated[Settings, Depends(get_app_settings)]
+
+
+def get_current_user(
+    credentials: Annotated[HTTPAuthorizationCredentials, Depends(_bearer)],
+    db: DbSession,
+    settings: AppSettings,
+) -> User:
+    """The user of the access token. Implements FR-14 and FR-17.
+
+    Any problem gets the same 401: an expired, tampered or otherwise-signed token, or the token
+    of an account that was deleted or is inactive. The account is read from the database on
+    every request, so no list of revoked tokens is needed.
+    """
+    try:
+        user_id = decode_access_token(credentials.credentials, settings.jwt_secret)
+    except InvalidAccessTokenError:
+        raise _not_authenticated() from None
+    user = db.get(User, user_id)
+    if user is None or not user.is_active:
+        raise _not_authenticated()
+    return user
+
+
+CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+def get_owned_route_or_404(db: Session, route_id: uuid.UUID, user: User) -> Route:
+    """The route if `user` owns it, otherwise 404. Implements FR-15.
+
+    The query itself filters by owner (DatabaseSchema §4.2), so another user's route and a
+    route that does not exist get the same answer. Administrators are no exception.
+    """
+    route = db.scalar(select(Route).where(Route.id == route_id, Route.user_id == user.id))
+    if route is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=ROUTE_NOT_FOUND)
+    return route
+
+
+def _not_authenticated() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail=NOT_AUTHENTICATED,
+        headers={"WWW-Authenticate": "Bearer"},
+    )

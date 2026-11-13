@@ -3,13 +3,19 @@
 Every setting is documented in `.env.example` at the repository root.
 """
 
+import logging
+import secrets
 from functools import lru_cache
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+logger = logging.getLogger(__name__)
+
 _POSTGRES_PREFIXES = ("postgres://", "postgresql://")
+_DEPLOYED = ("staging", "production")
+MIN_JWT_SECRET_LENGTH = 32  # HS256 needs a key of at least 256 bits (RFC 7518 §3.2)
 
 
 def normalize_database_url(url: str) -> str:
@@ -29,6 +35,9 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://rotala:rotala@localhost:5432/rotala"
     # Comma-separated in the environment, e.g. CORS_ORIGINS=http://localhost:5173,https://x.app
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:5173"]
+    # Access-token signing key (WBS-2.2, NFR-10). Required in staging and production; locally a
+    # random key is used when it is not set. Read it through `jwt_secret`.
+    jwt_secret_key: SecretStr | None = None
     # LLM providers (WBS-4.3): Gemini first, Groq as fallback. SecretStr keeps them out of logs.
     gemini_api_key: SecretStr | None = None
     groq_api_key: SecretStr | None = None
@@ -57,6 +66,35 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return [origin.strip() for origin in value.split(",") if origin.strip()]
         return value
+
+    @field_validator("jwt_secret_key", mode="before")
+    @classmethod
+    def _empty_jwt_secret_is_unset(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @model_validator(mode="after")
+    def _check_jwt_secret(self) -> Self:
+        """Implements NFR-10: the token secret comes only from the environment."""
+        if self.jwt_secret_key is None:
+            if self.environment in _DEPLOYED:
+                raise ValueError(f"JWT_SECRET_KEY must be set when ENVIRONMENT={self.environment}")
+            logger.warning(
+                "JWT_SECRET_KEY is not set; using a random key, "
+                "so tokens end when the process stops"
+            )
+            self.jwt_secret_key = SecretStr(secrets.token_urlsafe(48))
+        elif len(self.jwt_secret_key.get_secret_value()) < MIN_JWT_SECRET_LENGTH:
+            raise ValueError(
+                f"JWT_SECRET_KEY must have at least {MIN_JWT_SECRET_LENGTH} characters"
+            )
+        return self
+
+    @property
+    def jwt_secret(self) -> str:
+        """The token secret (always set once the settings are validated)."""
+        if self.jwt_secret_key is None:  # pragma: no cover - the validator above always sets it
+            raise RuntimeError("settings were not validated")
+        return self.jwt_secret_key.get_secret_value()
 
 
 @lru_cache
