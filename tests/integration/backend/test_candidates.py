@@ -1,8 +1,9 @@
-"""Integration tests for candidate place selection (WBS-4.2, DatabaseSchema.md §3.7c).
+"""Integration tests for candidate place selection (WBS-4.2, FR-15, FR-22, FR-23, BR-01).
 
 Verifies PostGIS spatial queries, interest matching across `category_code` and
 `place_extra_categories` (Q-13), `removed_place_ids` / `required_place_ids` handling,
-fee resolution in TRY with EUR conversion, and returning 30-60 suitable places.
+mandatory `user_id` route ownership (FR-15), dynamic TRY fee conversion from `EUR_TRY_RATE`
+(BR-01, NFR-28), and city-wide ranking returning 30-60 suitable places (FR-22).
 """
 
 from __future__ import annotations
@@ -15,8 +16,9 @@ import pytest
 from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
 
+from app.candidates import select_candidates, select_candidates_for_route
+from app.core.config import get_settings
 from app.schemas.candidate import CandidateQueryParams, RouteConstraints
-from app.services.candidates import select_candidates, select_candidates_for_route
 
 pytestmark = pytest.mark.integration
 
@@ -34,16 +36,15 @@ def db_session(engine: Engine) -> Iterator[Session]:
                 session.close()
                 transaction.rollback()
     finally:
-        # Close pooled connections that cached PostGIS GIST operator OIDs via ST_DWithin
-        # before test_migrations drops and recreates the PostGIS extension.
+        # Close pooled connections that cached PostGIS operator OIDs before test_migrations
+        # drops and recreates the PostGIS extension.
         engine.dispose()
 
 
-def test_select_candidates_for_route_matches_extra_categories_and_constraints(
+def test_select_candidates_for_route_matches_extra_categories_constraints_and_ownership(
     db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    # Insert places: Topkapı (palace + extra museum), Arkeoloji (museum), Removed (museum),
-    # Far (museum 13 km away), Required (park 12 km away)
     topkapi_id = db_session.scalar(
         text(
             "INSERT INTO places (osm_type, osm_id, name, category_code, location,"
@@ -128,15 +129,18 @@ def test_select_candidates_for_route_matches_extra_categories_and_constraints(
         {"r": route_id},
     )
 
-    candidates = select_candidates_for_route(
-        db_session,
-        route_id,
-        user_id=user_id,
-        min_candidates=1,
-        max_candidates=60,
-        expand_radius_if_needed=False,
-        eur_try_rate=Decimal("40.00"),
-    )
+    # Dynamic EUR_TRY_RATE read from Settings at call time (BR-01, NFR-28)
+    monkeypatch.setenv("EUR_TRY_RATE", "40.00")
+    get_settings.cache_clear()
+    try:
+        candidates = select_candidates_for_route(
+            db_session,
+            route_id,
+            user_id=user_id,
+            max_candidates=60,
+        )
+    finally:
+        get_settings.cache_clear()
 
     assert [c.id for c in candidates] == [required_id, topkapi_id, arkeoloji_id]
     assert candidates[0].is_required is True
@@ -184,7 +188,6 @@ def test_select_candidates_required_place_inside_interests_and_inactive_required
     params = CandidateQueryParams(
         interests=["museum"],
         constraints=RouteConstraints(required_place_ids=[active_req_id, inactive_req_id]),
-        min_candidates=1,
         max_candidates=60,
     )
     candidates = select_candidates(db_session, params)
@@ -197,12 +200,14 @@ def test_select_candidates_required_place_inside_interests_and_inactive_required
     assert inactive_req_id not in candidate_ids
 
 
-def test_select_candidates_returns_30_to_60_suitable_places(db_session: Session) -> None:
-    # Seed 45 active museums/parks inside Istanbul
-    for i in range(1, 46):
-        lon = 28.95 + (i * 0.001)
-        lat = 41.00 + (i * 0.001)
-        pop = round(0.95 - (i * 0.01), 4)
+def test_select_candidates_ranks_citywide_and_caps_at_60_suitable_places(
+    db_session: Session,
+) -> None:
+    # Seed 70 active museums across Istanbul (close and far) and verify top 60 returned (FR-22)
+    for i in range(1, 71):
+        lon = 28.85 + (i * 0.003)
+        lat = 40.98 + (i * 0.001)
+        pop = round(0.98 - (i * 0.01), 4)
         db_session.execute(
             text(
                 "INSERT INTO places (osm_type, osm_id, name, category_code, location,"
@@ -219,9 +224,8 @@ def test_select_candidates_returns_30_to_60_suitable_places(db_session: Session)
         accommodation_lon=28.9784,
         accommodation_lat=41.0082,
         constraints=RouteConstraints(),
-        min_candidates=30,
         max_candidates=60,
     )
     candidates = select_candidates(db_session, params)
     assert 30 <= len(candidates) <= 60
-    assert len(candidates) == 45
+    assert len(candidates) == 60

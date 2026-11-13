@@ -35,7 +35,7 @@ database, so your local data is never touched.
 
 | Path | Contents |
 |---|---|
-| `backend/app/` | FastAPI app: `api/routes/` (endpoints), `api/deps.py` (login and route-ownership dependencies), `auth/` (passwords, tokens, accounts; no FastAPI imports), `core/` (settings), `db/` (engine, sessions), `models/` (ORM, the database tables), `schemas/` (Pydantic data shapes for the API, the LLM and the route engine; no logic), `route_engine/` (travel times, constraint checks and ordering; WBS-5.x), `llm/` (prompts, the LiteLLM client and the LLM call log; WBS-4.x, 6.x) |
+| `backend/app/` | FastAPI app: `api/routes/` (endpoints), `api/deps.py` (login and route-ownership dependencies), `auth/` (passwords, tokens, accounts; no FastAPI imports), `candidates/` (candidate place selection and scoring; WBS-4.2), `core/` (settings), `db/` (engine, sessions), `models/` (ORM, the database tables), `schemas/` (Pydantic data shapes for the API, the LLM and the route engine; no logic), `route_engine/` (travel times, constraint checks and ordering; WBS-5.x), `llm/` (prompts, the LiteLLM client and the LLM call log; WBS-4.x, 6.x) |
 | `backend/migrations/` | Database migrations (Alembic) |
 | `data/` | Data pipeline: `scripts/`, `manual/` corrections, `processed/` exports. Tests for the scripts go to `tests/unit/data/` and import from the `data.scripts` package, e.g. `from data.scripts.<script_name> import ...` |
 | `frontend/` | React (Vite) app |

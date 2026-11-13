@@ -5,6 +5,7 @@ Every setting is documented in `.env.example` at the repository root.
 
 import logging
 import secrets
+from decimal import Decimal
 from functools import lru_cache
 from typing import Annotated, Literal, Self
 
@@ -47,8 +48,9 @@ class Settings(BaseSettings):
     ors_base_url: str = "https://api.heigit.org/openrouteservice"
     # Sources x destinations per matrix request; larger requests are split (Q-26).
     ors_matrix_max_elements: int = Field(default=3500, gt=0)
-    # EUR/TRY exchange rate for converting EUR entry fees into TRY (BR-01, DatabaseSchema.md §3.1).
-    eur_try_rate: float = Field(default=38.0, gt=0.0)
+    # EUR/TRY exchange rate for converting EUR entry fees into TRY (BR-01, NFR-28,
+    # DatabaseSchema.md §3.1).
+    eur_try_rate: Decimal = Field(default=Decimal("38.00"), gt=0)
 
     @field_validator("database_url")
     @classmethod

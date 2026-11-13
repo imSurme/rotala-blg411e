@@ -1,27 +1,34 @@
-"""Candidate place selection and scoring service.
+"""Candidate place selection and scoring subsystem.
 
-Implements T-04 (WBS-4.2, FR-22, FR-23, BR-01), Issue #26, Q-38, and DatabaseSchema.md §3.7(b)-(c):
-- Selects 30-60 active places matching the traveler's chosen interests across both
-  `places.category_code` and `place_extra_categories.category_code` (Q-13, FR-22).
-- Filters by proximity to `accommodation_location` via PostGIS (`ST_DWithin` / `ST_Distance`),
-  with progressive radius expansion (5 km -> 15 km -> city-wide) when needed to reach 30 candidates.
-- Resolves `district` (from OSM address or coordinates across Istanbul's 39 districts) so the LLM
-  can disambiguate identically named places and group nearby stops on the same day (WBS-4.3).
+Implements T-04 (WBS-4.2, FR-15, FR-22, FR-23, FR-24, BR-01, BR-06, NFR-28), Issue #26, Q-38,
+and DatabaseSchema.md §3.3, §3.7(b)-(c), §4.2:
+- Selects up to 60 active places (all of them when fewer than 30 qualify) matching the traveler's
+  chosen interests with a weight above zero across `places.category_code` and
+  `place_extra_categories.category_code` (Q-13, FR-22).
+- Ranks all qualifying places city-wide by the FR-22 score (popularity, closeness to
+  `accommodation_location` via PostGIS `ST_Distance`, and `category_weights`) and takes the top 60
+  without radius tier cutoffs.
+- Resolves `district` (from OSM address segments scanned from the end with word boundaries, or
+  WGS84 coordinates across Istanbul's 39 districts) so the LLM can disambiguate identically named
+  places and group nearby stops on the same day (WBS-4.3, FR-24).
 - Computes `closed_weekdays` from `place_opening_hours` strictly for places with known real hours
   (`hours_status` in `'verified'`, `'osm'`), never from category defaults (`'default'`, `'unknown'`,
-  Issue #26).
-- Excludes Princes' Islands (`Adalar`) places by default for mainland trips (`exclude_islands=True`,
-  Q-38) and filters generic bunker ruins ("Korugan").
-- Respects `routes.constraints` (`removed_place_ids`, `required_place_ids`, `category_weights`,
-  FR-23).
-- Resolves entry fees in Turkish Lira (`TRY`) for the traveler's `visitor_type` with fallback to
-  `'standard'` and `categories.default_fee_try`, converting `EUR` at `eur_try_rate` (BR-01).
+  Issue #26, BR-02, BR-03).
+- Excludes Princes' Islands (`Adalar`) places for mainland trips unless the accommodation is on
+  the islands or the place is explicitly required (`exclude_islands=True`, Q-38, FR-22, FR-23),
+  and filters generic bunker ruins ("Korugan").
+- Preserves every active `required_place_ids` entry (including outside interests and beyond 60)
+  and never returns `removed_place_ids` (FR-23, BR-06).
+- Enforces mandatory `user_id` route ownership on route queries (FR-15, DatabaseSchema.md §4.2)
+  and converts EUR fees to TRY in SQL using `Settings.eur_try_rate` read at call time (BR-01,
+  NFR-28).
 """
 
 from __future__ import annotations
 
 import json
 import math
+import re
 import uuid
 from collections.abc import Mapping, Sequence
 from decimal import ROUND_HALF_UP, Decimal
@@ -30,12 +37,10 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.schemas.candidate import (
-    DEFAULT_EUR_TRY_RATE,
-    DEFAULT_EXPANDED_RADIUS_METERS,
-    DEFAULT_INITIAL_RADIUS_METERS,
     DEFAULT_MAX_CANDIDATES,
-    DEFAULT_MIN_CANDIDATES,
+    DEFAULT_REFERENCE_RADIUS_METERS,
     WEEKDAY_NAMES,
     CandidatePlace,
     CandidateQueryParams,
@@ -126,6 +131,7 @@ _NEIGHBORHOOD_TO_DISTRICT: tuple[tuple[str, str], ...] = (
     ("bomonti", "Şişli"),
     ("moda", "Kadıköy"),
     ("fenerbahçe", "Kadıköy"),
+    ("feneryolu", "Kadıköy"),
     ("caddebostan", "Kadıköy"),
     ("bostancı", "Kadıköy"),
     ("göztepe", "Kadıköy"),
@@ -164,6 +170,10 @@ _NEIGHBORHOOD_TO_DISTRICT: tuple[tuple[str, str], ...] = (
     ("ataköy", "Bakırköy"),
     ("göktürk", "Eyüpsultan"),
     ("kemerburgaz", "Eyüpsultan"),
+)
+
+_STREET_SEGMENT_RE = re.compile(
+    r"(?<!\w)(sokak|sokağı|sk\.?|caddesi|cad\.?|cd\.?|bulvarı|blv\.?)(?!\w)"
 )
 
 # Representative anchor points (lat, lon, district, side='eu'|'as')
@@ -327,19 +337,6 @@ WHERE p.is_active = TRUE
         AND e.category_code = ANY(CAST(:interests AS text[]))
     )
   )
-  AND (
-    CAST(:enforce_strict_radius AS boolean) = FALSE
-    OR CAST(:acc_lon AS double precision) IS NULL
-    OR (CAST(:required_ids_json AS jsonb) @> to_jsonb(p.id))
-    OR ST_DWithin(
-      p.location,
-      ST_SetSRID(
-        ST_MakePoint(CAST(:acc_lon AS double precision), CAST(:acc_lat AS double precision)),
-        4326
-      )::geography,
-      CAST(:initial_radius_meters AS double precision)
-    )
-  )
 ORDER BY p.popularity_score DESC, p.id ASC
 """
 
@@ -351,7 +348,7 @@ SELECT
   r.constraints
 FROM routes r
 WHERE r.id = :route_id
-  AND (:user_id IS NULL OR r.user_id = :user_id)
+  AND r.user_id = :user_id
 """
 
 ROUTE_INTERESTS_SQL = """
@@ -367,9 +364,24 @@ def _tr_lower(text: str) -> str:
     return text.replace("İ", "i").replace("I", "ı").lower().replace("â", "a")
 
 
+def _contains_word(segment: str, token: str) -> bool:
+    """Return True if `token` appears in `segment` bounded by non-word characters."""
+    return re.search(rf"(?<!\w){re.escape(token)}(?!\w)", segment) is not None
+
+
 def is_princes_island(lat: float, lon: float) -> bool:
-    """Return True if `(lat, lon)` falls inside the Princes' Islands (`Adalar`, Q-38)."""
-    return 40.80 <= float(lat) <= 40.925 and 29.02 <= float(lon) <= 29.15
+    """Return True if `(lat, lon)` lies on the Princes' Islands (`Adalar`, FR-22, Q-38, WBS-4.2).
+
+    Separates the nine Princes' Islands (including Kınalıada, Burgazada, Heybeliada, Büyükada,
+    Sedefadası, and Yassıada) from the Maltepe-Dragos-Kartal mainland coast along the Adalar
+    strait.
+    """
+    lat_f = float(lat)
+    lon_f = float(lon)
+    if not (40.80 <= lat_f <= 40.925 and 28.97 <= lon_f <= 29.155):
+        return False
+    strait_lat = 40.935 - max(0.0, lon_f - 29.04) * 0.5
+    return lat_f <= strait_lat
 
 
 def _is_anatolian_side(lat: float, lon: float) -> bool:
@@ -419,20 +431,30 @@ def _district_from_coordinates(lat: float, lon: float) -> str:
 
 
 def resolve_district(address: str | None, lat: float, lon: float) -> str:
-    """Resolve the Istanbul district for a place from its OSM address or coordinates (WBS-4.2)."""
+    """Resolve Istanbul district for a place from its OSM address or coordinates (FR-22, FR-24).
+
+    Scans comma-separated address segments from the end with word boundaries and skips street
+    segments (`Sokak`, `Caddesi`, `Bulvarı`) so street names like `"Fatih Sokak 1, ..., Kadıköy"`
+    do not shadow the trailing district and `"Feneryolu"` does not match `"fener"` (WBS-4.2).
+    """
     if address and address.strip():
-        addr_low = _tr_lower(address)
-        for district in ISTANBUL_DISTRICTS:
-            if _tr_lower(district) in addr_low:
-                # Disambiguate Arnavutköy neighborhood in Beşiktaş vs Arnavutköy northern district
-                if district == "Arnavutköy" and lat < 41.10 and lon > 29.00:
-                    return "Beşiktaş"
-                return district
-        if "eyüp" in addr_low:
-            return "Eyüpsultan"
-        for neighborhood, district in _NEIGHBORHOOD_TO_DISTRICT:
-            if neighborhood in addr_low:
-                return district
+        segments = [seg.strip() for seg in _tr_lower(address).split(",") if seg.strip()]
+        area_segments = [seg for seg in reversed(segments) if not _STREET_SEGMENT_RE.search(seg)]
+
+        for seg in area_segments:
+            for district in ISTANBUL_DISTRICTS:
+                if _contains_word(seg, _tr_lower(district)):
+                    # Disambiguate Arnavutköy neighborhood in Beşiktaş vs northern district
+                    if district == "Arnavutköy" and lat < 41.10 and lon > 29.00:
+                        return "Beşiktaş"
+                    return district
+            if _contains_word(seg, "eyüp"):
+                return "Eyüpsultan"
+
+        for seg in area_segments:
+            for neighborhood, district in _NEIGHBORHOOD_TO_DISTRICT:
+                if _contains_word(seg, neighborhood):
+                    return district
 
     return _district_from_coordinates(float(lat), float(lon))
 
@@ -441,10 +463,10 @@ def resolve_closed_weekdays(
     hours_status: str | None,
     open_weekdays: Sequence[int] | None,
 ) -> list[WeekdayName]:
-    """Compute English closed weekday names from `place_opening_hours` (Issue #26, WBS-4.2).
+    """Compute English closed weekday names from `place_opening_hours` (FR-24, BR-02, BR-03).
 
-    Only derives closed days when `hours_status` is `'verified'` or `'osm'` (real known hours).
-    Places with `'default'` (category defaults) or `'unknown'` hours return `[]`.
+    Implements Issue #26 (WBS-4.2): derives closed days only when `hours_status` is `'verified'`
+    or `'osm'` (real known hours). Places with `'default'` or `'unknown'` hours return `[]`.
     """
     if hours_status not in ("verified", "osm") or not open_weekdays:
         return []
@@ -457,7 +479,7 @@ def resolve_closed_weekdays(
 
 
 def to_prompt_candidate_dict(candidate: CandidatePlace) -> dict[str, Any]:
-    """Convert `CandidatePlace` into the dictionary shape for `PromptCandidate` (WBS-4.3)."""
+    """Convert `CandidatePlace` into the dictionary shape for `PromptCandidate` (FR-22, FR-24)."""
     data: dict[str, Any] = {
         "place_id": candidate.id,
         "name": candidate.name,
@@ -477,11 +499,11 @@ def compute_candidate_score(
     popularity_score: float,
     *,
     distance_meters: float | None = None,
-    category_weight: float = 1.0,
-    reference_radius_meters: float = DEFAULT_EXPANDED_RADIUS_METERS,
+    category_weight: float = 1,
+    reference_radius_meters: float = DEFAULT_REFERENCE_RADIUS_METERS,
 ) -> float:
-    """Compute composite ranking score for a candidate place (Implements T-04, WBS-4.2)."""
-    if category_weight <= 0.0:
+    """Compute composite FR-22 ranking score for a candidate place (FR-22, WBS-4.2)."""
+    if category_weight <= 0:
         return 0.0
 
     pop = min(max(float(popularity_score), 0.0), 1.0)
@@ -498,55 +520,24 @@ def effective_category_weight(
     category_code: str,
     extra_categories: Sequence[str],
     interests: Sequence[str],
-    category_weights: Mapping[str, float],
-) -> float:
-    """Compute effective category multiplier for a place (FR-22, DatabaseSchema.md §3.3).
+    category_weights: Mapping[str, int | float],
+) -> int | float:
+    """Compute effective category multiplier for a place (FR-22, FR-23, DatabaseSchema.md §3.3).
 
     Per FR-22, a place qualifies if its main category or any extra category matches
-    a chosen interest with a weight above zero.
+    a chosen interest with a weight above zero (`1` default or `2` preferred).
     """
     interest_set = set(interests)
     place_categories = [category_code, *extra_categories]
     matching_weights = [
-        float(category_weights.get(cat, 1.0))
+        category_weights.get(cat, 1)
         for cat in place_categories
-        if cat in interest_set and float(category_weights.get(cat, 1.0)) > 0.0
+        if cat in interest_set and category_weights.get(cat, 1) > 0
     ]
 
     if not matching_weights:
-        return 0.0
+        return 0
     return max(matching_weights)
-
-
-def resolve_fee_try(
-    fees: Sequence[Mapping[str, Any]],
-    *,
-    visitor_type: str,
-    default_fee_try: Decimal | None,
-    eur_try_rate: Decimal = DEFAULT_EUR_TRY_RATE,
-) -> Decimal | None:
-    """Resolve place entry fee in TRY for `visitor_type` (DatabaseSchema.md §3.1 & §3.7b)."""
-    chosen: Mapping[str, Any] | None = None
-    for row in fees:
-        if row.get("visitor_type") == visitor_type:
-            chosen = row
-            break
-    if chosen is None:
-        for row in fees:
-            if row.get("visitor_type") == "standard":
-                chosen = row
-                break
-
-    if chosen is not None:
-        amount = Decimal(str(chosen["amount"]))
-        currency = str(chosen.get("currency", "TRY")).upper()
-        if currency == "EUR":
-            amount = amount * Decimal(str(eur_try_rate))
-        return amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-
-    if default_fee_try is not None:
-        return Decimal(str(default_fee_try)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    return None
 
 
 def _to_candidate_place(
@@ -579,7 +570,7 @@ def _to_candidate_place(
         name=str(record["name"]),
         name_en=record.get("name_en"),
         description=record.get("description"),
-        category_code=str(record["category_code"]),
+        category_code=record["category_code"],
         extra_categories=list(record.get("extra_categories") or []),
         district=str(district),
         closed_weekdays=closed_weekdays,
@@ -601,14 +592,17 @@ def rank_and_select_candidates(
     records: Sequence[Mapping[str, Any]],
     params: CandidateQueryParams,
 ) -> list[CandidatePlace]:
-    """Filter, score, and select 30-60 candidate places (Implements T-04, WBS-4.2)."""
+    """Filter, rank city-wide by the FR-22 score, and select up to 60 candidates (FR-22, FR-23).
+
+    Implements T-04 (WBS-4.2): ranks all qualifying places across Istanbul together without
+    radius tiers, preserves every active required place (even outside interests or beyond 60),
+    and excludes removed places and mainland-trip Princes' Islands places (Q-38).
+    """
     removed_ids = set(params.constraints.removed_place_ids)
-    required_ids = set(params.constraints.required_place_ids) - removed_ids
+    required_ids = set(params.constraints.required_place_ids)
 
     required_candidates: list[CandidatePlace] = []
-    tier_initial: list[CandidatePlace] = []
-    tier_expanded: list[CandidatePlace] = []
-    tier_citywide: list[CandidatePlace] = []
+    qualifying_candidates: list[CandidatePlace] = []
 
     has_accommodation = (
         params.accommodation_lon is not None and params.accommodation_lat is not None
@@ -635,17 +629,17 @@ def rank_and_select_candidates(
         if place_id in required_ids:
             req_score = compute_candidate_score(
                 float(rec["popularity_score"]),
-                distance_meters=dist_val,
-                category_weight=1.0,
-                reference_radius_meters=params.expanded_radius_meters,
+                distance_meters=dist_val if has_accommodation else None,
+                category_weight=1,
+                reference_radius_meters=params.reference_radius_meters,
             )
             required_candidates.append(_to_candidate_place(rec, score=req_score, is_required=True))
             continue
 
-        # Q-38: Exclude Princes' Islands places for mainland trips unless explicitly required
+        # Q-38 (FR-22): Exclude Princes' Islands places for mainland trips unless required
         if params.exclude_islands and not acc_on_island:
             district = rec.get("district") or resolve_district(rec.get("address"), lat, lon)
-            if district == "Adalar" or is_princes_island(lat, lon):
+            if district == "Adalar":
                 continue
 
         # PR #17 review: Filter out generic "Korugan" bunker ruins lacking a Wikidata ID
@@ -661,42 +655,29 @@ def rank_and_select_candidates(
             params.interests,
             params.constraints.category_weights,
         )
-        if weight <= 0.0:
+        if weight <= 0:
             continue
 
         score = compute_candidate_score(
             float(rec["popularity_score"]),
             distance_meters=dist_val if has_accommodation else None,
             category_weight=weight,
-            reference_radius_meters=params.expanded_radius_meters,
+            reference_radius_meters=params.reference_radius_meters,
         )
-        candidate = _to_candidate_place(rec, score=score, is_required=False)
+        qualifying_candidates.append(_to_candidate_place(rec, score=score, is_required=False))
 
-        if not has_accommodation or dist_val is None or dist_val <= params.initial_radius_meters:
-            tier_initial.append(candidate)
-        elif dist_val <= params.expanded_radius_meters:
-            tier_expanded.append(candidate)
-        else:
-            tier_citywide.append(candidate)
+    def _sort_key(c: CandidatePlace) -> tuple[float, float, float, int]:
+        return (
+            -c.score,
+            -c.popularity_score,
+            c.distance_meters if c.distance_meters is not None else float("inf"),
+            c.id,
+        )
 
-    sort_key = lambda c: (  # noqa: E731
-        -c.score,
-        -c.popularity_score,
-        c.distance_meters if c.distance_meters is not None else float("inf"),
-        c.id,
-    )
-    required_candidates.sort(key=sort_key)
-    tier_initial.sort(key=sort_key)
-    tier_expanded.sort(key=sort_key)
-    tier_citywide.sort(key=sort_key)
+    required_candidates.sort(key=_sort_key)
+    qualifying_candidates.sort(key=_sort_key)
 
-    selected: list[CandidatePlace] = [*required_candidates, *tier_initial]
-
-    if params.expand_radius_if_needed and len(selected) < params.min_candidates:
-        selected.extend(tier_expanded)
-    if params.expand_radius_if_needed and len(selected) < params.min_candidates:
-        selected.extend(tier_citywide)
-
+    selected = [*required_candidates, *qualifying_candidates]
     return selected[: max(params.max_candidates, len(required_candidates))]
 
 
@@ -704,7 +685,10 @@ def select_candidates(
     session: Session,
     params: CandidateQueryParams,
 ) -> list[CandidatePlace]:
-    """Query PostgreSQL/PostGIS and return ranked candidate places (Implements T-04, WBS-4.2)."""
+    """Query PostgreSQL/PostGIS and return ranked candidates (FR-22, FR-23, BR-01, WBS-4.2)."""
+    eur_try_rate = (
+        params.eur_try_rate if params.eur_try_rate is not None else get_settings().eur_try_rate
+    )
     sql_params = {
         "interests": list(params.interests),
         "visitor_type": params.visitor_type,
@@ -712,9 +696,7 @@ def select_candidates(
         "acc_lat": params.accommodation_lat,
         "removed_ids_json": json.dumps(list(params.constraints.removed_place_ids)),
         "required_ids_json": json.dumps(list(params.constraints.required_place_ids)),
-        "enforce_strict_radius": not params.expand_radius_if_needed,
-        "initial_radius_meters": float(params.initial_radius_meters),
-        "eur_try_rate": str(params.eur_try_rate),
+        "eur_try_rate": str(eur_try_rate),
     }
     rows = session.execute(text(CANDIDATE_QUERY_SQL), sql_params).mappings().all()
     return rank_and_select_candidates(rows, params)
@@ -724,19 +706,20 @@ def select_candidates_for_route(
     session: Session,
     route_id: uuid.UUID,
     *,
-    user_id: uuid.UUID | None = None,
-    min_candidates: int = DEFAULT_MIN_CANDIDATES,
+    user_id: uuid.UUID,
     max_candidates: int = DEFAULT_MAX_CANDIDATES,
-    initial_radius_meters: float = DEFAULT_INITIAL_RADIUS_METERS,
-    expanded_radius_meters: float = DEFAULT_EXPANDED_RADIUS_METERS,
-    expand_radius_if_needed: bool = True,
+    reference_radius_meters: float = DEFAULT_REFERENCE_RADIUS_METERS,
     exclude_islands: bool = True,
-    eur_try_rate: Decimal = DEFAULT_EUR_TRY_RATE,
+    eur_try_rate: Decimal | None = None,
 ) -> list[CandidatePlace]:
-    """Select candidate places for a stored route ID (DatabaseSchema.md §3.3 & §3.7c, WBS-4.2).
+    """Select candidate places for a stored route owned by `user_id` (FR-15, FR-22, FR-23, BR-01).
 
-    Enforces route ownership when `user_id` is supplied (DatabaseSchema.md §4.2, FR-15).
+    Implements WBS-4.2 and DatabaseSchema.md §3.3, §3.7(c), and §4.2: filters by both `route_id`
+    and `user_id` so a caller cannot read another user's route.
     """
+    if not isinstance(user_id, uuid.UUID):
+        raise TypeError("user_id must be a UUID")
+
     route_row = (
         session.execute(
             text(ROUTE_METADATA_SQL),
@@ -756,6 +739,7 @@ def select_candidates_for_route(
 
     raw_constraints = route_row.get("constraints") or {}
     constraints = RouteConstraints.model_validate(raw_constraints)
+    resolved_rate = eur_try_rate if eur_try_rate is not None else get_settings().eur_try_rate
 
     params = CandidateQueryParams(
         interests=interests,
@@ -763,12 +747,9 @@ def select_candidates_for_route(
         accommodation_lon=route_row["acc_lon"],
         accommodation_lat=route_row["acc_lat"],
         constraints=constraints,
-        min_candidates=min_candidates,
         max_candidates=max_candidates,
-        initial_radius_meters=initial_radius_meters,
-        expanded_radius_meters=expanded_radius_meters,
-        expand_radius_if_needed=expand_radius_if_needed,
+        reference_radius_meters=reference_radius_meters,
         exclude_islands=exclude_islands,
-        eur_try_rate=eur_try_rate,
+        eur_try_rate=resolved_rate,
     )
     return select_candidates(session, params)
