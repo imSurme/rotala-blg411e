@@ -66,6 +66,19 @@ def test_env_file_is_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     assert settings.database_url == "postgresql+psycopg://a:b@db.example:5432/rotala"
 
 
+def test_client_ip_header_is_empty_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Locally and in tests the address the server sees is the client's (NFR-11, Q-50).
+    monkeypatch.delenv("CLIENT_IP_HEADER", raising=False)
+
+    assert Settings(_env_file=None).client_ip_header == ""
+
+
+def test_client_ip_header_is_read_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CLIENT_IP_HEADER", " CF-Connecting-IP ")
+
+    assert Settings(_env_file=None).client_ip_header == "CF-Connecting-IP"
+
+
 def test_invalid_environment_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ENVIRONMENT", "prod")
 

@@ -6,6 +6,7 @@ other than register and login answers without a token or does not declare the be
 the OpenAPI document (`tests/unit/backend/auth/test_protected_endpoints.py`).
 """
 
+import ipaddress
 import uuid
 from typing import Annotated
 
@@ -79,12 +80,23 @@ def require_admin(user: CurrentUser) -> User:
 AdminUser = Annotated[User, Depends(require_admin)]
 
 
-def client_ip(request: Request) -> str:
-    """The client address used by login throttling (NFR-11).
+def client_ip(request: Request, settings: AppSettings) -> str:
+    """The client address used by login throttling. Implements NFR-11 (Q-50, WBS-10.4).
 
-    This is the address the server sees. Behind Render's proxy that is the proxy unless uvicorn
-    trusts its forwarded headers; the deployment decides how (WBS-10.4, Q-50).
+    Locally it is the address the server sees. Behind Render's proxy that address is the proxy's
+    for every client, so ten wrong passwords from anyone would lock the owner out, which NFR-11
+    forbids. The deployment therefore names a header that its proxy sets and a caller cannot
+    forge (`CLIENT_IP_HEADER`). `X-Forwarded-For` is never read: Render appends to it, so its
+    first entry is whatever the caller sent. A missing value, or one that is not a single IP
+    address, falls back to the address the server sees; the address is normalized, so one client
+    has one key.
     """
+    if settings.client_ip_header:
+        value = request.headers.get(settings.client_ip_header, "").strip()
+        try:
+            return ipaddress.ip_address(value).compressed
+        except ValueError:
+            pass
     return request.client.host if request.client else "unknown"
 
 
