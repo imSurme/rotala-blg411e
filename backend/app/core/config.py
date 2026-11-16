@@ -5,6 +5,7 @@ Every setting is documented in `.env.example` at the repository root.
 
 import logging
 import secrets
+from decimal import Decimal
 from functools import lru_cache
 from typing import Annotated, Literal, Self
 
@@ -24,6 +25,10 @@ def normalize_database_url(url: str) -> str:
         if url.startswith(prefix):
             return "postgresql+psycopg://" + url.removeprefix(prefix)
     return url
+
+
+# A lira amount from the environment: exact decimal, never negative (NFR-28).
+Money = Annotated[Decimal, Field(ge=0, max_digits=10, decimal_places=2)]
 
 
 class Settings(BaseSettings):
@@ -49,6 +54,17 @@ class Settings(BaseSettings):
     ors_matrix_max_elements: int = Field(default=3500, gt=0)
     # Seconds ORS may stay silent (connect or each read) before we give up (NFR-01, #25).
     ors_timeout_seconds: float = Field(default=5.0, gt=0)
+    # Day plan amounts per person in lira (BR-11, decided by the PO on 6 Nov, Q-17): settings, so
+    # they can change before the demo without a release.
+    lunch_try_economy: Money = Decimal("350.00")
+    dinner_try_economy: Money = Decimal("500.00")
+    transport_try_economy: Money = Decimal("200.00")
+    lunch_try_mid_range: Money = Decimal("800.00")
+    dinner_try_mid_range: Money = Decimal("1200.00")
+    transport_try_mid_range: Money = Decimal("500.00")
+    lunch_try_high: Money = Decimal("1800.00")
+    dinner_try_high: Money = Decimal("3000.00")
+    transport_try_high: Money = Decimal("1000.00")
 
     @field_validator("database_url")
     @classmethod
