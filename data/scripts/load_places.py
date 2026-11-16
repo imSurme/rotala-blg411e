@@ -88,16 +88,15 @@ def parse_incomplete_categories_from_report(coverage_report_path: Path) -> set[s
             continue
         seen_report_cats.add(cat)
         if (
-            entry.get("is_complete") is False
+            not bool(entry.get("is_complete", True))
             or bool(entry.get("used_cached_files"))
             or int(entry.get("place_count", 0)) <= 0
         ):
             incomplete.add(cat)
 
-    if rows:
-        for expected_cat in CATEGORIES:
-            if expected_cat not in seen_report_cats:
-                incomplete.add(expected_cat)
+    for expected_cat in CATEGORIES:
+        if expected_cat not in seen_report_cats:
+            incomplete.add(expected_cat)
 
     return incomplete
 
@@ -109,7 +108,8 @@ def format_load_report(
     inc_sorted = sorted({str(c) for c in incomplete_categories if c})
     base = (
         f"Upserted {stats.get('places_upserted', 0)} places, "
-        f"deactivated {stats.get('places_deactivated', 0)} missing places "
+        f"deactivated {stats.get('places_deactivated', 0)} missing places, "
+        f"rejected {stats.get('places_rejected', 0)} records "
         f"(extra_categories={stats.get('extra_categories_inserted', 0)}, "
         f"hours={stats.get('opening_hours_inserted', 0)}, "
         f"fees={stats.get('fees_inserted', 0)})."
@@ -143,6 +143,7 @@ def load_places_to_db(
     stats = {
         "places_upserted": 0,
         "places_deactivated": 0,
+        "places_rejected": 0,
         "extra_categories_inserted": 0,
         "opening_hours_inserted": 0,
         "fees_inserted": 0,
@@ -174,6 +175,7 @@ def load_places_to_db(
                 p.get("osm_id"),
                 cat_code,
             )
+            stats["places_rejected"] += 1
             skipped_categories.add(str(cat_code))
             continue
 
@@ -187,6 +189,7 @@ def load_places_to_db(
         name = normalize_text(p.get("name"), max_length=200)
         if not name:
             logger.warning("Skipping place %s/%s with empty name", osm_type, osm_id)
+            stats["places_rejected"] += 1
             skipped_categories.add(str(cat_code))
             continue
 
@@ -200,6 +203,7 @@ def load_places_to_db(
                 lon,
                 lat,
             )
+            stats["places_rejected"] += 1
             skipped_categories.add(str(cat_code))
             continue
 

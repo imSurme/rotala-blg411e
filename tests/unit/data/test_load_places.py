@@ -93,6 +93,7 @@ def test_load_places_to_db_upsert_and_deactivate_missing() -> None:
 
     assert stats["places_upserted"] == 1
     assert stats["places_deactivated"] == 1
+    assert stats["places_rejected"] == 3
     assert stats["extra_categories_inserted"] == 1
     assert stats["opening_hours_inserted"] == 1
     assert stats["fees_inserted"] == 1
@@ -230,6 +231,10 @@ def test_parse_incomplete_categories_and_coverage_report_guard(tmp_path: Path) -
     bad_cats.write_text('{"categories": "invalid"}', encoding="utf-8")
     with pytest.raises(ValueError, match="Invalid 'categories' list"):
         parse_incomplete_categories_from_report(bad_cats)
+
+    empty_report = tmp_path / "empty_report.json"
+    empty_report.write_text("[]", encoding="utf-8")
+    assert parse_incomplete_categories_from_report(empty_report) == set(CATEGORIES)
 
     # Complete report except 'market' failed (`is_complete = false`)
     report_rows = [
