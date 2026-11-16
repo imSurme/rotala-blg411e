@@ -1,0 +1,364 @@
+"""Tests for place data cleaning and transformation (WBS-1.2).
+
+Covers:
+- Deduplication of OSM elements sharing the same Wikidata Q-ID (uq_places_wikidata_active).
+- Merging missing metadata and secondary categories from duplicate Q-IDs into the canonical record.
+- Address, text, and URL normalization (<= 200 / 1000 / 2000 characters, http(s):// only).
+- Market filter: dropping amenity=marketplace lacking a wikidata_id.
+- Popularity score calculation from wikidata_sitelinks and osm_tag_completeness.
+- Parsing opening_hours (OSM syntax, multi-rule, day-off, past-midnight) into intervals.
+- Category default fallback for hours and fees (DatabaseSchema.md v1.2 §3.1).
+- Validation of the full `data/processed/cleaned_places.json` artifact against all schema rules.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from data.scripts.clean_places import (
+    CATEGORY_DEFAULTS,
+    compute_popularity_score,
+    expand_days_range,
+    is_within_istanbul_province,
+    normalize_address,
+    normalize_text,
+    normalize_url,
+    parse_fee_raw,
+    parse_opening_hours_to_intervals,
+    point_in_polygon,
+    resolve_duplicate_wikidata_places,
+    run_clean_pipeline,
+    should_keep_place,
+)
+
+
+def test_istanbul_province_boundary_filter_and_no_silent_fallback(tmp_path: Path) -> None:
+    square = [(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0), (0.0, 0.0)]
+    assert point_in_polygon(5.0, 5.0, square) is True
+    assert point_in_polygon(15.0, 5.0, square) is False
+
+    # Inside Istanbul: Sultanahmet and Büyükada (Princes' Islands)
+    assert is_within_istanbul_province(28.9784, 41.0082) is True
+    assert is_within_istanbul_province(29.1186, 40.8542) is True
+
+    # Inside ISTANBUL_BBOX but outside Istanbul province: Kasr-ı Hümayun (İzmit) and Kıyıköy
+    assert is_within_istanbul_province(29.9197, 40.7636) is False
+    assert is_within_istanbul_province(28.0947, 41.6358) is False
+
+    # Outside ISTANBUL_BBOX entirely
+    assert is_within_istanbul_province(32.8597, 39.9334) is False
+
+    # No silent fallback when boundary file is missing or malformed
+    missing_file = tmp_path / "missing_boundary.json"
+    with pytest.raises(FileNotFoundError, match="Istanbul boundary file not found"):
+        is_within_istanbul_province(28.9784, 41.0082, boundary_path=missing_file)
+
+    empty_file = tmp_path / "empty_boundary.json"
+    empty_file.write_text(json.dumps({"type": "Polygon", "coordinates": [[]]}), encoding="utf-8")
+    with pytest.raises(ValueError, match="no coordinates"):
+        is_within_istanbul_province(28.9784, 41.0082, boundary_path=empty_file)
+
+
+def test_should_drop_marketplace_without_wikidata_and_invalid_coords() -> None:
+    street_market = {
+        "osm_type": "way",
+        "osm_id": 12345,
+        "name": "Kapaklı Kurban Pazarı",
+        "category_code": "market",
+        "wikidata_id": None,
+        "lat": 41.01,
+        "lon": 28.97,
+        "raw_tags": {"amenity": "marketplace", "name": "Kapaklı Kurban Pazarı"},
+    }
+    assert should_keep_place(street_market) is False
+
+    grand_bazaar = {
+        "osm_type": "way",
+        "osm_id": 54321,
+        "name": "Kapalı Çarşı",
+        "category_code": "market",
+        "wikidata_id": "Q505954",
+        "lat": 41.01,
+        "lon": 28.97,
+        "raw_tags": {"amenity": "marketplace", "name": "Kapalı Çarşı"},
+    }
+    assert should_keep_place(grand_bazaar) is True
+
+    fountain = {
+        "osm_type": "node",
+        "osm_id": 99999,
+        "name": "Ahmet Çeşmesi",
+        "category_code": "historic",
+        "wikidata_id": None,
+        "lat": 41.01,
+        "lon": 28.97,
+        "raw_tags": {"historic": "fountain", "name": "Ahmet Çeşmesi"},
+    }
+    assert should_keep_place(fountain) is True
+
+    # Empty name or out-of-Istanbul coordinates must be rejected
+    assert should_keep_place({"name": "   ", "lat": 41.0, "lon": 29.0}) is False
+    assert should_keep_place({"name": "Swapped", "lat": 28.97, "lon": 41.01}) is False
+
+
+def test_normalize_text_address_and_url() -> None:
+    assert normalize_text(None) is None
+    assert normalize_text("   ") is None
+    assert normalize_text("  Hello  ", max_length=3) == "Hel"
+
+    assert normalize_address(None) is None
+    assert normalize_address("   ") is None
+    short_addr = "Sultanahmet, Fatih, İstanbul"
+    assert normalize_address(short_addr) == short_addr
+    assert len(normalize_address("A" * 250) or "") == 200
+
+    assert normalize_url(None) is None
+    assert normalize_url("   ") is None
+    assert normalize_url("www.millisaraylar.gov.tr") == "https://www.millisaraylar.gov.tr"
+    assert normalize_url("http://istanbul.gov.tr") == "http://istanbul.gov.tr"
+    assert normalize_url("javascript:alert(1)") is None
+    assert normalize_url("ftp://files.example.com") is None
+    assert normalize_url("https://example.com/" + "a" * 2005) is None
+
+
+def test_compute_popularity_score_normalization() -> None:
+    score_min = compute_popularity_score(sitelinks=0, osm_tag_completeness=0.0, max_sitelinks=100)
+    assert score_min == 0.0
+
+    score_max = compute_popularity_score(sitelinks=100, osm_tag_completeness=1.0, max_sitelinks=100)
+    assert 0.95 <= score_max <= 1.0
+
+    score_none = compute_popularity_score(
+        sitelinks=None, osm_tag_completeness=0.5, max_sitelinks=100
+    )
+    assert 0.0 < score_none <= 1.0
+
+
+def test_resolve_duplicate_wikidata_places_merges_categories_and_metadata() -> None:
+    p1 = {
+        "osm_type": "way",
+        "osm_id": 335415778,
+        "wikidata_id": "Q170495",
+        "name": "Topkapı Sarayı",
+        "category_code": "palace",
+        "extra_categories": ["historic"],
+        "opening_hours_raw": None,
+        "fee_raw": None,
+        "lat": 41.0115,
+        "lon": 28.9833,
+    }
+    p2 = {
+        "osm_type": "node",
+        "osm_id": 10284696709,
+        "wikidata_id": "Q170495",
+        "name": "Topkapı Sarayı",
+        "category_code": "museum",
+        "extra_categories": ["attraction"],
+        "opening_hours_raw": "Mo, We-Su 09:00-18:00",
+        "fee_raw": "yes",
+        "lat": 41.0116,
+        "lon": 28.9834,
+    }
+
+    resolved = resolve_duplicate_wikidata_places([p1, p2])
+    active = [p for p in resolved if p["is_active"] is True]
+    inactive = [p for p in resolved if p["is_active"] is False]
+    assert len(active) == 1
+    assert len(inactive) == 1
+
+    canonical = active[0]
+    assert canonical["osm_type"] == "way"
+    assert canonical["extra_categories"] == ["attraction", "historic", "museum"]
+    assert canonical["opening_hours_raw"] == "Mo, We-Su 09:00-18:00"
+    assert canonical["fee_raw"] == "yes"
+
+
+def test_expand_days_range_wrap_around_and_invalid() -> None:
+    assert expand_days_range("Fr-Mo") == [0, 4, 5, 6]
+    assert expand_days_range("Tu, Th, Sa") == [1, 3, 5]
+    assert expand_days_range("InvalidDay") == []
+    assert expand_days_range("Mo-Invalid") == []
+
+
+def test_parse_opening_hours_to_intervals_comprehensive() -> None:
+    assert parse_opening_hours_to_intervals(None) == []
+    assert parse_opening_hours_to_intervals("closed") == []
+    assert parse_opening_hours_to_intervals("off") == []
+    assert parse_opening_hours_to_intervals("sunrise-sunset") == []
+
+    # 24/7
+    intervals_247 = parse_opening_hours_to_intervals("24/7")
+    assert len(intervals_247) == 7
+    assert all(r["opens_minute"] == 0 and r["closes_minute"] == 1440 for r in intervals_247)
+
+    # Topkapı style: 'Mo, We-Su 09:00-18:00' (closed Tuesday=1)
+    topkapi = parse_opening_hours_to_intervals("Mo, We-Su 09:00-18:00")
+    assert [r["weekday"] for r in topkapi] == [0, 2, 3, 4, 5, 6]
+
+    # Bare hours without days -> daily (Galata Kulesi style)
+    daily = parse_opening_hours_to_intervals("09:00-20:30")
+    assert len(daily) == 7
+    assert daily[0]["opens_minute"] == 540
+    assert daily[0]["closes_minute"] == 1230
+
+    # Multiple intervals on the same day (Sultanahmet Camii style)
+    multi = parse_opening_hours_to_intervals("Mo-Su 08:30-12:15, 14:00-16:45")
+    assert len(multi) == 14
+
+    # Day override and 'off' rule ('10:00-18:00; Su off' and 'Tu-Su 10:00-19:00, Su 12:00-18:00')
+    no_sunday = parse_opening_hours_to_intervals("10:00-18:00; Su off")
+    assert [r["weekday"] for r in no_sunday] == [0, 1, 2, 3, 4, 5]
+
+    pera = parse_opening_hours_to_intervals("Tu-Su 10:00-19:00, Su 12:00-18:00")
+    sunday_rows = [r for r in pera if r["weekday"] == 6]
+    assert len(sunday_rows) == 1
+    assert sunday_rows[0]["opens_minute"] == 720
+    assert sunday_rows[0]["closes_minute"] == 1080
+
+    # Past midnight: Friday 20:00-02:00 -> weekday 4, 1200-1560
+    past_mid = parse_opening_hours_to_intervals("Fr 20:00-02:00")
+    assert len(past_mid) == 1
+    assert past_mid[0]["weekday"] == 4
+    assert past_mid[0]["opens_minute"] == 1200
+    assert past_mid[0]["closes_minute"] == 1560
+
+    # In OSM syntax, a later ';' rule replaces the earlier rule for the same day
+    override_friday = parse_opening_hours_to_intervals("Mo-Su 09:00-12:00; Fr 14:00-18:00")
+    friday_shifts = [r for r in override_friday if r["weekday"] == 4]
+    assert [(r["opens_minute"], r["closes_minute"]) for r in friday_shifts] == [(840, 1080)]
+
+
+def test_parse_fee_raw_cases() -> None:
+    assert parse_fee_raw("no", "museum") == (
+        "osm",
+        [{"visitor_type": "standard", "amount": 0.0, "currency": "TRY"}],
+    )
+    assert parse_fee_raw("30 EUR", "museum") == (
+        "osm",
+        [{"visitor_type": "standard", "amount": 30.0, "currency": "EUR"}],
+    )
+    assert parse_fee_raw("yes", "park") == ("unknown", [])
+    assert parse_fee_raw(None, "park") == ("default", [])
+    assert parse_fee_raw(None, "museum") == ("unknown", [])
+
+
+def test_clean_places_dataset_and_pipeline(tmp_path: Path) -> None:
+    raw_sample = [
+        {
+            "osm_type": "way",
+            "osm_id": 1,
+            "wikidata_id": "Q100",
+            "name": "Gülhane Parkı",
+            "name_en": "Gulhane Park",
+            "description": "Historic urban park",
+            "category_code": "park",
+            "extra_categories": ["park", "historic"],
+            "lat": 41.013,
+            "lon": 28.981,
+            "address": "Cankurtaran, Fatih",
+            "website": "www.istanbul.gov.tr",
+            "wikidata_sitelinks": 50,
+            "osm_tag_completeness": 0.8,
+            "opening_hours_raw": None,
+            "fee_raw": None,
+            "raw_tags": {},
+        },
+        {
+            "osm_type": "node",
+            "osm_id": 2,
+            "wikidata_id": None,
+            "name": "Semt Pazarı",
+            "category_code": "market",
+            "lat": 41.0,
+            "lon": 29.0,
+            "raw_tags": {"amenity": "marketplace"},
+        },
+    ]
+
+    in_file = tmp_path / "raw.json"
+    out_file = tmp_path / "cleaned.json"
+    in_file.write_text(json.dumps(raw_sample), encoding="utf-8")
+
+    cleaned = run_clean_pipeline(in_file, out_file)
+    assert len(cleaned) == 1
+    p = cleaned[0]
+    assert p["website"] == "https://www.istanbul.gov.tr"
+    assert p["extra_categories"] == ["historic"]
+    assert p["hours_status"] == "default"
+    assert p["fee_status"] == "default"
+    assert p["fees"] == []
+    assert len(p["opening_hours_intervals"]) == 7
+
+    with pytest.raises(FileNotFoundError):
+        run_clean_pipeline(tmp_path / "nonexistent.json", out_file)
+
+
+def test_processed_cleaned_places_artifact_complies_with_all_schema_constraints() -> None:
+    """Verify the committed `data/processed/cleaned_places.json` against DatabaseSchema.md §3.1."""
+    artifact_path = (
+        Path(__file__).resolve().parents[3] / "data" / "processed" / "cleaned_places.json"
+    )
+    assert artifact_path.exists(), "data/processed/cleaned_places.json must exist"
+
+    places = json.loads(artifact_path.read_text(encoding="utf-8"))
+    active_places = [p for p in places if p.get("is_active") is True]
+
+    # D-01 acceptance criterion: >= 300 active places in Istanbul
+    assert len(active_places) >= 300
+
+    seen_osm: set[tuple[str, int]] = set()
+    active_qids: set[str] = set()
+    qid_re = re.compile(r"^Q[0-9]+$")
+    http_re = re.compile(r"^https?://", re.IGNORECASE)
+
+    for p in places:
+        osm_key = (p["osm_type"], int(p["osm_id"]))
+        assert osm_key not in seen_osm, f"Duplicate (osm_type, osm_id): {osm_key}"
+        seen_osm.add(osm_key)
+
+        assert p["osm_type"] in ("node", "way", "relation")
+        assert int(p["osm_id"]) > 0
+        assert p["category_code"] in CATEGORY_DEFAULTS
+        assert 1 <= len(p["name"]) <= 200
+        if p.get("name_en") is not None:
+            assert 1 <= len(p["name_en"]) <= 200
+        if p.get("description") is not None:
+            assert len(p["description"]) <= 1000
+        if p.get("address") is not None:
+            assert len(p["address"]) <= 200
+        if p.get("website") is not None:
+            assert http_re.match(p["website"])
+            assert len(p["website"]) <= 2000
+
+        assert 27.9 <= float(p["lon"]) <= 30.0
+        assert 40.7 <= float(p["lat"]) <= 41.7
+        assert 0.0 <= float(p["popularity_score"]) <= 1.0
+        assert p["hours_status"] in ("verified", "osm", "default", "unknown")
+        assert p["fee_status"] in ("verified", "osm", "default", "synthetic", "unknown")
+
+        qid = p.get("wikidata_id")
+        if qid is not None:
+            assert qid_re.match(qid)
+            if p["is_active"]:
+                assert qid not in active_qids, f"Duplicate active wikidata_id: {qid}"
+                active_qids.add(qid)
+
+        for ec in p.get("extra_categories") or []:
+            assert ec in CATEGORY_DEFAULTS
+            assert ec != p["category_code"]
+
+        # Verify no overlapping intervals per weekday (`ex_place_opening_hours_overlap`)
+        by_day: dict[int, list[tuple[int, int]]] = {}
+        for iv in p.get("opening_hours_intervals") or []:
+            d = iv["weekday"]
+            o, c = iv["opens_minute"], iv["closes_minute"]
+            assert 0 <= d <= 6
+            assert 0 <= o < 1440
+            assert o < c <= 2880
+            for o2, c2 in by_day.get(d, []):
+                assert max(o, o2) >= min(c, c2), f"Overlapping hours for {p['name']} on day {d}"
+            by_day.setdefault(d, []).append((o, c))
