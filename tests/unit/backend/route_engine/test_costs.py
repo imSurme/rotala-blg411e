@@ -1,0 +1,337 @@
+"""WBS-5.2b: fee lookup, meal and transport estimates, total cost and budget warnings (no database).
+
+Fee rules: BR-01 and DatabaseSchema.md §3.1 / §3.7 (b). Amounts: BR-11. Budget: FR-35, BR-05.
+"""
+
+from decimal import Decimal
+from typing import Any
+
+import pytest
+
+from app.core.config import Settings
+from app.route_engine.costs import (
+    DayPlanCosts,
+    FeeRow,
+    PlaceFees,
+    check_costs,
+    day_plan_costs,
+    lookup_fee,
+)
+from app.route_engine.warning_codes import (
+    BUDGET_BELOW_ESTIMATES,
+    BUDGET_EXCEEDED,
+    BUDGET_INCOMPLETE,
+    FEE_SYNTHETIC,
+    FEE_UNKNOWN,
+)
+from app.schemas.route import Route, RouteWarning
+
+RATE = Decimal("40.00")
+
+
+def fees(*rows: FeeRow, default: str | None = None) -> PlaceFees:
+    return PlaceFees(rows=rows, default_fee_try=None if default is None else Decimal(default))
+
+
+TOPKAPI = fees(
+    FeeRow("foreign", Decimal("2750.00"), "TRY", False),
+    FeeRow("standard", Decimal("600.00"), "TRY", False),
+)
+MUSEUM_A = fees(  # validation.feature @FR-35: 20 EUR for foreign visitors, 300 TL for citizens
+    FeeRow("foreign", Decimal("20.00"), "EUR", False),
+    FeeRow("citizen", Decimal("300.00"), "TRY", False),
+)
+SYNTHETIC_MUSEUM = fees(FeeRow("standard", Decimal("150.00"), "TRY", True))
+FREE_PARK = fees(default="0.00")
+UNKNOWN = fees()
+
+
+# --- BR-01 fee lookup -------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("place", "visitor_type", "amount", "synthetic"),
+    [
+        (TOPKAPI, "foreign", "2750.00", False),  # the visitor type's own row
+        (TOPKAPI, "citizen", "600.00", False),  # no citizen row: the standard row
+        (MUSEUM_A, "foreign", "800.00", False),  # 20 EUR x 40.00
+        (MUSEUM_A, "citizen", "300.00", False),
+        (SYNTHETIC_MUSEUM, "foreign", "150.00", True),
+        (FREE_PARK, "citizen", "0.00", False),  # the category default; 0 = free
+        (UNKNOWN, "foreign", None, False),  # unknown, never 0
+        (
+            fees(FeeRow("foreign", Decimal("10"), "TRY", False), default="25"),
+            "citizen",
+            "25.00",
+            False,
+        ),
+    ],
+)
+def test_lookup_fee_follows_br_01(
+    place: PlaceFees, visitor_type: str, amount: str | None, synthetic: bool
+) -> None:
+    fee = lookup_fee(place, visitor_type, RATE)  # type: ignore[arg-type]
+    assert fee.amount_try == (None if amount is None else Decimal(amount))
+    assert fee.synthetic is synthetic
+
+
+def test_euro_amounts_are_rounded_half_up_to_two_decimals() -> None:
+    place = fees(FeeRow("foreign", Decimal("12.35"), "EUR", False))
+    assert lookup_fee(place, "foreign", Decimal("38.47")).amount_try == Decimal(
+        "475.10"
+    )  # 475.1045
+    assert lookup_fee(place, "foreign", Decimal("38.50")).amount_try == Decimal("475.48")  # .475
+    # 473.005: half up gives .01; banker's rounding would give .00 (SQL round() is half up).
+    assert lookup_fee(place, "foreign", Decimal("38.30")).amount_try == Decimal("473.01")
+
+
+def test_a_float_rate_is_rejected() -> None:
+    with pytest.raises(TypeError, match="Decimal"):
+        lookup_fee(MUSEUM_A, "foreign", 40.0)  # type: ignore[arg-type]
+
+
+# --- BR-11 amounts ----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("level", "lunch", "dinner", "transport"),
+    [
+        ("economy", "350.00", "500.00", "200.00"),
+        ("mid_range", "800.00", "1200.00", "500.00"),
+        ("high", "1800.00", "3000.00", "1000.00"),
+    ],
+)
+def test_day_plan_costs_have_the_br_11_defaults(
+    level: str, lunch: str, dinner: str, transport: str
+) -> None:
+    plan = day_plan_costs(Settings(_env_file=None), level)  # type: ignore[arg-type]
+    assert plan == DayPlanCosts(Decimal(lunch), Decimal(dinner), Decimal(transport))
+    assert plan.per_day == Decimal(lunch) + Decimal(dinner) + Decimal(transport)
+
+
+def test_day_plan_costs_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LUNCH_TRY_ECONOMY", "375.50")
+    monkeypatch.setenv("TRANSPORT_TRY_ECONOMY", "220")
+    plan = day_plan_costs(Settings(_env_file=None), "economy")
+    assert plan == DayPlanCosts(Decimal("375.50"), Decimal("500.00"), Decimal("220"))
+
+
+def test_a_negative_estimate_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DINNER_TRY_HIGH", "-1")
+    with pytest.raises(ValueError, match="dinner_try_high"):
+        Settings(_env_file=None)
+
+
+# --- FR-35 total cost and budget --------------------------------------------------------------
+
+ECONOMY = DayPlanCosts(Decimal("350.00"), Decimal("500.00"), Decimal("200.00"))  # 1,050 a day
+
+
+def visit(position: int, place_id: int, arrive: int) -> dict[str, Any]:
+    return {
+        "position": position,
+        "kind": "visit",
+        "place_id": place_id,
+        "arrival_minute": arrive,
+        "departure_minute": arrive + 30,
+    }
+
+
+def meal(position: int, label: str, arrive: int, cost: str | None) -> dict[str, Any]:
+    return {
+        "position": position,
+        "kind": "meal",
+        "label": label,
+        "arrival_minute": arrive,
+        "departure_minute": arrive + 60,
+        "cost_try": cost,
+    }
+
+
+def day_of(first_place: int, second_place: int) -> list[dict[str, Any]]:
+    return [
+        visit(1, first_place, 600),
+        meal(2, "Lunch", 720, "350.00"),
+        visit(3, second_place, 840),
+        meal(4, "Dinner", 1080, "500.00"),
+    ]
+
+
+def route(*days: list[dict[str, Any]]) -> Route:
+    return Route.model_validate(
+        {
+            "days": [{"day_number": n, "stops": stops} for n, stops in enumerate(days, start=1)],
+            "total_cost_try": "0",
+            "total_travel_minutes": 0,
+        }
+    )
+
+
+PLACES = {1: TOPKAPI, 2: FREE_PARK, 3: MUSEUM_A, 4: UNKNOWN, 5: SYNTHETIC_MUSEUM, 6: FREE_PARK}
+
+
+def codes(warnings: list[RouteWarning]) -> list[tuple[str, int | None, int | None]]:
+    return [(w.code, w.day, w.position) for w in warnings]
+
+
+def test_total_is_fees_plus_meals_plus_transport_per_day() -> None:
+    trip = route(day_of(1, 2), day_of(3, 6))  # foreign: 2750 + 0 + 800 + 0
+
+    result = check_costs(
+        trip,
+        places=PLACES,
+        visitor_type="foreign",
+        budget_try=Decimal("6000"),
+        plan=ECONOMY,
+        eur_try_rate=RATE,
+    )
+
+    assert result.total_try == Decimal("3550.00") + 2 * Decimal("1050.00")
+    assert result.complete
+    assert result.warnings == []
+    costs = [stop.cost_try for day in result.route.days for stop in day.stops]
+    assert costs == [Decimal(v) for v in ("2750", "350", "0", "500", "800", "350", "0", "500")]
+    assert result.route.total_cost_try == result.total_try
+
+
+def test_the_visitor_type_selects_the_fee() -> None:
+    trip = route(day_of(3, 2))
+    citizen = check_costs(
+        trip,
+        places=PLACES,
+        visitor_type="citizen",
+        budget_try=Decimal("5000"),
+        plan=ECONOMY,
+        eur_try_rate=RATE,
+    )
+    assert citizen.route.days[0].stops[0].cost_try == Decimal("300.00")
+
+
+def test_known_costs_over_the_budget_give_budget_exceeded() -> None:
+    # validation.feature @FR-39 setup: 2 economy days, a paid tower makes 3,250 over 3,000.
+    trip = route(day_of(1, 2), day_of(6, 3))  # 2750 + 0 + 0 + 800 + 2100 = 5650
+    result = check_costs(
+        trip,
+        places=PLACES,
+        visitor_type="foreign",
+        budget_try=Decimal("3000"),
+        plan=ECONOMY,
+        eur_try_rate=RATE,
+    )
+    assert codes(result.warnings) == [(BUDGET_EXCEEDED, None, None)]
+
+
+def test_a_total_equal_to_the_budget_is_within_budget() -> None:
+    trip = route(day_of(2, 6))  # 0 + 0 + 1050
+    result = check_costs(
+        trip,
+        places=PLACES,
+        visitor_type="foreign",
+        budget_try=Decimal("1050.00"),
+        plan=ECONOMY,
+        eur_try_rate=RATE,
+    )
+    assert result.warnings == []
+
+
+@pytest.mark.parametrize(
+    ("paid_place", "known", "expected_route_codes"),
+    [
+        # validation.feature @FR-35 @FR-42 outline: known costs below / above the 3,000 budget.
+        (2, "1050.00", [BUDGET_INCOMPLETE]),  # free park + estimates
+        # Known costs over the budget: only "budget exceeded" (FR-35 v0.8, PO on #18, 8 Nov).
+        (1, "3800.00", [BUDGET_EXCEEDED]),  # Topkapı 2,750 + estimates
+    ],
+)
+def test_an_unknown_fee_makes_the_total_a_lower_bound(
+    paid_place: int, known: str, expected_route_codes: list[str]
+) -> None:
+    trip = route(day_of(paid_place, 4))  # place 4 has no fee
+    result = check_costs(
+        trip,
+        places=PLACES,
+        visitor_type="foreign",
+        budget_try=Decimal("3000"),
+        plan=ECONOMY,
+        eur_try_rate=RATE,
+    )
+    assert result.total_try == Decimal(known)
+    assert not result.complete
+    assert result.route.days[0].stops[2].cost_try is None  # unknown, never 0
+    assert codes(result.warnings) == [
+        (FEE_UNKNOWN, 1, 3),
+        *((code, None, None) for code in expected_route_codes),
+    ]
+
+
+def test_a_synthetic_fee_gets_a_warning_and_counts() -> None:
+    trip = route(day_of(5, 2))
+    result = check_costs(
+        trip,
+        places=PLACES,
+        visitor_type="foreign",
+        budget_try=Decimal("5000"),
+        plan=ECONOMY,
+        eur_try_rate=RATE,
+    )
+    assert result.total_try == Decimal("150.00") + Decimal("1050.00")
+    assert codes(result.warnings) == [(FEE_SYNTHETIC, 1, 1)]
+
+
+def test_a_budget_below_the_meal_and_transport_estimates_gets_its_own_warning() -> None:
+    # validation.feature @FR-40: 2 economy days at 1,050 a day, budget 1,500.
+    trip = route(day_of(2, 6), day_of(7, 8))
+    free = {place: FREE_PARK for place in (2, 6, 7, 8)}
+    result = check_costs(
+        trip,
+        places=free,
+        visitor_type="foreign",
+        budget_try=Decimal("1500"),
+        plan=ECONOMY,
+        eur_try_rate=RATE,
+    )
+    assert codes(result.warnings) == [
+        (BUDGET_BELOW_ESTIMATES, None, None),
+        (BUDGET_EXCEEDED, None, None),
+    ]
+
+
+def test_a_meal_without_a_cost_is_an_error() -> None:
+    trip = route([visit(1, 2, 600), meal(2, "Lunch", 720, None)])
+    with pytest.raises(ValueError, match="meal"):
+        check_costs(
+            trip,
+            places=PLACES,
+            visitor_type="foreign",
+            budget_try=Decimal("5000"),
+            plan=ECONOMY,
+            eur_try_rate=RATE,
+        )
+
+
+def test_a_visit_to_a_place_without_loaded_fees_is_an_error() -> None:
+    trip = route([visit(1, 99, 600)])
+    with pytest.raises(KeyError, match="99"):
+        check_costs(
+            trip,
+            places=PLACES,
+            visitor_type="foreign",
+            budget_try=Decimal("5000"),
+            plan=ECONOMY,
+            eur_try_rate=RATE,
+        )
+
+
+def test_the_priced_route_with_its_warnings_is_a_valid_route() -> None:
+    trip = route(day_of(1, 4), day_of(5, 3))
+    result = check_costs(
+        trip,
+        places=PLACES,
+        visitor_type="foreign",
+        budget_try=Decimal("100"),
+        plan=ECONOMY,
+        eur_try_rate=RATE,
+    )
+    Route.model_validate(
+        result.route.model_dump() | {"warnings": [w.model_dump() for w in result.warnings]}
+    )

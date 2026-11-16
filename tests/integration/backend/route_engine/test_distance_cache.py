@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.route_engine.distance import (
     Coordinate,
     OrsClient,
+    OrsCooldown,
     OrsUnavailableError,
     TravelEstimate,
     _store,
@@ -424,3 +425,21 @@ def test_no_places_from_the_accommodation_needs_no_request(session: Session) -> 
     fake = FakeOrs()
     assert get_travel_from_point(session, ACCOMMODATION, [], "walking", ors(fake)) == {}
     assert fake.calls == []
+
+
+def test_a_hanging_ors_costs_one_timeout_per_validation(
+    session: Session, conn: Connection, ids: list[int]
+) -> None:
+    """#25 (NFR-01): the four ORS requests of one validation share the pause after a timeout."""
+    fake = FakeOrs(fail_with=OrsUnavailableError("timeout"))
+    cooldown = OrsCooldown()
+    client = OrsClient(api_key=API_KEY, post=fake, cooldown=cooldown)
+
+    walking = get_travel_matrix(session, ids[:3], "walking", client)
+    driving = get_travel_matrix(session, ids[:3], "driving", client)
+    walk_legs = get_travel_from_point(session, ACCOMMODATION, ids[:3], "walking", client)
+    drive_legs = get_travel_from_point(session, ACCOMMODATION, ids[:3], "driving", client)
+
+    assert len(fake.calls) == 1
+    legs = [*walking.values(), *driving.values(), *walk_legs.values(), *drive_legs.values()]
+    assert all(leg.estimated for leg in legs if leg.duration_seconds > 0)

@@ -1,0 +1,204 @@
+"""Costs of a route: entry fees, meal and transport estimates, total and budget (WBS-5.2b).
+
+Implements FR-35 and the cost warnings of FR-42 (BR-01, BR-05, BR-11; DatabaseSchema.md §3.1,
+§3.7 b). All amounts are `Decimal` lira with two decimals (NFR-28); a float is never accepted.
+
+- **Fee of a visit (BR-01):** the place's fee for the route's visitor type; if there is none, its
+  `standard` fee; if there is none, its category's default fee; otherwise unknown (`None`, a
+  warning, never 0). Euro amounts are converted with one configured rate and rounded half up to
+  0.01 lira, like `round(numeric, 2)` in the SQL of §3.7 (b), which an integration test compares.
+- **Total (FR-35):** visit fees + the meal breaks' costs + the daily transport estimate * days. The
+  meal breaks get their estimate when they are placed (WBS-5.2c), so here they must have a cost.
+  With an unknown fee the total is a lower bound and the route gets `BUDGET_INCOMPLETE`; when the
+  known costs alone exceed the budget it gets `BUDGET_EXCEEDED` instead of `BUDGET_INCOMPLETE`
+  (FR-35, PO on #18, 8 Nov). `BUDGET_BELOW_ESTIMATES` (below) can come with either.
+- **Budget below the estimates (BR-05, Q-17):** when the budget does not even cover the meal and
+  transport estimates, the route gets `BUDGET_BELOW_ESTIMATES`, so the traveler sees why.
+
+Keeping the planned cost of visits that stay in a route after an edit (BR-01, FR-43) belongs to the
+edit flow (WBS-6.2, WBS-7.1); `check_costs` prices every visit with the current fee.
+"""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Literal
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.config import Settings
+from app.models import Category, Place, PlaceFee
+from app.route_engine.warning_codes import (
+    BUDGET_BELOW_ESTIMATES,
+    BUDGET_EXCEEDED,
+    BUDGET_INCOMPLETE,
+    FEE_SYNTHETIC,
+    FEE_UNKNOWN,
+)
+from app.schemas.route import Route, RouteWarning
+
+VisitorType = Literal["foreign", "citizen"]
+BudgetLevel = Literal["economy", "mid_range", "high"]
+
+CENT = Decimal("0.01")
+
+
+@dataclass(frozen=True)
+class FeeRow:
+    """One row of `place_fees`, as published (Q-15)."""
+
+    visitor_type: str  # standard, foreign, citizen
+    amount: Decimal
+    currency: str  # TRY, EUR
+    is_synthetic: bool = False
+
+
+@dataclass(frozen=True)
+class PlaceFees:
+    """What the fee lookup needs to know about a place."""
+
+    rows: tuple[FeeRow, ...]
+    default_fee_try: Decimal | None  # the category's default; None = unknown
+
+
+@dataclass(frozen=True)
+class Fee:
+    amount_try: Decimal | None  # None = unknown, 0 = free
+    synthetic: bool = False
+
+
+@dataclass(frozen=True)
+class DayPlanCosts:
+    """The per-person estimates of one budget level (BR-11)."""
+
+    lunch_try: Decimal
+    dinner_try: Decimal
+    transport_try: Decimal
+
+    @property
+    def per_day(self) -> Decimal:
+        return self.lunch_try + self.dinner_try + self.transport_try
+
+
+@dataclass(frozen=True)
+class CostCheck:
+    route: Route  # every visit priced; `total_cost_try` = the known total
+    total_try: Decimal  # known costs only; a lower bound when `complete` is False
+    complete: bool  # False when a fee is unknown
+    warnings: list[RouteWarning]
+
+
+def _to_lira(amount: Decimal) -> Decimal:
+    return amount.quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def lookup_fee(place: PlaceFees, visitor_type: VisitorType, eur_try_rate: Decimal) -> Fee:
+    """The fee of a visit in lira by BR-01. Implements FR-35 (BR-01)."""
+    if not isinstance(eur_try_rate, Decimal):
+        raise TypeError("eur_try_rate must be a Decimal, never a float (NFR-28)")
+    by_type = {row.visitor_type: row for row in place.rows}
+    row = by_type.get(visitor_type) or by_type.get("standard")
+    if row is not None:
+        amount = row.amount * eur_try_rate if row.currency == "EUR" else row.amount
+        return Fee(_to_lira(amount), row.is_synthetic)
+    if place.default_fee_try is not None:
+        return Fee(_to_lira(place.default_fee_try))
+    return Fee(None)
+
+
+def day_plan_costs(settings: Settings, level: BudgetLevel) -> DayPlanCosts:
+    """The meal and transport estimates of a budget level from the settings (BR-11)."""
+    return DayPlanCosts(
+        lunch_try=getattr(settings, f"lunch_try_{level}"),
+        dinner_try=getattr(settings, f"dinner_try_{level}"),
+        transport_try=getattr(settings, f"transport_try_{level}"),
+    )
+
+
+def check_costs(
+    route: Route,
+    *,
+    places: Mapping[int, PlaceFees],
+    visitor_type: VisitorType,
+    budget_try: Decimal,
+    plan: DayPlanCosts,
+    eur_try_rate: Decimal,
+) -> CostCheck:
+    """Price the visits, add up the route and compare it with the budget. Implements FR-35, FR-42.
+
+    `places` must hold every visited place (`load_place_fees`); a missing one raises KeyError.
+    Stop warnings come first, in route order, then the route warnings.
+    """
+    stop_warnings: list[RouteWarning] = []
+    total = Decimal("0.00")
+    complete = True
+    days = []
+    for day in route.days:
+        stops = []
+        for stop in day.stops:
+            if stop.kind == "meal":
+                if stop.cost_try is None:
+                    raise ValueError(
+                        f"the meal break at day {day.day_number}, position {stop.position} "
+                        "has no cost; meal breaks get their estimate when they are placed"
+                    )
+                total += stop.cost_try
+                stops.append(stop)
+                continue
+
+            place_id = stop.place_id
+            if place_id is None:  # pragma: no cover - the Route model requires it for a visit
+                raise ValueError("a visit needs a place_id")
+            fee = lookup_fee(places[place_id], visitor_type, eur_try_rate)
+            where = {"day": day.day_number, "position": stop.position}
+            if fee.amount_try is None:
+                complete = False
+                stop_warnings.append(RouteWarning(code=FEE_UNKNOWN, **where))
+            else:
+                total += fee.amount_try
+                if fee.synthetic:
+                    stop_warnings.append(RouteWarning(code=FEE_SYNTHETIC, **where))
+            stops.append(stop.model_copy(update={"cost_try": fee.amount_try}))
+        days.append(day.model_copy(update={"stops": stops}))
+
+    total += plan.transport_try * len(route.days)
+
+    route_warnings: list[RouteWarning] = []
+    exceeded = total > budget_try
+    if not complete and not exceeded:
+        route_warnings.append(RouteWarning(code=BUDGET_INCOMPLETE))
+    if budget_try < plan.per_day * len(route.days):
+        route_warnings.append(RouteWarning(code=BUDGET_BELOW_ESTIMATES))
+    if exceeded:
+        route_warnings.append(RouteWarning(code=BUDGET_EXCEEDED))
+
+    priced = route.model_copy(update={"days": days, "total_cost_try": total})
+    return CostCheck(priced, total, complete, stop_warnings + route_warnings)
+
+
+def load_place_fees(session: Session, place_ids: Sequence[int]) -> dict[int, PlaceFees]:
+    """Fee rows and the category default of the given places, in two queries.
+
+    Implements FR-35 (the data BR-01 needs). Raises LookupError for an unknown place id.
+    """
+    ids = list(dict.fromkeys(place_ids))
+    if not ids:
+        return {}
+    defaults = dict(
+        session.execute(
+            select(Place.id, Category.default_fee_try)
+            .join(Category, Category.code == Place.category_code)
+            .where(Place.id.in_(ids))
+        ).all()
+    )
+    missing = sorted(set(ids) - set(defaults))
+    if missing:
+        raise LookupError(f"unknown place ids: {missing}")
+
+    rows: dict[int, list[FeeRow]] = {place_id: [] for place_id in ids}
+    for fee in session.scalars(select(PlaceFee).where(PlaceFee.place_id.in_(ids))):
+        rows[fee.place_id].append(
+            FeeRow(fee.visitor_type, fee.amount, fee.currency, fee.is_synthetic)
+        )
+    return {place_id: PlaceFees(tuple(rows[place_id]), defaults[place_id]) for place_id in ids}
