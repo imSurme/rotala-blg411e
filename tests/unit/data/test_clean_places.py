@@ -362,3 +362,21 @@ def test_processed_cleaned_places_artifact_complies_with_all_schema_constraints(
             for o2, c2 in by_day.get(d, []):
                 assert max(o, o2) >= min(c, c2), f"Overlapping hours for {p['name']} on day {d}"
             by_day.setdefault(d, []).append((o, c))
+
+    # Issue #44 (FR-22): major palaces must be discoverable under 'palace'
+    by_osm = {(p["osm_type"], int(p["osm_id"])): p for p in active_places}
+    dolmabahce = by_osm[("way", 24826707)]
+    assert dolmabahce["category_code"] == "palace"
+    assert set(dolmabahce["extra_categories"]) == {"museum", "park"}
+
+    beylerbeyi = by_osm[("way", 61736367)]
+    assert beylerbeyi["category_code"] == "palace"
+    assert beylerbeyi["extra_categories"] == ["museum"]
+
+    yildiz = by_osm[("node", 4477143891)]
+    assert yildiz["category_code"] == "palace"
+    assert yildiz["extra_categories"] == ["attraction"]
+
+    tekfur = by_osm[("relation", 21597522)]
+    assert tekfur["category_code"] == "museum"
+    assert set(tekfur["extra_categories"]) == {"historic", "palace"}

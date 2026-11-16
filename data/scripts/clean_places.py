@@ -105,6 +105,30 @@ _WIKIDATA_OVERRIDES: dict[tuple[str, int], dict[str, Any]] = {
     },
 }
 
+# Known OSM category omissions identified in Issue #44 (FR-22):
+# - way/24826707 ("Dolmabahçe Sarayı") is tagged only `leisure=park` in OSM.
+# - way/61736367 ("Beylerbeyi Sarayı") is tagged only `tourism=museum` in OSM.
+# - node/4477143891 ("Yıldız Sarayı") is tagged only `tourism=attraction` in OSM.
+# - relation/21597522 ("Tekfur Sarayı Müzesi") is a Byzantine palace museum missing `palace`.
+_CATEGORY_OVERRIDES: dict[tuple[str, int], dict[str, Any]] = {
+    ("way", 24826707): {
+        "category_code": "palace",
+        "extra_categories": ["museum", "park"],
+    },
+    ("way", 61736367): {
+        "category_code": "palace",
+        "extra_categories": ["museum"],
+    },
+    ("node", 4477143891): {
+        "category_code": "palace",
+        "extra_categories": ["attraction"],
+    },
+    ("relation", 21597522): {
+        "category_code": "museum",
+        "extra_categories": ["historic", "palace"],
+    },
+}
+
 _ISTANBUL_BOUNDARY_PATH = Path(__file__).resolve().parent / "istanbul_boundary.json"
 _ISTANBUL_POLYGON: list[tuple[float, float]] | None = None
 
@@ -496,6 +520,10 @@ def clean_places_dataset(raw_places: list[dict[str, Any]]) -> list[dict[str, Any
         key = (str(rec.get("osm_type", "")), int(rec.get("osm_id", 0)))
         if key in _WIKIDATA_OVERRIDES:
             rec.update(_WIKIDATA_OVERRIDES[key])
+        if key in _CATEGORY_OVERRIDES:
+            override = _CATEGORY_OVERRIDES[key]
+            rec["category_code"] = override["category_code"]
+            rec["extra_categories"] = list(override.get("extra_categories", []))
         filtered.append(rec)
 
     # 1. Deduplicate shared Wikidata Q-IDs first so canonical records inherit missing tags
