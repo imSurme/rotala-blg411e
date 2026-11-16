@@ -352,10 +352,12 @@ WHERE r.id = :route_id
 """
 
 ROUTE_INTERESTS_SQL = """
-SELECT category_code
-FROM route_interests
-WHERE route_id = :route_id
-ORDER BY category_code
+SELECT ri.category_code
+FROM route_interests ri
+JOIN routes r ON r.id = ri.route_id
+WHERE ri.route_id = :route_id
+  AND r.user_id = :user_id
+ORDER BY ri.category_code
 """
 
 
@@ -732,7 +734,12 @@ def select_candidates_for_route(
         raise ValueError(f"Route {route_id} not found")
 
     interests = list(
-        session.execute(text(ROUTE_INTERESTS_SQL), {"route_id": route_id}).scalars().all()
+        session.execute(
+            text(ROUTE_INTERESTS_SQL),
+            {"route_id": route_id, "user_id": user_id},
+        )
+        .scalars()
+        .all()
     )
     if not interests:
         raise ValueError(f"Route {route_id} has no configured route_interests")
