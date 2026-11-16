@@ -27,6 +27,10 @@ def normalize_database_url(url: str) -> str:
     return url
 
 
+# A lira amount from the environment: exact decimal, never negative (NFR-28).
+Money = Annotated[Decimal, Field(ge=0, max_digits=10, decimal_places=2)]
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
@@ -48,9 +52,22 @@ class Settings(BaseSettings):
     ors_base_url: str = "https://api.heigit.org/openrouteservice"
     # Sources x destinations per matrix request; larger requests are split (Q-26).
     ors_matrix_max_elements: int = Field(default=3500, gt=0)
+    # Seconds ORS may stay silent (connect or each read) before we give up (NFR-01, #25).
+    ors_timeout_seconds: float = Field(default=5.0, gt=0)
     # EUR/TRY exchange rate for converting EUR entry fees into TRY (BR-01, NFR-28,
     # DatabaseSchema.md §3.1).
     eur_try_rate: Decimal = Field(default=Decimal("38.00"), gt=0)
+    # Day plan amounts per person in lira (BR-11, decided by the PO on 6 Nov, Q-17): settings, so
+    # they can change before the demo without a release.
+    lunch_try_economy: Money = Decimal("350.00")
+    dinner_try_economy: Money = Decimal("500.00")
+    transport_try_economy: Money = Decimal("200.00")
+    lunch_try_mid_range: Money = Decimal("800.00")
+    dinner_try_mid_range: Money = Decimal("1200.00")
+    transport_try_mid_range: Money = Decimal("500.00")
+    lunch_try_high: Money = Decimal("1800.00")
+    dinner_try_high: Money = Decimal("3000.00")
+    transport_try_high: Money = Decimal("1000.00")
 
     @field_validator("database_url")
     @classmethod
@@ -97,6 +114,22 @@ class Settings(BaseSettings):
         if self.jwt_secret_key is None:  # pragma: no cover - the validator above always sets it
             raise RuntimeError("settings were not validated")
         return self.jwt_secret_key.get_secret_value()
+
+
+class AdminSetupSettings(BaseSettings):
+    """Read only by the administrator setup command (BR-08, `backend/manage.py`), never by the
+    API, so the API process never holds an administrator password.
+    """
+
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    admin_email: str | None = None
+    admin_password: SecretStr | None = None
+
+    @field_validator("admin_email", "admin_password", mode="before")
+    @classmethod
+    def _empty_is_unset(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
 
 
 @lru_cache

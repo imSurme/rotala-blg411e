@@ -1,4 +1,4 @@
-"""Request and response bodies of register and login (WBS-2.2, API contract in #22).
+"""Request and response bodies of register, login and account deletion (WBS-2.2, contract in #22).
 
 Unknown fields are rejected (FR-09, NFR-12). Registration checks the address rule and the
 password rules (FR-10, NFR-08, NFR-09); login checks only types and lengths, so that every wrong
@@ -68,3 +68,11 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: Literal["bearer"] = "bearer"  # noqa: S105 - a token type, not a secret
     expires_in: int = Field(description="Seconds until the token expires (FR-11)", examples=[3600])
+
+
+class AccountDeletionRequest(BaseModel):
+    """The password that confirms the deletion of the caller's account (FR-17)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    password: str = Field(min_length=1, max_length=MAX_PASSWORD_LENGTH)
