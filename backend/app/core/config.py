@@ -113,6 +113,22 @@ class Settings(BaseSettings):
         return self.jwt_secret_key.get_secret_value()
 
 
+class AdminSetupSettings(BaseSettings):
+    """Read only by the administrator setup command (BR-08, `backend/manage.py`), never by the
+    API, so the API process never holds an administrator password.
+    """
+
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    admin_email: str | None = None
+    admin_password: SecretStr | None = None
+
+    @field_validator("admin_email", "admin_password", mode="before")
+    @classmethod
+    def _empty_is_unset(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
+
+
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
