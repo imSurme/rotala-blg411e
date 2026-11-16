@@ -1,6 +1,6 @@
 """Collect Istanbul place data from OpenStreetMap (Overpass API) and Wikidata SPARQL.
 
-Implements T-01 (WBS-1.1, D-01, FR-01, FR-02) and rate-limit/caching
+Implements T-01 (WBS-1.1, D-01, FR-01, FR-02, FR-06) and rate-limit/caching
 mitigation for R-08.
 """
 
@@ -10,7 +10,7 @@ import argparse
 import json
 import re
 import time
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -442,13 +442,16 @@ class OverpassCollector:
         self.user_agent = user_agent
         self._client = client
         self._sleep = sleep_fn
+        self.last_used_cache: bool = False
 
     def collect(self, *, use_cache: bool = True) -> list[RawOsmPlace]:
         """Return parsed OSM places from cache (if enabled and present) or live Overpass API."""
         if use_cache and self.cache_path.exists():
+            self.last_used_cache = True
             raw_payload = json.loads(self.cache_path.read_text(encoding="utf-8"))
             return parse_overpass_response(raw_payload, bbox=self.bbox)
 
+        self.last_used_cache = False
         raw_payload = self._fetch_overpass_payload()
         self.cache_path.parent.mkdir(parents=True, exist_ok=True)
         self.cache_path.write_text(
@@ -617,6 +620,7 @@ class WikidataCollector:
         self.user_agent = user_agent
         self._client = client
         self._sleep = sleep_fn
+        self.last_used_cache: bool = False
 
     def collect(
         self,
@@ -625,6 +629,7 @@ class WikidataCollector:
         use_cache: bool = True,
     ) -> dict[str, WikidataEntity]:
         """Fetch `WikidataEntity` mappings for the given Q-IDs, using cache when available."""
+        self.last_used_cache = False
         unique_ids = sorted(
             {qid for qid in (normalize_wikidata_id(x) for x in wikidata_ids) if qid is not None}
         )
@@ -643,7 +648,11 @@ class WikidataCollector:
 
         missing_ids = [qid for qid in unique_ids if qid not in cached]
         if not missing_ids and use_cache:
+            self.last_used_cache = True
             return {qid: cached[qid] for qid in unique_ids if qid in cached}
+
+        if use_cache and any(qid in cached for qid in unique_ids):
+            self.last_used_cache = True
 
         ids_to_fetch = missing_ids if use_cache else unique_ids
         fetched = self._fetch_batches(ids_to_fetch)
@@ -742,22 +751,32 @@ def compute_osm_tag_completeness(tags: Mapping[str, str]) -> float:
 
 
 class CategoryCoverage(BaseModel):
-    """Per-category coverage metrics for collected Istanbul places (Issue #8 AC)."""
+    """Per-category coverage metrics and completeness status (Issue #8, #34, FR-06)."""
 
     category_code: str
     place_count: int = Field(ge=0)
     with_opening_hours: int = Field(ge=0)
     with_fee_info: int = Field(ge=0)
     with_wikidata_id: int = Field(ge=0)
+    is_complete: bool = True
+    used_cached_files: bool = False
+    status_note: str | None = None
 
 
 def build_coverage_report(
     records: Sequence[CollectedPlaceRecord],
+    *,
+    used_cached_files: bool = False,
+    failed_categories: Collection[str] = (),
 ) -> list[CategoryCoverage]:
-    """Compute per-category counts for total places, opening hours, fee info, and Wikidata ID.
+    """Compute per-category counts and FR-06 completeness status.
 
-    Implements T-01 (WBS-1.1, Issue #8).
+    A category is marked `is_complete = False` if its collection failed, if cached raw files
+    were used (`FR-06`, `UC-09` A1), or if 0 places were collected for that category (`FR-02`).
+
+    Implements T-01 (WBS-1.1, WBS-1.2, FR-02, FR-06, Issue #8, Issue #34).
     """
+    failed_set = {str(c) for c in failed_categories if c}
     by_category: dict[str, list[CollectedPlaceRecord]] = {cat: [] for cat in _CATEGORY_PRIORITY}
     for rec in records:
         by_category.setdefault(rec.category_code, []).append(rec)
@@ -765,6 +784,15 @@ def build_coverage_report(
     report: list[CategoryCoverage] = []
     for cat in _CATEGORY_PRIORITY:
         items = by_category.get(cat, [])
+        reasons: list[str] = []
+        if cat in failed_set:
+            reasons.append("collection failed")
+        if used_cached_files:
+            reasons.append("used cached raw files")
+        if len(items) == 0:
+            reasons.append("0 places collected")
+
+        is_complete = len(reasons) == 0
         report.append(
             CategoryCoverage(
                 category_code=cat,
@@ -772,34 +800,48 @@ def build_coverage_report(
                 with_opening_hours=sum(1 for p in items if p.opening_hours_raw is not None),
                 with_fee_info=sum(1 for p in items if p.fee_raw is not None),
                 with_wikidata_id=sum(1 for p in items if p.wikidata_id is not None),
+                is_complete=is_complete,
+                used_cached_files=used_cached_files,
+                status_note="; ".join(reasons) if reasons else None,
             )
         )
     return report
 
 
 def format_coverage_report(report: Sequence[CategoryCoverage]) -> str:
-    """Format the per-category coverage report as an aligned Markdown table."""
+    """Format the per-category coverage report and FR-06 completeness status as Markdown."""
     lines = [
-        "| Category | Places | Opening Hours | Fee Info | Wikidata ID |",
-        "|---|---:|---:|---:|---:|",
+        "| Category | Places | Opening Hours | Fee Info | Wikidata ID | Status |",
+        "|---|---:|---:|---:|---:|---|",
     ]
     total_places = 0
     total_hours = 0
     total_fees = 0
     total_wikidata = 0
+    incomplete_cats: list[str] = []
     for row in report:
         total_places += row.place_count
         total_hours += row.with_opening_hours
         total_fees += row.with_fee_info
         total_wikidata += row.with_wikidata_id
+        if row.is_complete:
+            status_str = "complete"
+        else:
+            incomplete_cats.append(row.category_code)
+            status_str = f"incomplete ({row.status_note})" if row.status_note else "incomplete"
         lines.append(
             f"| `{row.category_code}` | {row.place_count} | "
-            f"{row.with_opening_hours} | {row.with_fee_info} | {row.with_wikidata_id} |"
+            f"{row.with_opening_hours} | {row.with_fee_info} | {row.with_wikidata_id} | "
+            f"{status_str} |"
         )
     lines.append(
         f"| **Total** | **{total_places}** | "
-        f"**{total_hours}** | **{total_fees}** | **{total_wikidata}** |"
+        f"**{total_hours}** | **{total_fees}** | **{total_wikidata}** | "
+        f"**{'complete' if not incomplete_cats else 'incomplete'}** |"
     )
+    if incomplete_cats:
+        joined = ", ".join(incomplete_cats)
+        lines.append(f"\nIncomplete categories (no deactivation per FR-06): {joined}")
     return "\n".join(lines)
 
 
@@ -849,6 +891,16 @@ def merge_osm_and_wikidata(
     return merged
 
 
+def _find_latest_cached_file(output_dir: Path, prefix: str) -> Path | None:
+    """Return the most recent cached JSON file matching `<prefix>*.json` in `output_dir`."""
+    candidates = sorted(
+        (p for p in output_dir.glob(f"{prefix}*.json") if p.is_file()),
+        key=lambda p: p.name,
+        reverse=True,
+    )
+    return candidates[0] if candidates else None
+
+
 def collect_istanbul_places(
     output_dir: Path,
     *,
@@ -864,9 +916,9 @@ def collect_istanbul_places(
     - `<output_dir>/overpass_places_<YYYY-MM-DD>.json`: dated raw Overpass API response cache
     - `<output_dir>/wikidata_entities_<YYYY-MM-DD>.json`: dated cached Wikidata entity dictionary
     - `<output_dir>/collected_places.json`: merged `CollectedPlaceRecord` list for WBS-1.2
-    - `<output_dir>/coverage_report.json`: per-category coverage breakdown
+    - `<output_dir>/coverage_report.json`: per-category coverage breakdown and FR-06 status
 
-    Implements T-01 (WBS-1.1, D-01, R-08).
+    Implements T-01 (WBS-1.1, D-01, FR-02, FR-06, UC-09 A1, R-08).
     """
     output_dir.mkdir(parents=True, exist_ok=True)
     date_str = (collection_date or datetime.now(UTC).date()).isoformat()
@@ -874,6 +926,7 @@ def collect_istanbul_places(
     wikidata_cache = output_dir / f"wikidata_entities_{date_str}.json"
     combined_output = output_dir / "collected_places.json"
     report_output = output_dir / "coverage_report.json"
+    used_cached_fallback = False
 
     print("[1/3] Collecting Istanbul OSM places via Overpass...", flush=True)
     overpass_collector = OverpassCollector(
@@ -881,7 +934,16 @@ def collect_istanbul_places(
         client=client,
         sleep_fn=sleep_fn,
     )
-    osm_places = overpass_collector.collect(use_cache=use_cache)
+    try:
+        osm_places = overpass_collector.collect(use_cache=use_cache)
+    except CollectionError:
+        fallback_op = _find_latest_cached_file(output_dir, "overpass_places")
+        if fallback_op is None:
+            raise
+        print(f"  -> Overpass failed; falling back to cached {fallback_op} (UC-09 A1)", flush=True)
+        used_cached_fallback = True
+        raw_payload = json.loads(fallback_op.read_text(encoding="utf-8"))
+        osm_places = parse_overpass_response(raw_payload, bbox=overpass_collector.bbox)
     print(f"      Parsed {len(osm_places)} OSM places inside Istanbul bounding box.", flush=True)
 
     qids = [p.wikidata_id for p in osm_places if p.wikidata_id is not None]
@@ -892,7 +954,24 @@ def collect_istanbul_places(
         client=client,
         sleep_fn=sleep_fn,
     )
-    wikidata_map = wikidata_collector.collect(qids, use_cache=use_cache)
+    try:
+        wikidata_map = wikidata_collector.collect(qids, use_cache=use_cache)
+    except CollectionError:
+        fallback_wd = _find_latest_cached_file(output_dir, "wikidata_entities")
+        if fallback_wd is None:
+            raise
+        print(f"  -> Wikidata failed; falling back to cached {fallback_wd} (UC-09 A1)", flush=True)
+        used_cached_fallback = True
+        raw_wd = json.loads(fallback_wd.read_text(encoding="utf-8"))
+        wikidata_map = (
+            {
+                qid: WikidataEntity.model_validate(data)
+                for qid, data in raw_wd.items()
+                if isinstance(data, Mapping)
+            }
+            if isinstance(raw_wd, Mapping)
+            else {}
+        )
 
     print("[3/3] Merging OSM and Wikidata records...", flush=True)
     records = merge_osm_and_wikidata(osm_places, wikidata_map)
@@ -901,7 +980,12 @@ def collect_istanbul_places(
         encoding="utf-8",
     )
 
-    coverage = build_coverage_report(records)
+    used_cached_files = (
+        used_cached_fallback
+        or overpass_collector.last_used_cache
+        or wikidata_collector.last_used_cache
+    )
+    coverage = build_coverage_report(records, used_cached_files=used_cached_files)
     report_output.write_text(
         json.dumps([row.model_dump() for row in coverage], ensure_ascii=False, indent=2),
         encoding="utf-8",
