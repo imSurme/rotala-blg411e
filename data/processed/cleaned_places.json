@@ -1830,7 +1830,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "default",
+    "fee_status": "unknown",
     "fees": []
   },
   {
@@ -5480,7 +5480,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "default",
+    "fee_status": "unknown",
     "fees": []
   },
   {
@@ -7388,7 +7388,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "default",
+    "fee_status": "unknown",
     "fees": []
   },
   {
@@ -12548,7 +12548,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "default",
+    "fee_status": "unknown",
     "fees": []
   },
   {
@@ -13200,7 +13200,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "default",
+    "fee_status": "unknown",
     "fees": []
   },
   {
@@ -20779,7 +20779,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "default",
+    "fee_status": "unknown",
     "fees": []
   },
   {
@@ -21584,10 +21584,10 @@
     "name": "Aya İrini Kilisesi",
     "name_en": "Hagia Irene",
     "description": "Byzantine church building in Istanbul, Turkey now a hall and museum",
-    "category_code": "place_of_worship",
+    "category_code": "museum",
     "extra_categories": [
       "historic",
-      "museum"
+      "place_of_worship"
     ],
     "lat": 41.0098292,
     "lon": 28.9809477,
@@ -21603,16 +21603,8 @@
     "hours_status": "default",
     "opening_hours_intervals": [
       {
-        "weekday": 0,
-        "opens_minute": 540,
-        "closes_minute": 1020,
-        "last_entry_minute": null,
-        "valid_from": null,
-        "valid_to": null
-      },
-      {
         "weekday": 1,
-        "opens_minute": 540,
+        "opens_minute": 600,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -21620,7 +21612,7 @@
       },
       {
         "weekday": 2,
-        "opens_minute": 540,
+        "opens_minute": 600,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -21628,7 +21620,7 @@
       },
       {
         "weekday": 3,
-        "opens_minute": 540,
+        "opens_minute": 600,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -21636,7 +21628,7 @@
       },
       {
         "weekday": 4,
-        "opens_minute": 540,
+        "opens_minute": 600,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -21644,7 +21636,7 @@
       },
       {
         "weekday": 5,
-        "opens_minute": 540,
+        "opens_minute": 600,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -21652,14 +21644,14 @@
       },
       {
         "weekday": 6,
-        "opens_minute": 540,
+        "opens_minute": 600,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "default",
+    "fee_status": "unknown",
     "fees": []
   },
   {
@@ -22643,7 +22635,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "default",
+    "fee_status": "unknown",
     "fees": []
   },
   {
@@ -28493,7 +28485,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "default",
+    "fee_status": "unknown",
     "fees": []
   },
   {
@@ -63376,7 +63368,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "default",
+    "fee_status": "unknown",
     "fees": []
   },
   {
@@ -77956,7 +77948,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "default",
+    "fee_status": "unknown",
     "fees": []
   },
   {
