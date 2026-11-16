@@ -14,6 +14,7 @@ recorded in the spec.
 
 | ID | Task | Question | Options we see | Asked by → answers | Answer |
 |---|---|---|---|---|---|
+| Q-33 | WBS-14.1 (museum card, optional), FR-70 | Customer Meeting 1 (R5) asked for a museum card comparison against single-ticket totals. To keep arithmetic deterministic and unit-testable, may the validation layer compute the price comparison (sum of single tickets vs. museum card price for the visitor type) while the LLM only words the explanation (FR-70)? | (a) Validation layer computes the comparison and savings, LLM words the explanation (FR-70 proposal, used until answered); (b) LLM computes both | İbrahim (#19, #18) → TA | |
 | Q-38 | WBS-4.2 (candidates), FR-31/FR-32 | The Princes' Islands have 14 active places (#17's data); there are no cars and the crossing is a ferry. ORS cannot route those pairs, so they are asked again on every call (quota) and the fallback plans a 25 km/h drive across the sea. How are they handled? | (a) leave the islands out of the candidates for the MVP, (b) keep them, but only on a day of their own | Celil (review of #16) → İbrahim, Deniz | |
 | Q-48 | WBS-2.2 (administrator), FR-65 | How does an administrator find the places they deactivated, now that the place search shows only active places? | (a) `GET /api/v1/admin/places?deactivated=true` (proposal in #23, used until answered); (b) another way the PO prefers | Celil (#23) → İbrahim (PO) | |
 
