@@ -385,7 +385,9 @@ def test_processed_cleaned_places_artifact_complies_with_all_schema_constraints(
     # Issue #40 (FR-04, FR-35): Dolmabahçe and paid viewpoints/parks/monuments must not be 0 TL free
     assert CATEGORY_DEFAULTS[dolmabahce["category_code"]]["default_fee_try"] is None
     assert dolmabahce["fee_status"] != "default"
-    assert all(f["amount"] > 0 for f in dolmabahce["fees"])
+    assert dolmabahce["fee_status"] == "unknown" or (
+        len(dolmabahce["fees"]) > 0 and all(f["amount"] > 0 for f in dolmabahce["fees"])
+    )
 
     aya_irini = by_osm[("relation", 4742554)]
     assert aya_irini["category_code"] == "museum"
