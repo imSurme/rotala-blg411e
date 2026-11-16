@@ -349,7 +349,10 @@ def test_the_default_host_is_heigit_not_the_retired_openrouteservice_host() -> N
     assert OrsClient(api_key=API_KEY).base_url == "https://api.heigit.org/openrouteservice"
 
 
-def test_no_client_without_an_api_key() -> None:
+def test_no_client_without_an_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    # litellm loads a local .env into os.environ when it is imported (test collection), so a
+    # developer's real key would otherwise reach this test.
+    monkeypatch.delenv("ORS_API_KEY", raising=False)
     assert ors_client_from_settings(Settings(_env_file=None)) is None
 
 
