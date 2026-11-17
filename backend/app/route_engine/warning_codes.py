@@ -18,6 +18,8 @@ Each code, where it applies (a stop, a day or the route) and what it means:
 - `BUDGET_BELOW_ESTIMATES` (route): The budget is below the meal and transport estimates (FR-40)
 - `TRAVEL_ESTIMATED` (stop): The leg to this stop is a straight-line estimate (FR-32, Q-09b)
 - `MEAL_OUTSIDE_WINDOW` (stop): The meal break cannot start inside its window (FR-37)
+- `DAY_DOES_NOT_FIT` (day): The day's visits, legs and meals end after the last minute a route can
+  hold (48:00), so no timeline is built and the day must be repaired (FR-36, FR-39)
 """
 
 PLACE_CLOSED = "PLACE_CLOSED"
@@ -31,3 +33,4 @@ BUDGET_EXCEEDED = "BUDGET_EXCEEDED"
 BUDGET_BELOW_ESTIMATES = "BUDGET_BELOW_ESTIMATES"
 TRAVEL_ESTIMATED = "TRAVEL_ESTIMATED"
 MEAL_OUTSIDE_WINDOW = "MEAL_OUTSIDE_WINDOW"
+DAY_DOES_NOT_FIT = "DAY_DOES_NOT_FIT"

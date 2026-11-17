@@ -12,17 +12,21 @@ route twice never adds meals (FR-37).
   `TRAVEL_ESTIMATED` (FR-32).
 - **Meal breaks (FR-37):** 60 minutes each, costing the budget level's estimate. Lunch goes at the
   first point of the day, between two visits or after the last, that is at 12:00 or later; dinner
-  likewise from 18:00. A meal break has no place, so the leg after it starts at the last visit
-  (BR-04). A meal that can only start after the latest start of its window (14:00 / 20:00) gets
-  `MEAL_OUTSIDE_WINDOW`; reordering or repairing such a day is WBS-5.3's job.
+  likewise from 18:00. A wait for an opening also holds a meal that can start in its window,
+  as long as the visit after it is still open. A meal break has no place, so the leg after it
+  starts at the last visit (BR-04). A meal that can only start after the latest start of its
+  window (14:00 / 20:00) gets `MEAL_OUTSIDE_WINDOW`; reordering or repairing such a day is
+  WBS-5.3's job.
 
-The day window's end and the daily load are checked in WBS-5.2d.
+A day that ends after 48:00 (`MAX_MINUTE`) gives no route and `DAY_DOES_NOT_FIT` (FR-36,
+FR-39). The day window's end and the daily load are checked in WBS-5.2d.
 """
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -30,9 +34,13 @@ from sqlalchemy.orm import Session
 from app.models import Category, Place
 from app.route_engine.costs import DayPlanCosts
 from app.route_engine.distance import Mode, TravelEstimate
-from app.route_engine.hours import PlaceHours, earliest_open_start
-from app.route_engine.warning_codes import MEAL_OUTSIDE_WINDOW, TRAVEL_ESTIMATED
-from app.schemas.route import Route, RouteDay, RouteStop, RouteWarning
+from app.route_engine.hours import PlaceHours, classify_visit, earliest_open_start
+from app.route_engine.warning_codes import (
+    DAY_DOES_NOT_FIT,
+    MEAL_OUTSIDE_WINDOW,
+    TRAVEL_ESTIMATED,
+)
+from app.schemas.route import MAX_MINUTE, Route, RouteDay, RouteStop, RouteWarning
 
 # BR-11 (PO, 6 Nov, Q-19 to Q-21).
 DAY_START_MINUTE = 9 * 60
@@ -79,16 +87,16 @@ def choose_leg(
     return "driving", driving
 
 
-def _meal(window: MealWindow, position: int, start: int, plan: DayPlanCosts) -> RouteStop:
+def _meal(window: MealWindow, position: int, start: int, plan: DayPlanCosts) -> dict[str, Any]:
     cost: Decimal = plan.lunch_try if window is LUNCH else plan.dinner_try
-    return RouteStop(
-        position=position,
-        kind="meal",
-        label=window.label,
-        arrival_minute=start,
-        departure_minute=start + MEAL_MINUTES,
-        cost_try=cost,
-    )
+    return {
+        "position": position,
+        "kind": "meal",
+        "label": window.label,
+        "arrival_minute": start,
+        "departure_minute": start + MEAL_MINUTES,
+        "cost_try": cost,
+    }
 
 
 def _build_day(
@@ -101,25 +109,33 @@ def _build_day(
     hours: Mapping[int, PlaceHours],
     plan: DayPlanCosts,
     limit: int,
-) -> tuple[RouteDay, list[RouteWarning], int]:
+) -> tuple[RouteDay | None, list[RouteWarning], int]:
+    """One day's stops, warnings and travel minutes; no day when it ends after `MAX_MINUTE`.
+
+    The stops are planned as plain values first and only made `RouteStop`s when the whole day
+    fits, so a day that is too long is reported (`DAY_DOES_NOT_FIT`) instead of failing validation.
+    """
     if not visits:
         raise ValueError(f"day {day_number} has no visit; every day needs at least one (BR-04)")
-    stops: list[RouteStop] = []
+    stops: list[dict[str, Any]] = []
     warnings: list[RouteWarning] = []
     meals = [LUNCH, DINNER]
     now = DAY_START_MINUTE
     travel_total = 0
 
-    def place_meals_due() -> None:
+    def add_meal(start: int) -> None:
         nonlocal now
+        window = meals.pop(0)
+        stops.append(_meal(window, len(stops) + 1, start, plan))
+        if start > window.latest_start:
+            warnings.append(
+                RouteWarning(code=MEAL_OUTSIDE_WINDOW, day=day_number, position=len(stops))
+            )
+        now = start + MEAL_MINUTES
+
+    def place_meals_due() -> None:
         while meals and now >= meals[0].earliest_start:
-            window = meals.pop(0)
-            stops.append(_meal(window, len(stops) + 1, now, plan))
-            if now > window.latest_start:
-                warnings.append(
-                    RouteWarning(code=MEAL_OUTSIDE_WINDOW, day=day_number, position=len(stops))
-                )
-            now += MEAL_MINUTES
+            add_meal(now)
 
     previous: int | None = None
     for place_id in visits:
@@ -139,18 +155,34 @@ def _build_day(
             leg_minutes, estimated = leg.minutes, leg.estimated
             travel_total += leg.minutes
 
+        place = hours[place_id]
         duration = visit_minutes[place_id]
-        arrival = earliest_open_start(hours[place_id], day, now + (leg_minutes or 0), duration)
+        leg_time = leg_minutes or 0
+        arrival = earliest_open_start(place, day, now + leg_time, duration)
+        # A wait for the opening can hold a meal that starts in its window, if the visit is still
+        # open after it (review of #46, FR-37). The leg then starts after the meal (BR-04). A meal
+        # still missing here has not reached its window yet (`place_meals_due`), so it starts at
+        # the window's earliest start.
+        while meals and arrival > now + leg_time:
+            start = meals[0].earliest_start
+            if start >= arrival:
+                break
+            later = earliest_open_start(place, day, start + MEAL_MINUTES + leg_time, duration)
+            if classify_visit(place, day, later, later + duration) != "open":
+                break
+            add_meal(start)
+            arrival = later
+
         stops.append(
-            RouteStop(
-                position=len(stops) + 1,
-                kind="visit",
-                place_id=place_id,
-                arrival_minute=arrival,
-                departure_minute=arrival + duration,
-                travel_minutes_from_previous=leg_minutes,
-                travel_mode=mode,
-            )
+            {
+                "position": len(stops) + 1,
+                "kind": "visit",
+                "place_id": place_id,
+                "arrival_minute": arrival,
+                "departure_minute": arrival + duration,
+                "travel_minutes_from_previous": leg_minutes,
+                "travel_mode": mode,
+            }
         )
         if estimated:
             warnings.append(
@@ -164,7 +196,10 @@ def _build_day(
         now = max(now, window.earliest_start)
         place_meals_due()
 
-    return RouteDay(day_number=day_number, stops=stops), warnings, travel_total
+    if any(stop["departure_minute"] > MAX_MINUTE for stop in stops):
+        return None, [RouteWarning(code=DAY_DOES_NOT_FIT, day=day_number)], travel_total
+    route_day = RouteDay(day_number=day_number, stops=[RouteStop(**stop) for stop in stops])
+    return route_day, warnings, travel_total
 
 
 def build_timeline(
@@ -176,15 +211,20 @@ def build_timeline(
     hours: Mapping[int, PlaceHours],
     plan: DayPlanCosts,
     max_walking_minutes: int | None = None,
-) -> tuple[Route, list[RouteWarning]]:
+) -> tuple[Route | None, list[RouteWarning]]:
     """Times, legs and meal breaks for the visits of each day. Implements FR-30, FR-33, FR-37.
 
     Day 1 is `start_date`. The returned route's `total_cost_try` is 0 until `check_costs` prices
     it; `total_travel_minutes` is the sum of all legs. Warnings are in route order.
+
+    A day whose stops end after `MAX_MINUTE` (48:00) cannot be a `Route` (FR-36). Then the route
+    is None and the warnings are one `DAY_DOES_NOT_FIT` per such day, for the repair (FR-39,
+    WBS-5.3); times are never clamped and visits never shortened or dropped here.
     """
     limit = walking_limit(max_walking_minutes)
     days: list[RouteDay] = []
     warnings: list[RouteWarning] = []
+    too_long: list[RouteWarning] = []
     travel_total = 0
     for index, visits in enumerate(visits_by_day):
         day, day_warnings, minutes = _build_day(
@@ -197,9 +237,14 @@ def build_timeline(
             plan=plan,
             limit=limit,
         )
-        days.append(day)
-        warnings += day_warnings
+        if day is None:
+            too_long += day_warnings
+        else:
+            days.append(day)
+            warnings += day_warnings
         travel_total += minutes
+    if too_long:
+        return None, too_long
     route = Route(days=days, total_cost_try=Decimal("0.00"), total_travel_minutes=travel_total)
     return route, warnings
 
