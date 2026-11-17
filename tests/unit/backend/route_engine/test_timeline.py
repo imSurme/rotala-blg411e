@@ -19,7 +19,11 @@ from app.route_engine.timeline import (
     choose_leg,
     walking_limit,
 )
-from app.route_engine.warning_codes import MEAL_OUTSIDE_WINDOW, TRAVEL_ESTIMATED
+from app.route_engine.warning_codes import (
+    DAY_DOES_NOT_FIT,
+    MEAL_OUTSIDE_WINDOW,
+    TRAVEL_ESTIMATED,
+)
 from app.schemas.route import Route, RouteStop, RouteWarning
 
 SATURDAY = date(2026, 12, 26)
@@ -289,6 +293,64 @@ def test_a_meal_that_cannot_start_in_its_window_gets_a_warning() -> None:
     assert codes(warnings) == [(MEAL_OUTSIDE_WINDOW, 1, lunch.position)]
 
 
+def wait_for(second: PlaceHours, second_minutes: int) -> tuple[Route, list[RouteWarning]]:
+    """Visit 1 09:00-10:00, a 10-minute walk, then visit 2 with the given hours."""
+    return build_timeline(
+        [[1, 2]],
+        start_date=SATURDAY,
+        visit_minutes={1: 60, 2: second_minutes},
+        travel=symmetric({(1, 2): 10}, {(1, 2): 5}),
+        hours={1: ALWAYS_OPEN, 2: second},
+        plan=PLAN,
+    )
+
+
+def test_lunch_uses_the_wait_for_an_opening() -> None:
+    # Review of #46: visit 2 opens at 14:00; lunch 12:00-13:00 fits in the wait (FR-37).
+    route, warnings = wait_for(museum(840, 1020), 60)
+    assert stops_of(route) == [
+        ("visit", 1, 540, 600, None, None),
+        ("meal", None, 720, 780, None, None),
+        ("visit", 2, 840, 900, 10, "walking"),  # the leg starts after the meal (BR-04)
+        ("meal", None, 1080, 1140, None, None),
+    ]
+    assert warnings == []
+
+
+def test_both_meals_use_a_long_wait() -> None:
+    # Review of #46: visit 2 opens at 20:00; lunch and dinner both fit in the wait.
+    route, warnings = wait_for(museum(1200, 1380), 60)
+    assert stops_of(route) == [
+        ("visit", 1, 540, 600, None, None),
+        ("meal", None, 720, 780, None, None),
+        ("meal", None, 1080, 1140, None, None),
+        ("visit", 2, 1200, 1260, 10, "walking"),
+    ]
+    assert warnings == []
+
+
+def test_a_wait_that_ends_inside_the_lunch_window_still_takes_lunch() -> None:
+    # Visit 2 opens 12:30 and lasts 3 hours: lunch after it would start at 15:30, outside its
+    # window. Lunch at 12:00 in the wait moves visit 2 to 13:10, still open.
+    route, warnings = wait_for(museum(750, 1020), 180)
+    assert stops_of(route)[1:3] == [
+        ("meal", None, 720, 780, None, None),
+        ("visit", 2, 790, 970, 10, "walking"),
+    ]
+    assert warnings == []
+
+
+def test_a_meal_in_the_wait_never_makes_the_next_visit_closed() -> None:
+    # Visit 2 opens 13:00 with last entry 13:00: lunch at 12:00 would make it arrive at 13:10,
+    # after the last entry. So lunch follows visit 2 (14:00, still in its window).
+    route, warnings = wait_for(museum(780, 1020, 780), 60)
+    assert stops_of(route)[1:3] == [
+        ("visit", 2, 780, 840, 10, "walking"),
+        ("meal", None, 840, 900, None, None),
+    ]
+    assert warnings == []
+
+
 def test_a_day_always_gets_exactly_one_lunch_and_one_dinner() -> None:
     route, _ = three_visits({1: 60, 2: 60, 3: 60})
     assert [s.label for s in route.days[0].stops if s.kind == "meal"] == ["Lunch", "Dinner"]
@@ -318,3 +380,57 @@ def test_a_day_without_visits_is_rejected() -> None:
             hours={},
             plan=PLAN,
         )
+
+
+# --- A day that does not fit (review of #46; FR-36, FR-39) ----------------------------------
+
+
+def overloaded(
+    days: list[list[int]], minutes: dict[int, int]
+) -> tuple[Route | None, list[RouteWarning]]:
+    ids = sorted({p for day in days for p in day})
+    walking = {(a, b): walk(100) for a in ids for b in ids if a != b}
+    driving = {(a, b): drive(60) for a in ids for b in ids if a != b}
+    return build_timeline(
+        days,
+        start_date=SATURDAY,
+        visit_minutes=minutes,
+        travel=TravelTimes(walking, driving),
+        hours=dict.fromkeys(ids, ALWAYS_OPEN),
+        plan=PLAN,
+    )
+
+
+def test_a_day_past_the_last_minute_gives_no_route_and_a_day_warning() -> None:
+    # Review of #46: 13 visits of 120 minutes with 60-minute drives end at minute 2940 (> 2880).
+    visits = list(range(1, 14))
+    route, warnings = overloaded([visits], dict.fromkeys(visits, 120))
+    assert route is None
+    assert codes(warnings) == [(DAY_DOES_NOT_FIT, 1, None)]
+
+
+def test_only_the_days_that_do_not_fit_are_named() -> None:
+    visits = list(range(1, 14))
+    route, warnings = overloaded([[20], visits, [21]], dict.fromkeys([*visits, 20, 21], 120))
+    assert route is None
+    assert codes(warnings) == [(DAY_DOES_NOT_FIT, 2, None)]
+
+
+@pytest.mark.parametrize(("last_minutes", "fits"), [(1740, True), (1741, False)])
+def test_a_day_may_end_exactly_at_the_last_minute(last_minutes: int, fits: bool) -> None:
+    # 09:00-12:00, lunch, 13:00-18:00, dinner, then visit 3 from 19:00 ends at 2880 (or 2881).
+    route, warnings = build_timeline(
+        [[1, 2, 3]],
+        start_date=SATURDAY,
+        visit_minutes={1: 180, 2: 300, 3: last_minutes},
+        travel=symmetric({(1, 2): 0, (2, 3): 0}, {(1, 2): 0, (2, 3): 0}),
+        hours={1: ALWAYS_OPEN, 2: ALWAYS_OPEN, 3: ALWAYS_OPEN},
+        plan=PLAN,
+    )
+    if fits:
+        assert route is not None
+        assert route.days[0].stops[-1].departure_minute == 2880
+        assert warnings == []
+    else:
+        assert route is None
+        assert codes(warnings) == [(DAY_DOES_NOT_FIT, 1, None)]

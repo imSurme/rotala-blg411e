@@ -21,6 +21,8 @@ Each code, where it applies (a stop, a day or the route) and what it means:
 - `DAY_OVERLOADED` (day): The visits and travel of the day take longer than the daily load
   limit of the pace (FR-36)
 - `DAY_WINDOW_EXCEEDED` (stop): The first stop of the day that ends after 22:00 (FR-36)
+- `DAY_DOES_NOT_FIT` (day): The day's visits, legs and meals end after the last minute a route can
+  hold (48:00), so no timeline is built and the day must be repaired (FR-36, FR-39)
 """
 
 PLACE_CLOSED = "PLACE_CLOSED"
@@ -36,3 +38,4 @@ TRAVEL_ESTIMATED = "TRAVEL_ESTIMATED"
 MEAL_OUTSIDE_WINDOW = "MEAL_OUTSIDE_WINDOW"
 DAY_OVERLOADED = "DAY_OVERLOADED"
 DAY_WINDOW_EXCEEDED = "DAY_WINDOW_EXCEEDED"
+DAY_DOES_NOT_FIT = "DAY_DOES_NOT_FIT"
