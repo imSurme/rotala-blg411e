@@ -7,6 +7,7 @@ the OpenAPI document (`tests/unit/backend/auth/test_protected_endpoints.py`).
 """
 
 import ipaddress
+import logging
 import uuid
 from typing import Annotated
 
@@ -21,6 +22,8 @@ from app.auth.tokens import InvalidAccessTokenError, decode_access_token
 from app.core.config import Settings
 from app.db.session import get_db
 from app.models import Route, User
+
+logger = logging.getLogger(__name__)
 
 NOT_AUTHENTICATED = "Not authenticated"
 ROUTE_NOT_FOUND = "Route not found"
@@ -89,14 +92,22 @@ def client_ip(request: Request, settings: AppSettings) -> str:
     forge (`CLIENT_IP_HEADER`). `X-Forwarded-For` is never read: Render appends to it, so its
     first entry is whatever the caller sent. A missing value, or one that is not a single IP
     address, falls back to the address the server sees; the address is normalized, so one client
-    has one key.
+    has one key. Such a fallback is logged with the header's name but never its value (NFR-15),
+    so a wrong header or a proxy that stops sending it shows at once on staging.
     """
-    if settings.client_ip_header:
-        value = request.headers.get(settings.client_ip_header, "").strip()
-        try:
-            return ipaddress.ip_address(value).compressed
-        except ValueError:
-            pass
+    header = settings.client_ip_header
+    if header:
+        value = request.headers.get(header)
+        if value is None:
+            logger.warning("Client IP header %s is missing; using the connection address", header)
+        else:
+            try:
+                return ipaddress.ip_address(value.strip()).compressed
+            except ValueError:
+                logger.warning(
+                    "Client IP header %s is not one IP address; using the connection address",
+                    header,
+                )
     return request.client.host if request.client else "unknown"
 
 

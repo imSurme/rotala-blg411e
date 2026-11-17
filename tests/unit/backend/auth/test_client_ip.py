@@ -6,6 +6,8 @@ is read only when it is configured and holds one valid IP address; `X-Forwarded-
 because Render appends to it and its first entry is whatever the caller sent.
 """
 
+import logging
+
 import pytest
 from starlette.requests import Request
 
@@ -75,6 +77,57 @@ def test_a_missing_or_malformed_header_falls_back_to_the_address_the_server_sees
     headers: dict[str, str],
 ) -> None:
     assert client_ip(request_from(PROXY, headers), settings(HEADER)) == PROXY[0]
+
+
+def warnings_from_client_ip(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [
+        record.getMessage()
+        for record in caplog.records
+        if record.name == "app.api.deps" and record.levelno == logging.WARNING
+    ]
+
+
+def test_a_missing_configured_header_is_logged_by_name(caplog: pytest.LogCaptureFixture) -> None:
+    # On staging this shows at once that the chosen header is wrong or the proxy stopped sending
+    # it, instead of all clients silently sharing the proxy's address again (review of #48).
+    with caplog.at_level(logging.WARNING, logger="app.api.deps"):
+        client_ip(request_from(PROXY), settings(HEADER))
+
+    [message] = warnings_from_client_ip(caplog)
+    assert HEADER in message
+    assert "missing" in message
+
+
+@pytest.mark.parametrize("value", ["", "not-an-address", "198.51.100.23, 192.0.2.1", "999.1.1.1"])
+def test_a_malformed_configured_header_is_logged_without_its_value(
+    caplog: pytest.LogCaptureFixture, value: str
+) -> None:
+    # The value may be a client's address or whatever a caller sent, so it is never logged
+    # (NFR-15).
+    with caplog.at_level(logging.WARNING, logger="app.api.deps"):
+        client_ip(request_from(PROXY, {HEADER: value}), settings(HEADER))
+
+    [message] = warnings_from_client_ip(caplog)
+    assert HEADER in message
+    assert "not one IP address" in message
+    if value:
+        assert value not in caplog.text
+    assert PROXY[0] not in caplog.text
+
+
+def test_a_valid_header_logs_nothing(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.DEBUG, logger="app.api.deps"):
+        client_ip(request_from(PROXY, {HEADER: "198.51.100.23"}), settings(HEADER))
+
+    assert caplog.records == []
+
+
+def test_without_the_setting_nothing_is_logged(caplog: pytest.LogCaptureFixture) -> None:
+    # Locally and in tests the header is not configured, so its absence is normal.
+    with caplog.at_level(logging.DEBUG, logger="app.api.deps"):
+        client_ip(request_from(("203.0.113.7", 50000)), settings())
+
+    assert caplog.records == []
 
 
 def test_an_ipv6_address_has_one_spelling() -> None:
