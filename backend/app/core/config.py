@@ -44,7 +44,7 @@ class Settings(BaseSettings):
     # random key is used when it is not set. Read it through `jwt_secret`.
     jwt_secret_key: SecretStr | None = None
     # Request header that holds the client address behind a proxy, for login throttling (NFR-11,
-    # Q-50). Empty: the address the server sees, as locally. Never X-Forwarded-For (see client_ip).
+    # Q-50). Empty: the address the server sees, as locally. X-Forwarded-For is refused at startup.
     client_ip_header: str = ""
     # LLM providers (WBS-4.3): Gemini first, Groq as fallback. SecretStr keeps them out of logs.
     gemini_api_key: SecretStr | None = None
@@ -93,8 +93,18 @@ class Settings(BaseSettings):
 
     @field_validator("client_ip_header")
     @classmethod
-    def _strip_header_name(cls, value: str) -> str:
-        return value.strip()
+    def _check_header_name(cls, value: str) -> str:
+        """Implements NFR-11 (Q-50): the client address never comes from `X-Forwarded-For`.
+
+        Render appends to that header, so its first entry is whatever the caller sent. Header
+        names are not case-sensitive, so every spelling is refused when the app starts.
+        """
+        name = value.strip()
+        if name.lower() == "x-forwarded-for":
+            raise ValueError(
+                "CLIENT_IP_HEADER must not be X-Forwarded-For: its first entry is set by the caller"
+            )
+        return name
 
     @model_validator(mode="after")
     def _check_jwt_secret(self) -> Self:
