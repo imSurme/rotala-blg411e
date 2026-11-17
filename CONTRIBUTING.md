@@ -91,6 +91,10 @@ Keep branches short-lived (a few days). Before asking for a review, update the b
 - If someone merged a migration before you, re-point yours (`down_revision`) to theirs. The test
   `test_migration_history_has_a_single_head` fails until you do.
 - Every migration has a working `downgrade()`; CI checks the full round trip.
+- A migration must work with the code of the release before it. On staging, the old API keeps
+  serving for up to a minute after a deploy has migrated the database, and keeps serving if the
+  new one fails to start. So add a column or table in one PR and remove the old one in a later
+  PR, never both at once. A deployed database is fixed with a new migration, not downgraded.
 
 ## 7. Course documents and releases
 
