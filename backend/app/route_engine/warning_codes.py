@@ -18,6 +18,9 @@ Each code, where it applies (a stop, a day or the route) and what it means:
 - `BUDGET_BELOW_ESTIMATES` (route): The budget is below the meal and transport estimates (FR-40)
 - `TRAVEL_ESTIMATED` (stop): The leg to this stop is a straight-line estimate (FR-32, Q-09b)
 - `MEAL_OUTSIDE_WINDOW` (stop): The meal break cannot start inside its window (FR-37)
+- `DAY_OVERLOADED` (day): The visits and travel of the day take longer than the daily load
+  limit of the pace (FR-36)
+- `DAY_WINDOW_EXCEEDED` (stop): The first stop of the day that ends after 22:00 (FR-36)
 """
 
 PLACE_CLOSED = "PLACE_CLOSED"
@@ -31,3 +34,5 @@ BUDGET_EXCEEDED = "BUDGET_EXCEEDED"
 BUDGET_BELOW_ESTIMATES = "BUDGET_BELOW_ESTIMATES"
 TRAVEL_ESTIMATED = "TRAVEL_ESTIMATED"
 MEAL_OUTSIDE_WINDOW = "MEAL_OUTSIDE_WINDOW"
+DAY_OVERLOADED = "DAY_OVERLOADED"
+DAY_WINDOW_EXCEEDED = "DAY_WINDOW_EXCEEDED"

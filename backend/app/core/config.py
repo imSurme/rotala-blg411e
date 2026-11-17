@@ -65,6 +65,10 @@ class Settings(BaseSettings):
     lunch_try_high: Money = Decimal("1800.00")
     dinner_try_high: Money = Decimal("3000.00")
     transport_try_high: Money = Decimal("1000.00")
+    # Daily load limit per pace in minutes of visits and travel (BR-11, Q-18; FR-36).
+    daily_load_minutes_relaxed: int = Field(default=300, gt=0)
+    daily_load_minutes_normal: int = Field(default=420, gt=0)
+    daily_load_minutes_intensive: int = Field(default=480, gt=0)
 
     @field_validator("database_url")
     @classmethod

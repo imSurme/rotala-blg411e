@@ -16,7 +16,7 @@ route twice never adds meals (FR-37).
   (BR-04). A meal that can only start after the latest start of its window (14:00 / 20:00) gets
   `MEAL_OUTSIDE_WINDOW`; reordering or repairing such a day is WBS-5.3's job.
 
-The day window's end and the daily load are checked in WBS-5.2d.
+The day window's end and the daily load are checked in `load.py` (WBS-5.2d).
 """
 
 from collections.abc import Mapping, Sequence
