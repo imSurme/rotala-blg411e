@@ -4,7 +4,9 @@ Implements T-01 (WBS-1.2, D-01, FR-01, FR-02, FR-04, FR-06) and DatabaseSchema.m
 loader rules:
 1. Alembic owns the tables (never drop or truncate).
 2. Upsert places with ON CONFLICT (osm_type, osm_id) DO UPDATE; deactivate places
-   that disappear from the source (`is_active = false`, never delete).
+   that disappear from the source (`is_active = false`, never delete). A place an
+   administrator deactivated (`deactivated_by_admin_at` set) stays inactive, and the
+   loader never writes that mark (FR-65, Q-34).
 3. Replace hours, fees, and extra categories together in one transaction.
 4. Write PostGIS coordinates longitude first: POINT(lon lat); normalize URLs and empty text.
 5. Respect uq_places_wikidata_active, foreign keys, and check constraints.
@@ -21,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from geoalchemy2 import WKTElement
-from sqlalchemy import delete, select, tuple_, update
+from sqlalchemy import and_, delete, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -58,10 +60,13 @@ def load_places_to_db(
     """Upsert places and replace hours/fees/extra categories inside a transaction.
 
     Implements T-01 (WBS-1.2, D-01, FR-01, FR-04, FR-06) and DatabaseSchema.md §3.1 Rules 1-5.
+    A place an administrator deactivated stays inactive; `places_kept_inactive_by_admin` counts
+    those the data lists as active (FR-65, Q-34, issue #23 PR C).
     """
     stats = {
         "places_upserted": 0,
         "places_deactivated": 0,
+        "places_kept_inactive_by_admin": 0,
         "extra_categories_inserted": 0,
         "opening_hours_inserted": 0,
         "fees_inserted": 0,
@@ -74,6 +79,7 @@ def load_places_to_db(
     # `uq_places_wikidata_active` (WHERE is_active) never conflicts during QID swaps.
     sorted_places = sorted(places_data, key=lambda item: bool(item.get("is_active", True)))
     seen_osm_keys: set[tuple[str, int]] = set()
+    active_in_data: set[tuple[str, int]] = set()
     skipped_categories: set[str] = {str(c) for c in incomplete_categories if c}
 
     for p in sorted_places:
@@ -113,6 +119,8 @@ def load_places_to_db(
             continue
 
         seen_osm_keys.add((osm_type, osm_id))
+        if is_active:
+            active_in_data.add((osm_type, osm_id))
 
         # Ensure no other active place currently holds the same wikidata_id before upserting
         if is_active and wikidata_id:
@@ -155,15 +163,17 @@ def load_places_to_db(
             "is_active": is_active,
         }
 
-        stmt = (
-            insert(Place)
-            .values(osm_type=osm_type, osm_id=osm_id, **row_values)
-            .on_conflict_do_update(
-                constraint="uq_places_osm",
-                set_=row_values,
-            )
-            .returning(Place.id)
-        )
+        insert_place = insert(Place).values(osm_type=osm_type, osm_id=osm_id, **row_values)
+        stmt = insert_place.on_conflict_do_update(
+            constraint="uq_places_osm",
+            set_={
+                **row_values,
+                # An administrator's deactivation wins over the data (FR-65, Q-34).
+                "is_active": and_(
+                    insert_place.excluded.is_active, Place.deactivated_by_admin_at.is_(None)
+                ),
+            },
+        ).returning(Place.id)
 
         place_id = session.scalar(stmt)
         stats["places_upserted"] += 1
@@ -224,6 +234,15 @@ def load_places_to_db(
             stats["fees_inserted"] += 1
         if fee_rows:
             session.execute(insert(PlaceFee), fee_rows)
+
+    # Places the data lists as active that stay inactive because an administrator deactivated
+    # them (FR-65, Q-34). Already inactive, so the deactivation below never touches them.
+    marked = session.execute(
+        select(Place.osm_type, Place.osm_id).where(Place.deactivated_by_admin_at.is_not(None))
+    ).all()
+    stats["places_kept_inactive_by_admin"] = sum(
+        1 for row in marked if (row.osm_type, row.osm_id) in active_in_data
+    )
 
     # Loader Rule 2: a place that disappears from the source gets is_active = false
     # Per FR-06: categories with skipped/rejected records are excluded from deactivation
