@@ -10,9 +10,9 @@ in an error (NFR-15).
 A top-level field sent as `null` counts as left out: a required field gets `missing` and
 `visitor_type` its default. `interests` left out, `null` or `[]` all get `interests_empty`.
 
-`CategoryCode`, `Pace` and `BudgetLevel` are meant to become the one definition that the prompt
-(`app/llm/prompts.py`) and candidate selection (#32) import (Q-56). Until İbrahim agrees,
-`prompts.py` keeps its own `Pace` and `BudgetLevel`, with the same values.
+`CategoryCode`, `Pace` and `BudgetLevel` are the one definition of these options (Q-56, answered
+by İbrahim on 18 Nov). The prompt (`app/llm/prompts.py`) switches to them in İbrahim's PR after
+this one; until then it keeps its own `Pace` and `BudgetLevel`, with the same values.
 """
 
 from datetime import date
