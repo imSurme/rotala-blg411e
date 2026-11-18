@@ -21,6 +21,7 @@ import pytest
 
 from data.scripts.clean_places import (
     CATEGORY_DEFAULTS,
+    clean_places_dataset,
     compute_popularity_score,
     expand_days_range,
     is_within_istanbul_province,
@@ -362,3 +363,77 @@ def test_processed_cleaned_places_artifact_complies_with_all_schema_constraints(
             for o2, c2 in by_day.get(d, []):
                 assert max(o, o2) >= min(c, c2), f"Overlapping hours for {p['name']} on day {d}"
             by_day.setdefault(d, []).append((o, c))
+
+    # Issue #44 (FR-22): major palaces must be discoverable under 'palace'
+    by_osm = {(p["osm_type"], int(p["osm_id"])): p for p in active_places}
+    dolmabahce = by_osm[("way", 24826707)]
+    assert dolmabahce["category_code"] == "palace"
+    assert set(dolmabahce["extra_categories"]) == {"museum", "park"}
+
+    beylerbeyi = by_osm[("way", 61736367)]
+    assert beylerbeyi["category_code"] == "palace"
+    assert beylerbeyi["extra_categories"] == ["museum"]
+
+    yildiz = by_osm[("node", 4477143891)]
+    assert yildiz["category_code"] == "palace"
+    assert yildiz["extra_categories"] == ["attraction"]
+
+    tekfur = by_osm[("relation", 21597522)]
+    assert tekfur["category_code"] == "museum"
+    assert set(tekfur["extra_categories"]) == {"historic", "palace"}
+
+
+def test_clean_places_edge_cases_for_full_coverage() -> None:
+    """Cover URL schemes, malformed opening hours, overrides, and unknown-hours fallbacks."""
+    # normalize_url edge cases
+    assert normalize_url("custom://example.com") is None
+    assert normalize_url("https://") is None
+
+    # parse_opening_hours_to_intervals edge cases
+    assert parse_opening_hours_to_intervals("Xx off") == []
+    assert parse_opening_hours_to_intervals("Xx 09:00-17:00") == []
+    assert parse_opening_hours_to_intervals("Mo 25:00-26:00") == []
+    merged = parse_opening_hours_to_intervals("Mo 09:00-13:00,12:00-17:00")
+    assert [(iv["opens_minute"], iv["closes_minute"]) for iv in merged] == [(540, 1020)]
+
+    # clean_places_dataset: _WIKIDATA_OVERRIDES, _CATEGORY_OVERRIDES, osm/unparseable/no-default
+    sample = [
+        {
+            "osm_type": "node",
+            "osm_id": 1620494633,
+            "wikidata_id": "Q621548",
+            "name": "Hatice Turhan Sultan Türbesi",
+            "category_code": "historic",
+            "lat": 41.016,
+            "lon": 28.971,
+            "opening_hours_raw": "Mo-Fr 09:00-17:00",
+        },
+        {
+            "osm_type": "way",
+            "osm_id": 24826707,
+            "wikidata_id": "Q274141",
+            "name": "Dolmabahçe Sarayı",
+            "category_code": "park",
+            "lat": 41.039,
+            "lon": 28.999,
+            "opening_hours_raw": "by appointment",
+        },
+        {
+            "osm_type": "node",
+            "osm_id": 999999,
+            "wikidata_id": "Q999999",
+            "name": "Kapalıçarşı Örnek",
+            "category_code": "market",
+            "lat": 41.010,
+            "lon": 28.968,
+            "opening_hours_raw": None,
+        },
+    ]
+    cleaned = clean_places_dataset(sample)
+    assert len(cleaned) == 3
+    by_id = {p["osm_id"]: p for p in cleaned}
+    assert by_id[1620494633]["wikidata_id"] == "Q66537010"
+    assert by_id[1620494633]["hours_status"] == "osm"
+    assert by_id[24826707]["category_code"] == "palace"
+    assert by_id[24826707]["hours_status"] == "unknown"
+    assert by_id[999999]["hours_status"] == "unknown"

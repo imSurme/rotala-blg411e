@@ -23,6 +23,7 @@ docker compose up -d db    # PostGIS on localhost:5432
 | Run the whole stack in Docker | `docker compose up --build` |
 | Apply migrations | `uv run alembic -c backend/alembic.ini upgrade head` |
 | New migration | `uv run alembic -c backend/alembic.ini revision --autogenerate -m "add places" --rev-id 0002` |
+| Create or remove an administrator | `uv run python backend/manage.py create-admin` (reads `ADMIN_EMAIL`, `ADMIN_PASSWORD`) · `remove-admin` (reads `ADMIN_EMAIL`); for Neon, run it locally with its `DATABASE_URL` |
 | Tests with coverage | `uv run pytest --cov` |
 | Lint and format | `uv run ruff check . --fix` and `uv run ruff format .` |
 | Add a dependency | `uv add <package>` (backend) · `uv add --group dev <package>` · `uv add --group data <package>` |
@@ -90,6 +91,10 @@ Keep branches short-lived (a few days). Before asking for a review, update the b
 - If someone merged a migration before you, re-point yours (`down_revision`) to theirs. The test
   `test_migration_history_has_a_single_head` fails until you do.
 - Every migration has a working `downgrade()`; CI checks the full round trip.
+- A migration must work with the code of the release before it. On staging, the old API keeps
+  serving for up to a minute after a deploy has migrated the database, and keeps serving if the
+  new one fails to start. So add a column or table in one PR and remove the old one in a later
+  PR, never both at once. A deployed database is fixed with a new migration, not downgraded.
 
 ## 7. Course documents and releases
 

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 from collections.abc import Collection
 from decimal import Decimal
 from pathlib import Path
@@ -24,10 +25,25 @@ from sqlalchemy import delete, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.db.session import get_sessionmaker
-from app.models.place import Category, Place, PlaceExtraCategory, PlaceFee, PlaceOpeningHours
-from data.scripts.clean_places import normalize_address, normalize_text, normalize_url
-from data.scripts.collect_places import ISTANBUL_BBOX
+# Allow running `uv run python -m data.scripts.load_places` without PYTHONPATH=backend
+_BACKEND_DIR = Path(__file__).resolve().parents[2] / "backend"
+if str(_BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(_BACKEND_DIR))
+
+from app.db.session import get_sessionmaker  # noqa: E402
+from app.models.place import (  # noqa: E402
+    Category,
+    Place,
+    PlaceExtraCategory,
+    PlaceFee,
+    PlaceOpeningHours,
+)
+from data.scripts.clean_places import (  # noqa: E402
+    normalize_address,
+    normalize_text,
+    normalize_url,
+)
+from data.scripts.collect_places import ISTANBUL_BBOX  # noqa: E402
 
 logger = logging.getLogger(__name__)
 

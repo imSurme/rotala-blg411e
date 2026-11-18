@@ -1,7 +1,7 @@
 """Register and log in (WBS-2.2, API contract in #22).
 
 - POST /api/v1/auth/register  201 and a token; 422 for invalid fields or a taken address
-- POST /api/v1/auth/login     200 and a token; 401 for wrong credentials
+- POST /api/v1/auth/login     200 and a token; 401 for wrong credentials; 429 after 10 failures
 
 There is no logout endpoint: the server keeps no list of tokens, so the frontend only drops the
 token, and a copied token stays valid until it expires (FR-13).
@@ -9,8 +9,8 @@ token, and a copied token stays valid until it expires (FR-13).
 
 from fastapi import APIRouter, HTTPException, status
 
-from app.api.deps import AppSettings, DbSession
-from app.api.errors import field_error
+from app.api.deps import AppSettings, ClientIp, DbSession, Throttle
+from app.api.errors import field_error, too_many_attempts
 from app.auth.service import EmailTakenError, authenticate, register_user
 from app.auth.tokens import ACCESS_TOKEN_LIFETIME, create_access_token
 from app.core.config import Settings
@@ -21,6 +21,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 EMAIL_TAKEN = "An account with this e-mail address already exists"
 INCORRECT_CREDENTIALS = "E-mail address or password is incorrect"
+TOO_MANY_FAILED_LOGINS = "Too many failed logins. Try again in {wait}."
 
 
 @router.post(
@@ -49,11 +50,24 @@ def register(body: RegisterRequest, db: DbSession, settings: AppSettings) -> Tok
     responses={
         status.HTTP_401_UNAUTHORIZED: {
             "description": "E-mail address or password is incorrect (the same answer for both)"
-        }
+        },
+        status.HTTP_429_TOO_MANY_REQUESTS: {
+            "description": "10 failed logins for this address from this IP within 15 minutes; "
+            "`Retry-After` gives the seconds to wait"
+        },
     },
 )
-def login(body: LoginRequest, db: DbSession, settings: AppSettings) -> TokenResponse:
-    """Return an access token valid for 60 minutes. Implements FR-11 and FR-12."""
+def login(
+    body: LoginRequest, db: DbSession, settings: AppSettings, throttle: Throttle, ip: ClientIp
+) -> TokenResponse:
+    """Return an access token valid for 60 minutes. Implements FR-11, FR-12 and NFR-11.
+
+    While an address is blocked from an IP, even the right password gets 429. The attempt is
+    counted before the password is checked, so parallel requests cannot pass the limit.
+    """
+    wait = throttle.begin_attempt(body.email, ip)
+    if wait is not None:
+        raise too_many_attempts(TOO_MANY_FAILED_LOGINS, wait)
     user = authenticate(db, body.email, body.password)
     if user is None:
         raise HTTPException(
@@ -61,6 +75,7 @@ def login(body: LoginRequest, db: DbSession, settings: AppSettings) -> TokenResp
             detail=INCORRECT_CREDENTIALS,
             headers={"WWW-Authenticate": "Bearer"},
         )
+    throttle.record_success(body.email, ip)
     return _token_for(user, settings)
 
 

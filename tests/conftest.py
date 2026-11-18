@@ -12,9 +12,9 @@ to a database whose name ends in `_test`.
 Locally the tests are skipped when no server is running. In CI (CI=true) they fail instead,
 so a broken database setup can never pass silently.
 
-The API fixtures (`db_session`, `api_settings`, `api_client`, `make_user`, `make_route`,
-`issue_token`) build on them. They import the app lazily, so that this file loads even when a
-module under test does not exist yet.
+The API fixtures (`db_session`, `api_settings`, `api_app`, `api_client`, `client_from`,
+`make_user`, `make_route`, `issue_token`) build on them. They import the app lazily, so that
+this file loads even when a module under test does not exist yet.
 """
 
 import os
@@ -151,16 +151,16 @@ def api_settings() -> Any:
 
 
 @pytest.fixture
-def api_client(db_session: Session, api_settings: Any) -> Iterator[Any]:
-    """A test client of the real app on the test database, plus two test-only endpoints.
+def api_app(db_session: Session, api_settings: Any) -> Any:
+    """The real app on the test database, plus three test-only endpoints.
 
     `GET /api/v1/_test/me` needs a valid token (FR-14); `GET /api/v1/_test/routes/{id}` uses the
-    ownership lookup (FR-15). They exist only here, never in the app.
+    ownership lookup (FR-15); `GET /api/v1/_test/admin` needs the role `admin` (FR-16). They
+    exist only here, never in the app.
     """
     from fastapi import APIRouter
-    from fastapi.testclient import TestClient
 
-    from app.api.deps import CurrentUser, DbSession, get_owned_route_or_404
+    from app.api.deps import AdminUser, CurrentUser, DbSession, get_owned_route_or_404
     from app.db.session import get_db
     from app.main import API_V1_PREFIX, create_app
 
@@ -174,11 +174,40 @@ def api_client(db_session: Session, api_settings: Any) -> Iterator[Any]:
     def owned_route(route_id: uuid.UUID, user: CurrentUser, db: DbSession) -> dict[str, str]:
         return {"id": str(get_owned_route_or_404(db, route_id, user).id)}
 
+    @router.get("/admin")
+    def admin_only(user: AdminUser) -> dict[str, str]:
+        return {"id": str(user.id)}
+
     app = create_app(api_settings)
     app.include_router(router, prefix=API_V1_PREFIX)
     app.dependency_overrides[get_db] = lambda: db_session
-    with TestClient(app) as client:
+    return app
+
+
+@pytest.fixture
+def api_client(api_app: Any) -> Iterator[Any]:
+    """A test client of `api_app`; requests come from the address "testclient"."""
+    from fastapi.testclient import TestClient
+
+    with TestClient(api_app) as client:
         yield client
+
+
+@pytest.fixture
+def client_from(api_app: Any) -> Iterator[Callable[[str], Any]]:
+    """Test clients of the same app (and the same login throttle) from other IP addresses."""
+    from fastapi.testclient import TestClient
+
+    clients: list[Any] = []
+
+    def make(ip: str) -> Any:
+        client = TestClient(api_app, client=(ip, 50000))
+        clients.append(client)
+        return client
+
+    yield make
+    for client in clients:
+        client.close()
 
 
 @pytest.fixture
