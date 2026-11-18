@@ -9,9 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
-from sqlalchemy import column
 
-from app.models.place import Place
 from data.scripts.collect_places import CATEGORIES
 from data.scripts.load_places import (
     format_load_report,
@@ -218,19 +216,19 @@ def test_parse_incomplete_categories_and_coverage_report_guard(tmp_path: Path) -
         parse_incomplete_categories_from_report(tmp_path / "missing_report.json")
 
     bad_root = tmp_path / "bad_root.json"
-    bad_root.write_text('"not-a-list-or-dict"', encoding="utf-8")
+    bad_root.write_text('"not-a-list"', encoding="utf-8")
     with pytest.raises(ValueError, match="Unexpected JSON structure"):
         parse_incomplete_categories_from_report(bad_root)
+
+    dict_root = tmp_path / "dict_root.json"
+    dict_root.write_text('{"categories": []}', encoding="utf-8")
+    with pytest.raises(ValueError, match="Unexpected JSON structure"):
+        parse_incomplete_categories_from_report(dict_root)
 
     bad_entry = tmp_path / "bad_entry.json"
     bad_entry.write_text('["not-a-mapping"]', encoding="utf-8")
     with pytest.raises(ValueError, match="Invalid category entry"):
         parse_incomplete_categories_from_report(bad_entry)
-
-    bad_cats = tmp_path / "bad_cats.json"
-    bad_cats.write_text('{"categories": "invalid"}', encoding="utf-8")
-    with pytest.raises(ValueError, match="Invalid 'categories' list"):
-        parse_incomplete_categories_from_report(bad_cats)
 
     empty_report = tmp_path / "empty_report.json"
     empty_report.write_text("[]", encoding="utf-8")
@@ -254,24 +252,22 @@ def test_parse_incomplete_categories_and_coverage_report_guard(tmp_path: Path) -
 
     assert parse_incomplete_categories_from_report(report_file) == {"market"}
 
-    # Wrapper dict format + missing category from CATEGORIES + 0-count category
-    wrapper_file = tmp_path / "wrapper_report.json"
-    wrapper_file.write_text(
+    # Partial list: 0-count category, cached category, blank category_code, and omitted categories
+    partial_file = tmp_path / "partial_report.json"
+    partial_file.write_text(
         json.dumps(
-            {
-                "incomplete_categories": ["viewpoint"],
-                "categories": [
-                    {"category_code": "park", "place_count": 0, "is_complete": True},
-                    {"category_code": "palace", "place_count": 3, "used_cached_files": True},
-                ],
-            }
+            [
+                {"category_code": "", "place_count": 5, "is_complete": True},
+                {"category_code": "park", "place_count": 0, "is_complete": True},
+                {"category_code": "palace", "place_count": 3, "used_cached_files": True},
+                {"category_code": "historic", "place_count": 12, "is_complete": True},
+            ]
         ),
         encoding="utf-8",
     )
-    inc_wrapper = parse_incomplete_categories_from_report(wrapper_file)
-    assert {"viewpoint", "park", "palace"} <= inc_wrapper
-    # Categories omitted from `categories` are also protected
-    assert "museum" in inc_wrapper
+    inc_partial = parse_incomplete_categories_from_report(partial_file)
+    assert {"park", "palace", "museum"} <= inc_partial
+    assert "historic" not in inc_partial
 
     # End-to-end loader guard with `coverage_report_path` (place_data.feature @FR-06)
     session = MagicMock()
@@ -302,39 +298,60 @@ def test_parse_incomplete_categories_and_coverage_report_guard(tmp_path: Path) -
     assert "All categories complete." in format_load_report(stats, [])
 
 
-def test_preserve_admin_deactivations_and_cli_main(tmp_path: Path) -> None:
-    """Verify Q-34 / FR-65 admin deactivation preservation and CLI entry point (#34)."""
-    session = MagicMock()
-    session.scalars.return_value.all.return_value = ["park"]
-    session.scalar.return_value = 101
-    session.execute.return_value.all.return_value = []
-
+def test_missing_coverage_report_skips_deactivation_and_cli_main(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Verify FR-06 skips deactivation and reports it when coverage_report.json is missing (#34)."""
     sample = [
         {
             "osm_type": "way",
             "osm_id": 555,
-            "name": "Admin Closed Park",
+            "name": "Gülhane Parkı",
             "category_code": "park",
             "lat": 41.01,
             "lon": 28.98,
             "is_active": True,
         }
     ]
-
-    with patch.object(Place, "admin_deactivated", column("admin_deactivated"), create=True):
-        stats = load_places_to_db(
-            sample,
-            session,
-            deactivate_missing=False,
-            admin_deactivated_osm_keys={("way", 555)},
-        )
-    assert stats["places_upserted"] == 1
-    upsert_stmt = session.scalar.call_args.args[0]
-    assert "CASE WHEN" in str(upsert_stmt)
-
-    # Test CLI main() with --input and --coverage-report
     cleaned_path = tmp_path / "cleaned.json"
     cleaned_path.write_text(json.dumps(sample), encoding="utf-8")
+    missing_cov_path = tmp_path / "nonexistent_coverage_report.json"
+
+    mock_session = MagicMock()
+    mock_session.__enter__.return_value = mock_session
+    mock_session.scalars.return_value.all.return_value = list(CATEGORIES)
+    mock_session.scalar.return_value = 101
+    # Simulate an existing active place in DB that is absent from `sample`
+    mock_session.execute.return_value.all.return_value = [
+        SimpleNamespace(id=999, osm_type="node", osm_id=88888, category_code="museum")
+    ]
+    mock_factory = MagicMock(return_value=mock_session)
+
+    with (
+        patch("data.scripts.load_places.DEFAULT_COVERAGE_REPORT_PATH", missing_cov_path),
+        patch("data.scripts.load_places.get_sessionmaker", return_value=mock_factory),
+    ):
+        stats = run_load_pipeline(cleaned_path)
+
+    assert stats["places_upserted"] == 1
+    assert stats["places_deactivated"] == 0
+    assert stats["missing_coverage_report"] == 1
+    assert "No coverage report found (deactivation skipped per FR-06)." in format_load_report(stats)
+
+    # Ensure no `UPDATE places SET is_active = false` statement was executed
+    executed_sql = [str(call.args[0]) for call in mock_session.execute.call_args_list if call.args]
+    assert not any("UPDATE places" in sql for sql in executed_sql)
+
+    # CLI main() with missing coverage report prints the FR-06 warning message
+    with patch("data.scripts.load_places.get_sessionmaker", return_value=mock_factory):
+        rc_missing = main(
+            ["--input", str(cleaned_path), "--coverage-report", str(missing_cov_path)]
+        )
+    assert rc_missing == 0
+    out_missing = capsys.readouterr().out
+    assert "No coverage report found (deactivation skipped per FR-06)." in out_missing
+
+    # CLI main() with complete coverage report prints complete summary
     cov_path = tmp_path / "cov.json"
     cov_path.write_text(
         json.dumps(
@@ -342,14 +359,9 @@ def test_preserve_admin_deactivations_and_cli_main(tmp_path: Path) -> None:
         ),
         encoding="utf-8",
     )
-
-    mock_session = MagicMock()
-    mock_session.__enter__.return_value = mock_session
-    mock_session.scalars.return_value.all.return_value = list(CATEGORIES)
-    mock_session.scalar.return_value = 1
     mock_session.execute.return_value.all.return_value = []
-    mock_factory = MagicMock(return_value=mock_session)
-
     with patch("data.scripts.load_places.get_sessionmaker", return_value=mock_factory):
-        rc = main(["--input", str(cleaned_path), "--coverage-report", str(cov_path)])
-    assert rc == 0
+        rc_ok = main(["--input", str(cleaned_path), "--coverage-report", str(cov_path)])
+    assert rc_ok == 0
+    out_ok = capsys.readouterr().out
+    assert "All categories complete." in out_ok
