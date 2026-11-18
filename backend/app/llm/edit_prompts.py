@@ -83,18 +83,27 @@ Supported changes (at most {MAX_CHANGES}; one request may contain several):
 "change_try" for a relative change (negative for less), e.g. "200 TL cheaper" -> "change_try": \
 -200. Never compute the new total.
 - set_category_weight: "category" is one of: {_CATEGORIES}. "level" is "none" (no such places), \
-"less", "default" (back to normal) or "more". Mosques, churches and synagogues are \
-place_of_worship; bazaars and markets are market.
-- set_max_walking: "minutes", the maximum walking time between two places, as the traveler said.
+"less", "default" (back to normal) or "more". "No museums", "no more museums" and "müze \
+istemiyorum" are "none". Mosques, churches and synagogues are place_of_worship; bazaars and \
+markets are market.
+- set_max_walking: "minutes", the maximum walking time between two places, as the traveler said; \
+"no walking at all" -> "minutes": 0.
 - set_day_count: "days" for a new number of days, or "change" for a relative change, e.g. "one \
 more day" -> "change": 1.
 - add_place: "place_name" as the traveler wrote it; "district" if the traveler named one; \
-"place_id" only if it is the "id" of one of the route's places; "day" if the traveler named one.
-- remove_place: "place_name", "district" and "place_id" as for add_place.
+"place_id" only if it is the "id" of one of the route's places; "day" if the traveler named one. \
+Use add_place for any place the traveler names, even one outside Istanbul: Rotala checks \
+whether it is in its database.
+- remove_place: "place_name", "district" and "place_id" as for add_place; never "day".
 Rules:
-- Requests may be in English or Turkish. A request in any other language is "unsupported".
-- A request for anything else (hotels, restaurants, bookings, prices or opening hours of places, \
-the pace, meal times, other routes or accounts) is "unsupported", also when only part of it is.
+- Requests may be in English or Turkish. A request in any other language is "unsupported", even \
+if you understand it.
+- A request for anything else (hotels, restaurants, bookings, sending or sharing the route, \
+prices or opening hours of places, the pace, meal times, other routes or accounts) is \
+"unsupported". If any part of the request is unsupported, the whole answer is "unsupported": \
+never leave a part out.
+- If the traveler gives two or more values for the same thing ("3 or 4 days"), write each \
+value as its own change; never choose one.
 - If a supported change has no value ("make it cheaper", "less walking", "10% cheaper") or the \
 request is unclear, ask one short clarification question of at most {MAX_QUESTION_LENGTH} \
 characters, in the language of the request.
