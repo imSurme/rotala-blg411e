@@ -293,12 +293,14 @@ def test_a_meal_that_cannot_start_in_its_window_gets_a_warning() -> None:
     assert codes(warnings) == [(MEAL_OUTSIDE_WINDOW, 1, lunch.position)]
 
 
-def wait_for(second: PlaceHours, second_minutes: int) -> tuple[Route, list[RouteWarning]]:
-    """Visit 1 09:00-10:00, a 10-minute walk, then visit 2 with the given hours."""
+def wait_for(
+    second: PlaceHours, second_minutes: int, first_minutes: int = 60
+) -> tuple[Route, list[RouteWarning]]:
+    """Visit 1 from 09:00 (60 minutes by default), a 10-minute walk, then visit 2."""
     return build_timeline(
         [[1, 2]],
         start_date=SATURDAY,
-        visit_minutes={1: 60, 2: second_minutes},
+        visit_minutes={1: first_minutes, 2: second_minutes},
         travel=symmetric({(1, 2): 10}, {(1, 2): 5}),
         hours={1: ALWAYS_OPEN, 2: second},
         plan=PLAN,
@@ -338,6 +340,41 @@ def test_a_wait_that_ends_inside_the_lunch_window_still_takes_lunch() -> None:
         ("visit", 2, 790, 970, 10, "walking"),
     ]
     assert warnings == []
+
+
+def test_lunch_uses_a_wait_that_ends_exactly_when_its_window_opens() -> None:
+    # Second review of #46: visit 2 opens at 12:00 and lasts 3 hours. Lunch after it would start
+    # at 15:00, outside its window; lunch 12:00-13:00 first keeps visit 2 open (FR-37).
+    route, warnings = wait_for(museum(720, 1200), 180)
+    assert stops_of(route)[1:3] == [
+        ("meal", None, 720, 780, None, None),
+        ("visit", 2, 790, 970, 10, "walking"),
+    ]
+    assert warnings == []
+
+
+def test_dinner_uses_a_wait_that_ends_exactly_when_its_window_opens() -> None:
+    # Second review of #46: visit 1 09:00-12:00, lunch 12:00-13:00, visit 2 opens at 18:00 and
+    # lasts 3 hours. Dinner 18:00-19:00 first keeps visit 2 open (FR-37).
+    route, warnings = wait_for(museum(1080, 1380), 180, first_minutes=180)
+    assert stops_of(route) == [
+        ("visit", 1, 540, 720, None, None),
+        ("meal", None, 720, 780, None, None),
+        ("meal", None, 1080, 1140, None, None),
+        ("visit", 2, 1150, 1330, 10, "walking"),
+    ]
+    assert warnings == []
+
+
+def test_a_dinner_that_cannot_start_in_its_window_gets_a_warning() -> None:
+    # Second review of #46: visit 2 opens 18:30 with last entry 18:40, so dinner cannot go into
+    # the wait (visit 2 would arrive at 19:10). Dinner follows it at 21:30, after 20:00.
+    route, warnings = wait_for(museum(1110, 1380, 1120), 180, first_minutes=180)
+    assert stops_of(route)[2:] == [
+        ("visit", 2, 1110, 1290, 10, "walking"),
+        ("meal", None, 1290, 1350, None, None),
+    ]
+    assert codes(warnings) == [(MEAL_OUTSIDE_WINDOW, 1, 4)]
 
 
 def test_a_meal_in_the_wait_never_makes_the_next_visit_closed() -> None:
