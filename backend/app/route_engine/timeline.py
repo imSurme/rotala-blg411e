@@ -219,13 +219,14 @@ def build_timeline(
     it; `total_travel_minutes` is the sum of all legs. Warnings are in route order.
 
     A day whose stops end after `MAX_MINUTE` (48:00) cannot be a `Route` (FR-36). Then the route
-    is None and the warnings are one `DAY_DOES_NOT_FIT` per such day, for the repair (FR-39,
-    WBS-5.3); times are never clamped and visits never shortened or dropped here.
+    is None, such a day gets only `DAY_DOES_NOT_FIT` (its other warnings would point at stops that
+    are not built) and the days that fit keep their warnings, for the repair (FR-39, WBS-5.3;
+    review of #46). Times are never clamped and visits never shortened or dropped here.
     """
     limit = walking_limit(max_walking_minutes)
     days: list[RouteDay] = []
     warnings: list[RouteWarning] = []
-    too_long: list[RouteWarning] = []
+    fits = True
     travel_total = 0
     for index, visits in enumerate(visits_by_day):
         day, day_warnings, minutes = _build_day(
@@ -239,13 +240,13 @@ def build_timeline(
             limit=limit,
         )
         if day is None:
-            too_long += day_warnings
+            fits = False
         else:
             days.append(day)
-            warnings += day_warnings
+        warnings += day_warnings
         travel_total += minutes
-    if too_long:
-        return None, too_long
+    if not fits:
+        return None, warnings
     route = Route(days=days, total_cost_try=Decimal("0.00"), total_travel_minutes=travel_total)
     return route, warnings
 

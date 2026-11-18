@@ -9,7 +9,8 @@ Implements FR-36 and the matching FR-42 warnings (BR-11). Runs on a route whose 
 - **Day window:** the day's stops are planned from 09:00 (`DAY_START_MINUTE`, where the timeline
   starts) to 22:00. The first stop that ends after 22:00 gets `DAY_WINDOW_EXCEEDED`.
 
-Shortening such a day is WBS-5.3's job (repair); this module only reports.
+Shortening such a day is WBS-5.3's job (repair); this module only reports. A day that ends after
+48:00 never reaches this check: `build_timeline` gives no route and `DAY_DOES_NOT_FIT` for it.
 """
 
 from typing import Literal

@@ -453,6 +453,30 @@ def test_only_the_days_that_do_not_fit_are_named() -> None:
     assert codes(warnings) == [(DAY_DOES_NOT_FIT, 2, None)]
 
 
+def test_the_days_that_fit_keep_their_warnings() -> None:
+    # Review of #46 (point 3): a day that does not fit no longer drops the warnings of the other
+    # days. Every leg is a straight-line estimate; the long day's own warnings point at stops that
+    # are not built, so it gets only DAY_DOES_NOT_FIT. Warnings stay in route order.
+    long_day = list(range(1, 14))
+    ids = [*long_day, 20, 21, 22, 23]
+    walking = {(a, b): walk(100, estimated=True) for a in ids for b in ids if a != b}
+    driving = {(a, b): drive(60, estimated=True) for a in ids for b in ids if a != b}
+    route, warnings = build_timeline(
+        [[20, 22], long_day, [21, 23]],
+        start_date=SATURDAY,
+        visit_minutes=dict.fromkeys(ids, 120),
+        travel=TravelTimes(walking, driving),
+        hours=dict.fromkeys(ids, ALWAYS_OPEN),
+        plan=PLAN,
+    )
+    assert route is None
+    assert codes(warnings) == [
+        (TRAVEL_ESTIMATED, 1, 2),
+        (DAY_DOES_NOT_FIT, 2, None),
+        (TRAVEL_ESTIMATED, 3, 2),
+    ]
+
+
 @pytest.mark.parametrize(("last_minutes", "fits"), [(1740, True), (1741, False)])
 def test_a_day_may_end_exactly_at_the_last_minute(last_minutes: int, fits: bool) -> None:
     # 09:00-12:00, lunch, 13:00-18:00, dinner, then visit 3 from 19:00 ends at 2880 (or 2881).
