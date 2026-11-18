@@ -131,6 +131,7 @@ class WikidataEntity(BaseModel):
     description_tr: str | None = None
     sitelinks: int = Field(default=0, ge=0)
     official_website: str | None = None
+    is_human: bool = False
 
 
 class CollectedPlaceRecord(BaseModel):
@@ -515,8 +516,9 @@ def build_wikidata_sparql_query(wikidata_ids: Sequence[str]) -> str:
 
     values_clause = " ".join(f"wd:{qid}" for qid in valid_ids)
     return (
-        "SELECT ?item ?label_tr ?label_en ?desc_tr ?desc_en ?sitelinks ?website WHERE {\n"
+        "SELECT ?item ?label_tr ?label_en ?desc_tr ?desc_en ?sitelinks ?website ?is_human WHERE {\n"
         f"  VALUES ?item {{ {values_clause} }}\n"
+        "  BIND(EXISTS { ?item wdt:P31 wd:Q5 } AS ?is_human)\n"
         "  OPTIONAL { ?item wikibase:sitelinks ?sitelinks . }\n"
         "  OPTIONAL { ?item wdt:P856 ?website . }\n"
         '  OPTIONAL { ?item rdfs:label ?label_tr FILTER(LANG(?label_tr) = "tr") }\n'
@@ -530,7 +532,7 @@ def build_wikidata_sparql_query(wikidata_ids: Sequence[str]) -> str:
 def parse_wikidata_response(payload: Mapping[str, Any]) -> dict[str, WikidataEntity]:
     """Parse a Wikidata SPARQL JSON response into `WikidataEntity` objects keyed by Q-ID.
 
-    Implements T-01 (WBS-1.1, D-01).
+    Implements T-01 (WBS-1.1, WBS-1.3, D-01).
     """
     results = payload.get("results")
     if not isinstance(results, Mapping):
@@ -559,6 +561,7 @@ def parse_wikidata_response(payload: Mapping[str, Any]) -> dict[str, WikidataEnt
         desc_en = _binding_str(row, "desc_en")
         desc_tr = _binding_str(row, "desc_tr")
         website = normalize_http_url(_binding_str(row, "website"))
+        is_human = (_binding_str(row, "is_human") or "").lower() == "true"
 
         existing = entities.get(qid)
         if existing is None:
@@ -570,6 +573,7 @@ def parse_wikidata_response(payload: Mapping[str, Any]) -> dict[str, WikidataEnt
                 description_tr=desc_tr[:1000] if desc_tr else None,
                 sitelinks=sitelinks,
                 official_website=website,
+                is_human=is_human,
             )
         else:
             # Merge additional bindings (e.g. multiple P856 website statements)
@@ -577,6 +581,8 @@ def parse_wikidata_response(payload: Mapping[str, Any]) -> dict[str, WikidataEnt
                 existing.official_website = website
             if sitelinks > existing.sitelinks:
                 existing.sitelinks = sitelinks
+            if is_human:
+                existing.is_human = True
 
     return entities
 
@@ -856,6 +862,10 @@ def merge_osm_and_wikidata(
     merged: list[CollectedPlaceRecord] = []
     for place in osm_places:
         wd = wikidata_map.get(place.wikidata_id) if place.wikidata_id else None
+        effective_qid = place.wikidata_id
+        if wd is not None and wd.is_human:
+            effective_qid = None
+            wd = None
 
         name_en = place.name_en or (wd.label_en if wd else None)
         description = (
@@ -871,7 +881,7 @@ def merge_osm_and_wikidata(
             CollectedPlaceRecord(
                 osm_type=place.osm_type,
                 osm_id=place.osm_id,
-                wikidata_id=place.wikidata_id,
+                wikidata_id=effective_qid,
                 name=place.name,
                 name_en=name_en[:200] if name_en else None,
                 description=description[:1000] if description else None,

@@ -1,0 +1,1399 @@
+{
+  "_meta": {
+    "description": "Manually verified opening hours and entry fees for Top-100+ Istanbul places and major museums (WBS-1.3, #55, FR-03, FR-05).",
+    "checked_at": "2026-11-18",
+    "notes": "Prices recorded in published currency (EUR for Ministry international tariffs, TRY for National Palaces, IBB, foundation museums, and citizen tariffs) per DatabaseSchema.md §3.1 Q-15."
+  },
+  "places": {
+    "way/109862851": {
+      "name": "Ayasofya",
+      "opening_hours": "Mo-Su 09:00-19:00",
+      "last_entry_minute": 1110,
+      "hours_source_url": "https://istanbul.ktb.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 25.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://istanbul.ktb.gov.tr", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "relation/18055570": {
+      "name": "Sultanahmet Camii",
+      "opening_hours": "Mo-Su 08:30-18:30",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/23236783": {
+      "name": "Galata Kulesi",
+      "opening_hours": "Mo-Su 08:30-22:00",
+      "last_entry_minute": 1275,
+      "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=GLT01&DistId=MRK",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 30.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://muze.gov.tr/muze-detay?SectionId=GLT01&DistId=MRK", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 60.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://muze.gov.tr/MuseumPass", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/335415778": {
+      "name": "Topkapı Sarayı",
+      "opening_hours": "Mo, We-Su 09:00-17:00",
+      "last_entry_minute": 990,
+      "hours_source_url": "https://www.millisaraylar.gov.tr/saray-kosk-ve-kasirlar/topkapi-sarayi",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 2750.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.millisaraylar.gov.tr/ziyaret-bilgileri", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 500.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.millisaraylar.gov.tr/ziyaret-bilgileri", "checked_at": "2026-11-18"}
+      ]
+    },
+    "relation/1564032": {
+      "name": "Süleymaniye Camii",
+      "opening_hours": "Mo-Su 08:30-18:30",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "relation/7614527": {
+      "name": "Kariye Camii",
+      "opening_hours": "Mo-Th, Sa-Su 09:00-18:00",
+      "last_entry_minute": 1065,
+      "hours_source_url": "https://istanbul.ktb.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 20.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://istanbul.ktb.gov.tr", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "node/11006008339": {
+      "name": "Yerebatan Sarnıcı",
+      "opening_hours": "Mo-Su 09:00-18:30, 19:30-22:00",
+      "hours_source_url": "https://yerebatan.com",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 2250.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://yerebatan.com", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 350.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://yerebatan.com", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/24826707": {
+      "name": "Dolmabahçe Sarayı",
+      "opening_hours": "Tu-Su 09:00-17:30",
+      "last_entry_minute": 1020,
+      "hours_source_url": "https://www.millisaraylar.gov.tr/saray-kosk-ve-kasirlar/dolmabahce-sarayi",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 2000.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.millisaraylar.gov.tr/ziyaret-bilgileri", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 250.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.millisaraylar.gov.tr/ziyaret-bilgileri", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/303807317": {
+      "name": "Kapalı Çarşı",
+      "opening_hours": "Mo-Sa 08:30-19:00",
+      "hours_source_url": "https://www.kapalicarsi.com.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.kapalicarsi.com.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "relation/7574356": {
+      "name": "Yeni Camii",
+      "opening_hours": "Mo-Su 08:30-18:30",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "relation/4429796": {
+      "name": "Kız Kulesi",
+      "opening_hours": "Mo-Su 09:00-21:00",
+      "last_entry_minute": 1200,
+      "hours_source_url": "https://kizkulesi.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 27.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://kizkulesi.gov.tr", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 110.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://kizkulesi.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/24234971": {
+      "name": "Mısır Çarşısı",
+      "opening_hours": "Mo-Sa 08:00-19:00; Su 09:30-19:00",
+      "hours_source_url": "https://www.misircarsisi.org.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.misircarsisi.org.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "relation/4473230": {
+      "name": "Taksim Meydanı",
+      "opening_hours": "24/7",
+      "hours_source_url": "https://kulturportali.gov.tr/turkiye/istanbul/gezilecekyer/taksim-meydani",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://kulturportali.gov.tr/turkiye/istanbul/gezilecekyer/taksim-meydani", "checked_at": "2026-11-18"}
+      ]
+    },
+    "relation/7656706": {
+      "name": "Şehzadebaşı Camii",
+      "opening_hours": "Mo-Su 08:30-18:30",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/61736367": {
+      "name": "Beylerbeyi Sarayı",
+      "opening_hours": "Tu-Su 09:00-17:00",
+      "last_entry_minute": 990,
+      "hours_source_url": "https://www.millisaraylar.gov.tr/saray-kosk-ve-kasirlar/beylerbeyi-sarayi",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 800.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.millisaraylar.gov.tr/ziyaret-bilgileri", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 200.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.millisaraylar.gov.tr/ziyaret-bilgileri", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/25512790": {
+      "name": "Sultanahmet Meydanı",
+      "opening_hours": "24/7",
+      "hours_source_url": "https://www.kulturportali.gov.tr/turkiye/istanbul/gezilecekyer/sultanahmet-meydani",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.kulturportali.gov.tr/turkiye/istanbul/gezilecekyer/sultanahmet-meydani", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/335374188": {
+      "name": "İstanbul Arkeoloji Müzeleri",
+      "opening_hours": "Mo-Su 09:00-19:00",
+      "last_entry_minute": 1110,
+      "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=IAR01&DistId=IAR",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 15.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://muze.gov.tr/muze-detay?SectionId=IAR01&DistId=IAR", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 60.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://muze.gov.tr/MuseumPass", "checked_at": "2026-11-18"}
+      ]
+    },
+    "relation/4742554": {
+      "name": "Aya İrini Kilisesi",
+      "opening_hours": "Mo, We-Su 09:00-17:00",
+      "last_entry_minute": 990,
+      "hours_source_url": "https://www.millisaraylar.gov.tr/ziyaret-bilgileri",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 1050.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.millisaraylar.gov.tr/ziyaret-bilgileri", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 350.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.millisaraylar.gov.tr/ziyaret-bilgileri", "checked_at": "2026-11-18"}
+      ]
+    },
+    "relation/7318154": {
+      "name": "Rumeli Hisarı",
+      "opening_hours": "Tu-Su 09:00-18:30",
+      "last_entry_minute": 1050,
+      "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=RMH01&DistId=MRK",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 6.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://muze.gov.tr/muze-detay?SectionId=RMH01&DistId=MRK", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 60.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://muze.gov.tr/MuseumPass", "checked_at": "2026-11-18"}
+      ]
+    },
+    "relation/1661399": {
+      "name": "Fatih Camii",
+      "opening_hours": "Mo-Su 08:30-18:30",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "node/5113500256": {
+      "name": "Türk ve İslam Eserleri Müzesi",
+      "opening_hours": "Mo-Su 09:00-18:30",
+      "last_entry_minute": 1050,
+      "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=TIE01&DistId=MRK",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 17.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://muze.gov.tr/muze-detay?SectionId=TIE01&DistId=MRK", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 60.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://muze.gov.tr/MuseumPass", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/303179753": {
+      "name": "Küçük Ayasofya Camii",
+      "opening_hours": "Mo-Su 09:00-18:00",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "relation/151874": {
+      "name": "İstanbul Surları",
+      "opening_hours": "24/7",
+      "hours_source_url": "https://www.kulturportali.gov.tr/turkiye/istanbul/gezilecekyer/istanbul-kara-surlari",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.kulturportali.gov.tr/turkiye/istanbul/gezilecekyer/istanbul-kara-surlari", "checked_at": "2026-11-18"}
+      ]
+    },
+    "node/5640069827": {
+      "name": "İstanbul Modern Sanat Müzesi",
+      "opening_hours": "Tu-Th, Sa-Su 10:00-18:00; Fr 10:00-20:00",
+      "last_entry_offset_minutes": 30,
+      "hours_source_url": "https://www.istanbulmodern.org/ziyaret",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 1000.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.istanbulmodern.org/ziyaret", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 600.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.istanbulmodern.org/ziyaret", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/112676117": {
+      "name": "Pera Müzesi",
+      "opening_hours": "Tu-Th, Sa 10:00-19:00; Fr 10:00-22:00; Su 12:00-18:00",
+      "hours_source_url": "https://www.peramuzesi.org.tr/ziyaret",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 450.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.peramuzesi.org.tr/ziyaret", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 450.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.peramuzesi.org.tr/ziyaret", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/23276526": {
+      "name": "Bozdoğan Su Kemeri",
+      "opening_hours": "24/7",
+      "hours_source_url": "https://www.kulturportali.gov.tr/turkiye/istanbul/gezilecekyer/bozdogan-valens-kemeri",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.kulturportali.gov.tr/turkiye/istanbul/gezilecekyer/bozdogan-valens-kemeri", "checked_at": "2026-11-18"}
+      ]
+    },
+    "node/3279398393": {
+      "name": "Masumiyet Müzesi",
+      "opening_hours": "Tu-Su 10:00-18:00",
+      "last_entry_minute": 1050,
+      "hours_source_url": "https://www.masumiyetmuzesi.org",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 800.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.masumiyetmuzesi.org", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 400.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.masumiyetmuzesi.org", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/498861735": {
+      "name": "Büyük Mecidiye Camii",
+      "opening_hours": "Mo-Su 09:00-18:00",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "node/4477143891": {
+      "name": "Yıldız Sarayı",
+      "opening_hours": "Mo-Tu, Th-Su 09:00-17:00",
+      "last_entry_minute": 990,
+      "hours_source_url": "https://www.millisaraylar.gov.tr/saray-kosk-ve-kasirlar/yildiz-sarayi",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 900.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.millisaraylar.gov.tr/ziyaret-bilgileri", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 175.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.millisaraylar.gov.tr/ziyaret-bilgileri", "checked_at": "2026-11-18"}
+      ]
+    },
+    "relation/4567928": {
+      "name": "Sokullu Şehit Mehmed Paşa Camii",
+      "opening_hours": "Mo-Su 09:00-18:00",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "relation/13234926": {
+      "name": "Anadolu Hisarı",
+      "opening_hours": "Tu-Su 10:00-18:00",
+      "hours_source_url": "https://kultur.istanbul",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "unknown",
+      "fees": []
+    },
+    "way/137519649": {
+      "name": "Zeyrek Molla Camii",
+      "opening_hours": "Mo-Su 09:00-18:00",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/261821356": {
+      "name": "Eyüp Sultan Camii",
+      "opening_hours": "Mo-Su 08:00-20:00",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/526875901": {
+      "name": "Aya Yorgi Patrikhane Kilisesi",
+      "opening_hours": "Mo-Su 08:30-16:00",
+      "hours_source_url": "https://www.patriarchate.org",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.patriarchate.org", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/175518494": {
+      "name": "Rüstem Paşa Camii",
+      "opening_hours": "Mo-Su 10:00-18:00",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/498861861": {
+      "name": "Çırağan Sarayı",
+      "opening_hours": "Mo-Su 09:00-22:00",
+      "hours_source_url": "https://www.kempinski.com/en/ciragan-palace",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "unknown",
+      "fees": []
+    },
+    "way/112619334": {
+      "name": "Sent Antuan Katolik Kilisesi",
+      "opening_hours": "Mo-Su 08:00-19:30",
+      "hours_source_url": "https://www.sentantuan.com",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.sentantuan.com", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/1154702450": {
+      "name": "Şerefiye Sarnıcı",
+      "opening_hours": "Mo-Su 10:00-18:00",
+      "hours_source_url": "https://serefiyesarnici.istanbul",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 900.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://serefiyesarnici.istanbul", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 1.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://serefiyesarnici.istanbul", "checked_at": "2026-11-18"}
+      ]
+    },
+    "relation/12342892": {
+      "name": "Beyazıt Camii",
+      "opening_hours": "Mo-Su 08:30-18:30",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "relation/7534888": {
+      "name": "Büyük Çamlıca Camii",
+      "opening_hours": "Mo-Su 08:00-22:00",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "relation/21597522": {
+      "name": "Tekfur Sarayı Müzesi",
+      "opening_hours": "Tu-Su 09:00-17:00",
+      "hours_source_url": "https://kultur.istanbul",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 400.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://kultur.istanbul", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 1.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://kultur.istanbul", "checked_at": "2026-11-18"}
+      ]
+    },
+    "relation/7318379": {
+      "name": "Mihrimah Sultan Camii (Edirnekapı)",
+      "opening_hours": "Mo-Su 09:00-18:00",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/1120852417": {
+      "name": "Theodosius Dikilitaşı",
+      "opening_hours": "24/7",
+      "hours_source_url": "https://www.kulturportali.gov.tr/turkiye/istanbul/gezilecekyer/dikilitas-theodosius-obelisk",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.kulturportali.gov.tr/turkiye/istanbul/gezilecekyer/dikilitas-theodosius-obelisk", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/25542618": {
+      "name": "Gülhane Parkı",
+      "opening_hours": "Mo-Su 06:00-22:30",
+      "hours_source_url": "https://yesil.istanbul",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://yesil.istanbul", "checked_at": "2026-11-18"}
+      ]
+    },
+    "relation/18161438": {
+      "name": "Nuruosmaniye Camisi",
+      "opening_hours": "Mo-Su 08:30-18:30",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/136456159": {
+      "name": "Fethiye Camii",
+      "opening_hours": "Mo-Su 09:00-18:00",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "node/768706518": {
+      "name": "Neve Şalom Sinagogu",
+      "opening_hours": "Mo-Th 10:00-16:00; Fr 10:00-13:00; Su 10:00-14:00",
+      "hours_source_url": "https://www.turkyahudileri.com",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "unknown",
+      "fees": []
+    },
+    "way/230687140": {
+      "name": "Küçüksu Kasrı",
+      "opening_hours": "Tu-Su 09:00-17:00",
+      "last_entry_minute": 990,
+      "hours_source_url": "https://www.millisaraylar.gov.tr/saray-kosk-ve-kasirlar/kucuksu-kasri",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 300.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.millisaraylar.gov.tr/ziyaret-bilgileri", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 120.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.millisaraylar.gov.tr/ziyaret-bilgileri", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/498861874": {
+      "name": "Bezmialem Valide Sultan Camii",
+      "opening_hours": "Mo-Su 09:00-18:00",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/175518809": {
+      "name": "Arap Camii",
+      "opening_hours": "Mo-Su 09:00-18:00",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "node/415157636": {
+      "name": "Yılanlı Sütun",
+      "opening_hours": "24/7",
+      "hours_source_url": "https://www.kulturportali.gov.tr/turkiye/istanbul/gezilecekyer/sultanahmet-meydani",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.kulturportali.gov.tr/turkiye/istanbul/gezilecekyer/sultanahmet-meydani", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/1153684927": {
+      "name": "Çemberlitaş Sütunu",
+      "opening_hours": "24/7",
+      "hours_source_url": "https://www.kulturportali.gov.tr/turkiye/istanbul/gezilecekyer/cemberlitas-sutunu",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.kulturportali.gov.tr/turkiye/istanbul/gezilecekyer/cemberlitas-sutunu", "checked_at": "2026-11-18"}
+      ]
+    },
+    "relation/7328115": {
+      "name": "Yavuz Sultan Selim Cami",
+      "opening_hours": "Mo-Su 08:30-18:30",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/4471925": {
+      "name": "Taksim Gezi Parkı",
+      "opening_hours": "Mo-Su 06:00-23:00",
+      "hours_source_url": "https://yesil.istanbul",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://yesil.istanbul", "checked_at": "2026-11-18"}
+      ]
+    },
+    "relation/7328116": {
+      "name": "Laleli Camii",
+      "opening_hours": "Mo-Su 08:30-18:30",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/1035943038": {
+      "name": "Yedikule Zindanları",
+      "opening_hours": "Tu-Su 09:00-18:00",
+      "hours_source_url": "https://www.yedikulehisari.com",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "unknown",
+      "fees": []
+    },
+    "way/156828034": {
+      "name": "Sapphire",
+      "opening_hours": "Mo-Su 10:00-22:00",
+      "hours_source_url": "https://www.istanbulsapphire.com",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.istanbulsapphire.com", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/110314231": {
+      "name": "Kalenderhane Camii",
+      "opening_hours": "Mo-Su 09:00-18:00",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/198768798": {
+      "name": "Bodrum Camii",
+      "opening_hours": "Mo-Su 09:00-18:00",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "node/554083364": {
+      "name": "Sabancı Üniversitesi Sakıp Sabancı Müzesi",
+      "opening_hours": "Tu-Su 10:00-18:00",
+      "last_entry_minute": 1050,
+      "hours_source_url": "https://www.sakipsabancimuzesi.org/ziyaret",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 450.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.sakipsabancimuzesi.org/ziyaret", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 450.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.sakipsabancimuzesi.org/ziyaret", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/329095050": {
+      "name": "Molla Fenari İsa Camii",
+      "opening_hours": "Mo-Su 09:00-18:00",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/525963959": {
+      "name": "Eski İmaret Camii",
+      "opening_hours": "Mo-Su 09:00-18:00",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "relation/7321116": {
+      "name": "Yeni Valide Camii",
+      "opening_hours": "Mo-Su 08:30-18:30",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/437709811": {
+      "name": "Yıldız Hamidiye Camii",
+      "opening_hours": "Mo-Su 09:00-18:00",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/165574748": {
+      "name": "Kılıç Ali Paşa Camii",
+      "opening_hours": "Mo-Su 09:00-18:00",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "node/5506396363": {
+      "name": "500. Yıl Vakfı Türk Musevileri Müzesi",
+      "opening_hours": "Mo-Th, Su 10:00-17:00; Fr 10:00-13:00",
+      "hours_source_url": "https://www.muze500.com",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 500.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.muze500.com", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 250.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.muze500.com", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/498861869": {
+      "name": "Deniz Müzesi",
+      "opening_hours": "Tu-Fr 09:00-17:00; Sa-Su 10:00-18:00",
+      "hours_source_url": "https://denizmuzesi.dzkk.tsk.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 400.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://denizmuzesi.dzkk.tsk.tr", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 130.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://denizmuzesi.dzkk.tsk.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/1033333873": {
+      "name": "Atatürk Kültür Merkezi",
+      "opening_hours": "Tu-Su 10:00-22:00",
+      "hours_source_url": "https://akmistanbul.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://akmistanbul.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "node/2472730735": {
+      "name": "Binbirdirek Sarnıcı",
+      "opening_hours": "Mo-Sa 10:00-17:00",
+      "hours_source_url": "https://www.binbirdirek.com.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "unknown",
+      "fees": []
+    },
+    "relation/7317847": {
+      "name": "Sinan Paşa Camisi",
+      "opening_hours": "Mo-Su 09:00-18:00",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/316903985": {
+      "name": "Aksaray Valide Sultan Camii",
+      "opening_hours": "Mo-Su 08:30-18:30",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/104061375": {
+      "name": "Zeynep Sultan Camii",
+      "opening_hours": "Mo-Su 09:00-18:00",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/499172486": {
+      "name": "Şakirin Cami",
+      "opening_hours": "Mo-Su 08:30-18:30",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/46962419": {
+      "name": "İstanbul Cevahir Alışveriş ve Eğlence Merkezi",
+      "opening_hours": "Mo-Su 10:00-22:00",
+      "hours_source_url": "https://www.istanbulcevahir.com",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.istanbulcevahir.com", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/103339339": {
+      "name": "Çinili Köşk",
+      "opening_hours": "Tu-Su 09:00-19:00",
+      "last_entry_minute": 1110,
+      "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=IAR01&DistId=IAR",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 15.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://muze.gov.tr/muze-detay?SectionId=IAR01&DistId=IAR", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 60.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://muze.gov.tr/MuseumPass", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/329087345": {
+      "name": "Sümbül Efendi Camii",
+      "opening_hours": "Mo-Su 08:30-18:30",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/333931123": {
+      "name": "Mihrimah Sultan Camii (Üsküdar)",
+      "opening_hours": "Mo-Su 08:30-18:30",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/1120852418": {
+      "name": "Örme Dikilitaş",
+      "opening_hours": "24/7",
+      "hours_source_url": "https://www.kulturportali.gov.tr/turkiye/istanbul/gezilecekyer/orme-dikilitas",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.kulturportali.gov.tr/turkiye/istanbul/gezilecekyer/orme-dikilitas", "checked_at": "2026-11-18"}
+      ]
+    },
+    "node/1908677124": {
+      "name": "Milyon Taşı",
+      "opening_hours": "24/7",
+      "hours_source_url": "https://www.kulturportali.gov.tr/turkiye/istanbul/gezilecekyer/milyon-tasi",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.kulturportali.gov.tr/turkiye/istanbul/gezilecekyer/milyon-tasi", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/1041976901": {
+      "name": "Miniatürk",
+      "opening_hours": "Tu-Th, Su 10:00-18:00; Fr-Sa 10:00-22:00",
+      "hours_source_url": "https://miniaturk.com.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 900.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://miniaturk.com.tr", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 275.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://miniaturk.com.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "node/4504319791": {
+      "name": "Meryem Ana Rum Manastiri",
+      "opening_hours": "Mo-Su 08:30-16:30",
+      "hours_source_url": "https://www.patriarchate.org",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.patriarchate.org", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/330645373": {
+      "name": "Gül Cami",
+      "opening_hours": "Mo-Su 09:00-18:00",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/329350072": {
+      "name": "Sancaktar Hayrettin Cami",
+      "opening_hours": "Mo-Su 09:00-18:00",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/664978669": {
+      "name": "Saint Esprit Katedrali",
+      "opening_hours": "Mo-Sa 08:30-17:00; Su 09:00-17:00",
+      "hours_source_url": "https://www.kulturportali.gov.tr/turkiye/istanbul/gezilecekyer/saint-esprit-kutsal-ruh-katedrali",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.kulturportali.gov.tr/turkiye/istanbul/gezilecekyer/saint-esprit-kutsal-ruh-katedrali", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/315607041": {
+      "name": "İstanbul Akvaryum",
+      "opening_hours": "Mo-Fr 10:00-19:00; Sa-Su 10:00-20:00",
+      "hours_source_url": "https://www.istanbulakvaryum.com",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 900.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.istanbulakvaryum.com", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/175519383": {
+      "name": "Sveti Stefan Bulgar Kilisesi",
+      "opening_hours": "Mo-Su 09:00-17:00",
+      "hours_source_url": "https://www.kulturportali.gov.tr/turkiye/istanbul/gezilecekyer/demir-kilise-sveti-stefan-kilisesi",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.kulturportali.gov.tr/turkiye/istanbul/gezilecekyer/demir-kilise-sveti-stefan-kilisesi", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/237833983": {
+      "name": "Şemsi Paşa Camii",
+      "opening_hours": "Mo-Su 09:00-18:00",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/261825033": {
+      "name": "Kanlı Kilise",
+      "opening_hours": "Mo-Su 09:00-16:30",
+      "hours_source_url": "https://www.patriarchate.org",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.patriarchate.org", "checked_at": "2026-11-18"}
+      ]
+    },
+    "node/5602054323": {
+      "name": "Çiçek Pasajı",
+      "opening_hours": "Mo-Su 11:00-24:00",
+      "hours_source_url": "https://www.tarihicicekpasaji.com",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.tarihicicekpasaji.com", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/329233993": {
+      "name": "Θεοτόκος των Βλαχερνών",
+      "opening_hours": "Mo-Su 08:30-16:00",
+      "hours_source_url": "https://www.patriarchate.org",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.patriarchate.org", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/329234516": {
+      "name": "Hirami Ahmet Paşa Cami",
+      "opening_hours": "Mo-Su 09:00-18:00",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "node/12382547352": {
+      "name": "Arkadyos Sütunu",
+      "opening_hours": "24/7",
+      "hours_source_url": "https://www.kulturportali.gov.tr/turkiye/istanbul/gezilecekyer/arkadius-sutunu",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.kulturportali.gov.tr/turkiye/istanbul/gezilecekyer/arkadius-sutunu", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/111002508": {
+      "name": "Gazi Atik Ali Paşa Camii",
+      "opening_hours": "Mo-Su 08:30-18:30",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/329233909": {
+      "name": "Hz. Cabir Cami",
+      "opening_hours": "Mo-Su 09:00-18:00",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/498861882": {
+      "name": "Nusretiye Camii",
+      "opening_hours": "Mo-Su 09:00-18:00",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "node/3386270532": {
+      "name": "Galatasaray Müzesi",
+      "opening_hours": "Tu-Su 10:00-17:00",
+      "hours_source_url": "https://gsmuze.com",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://gsmuze.com", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://gsmuze.com", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/48733129": {
+      "name": "Maslak Kasrı",
+      "opening_hours": "Tu-Su 09:00-17:00",
+      "last_entry_minute": 990,
+      "hours_source_url": "https://www.millisaraylar.gov.tr/saray-kosk-ve-kasirlar/maslak-kasri",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 280.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.millisaraylar.gov.tr/ziyaret-bilgileri", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 80.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.millisaraylar.gov.tr/ziyaret-bilgileri", "checked_at": "2026-11-18"}
+      ]
+    },
+    "relation/6606776": {
+      "name": "Yıldız Parkı",
+      "opening_hours": "Mo-Su 07:00-22:00",
+      "hours_source_url": "https://yesil.istanbul",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://yesil.istanbul", "checked_at": "2026-11-18"}
+      ]
+    },
+    "node/4695996389": {
+      "name": "Gotlar Sütunu",
+      "opening_hours": "Mo-Su 06:00-22:30",
+      "hours_source_url": "https://www.kulturportali.gov.tr/turkiye/istanbul/gezilecekyer/gotlar-sutunu",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.kulturportali.gov.tr/turkiye/istanbul/gezilecekyer/gotlar-sutunu", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/151790453": {
+      "name": "Haseki Hürrem Hamamı",
+      "opening_hours": "Mo-Su 08:00-22:00",
+      "hours_source_url": "https://www.ayasofyahamami.com",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 110.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://www.ayasofyahamami.com", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/573564519": {
+      "name": "İstanbul Oyuncak Müzesi",
+      "opening_hours": "Tu-Fr 10:00-18:00; Sa-Su 10:00-18:30",
+      "hours_source_url": "https://istanbuloyuncakmuzesi.com",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 350.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbuloyuncakmuzesi.com", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 350.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbuloyuncakmuzesi.com", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/698165879": {
+      "name": "Atatürk Museum, Şişli",
+      "opening_hours": "Tu-Su 09:00-17:00",
+      "hours_source_url": "https://kultur.istanbul",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://kultur.istanbul", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://kultur.istanbul", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/1508373585": {
+      "name": "İstanbul Havacılık Müzesi",
+      "opening_hours": "Tu-Fr 09:00-17:00; Sa-Su 10:00-18:00",
+      "hours_source_url": "https://www.kulturportali.gov.tr/turkiye/istanbul/gezilecekyer/havacilik-muzesi",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 160.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.kulturportali.gov.tr/turkiye/istanbul/gezilecekyer/havacilik-muzesi", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 160.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.kulturportali.gov.tr/turkiye/istanbul/gezilecekyer/havacilik-muzesi", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/175520628": {
+      "name": "Ahrida Sinagogu",
+      "opening_hours": "Mo-Fr 10:00-15:00",
+      "hours_source_url": "https://www.turkyahudileri.com",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "unknown",
+      "fees": []
+    },
+    "way/403116670": {
+      "name": "Yoros",
+      "opening_hours": "24/7",
+      "hours_source_url": "https://www.kulturportali.gov.tr/turkiye/istanbul/gezilecekyer/yoros-kalesi",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.kulturportali.gov.tr/turkiye/istanbul/gezilecekyer/yoros-kalesi", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/1323107762": {
+      "name": "Kefeli Camii",
+      "opening_hours": "Mo-Su 09:00-18:00",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "relation/4840435": {
+      "name": "Zorlu Center",
+      "opening_hours": "Mo-Su 10:00-22:00",
+      "hours_source_url": "https://www.zorlucenter.com.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.zorlucenter.com.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/163629174": {
+      "name": "Trump Alışveriş Merkezi",
+      "opening_hours": "Mo-Su 10:00-22:00",
+      "hours_source_url": "https://www.trumpalisverismerkezi.com",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.trumpalisverismerkezi.com", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/286321642": {
+      "name": "Müze Gazhane",
+      "opening_hours": "Tu-Su 09:00-22:00",
+      "hours_source_url": "https://muzegazhane.istanbul",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://muzegazhane.istanbul", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://muzegazhane.istanbul", "checked_at": "2026-11-18"}
+      ]
+    },
+    "node/3254468506": {
+      "name": "Adam Mickiewicz Müzesi",
+      "opening_hours": "Tu-Su 09:00-17:00",
+      "hours_source_url": "https://muze.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://muze.gov.tr", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://muze.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "node/5108828680": {
+      "name": "İstanbul Demiryolu Müzesi",
+      "opening_hours": "Tu-Sa 09:00-17:00",
+      "hours_source_url": "https://www.tcdd.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.tcdd.gov.tr", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.tcdd.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/312484207": {
+      "name": "Ihlamur Kasrı (Merasim Köşkü)",
+      "opening_hours": "Tu-Su 09:00-17:00",
+      "last_entry_minute": 990,
+      "hours_source_url": "https://www.millisaraylar.gov.tr/saray-kosk-ve-kasirlar/ihlamur-kasri",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 280.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.millisaraylar.gov.tr/ziyaret-bilgileri", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 100.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.millisaraylar.gov.tr/ziyaret-bilgileri", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/746788646": {
+      "name": "Aşiyan Müzesi",
+      "opening_hours": "Tu-Su 09:00-17:00",
+      "hours_source_url": "https://kultur.istanbul",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://kultur.istanbul", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://kultur.istanbul", "checked_at": "2026-11-18"}
+      ]
+    },
+    "relation/4297527": {
+      "name": "Rahmi M. Koç Müzesi",
+      "opening_hours": "Tu-Fr 09:30-17:30; Sa-Su 09:30-18:00",
+      "hours_source_url": "https://www.rmk-museum.org.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 1000.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.rmk-museum.org.tr", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 1000.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.rmk-museum.org.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/103339340": {
+      "name": "Eski Şark Eserleri Müzesi",
+      "opening_hours": "Tu-Su 09:00-19:00",
+      "last_entry_minute": 1110,
+      "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=IAR01&DistId=IAR",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 15.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://muze.gov.tr/muze-detay?SectionId=IAR01&DistId=IAR", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 60.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://muze.gov.tr/MuseumPass", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/1112132469": {
+      "name": "Sadberk Hanım Müzesi",
+      "opening_hours": "Mo-Tu, Th-Su 10:00-17:00",
+      "hours_source_url": "https://www.sadberkhanimmuzesi.org.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 300.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.sadberkhanimmuzesi.org.tr", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 300.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.sadberkhanimmuzesi.org.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "node/5113620695": {
+      "name": "İslam bilim ve teknoloji tarihi müzesi",
+      "opening_hours": "Mo-Su 09:00-18:30",
+      "last_entry_minute": 1050,
+      "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=IBT01&DistId=MRK",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 10.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://muze.gov.tr/muze-detay?SectionId=IBT01&DistId=MRK", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 60.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://muze.gov.tr/MuseumPass", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/175523076": {
+      "name": "Milli Saraylar Resim Müzesi",
+      "opening_hours": "Tu-Su 09:00-17:30",
+      "last_entry_minute": 1020,
+      "hours_source_url": "https://www.millisaraylar.gov.tr/muzeler/resim-muzesi",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 550.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.millisaraylar.gov.tr/ziyaret-bilgileri", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 150.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.millisaraylar.gov.tr/ziyaret-bilgileri", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/260976707": {
+      "name": "Türkiye İş Bankası Müzesi",
+      "opening_hours": "Tu-Su 10:00-18:00",
+      "hours_source_url": "https://muze.isbank.com.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://muze.isbank.com.tr", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://muze.isbank.com.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/1153649968": {
+      "name": "Panorama 1453 Tarih Müzesi",
+      "opening_hours": "Tu-Su 08:30-16:30",
+      "hours_source_url": "https://panoramikmuze.com",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 900.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://panoramikmuze.com", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 250.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://panoramikmuze.com", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/165718178": {
+      "name": "Galata Mevlevihanesi Müzesi",
+      "opening_hours": "Tu-Su 09:00-18:30",
+      "last_entry_minute": 1050,
+      "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=GLM01&DistId=MRK",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 7.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://muze.gov.tr/muze-detay?SectionId=GLM01&DistId=MRK", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 60.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://muze.gov.tr/MuseumPass", "checked_at": "2026-11-18"}
+      ]
+    },
+    "node/9967219116": {
+      "name": "Sait Faik Abasıyanık Museum",
+      "opening_hours": "We-Su 10:30-17:30",
+      "hours_source_url": "https://saitfaikmuzesi.org",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://saitfaikmuzesi.org", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://saitfaikmuzesi.org", "checked_at": "2026-11-18"}
+      ]
+    },
+    "node/9698150917": {
+      "name": "ARTER",
+      "opening_hours": "Tu-We, Fr-Su 11:00-19:00; Th 11:00-21:00",
+      "hours_source_url": "https://www.arter.org.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 400.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.arter.org.tr", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 300.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.arter.org.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "node/11985288314": {
+      "name": "Ara Güler Müzesi",
+      "opening_hours": "Tu-Sa 10:00-18:00; Su 12:00-18:00",
+      "hours_source_url": "https://www.aragulermuzesi.com",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.aragulermuzesi.com", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.aragulermuzesi.com", "checked_at": "2026-11-18"}
+      ]
+    },
+    "node/6180706492": {
+      "name": "Saray Koleksiyonları Müzesi",
+      "opening_hours": "Tu-Su 09:00-17:00",
+      "hours_source_url": "https://www.millisaraylar.gov.tr/muzeler/saray-koleksiyonlari-muzesi",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 250.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.millisaraylar.gov.tr/ziyaret-bilgileri", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 80.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.millisaraylar.gov.tr/ziyaret-bilgileri", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/1112685777": {
+      "name": "Cam ve Billur Müzesi",
+      "opening_hours": "Tu-Su 09:00-17:00",
+      "hours_source_url": "https://www.millisaraylar.gov.tr/muzeler/beykoz-cam-ve-billur-muzesi",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 350.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.millisaraylar.gov.tr/ziyaret-bilgileri", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 130.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.millisaraylar.gov.tr/ziyaret-bilgileri", "checked_at": "2026-11-18"}
+      ]
+    },
+    "node/4889905032": {
+      "name": "SALT Galata",
+      "opening_hours": "Tu-Sa 11:00-19:00; Su 11:00-18:00",
+      "hours_source_url": "https://saltonline.org",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://saltonline.org", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://saltonline.org", "checked_at": "2026-11-18"}
+      ]
+    },
+    "node/4889959431": {
+      "name": "Meşher",
+      "opening_hours": "Tu-Su 11:00-19:00",
+      "hours_source_url": "https://www.mesher.org",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.mesher.org", "checked_at": "2026-11-18"},
+        {"visitor_type": "citizen", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.mesher.org", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/516901046": {
+      "name": "Atatürk Arboretumu",
+      "opening_hours": "Tu-Su 09:00-17:00",
+      "hours_source_url": "https://ataturkarboretumu.ogm.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 120.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://ataturkarboretumu.ogm.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "relation/15977901": {
+      "name": "Atik Valide Camii",
+      "opening_hours": "Mo-Su 09:00-18:00",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/111002436": {
+      "name": "Vefa Kilise Camii",
+      "opening_hours": "Mo-Su 09:00-18:00",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/265741308": {
+      "name": "Şişli Merkez Camii",
+      "opening_hours": "Mo-Su 08:30-20:00",
+      "hours_source_url": "https://istanbul.diyanet.gov.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbul.diyanet.gov.tr", "checked_at": "2026-11-18"}
+      ]
+    },
+    "way/865322627": {
+      "name": "Taksim Camii",
+      "opening_hours": "Mo-Su 08:30-23:30",
+      "hours_source_url": "https://taksimcamii.com.tr",
+      "hours_checked_at": "2026-11-18",
+      "fee_status": "verified",
+      "fees": [
+        {"visitor_type": "standard", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://taksimcamii.com.tr", "checked_at": "2026-11-18"}
+      ]
+    }
+  }
+}
