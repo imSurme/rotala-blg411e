@@ -1,5 +1,6 @@
 """AC3: settings come from the environment or .env; database URLs are normalized."""
 
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -76,3 +77,19 @@ def test_invalid_environment_is_rejected(monkeypatch: pytest.MonkeyPatch) -> Non
 @pytest.mark.usefixtures("fresh_caches")
 def test_get_settings_is_cached() -> None:
     assert get_settings() is get_settings()
+
+
+def test_eur_try_rate_is_decimal_and_positive(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("EUR_TRY_RATE", raising=False)
+    default_settings = Settings(_env_file=None)
+    assert default_settings.eur_try_rate == Decimal("38.00")
+    assert isinstance(default_settings.eur_try_rate, Decimal)
+
+    monkeypatch.setenv("EUR_TRY_RATE", "42.75")
+    overridden = Settings(_env_file=None)
+    assert overridden.eur_try_rate == Decimal("42.75")
+    assert isinstance(overridden.eur_try_rate, Decimal)
+
+    monkeypatch.setenv("EUR_TRY_RATE", "0")
+    with pytest.raises(ValueError, match="eur_try_rate"):
+        Settings(_env_file=None)

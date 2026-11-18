@@ -396,9 +396,7 @@ def test_processed_cleaned_places_artifact_complies_with_all_schema_constraints(
 
     paid_osm_keys = [
         ("node", 2246566959),  # Istanbul Sapphire observation deck
-        ("node", 5120269825),  # Agora hotel terrace
         ("node", 9217147447),  # Cam Teras
-        ("node", 14333940201),  # Buyuk Valide Han
         ("way", 516901046),  # Atatürk Arboretumu
         ("node", 9062385906),  # Falih Rıfkı Atay Tabiat Parkı
         ("way", 883967369),  # Mihrabat Korusu
@@ -408,8 +406,17 @@ def test_processed_cleaned_places_artifact_complies_with_all_schema_constraints(
     ]
     for osm_key in paid_osm_keys:
         place = by_osm[osm_key]
+        assert place["is_active"] is True
         assert place["fee_status"] != "default", f"{place['name']} must not default to 0 TL"
         assert place["fees"] or place["fee_status"] == "unknown"
+
+    # Private hotel terrace and closed rooftop without official visitor access are deactivated
+    all_by_osm = {(p["osm_type"], int(p["osm_id"])): p for p in places}
+    for osm_key in [("node", 5120269825), ("node", 14333940201)]:
+        assert osm_key not in by_osm
+        place = all_by_osm[osm_key]
+        assert place["is_active"] is False
+        assert place["fee_status"] != "default"
 
 
 def test_clean_places_edge_cases_for_full_coverage() -> None:
@@ -458,6 +465,14 @@ def test_clean_places_edge_cases_for_full_coverage() -> None:
         },
         {
             "osm_type": "node",
+            "osm_id": 5120269825,
+            "name": "Agora hotel terrace",
+            "category_code": "viewpoint",
+            "lat": 41.0105,
+            "lon": 28.9762,
+        },
+        {
+            "osm_type": "node",
             "osm_id": 999999,
             "wikidata_id": "Q999999",
             "name": "Kapalıçarşı Örnek",
@@ -468,7 +483,7 @@ def test_clean_places_edge_cases_for_full_coverage() -> None:
         },
     ]
     cleaned = clean_places_dataset(sample)
-    assert len(cleaned) == 4
+    assert len(cleaned) == 5
     by_id = {p["osm_id"]: p for p in cleaned}
     assert by_id[1620494633]["wikidata_id"] == "Q66537010"
     assert by_id[1620494633]["hours_status"] == "osm"
@@ -477,4 +492,5 @@ def test_clean_places_edge_cases_for_full_coverage() -> None:
     assert by_id[24826707]["fee_status"] == "unknown"
     assert by_id[2246566959]["fee_status"] == "unknown"
     assert by_id[2246566959]["fee_raw"] is None
+    assert by_id[5120269825]["is_active"] is False
     assert by_id[999999]["hours_status"] == "unknown"

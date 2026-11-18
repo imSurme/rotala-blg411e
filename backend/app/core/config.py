@@ -54,6 +54,9 @@ class Settings(BaseSettings):
     ors_matrix_max_elements: int = Field(default=3500, gt=0)
     # Seconds ORS may stay silent (connect or each read) before we give up (NFR-01, #25).
     ors_timeout_seconds: float = Field(default=5.0, gt=0)
+    # EUR/TRY exchange rate for converting EUR entry fees into TRY (BR-01, NFR-28,
+    # DatabaseSchema.md §3.1).
+    eur_try_rate: Decimal = Field(default=Decimal("38.00"), gt=0)
     # Day plan amounts per person in lira (BR-11, decided by the PO on 6 Nov, Q-17): settings, so
     # they can change before the demo without a release.
     lunch_try_economy: Money = Decimal("350.00")

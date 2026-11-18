@@ -155,6 +155,14 @@ _PAID_FEE_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
     }
 )
 
+# Private hotel terraces and rooftops without official public visitor access (Issue #40 review)
+_DEACTIVATED_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
+    {
+        ("node", 5120269825),  # Agora hotel terrace (private hotel terrace)
+        ("node", 14333940201),  # Buyuk Valide Han (rooftop without official visitor access)
+    }
+)
+
 _ISTANBUL_BOUNDARY_PATH = Path(__file__).resolve().parent / "istanbul_boundary.json"
 _ISTANBUL_POLYGON: list[tuple[float, float]] | None = None
 
@@ -560,6 +568,8 @@ def clean_places_dataset(raw_places: list[dict[str, Any]]) -> list[dict[str, Any
     max_sl = max(max_sl, 50)
 
     for p in deduped:
+        if (str(p.get("osm_type", "")), int(p.get("osm_id", 0))) in _DEACTIVATED_OVERRIDES:
+            p["is_active"] = False
         # 2. Text & URL normalization (DatabaseSchema.md §2 & §3.1 Rule 4)
         p["name"] = normalize_text(p.get("name"), max_length=200) or "Unnamed"
         p["name_en"] = normalize_text(p.get("name_en"), max_length=200)
