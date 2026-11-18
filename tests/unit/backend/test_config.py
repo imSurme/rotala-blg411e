@@ -67,6 +67,41 @@ def test_env_file_is_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     assert settings.database_url == "postgresql+psycopg://a:b@db.example:5432/rotala"
 
 
+def test_client_ip_header_is_empty_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Locally and in tests the address the server sees is the client's (NFR-11, Q-50).
+    monkeypatch.delenv("CLIENT_IP_HEADER", raising=False)
+
+    assert Settings(_env_file=None).client_ip_header == ""
+
+
+def test_client_ip_header_is_read_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CLIENT_IP_HEADER", " CF-Connecting-IP ")
+
+    assert Settings(_env_file=None).client_ip_header == "CF-Connecting-IP"
+
+
+@pytest.mark.parametrize(
+    "name", ["X-Forwarded-For", "x-forwarded-for", " X-FORWARDED-FOR ", "\tX-Forwarded-for\n"]
+)
+def test_x_forwarded_for_is_refused_as_the_client_ip_header(
+    monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    # Render appends to X-Forwarded-For, so its first entry is whatever the caller sent; the API
+    # must never read it (NFR-11, Q-50). Header names are not case-sensitive. Found by ChatGPT in
+    # the review of #48.
+    monkeypatch.setenv("CLIENT_IP_HEADER", name)
+
+    with pytest.raises(ValueError, match="CLIENT_IP_HEADER must not be X-Forwarded-For"):
+        Settings(_env_file=None)
+
+
+def test_a_header_that_only_contains_the_name_is_allowed(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Only the exact name is refused, not every name that mentions it.
+    monkeypatch.setenv("CLIENT_IP_HEADER", "X-Original-Forwarded-For")
+
+    assert Settings(_env_file=None).client_ip_header == "X-Original-Forwarded-For"
+
+
 def test_invalid_environment_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ENVIRONMENT", "prod")
 

@@ -13,8 +13,9 @@ Locally the tests are skipped when no server is running. In CI (CI=true) they fa
 so a broken database setup can never pass silently.
 
 The API fixtures (`db_session`, `api_settings`, `api_app`, `api_client`, `client_from`,
-`make_user`, `make_route`, `issue_token`) build on them. They import the app lazily, so that
-this file loads even when a module under test does not exist yet.
+`make_user`, `make_route`, `issue_token`) build on them. `set_clock` fixes the app's clock and
+needs no database. They import the app lazily, so that this file loads even when a module under
+test does not exist yet.
 """
 
 import os
@@ -269,3 +270,17 @@ def issue_token(api_settings: Any) -> Callable[..., str]:
         return create_access_token(user_id, api_settings.jwt_secret, now=now)
 
     return issue
+
+
+@pytest.fixture
+def set_clock(monkeypatch: pytest.MonkeyPatch) -> Callable[[datetime], None]:
+    """Fix the app's clock (`app.core.clock.utcnow`) at a UTC moment for this test (WBS-3.1).
+
+    "Today in Istanbul" (FR-19) is read from it, so a test never depends on the real date.
+    """
+    from app.core import clock
+
+    def set_now(moment: datetime) -> None:
+        monkeypatch.setattr(clock, "utcnow", lambda: moment)
+
+    return set_now
