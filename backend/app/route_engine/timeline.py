@@ -162,10 +162,11 @@ def _build_day(
         # A wait for the opening can hold a meal that starts in its window, if the visit is still
         # open after it (review of #46, FR-37). The leg then starts after the meal (BR-04). A meal
         # still missing here has not reached its window yet (`place_meals_due`), so it starts at
-        # the window's earliest start.
+        # the window's earliest start. A wait that ends exactly when the window opens holds the meal
+        # too (second review of #46), as one that ends a minute later already does.
         while meals and arrival > now + leg_time:
             start = meals[0].earliest_start
-            if start >= arrival:
+            if start > arrival:
                 break
             later = earliest_open_start(place, day, start + MEAL_MINUTES + leg_time, duration)
             if classify_visit(place, day, later, later + duration) != "open":
