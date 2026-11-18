@@ -17,10 +17,13 @@ from pydantic import SecretStr
 from app.core.config import Settings
 from app.llm.client import (
     CALL_TIMEOUT_SECONDS,
+    EDIT_MODELS,
+    EDIT_REASONING_EFFORT,
     ROUTE_MODELS,
     ROUTE_REASONING_EFFORT,
     LLMCallRecord,
     LLMClient,
+    edit_client,
     route_client,
 )
 from app.llm.prompts import parse_route_answer
@@ -471,6 +474,28 @@ def test_route_client_uses_the_route_chain_keys_and_reasoning(recorder) -> None:
     assert fake.models == list(ROUTE_MODELS)
     assert [c["api_key"] for c in fake.calls] == ["g-secret", "q-secret", "g-secret"]
     assert {c["reasoning_effort"] for c in fake.calls} == {ROUTE_REASONING_EFFORT}
+
+
+def test_edit_models_are_flash_lite_then_groq() -> None:
+    # WBS-6.1 (#56), BR-12: text edits use the first two models of the route chain only.
+    assert EDIT_MODELS == ("gemini/gemini-3.5-flash-lite", "groq/openai/gpt-oss-120b")
+
+
+def test_edit_client_uses_the_edit_chain_keys_and_reasoning(recorder, records) -> None:
+    settings = Settings(
+        _env_file=None, gemini_api_key=SecretStr("g-secret"), groq_api_key=SecretStr("q-secret")
+    )
+    lite, groq = EDIT_MODELS
+    fake = FakeCompletion({lite: rate_limit, groq: rate_limit})
+
+    client = edit_client(settings, recorder, completion=fake)
+    result = client.attempt("edit_parse", MESSAGES, parse_route_answer)
+
+    assert result.status == "no_provider"
+    assert fake.models == list(EDIT_MODELS)
+    assert [c["api_key"] for c in fake.calls] == ["g-secret", "q-secret"]
+    assert {c["reasoning_effort"] for c in fake.calls} == {EDIT_REASONING_EFFORT}
+    assert {r.purpose for r in records} == {"edit_parse"}
 
 
 def test_api_keys_are_secret_in_the_settings() -> None:
