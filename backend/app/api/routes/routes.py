@@ -1,11 +1,12 @@
 """A traveler's routes (WBS-3.1, issue #41; API contract in Celil's comment of 15 Nov on #41).
 
 - POST /api/v1/routes  a trip request; 422 names each invalid field (FR-19); 401 without a
-  login. A valid request gets 501 until generation is built (WBS-4.4), which then answers with
-  the generated draft route (proposal: 201) and adds its own errors (FR-22, FR-29, UC-03 A6).
+  login. A valid request gets 501 until generation is built (WBS-4.4), which then answers 201
+  with the generated draft route and adds its own errors (FR-22, FR-29, UC-03 A6).
 
-One endpoint takes the trip request and generates the route (Q-55, open), so a request is
-checked once and sent once. WBS-9.1 adds the saved-route operations to this router.
+One endpoint takes the trip request and generates the route (Q-55, answered by İbrahim on
+18 Nov), so a request is checked once and sent once. WBS-9.1 adds the saved-route operations
+to this router.
 """
 
 from fastapi import APIRouter, HTTPException, status
