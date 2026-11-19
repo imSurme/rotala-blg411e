@@ -932,10 +932,10 @@ def test_collect_istanbul_places_cache_fallback_and_incomplete_report(tmp_path: 
     assert by_cat["market"]["used_cached_files"] is True
     assert "used cached raw files" in by_cat["market"]["status_note"]
 
-    # Also verify failed_categories parameter on build_coverage_report
-    direct_report = build_coverage_report(records, failed_categories={"market"})
+    # Also verify cached-files formatting in format_coverage_report
+    direct_report = build_coverage_report(records, used_cached_files=True)
     md = format_coverage_report(direct_report)
-    assert "collection failed" in md
+    assert "used cached raw files" in md
     assert "Incomplete categories (no deactivation per FR-06):" in md
 
     # Without any cached snapshot, live failure still raises CollectionError
