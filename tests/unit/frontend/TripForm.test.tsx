@@ -113,6 +113,28 @@ describe('TripForm', () => {
     expect(screen.getByLabelText('Museums')).toBeChecked()
   })
 
+  it('shows a plain message and lets the traveler try again when sending fails', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi
+      .fn<(r: TripRequest) => Promise<SubmitResult>>()
+      .mockRejectedValueOnce(new Error('unexpected'))
+      .mockResolvedValueOnce({ ok: true })
+    render(<TripForm onSubmit={onSubmit} />)
+
+    await fillValidForm(user)
+    const button = screen.getByRole('button', { name: 'Plan my trip' })
+    await user.click(button)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Something went wrong. Please try again.',
+    )
+    expect(button).toBeEnabled()
+    expect(screen.getByLabelText('Budget (TL)')).toHaveValue('3000')
+
+    await user.click(button)
+    expect(onSubmit).toHaveBeenCalledTimes(2)
+  })
+
   it('shows progress and sends the request only once while it is being generated (FR-21)', async () => {
     const user = userEvent.setup()
     let finish: (result: SubmitResult) => void = () => {}

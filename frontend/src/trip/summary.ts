@@ -1,7 +1,6 @@
 /** Formatting for the trip summary card. */
 
 const dayFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
-const lira = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 })
 
 function parseDate(value: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
@@ -26,6 +25,14 @@ export function parseBudget(value: string): number | null {
   return value.trim() !== '' && Number.isFinite(amount) && amount > 0 ? amount : null
 }
 
+const wholeLira = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 })
+const liraAndKurus = new Intl.NumberFormat('en-GB', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
+
+/** "₺3,000", or "₺3,000.50" when there are kuruş, so the summary shows the entered budget. */
 export function formatLira(amount: number): string {
-  return `₺${lira.format(amount)}`
+  const format = Number.isInteger(amount) ? wholeLira : liraAndKurus
+  return `₺${format.format(amount)}`
 }

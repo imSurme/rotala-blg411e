@@ -7,6 +7,8 @@ import {
 } from '@phosphor-icons/react'
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 
+import { SOMETHING_WENT_WRONG } from '@/api/trips'
+
 import { InterestIcon } from './icons'
 import { dateRange, formatLira, parseBudget } from './summary'
 import {
@@ -87,6 +89,8 @@ export function TripForm({ onSubmit }: TripFormProps) {
       const result = await onSubmit(request)
       setFieldErrors(result.ok ? {} : result.fieldErrors)
       if (!result.ok) setMessage(result.message)
+    } catch {
+      setMessage(SOMETHING_WENT_WRONG)
     } finally {
       inFlight.current = false
       setSubmitting(false)
@@ -256,7 +260,7 @@ export function TripForm({ onSubmit }: TripFormProps) {
               <div>
                 <p className="summary-sub">{budget ? formatLira(budget) : 'Add your dates and budget'}</p>
                 {budget && days && days >= MIN_DAYS && days <= MAX_DAYS && (
-                  <p className="summary-sub">About {formatLira(budget / days)} a day</p>
+                  <p className="summary-sub">About {formatLira(Math.round(budget / days))} a day</p>
                 )}
               </div>
             </div>
