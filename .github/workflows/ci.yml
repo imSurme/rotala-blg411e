@@ -63,6 +63,37 @@ jobs:
           name: coverage-xml
           path: coverage.xml
           if-no-files-found: ignore
+          
+  frontend:
+    name: Frontend (typecheck, lint, tests, build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies (fails if package-lock.json is out of date)
+        run: npm ci
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build
+        run: npm run build
 
   secrets:
     name: Secret scan (gitleaks)
