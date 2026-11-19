@@ -10,7 +10,7 @@ import argparse
 import json
 import re
 import time
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -773,16 +773,14 @@ def build_coverage_report(
     records: Sequence[CollectedPlaceRecord],
     *,
     used_cached_files: bool = False,
-    failed_categories: Collection[str] = (),
 ) -> list[CategoryCoverage]:
     """Compute per-category counts and FR-06 completeness status.
 
-    A category is marked `is_complete = False` if its collection failed, if cached raw files
-    were used (`FR-06`, `UC-09` A1), or if 0 places were collected for that category (`FR-02`).
+    A category is marked `is_complete = False` if cached raw files were used (`FR-06`,
+    `UC-09` A1) or if 0 places were collected for that category (`FR-02`).
 
     Implements T-01 (WBS-1.1, WBS-1.2, FR-02, FR-06, Issue #8, Issue #34).
     """
-    failed_set = {str(c) for c in failed_categories if c}
     by_category: dict[str, list[CollectedPlaceRecord]] = {cat: [] for cat in _CATEGORY_PRIORITY}
     for rec in records:
         by_category.setdefault(rec.category_code, []).append(rec)
@@ -791,8 +789,6 @@ def build_coverage_report(
     for cat in _CATEGORY_PRIORITY:
         items = by_category.get(cat, [])
         reasons: list[str] = []
-        if cat in failed_set:
-            reasons.append("collection failed")
         if used_cached_files:
             reasons.append("used cached raw files")
         if len(items) == 0:

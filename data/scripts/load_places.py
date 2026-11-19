@@ -98,13 +98,18 @@ def parse_incomplete_categories_from_report(coverage_report_path: Path) -> set[s
 
 
 def format_load_report(
-    stats: Mapping[str, int],
-    incomplete_categories: Collection[str] = (),
+    stats: Mapping[str, Any],
+    incomplete_categories: Collection[str] | None = None,
     *,
     missing_coverage_report: bool = False,
 ) -> str:
     """Format a human-readable summary of the loader run and any FR-06 incomplete categories."""
-    inc_sorted = sorted({str(c) for c in incomplete_categories if c})
+    effective_inc = (
+        incomplete_categories
+        if incomplete_categories is not None
+        else (stats.get("skipped_categories") or ())
+    )
+    inc_sorted = sorted({str(c) for c in effective_inc if c})
     base = (
         f"Upserted {stats.get('places_upserted', 0)} places, "
         f"deactivated {stats.get('places_deactivated', 0)} missing places, "
@@ -130,7 +135,7 @@ def load_places_to_db(
     deactivate_missing: bool = True,
     incomplete_categories: Collection[str] = (),
     coverage_report_path: Path | None = None,
-) -> dict[str, int]:
+) -> dict[str, Any]:
     """Upsert places and replace hours/fees/extra categories inside a transaction.
 
     Implements T-01 (WBS-1.2, D-01, FR-01, FR-04, FR-06) and DatabaseSchema.md §3.1 Rules 1-5:
@@ -139,7 +144,7 @@ def load_places_to_db(
       are never deactivated (`FR-06`). If `coverage_report_path` is provided and the file does
       not exist, deactivation is skipped for all categories and reported (`FR-06`).
     """
-    stats = {
+    stats: dict[str, Any] = {
         "places_upserted": 0,
         "places_deactivated": 0,
         "places_rejected": 0,
@@ -148,6 +153,7 @@ def load_places_to_db(
         "fees_inserted": 0,
         "incomplete_categories_count": 0,
         "missing_coverage_report": 0,
+        "skipped_categories": [],
     }
 
     # Verify categories exist in database
@@ -181,7 +187,8 @@ def load_places_to_db(
                 cat_code,
             )
             stats["places_rejected"] += 1
-            skipped_categories.add(str(cat_code))
+            if cat_code:
+                skipped_categories.add(str(cat_code))
             continue
 
         osm_type = str(p["osm_type"])
@@ -323,6 +330,7 @@ def load_places_to_db(
         if fee_rows:
             session.execute(insert(PlaceFee), fee_rows)
 
+    stats["skipped_categories"] = sorted(skipped_categories)
     stats["incomplete_categories_count"] = len(skipped_categories)
 
     # Loader Rule 2: a place that disappears from the source gets is_active = false
@@ -334,7 +342,7 @@ def load_places_to_db(
         if skipped_categories:
             logger.warning(
                 "Skipping deactivation for categories %s (FR-06 protection)",
-                sorted(skipped_categories),
+                stats["skipped_categories"],
             )
             deact_query = deact_query.where(Place.category_code.not_in(skipped_categories))
         active_in_db = session.execute(deact_query).all()
@@ -346,12 +354,7 @@ def load_places_to_db(
             stats["places_deactivated"] = len(missing_ids)
 
     session.commit()
-    logger.info(
-        "%s",
-        format_load_report(
-            stats, skipped_categories, missing_coverage_report=missing_coverage_report
-        ),
-    )
+    logger.info("%s", format_load_report(stats))
     return stats
 
 
@@ -359,7 +362,7 @@ def run_load_pipeline(
     input_path: Path = Path("data/processed/cleaned_places.json"),
     *,
     coverage_report_path: Path | None = None,
-) -> dict[str, int]:
+) -> dict[str, Any]:
     """Load cleaned places from JSON into PostgreSQL/PostGIS database (FR-01, FR-06)."""
     if not input_path.exists():
         raise FileNotFoundError(f"Cleaned places file not found: {input_path}")
@@ -397,12 +400,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         args.coverage_report if args.coverage_report is not None else DEFAULT_COVERAGE_REPORT_PATH
     )
     stats = run_load_pipeline(args.input, coverage_report_path=report_path)
-    inc = parse_incomplete_categories_from_report(report_path) if report_path.is_file() else ()
-    print(
-        format_load_report(
-            stats, inc, missing_coverage_report=bool(stats.get("missing_coverage_report"))
-        )
-    )
+    print(format_load_report(stats))
     return 0
 
 

@@ -365,3 +365,27 @@ def test_missing_coverage_report_skips_deactivation_and_cli_main(
     assert rc_ok == 0
     out_ok = capsys.readouterr().out
     assert "All categories complete." in out_ok
+
+    # CLI main() with a complete coverage report BUT one rejected record (empty name in 'park')
+    # must report 'park' as incomplete in the printed report rather than 'All categories complete.'
+    rejected_batch = [
+        *sample,
+        {
+            "osm_type": "node",
+            "osm_id": 777,
+            "name": "   ",
+            "category_code": "park",
+            "lat": 41.02,
+            "lon": 28.99,
+            "is_active": True,
+        },
+    ]
+    rejected_path = tmp_path / "cleaned_with_rejected.json"
+    rejected_path.write_text(json.dumps(rejected_batch), encoding="utf-8")
+    with patch("data.scripts.load_places.get_sessionmaker", return_value=mock_factory):
+        rc_rej = main(["--input", str(rejected_path), "--coverage-report", str(cov_path)])
+    assert rc_rej == 0
+    out_rej = capsys.readouterr().out
+    assert "rejected 1 records" in out_rej
+    assert "Incomplete categories (deactivation skipped per FR-06): park." in out_rej
+    assert "All categories complete." not in out_rej
