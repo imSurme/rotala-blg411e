@@ -63,7 +63,7 @@ jobs:
           name: coverage-xml
           path: coverage.xml
           if-no-files-found: ignore
-          
+
   frontend:
     name: Frontend (typecheck, lint, tests, build)
     runs-on: ubuntu-24.04
