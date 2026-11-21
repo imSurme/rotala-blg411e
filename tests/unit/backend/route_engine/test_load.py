@@ -7,15 +7,32 @@ FR-36 (daily load and day window), FR-42 (a warning with its day and stop), BR-1
 import pytest
 
 from app.core.config import Settings
-from app.route_engine.load import (
-    DAY_END_MINUTE,
-    check_day_load,
-    daily_load_limit,
-    day_load_minutes,
-)
-from app.route_engine.timeline import DAY_START_MINUTE
+from app.route_engine.load import check_day_load, daily_load_limit, day_load_minutes
+from app.route_engine.timeline import DayPlanTimes, day_plan_times
 from app.route_engine.warning_codes import DAY_OVERLOADED, DAY_WINDOW_EXCEEDED
 from app.schemas.route import Route, RouteDay, RouteStop, RouteWarning
+
+DAY_END_MINUTE = DayPlanTimes().day_end
+BR_11_SETTINGS = (
+    "DAILY_LOAD_MINUTES_RELAXED",
+    "DAILY_LOAD_MINUTES_NORMAL",
+    "DAILY_LOAD_MINUTES_INTENSIVE",
+    "DAY_WINDOW_START",
+    "DAY_WINDOW_END",
+    "LUNCH_EARLIEST_START",
+    "LUNCH_LATEST_START",
+    "DINNER_EARLIEST_START",
+    "DINNER_LATEST_START",
+    "MEAL_MINUTES",
+    "WALKING_LIMIT_MINUTES",
+)
+
+
+@pytest.fixture(autouse=True)
+def _br_11_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`_env_file=None` skips only `.env`; a value in the shell would change the defaults."""
+    for name in BR_11_SETTINGS:
+        monkeypatch.delenv(name, raising=False)
 
 
 def visit(
@@ -73,9 +90,12 @@ def test_the_load_limits_have_the_br_11_defaults(pace: str, limit: int) -> None:
     assert daily_load_limit(Settings(_env_file=None), pace) == limit  # type: ignore[arg-type]
 
 
-def test_the_load_limits_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("DAILY_LOAD_MINUTES_RELAXED", "240")
-    assert daily_load_limit(Settings(_env_file=None), "relaxed") == 240
+@pytest.mark.parametrize("pace", ["relaxed", "normal", "intensive"])
+def test_each_load_limit_comes_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch, pace: str
+) -> None:
+    monkeypatch.setenv(f"DAILY_LOAD_MINUTES_{pace.upper()}", "240")
+    assert daily_load_limit(Settings(_env_file=None), pace) == 240  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize("value", ["0", "-5"])
@@ -85,8 +105,59 @@ def test_a_load_limit_must_be_positive(monkeypatch: pytest.MonkeyPatch, value: s
         Settings(_env_file=None)
 
 
-def test_the_day_window_is_nine_to_ten() -> None:
-    assert (DAY_START_MINUTE, DAY_END_MINUTE) == (9 * 60, 22 * 60)
+def test_the_day_plan_times_have_the_br_11_defaults() -> None:
+    times = day_plan_times(Settings(_env_file=None))
+    assert times == DayPlanTimes()
+    assert (times.day_start, times.day_end) == (9 * 60, 22 * 60)
+    assert (times.lunch.earliest_start, times.lunch.latest_start) == (12 * 60, 14 * 60)
+    assert (times.dinner.earliest_start, times.dinner.latest_start) == (18 * 60, 20 * 60)
+    assert (times.meal_minutes, times.walking_limit) == (60, 20)
+
+
+def test_the_day_plan_times_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name, value in {
+        "DAY_WINDOW_START": "08:30",
+        "DAY_WINDOW_END": "21:00",
+        "LUNCH_EARLIEST_START": "11:30",
+        "LUNCH_LATEST_START": "13:30",
+        "DINNER_EARLIEST_START": "18:30",
+        "DINNER_LATEST_START": "19:45",
+        "MEAL_MINUTES": "45",
+        "WALKING_LIMIT_MINUTES": "15",
+    }.items():
+        monkeypatch.setenv(name, value)
+    times = day_plan_times(Settings(_env_file=None))
+    assert (times.day_start, times.day_end) == (510, 1260)
+    assert (times.lunch.earliest_start, times.lunch.latest_start) == (690, 810)
+    assert (times.dinner.earliest_start, times.dinner.latest_start) == (1110, 1185)
+    assert (times.meal_minutes, times.walking_limit) == (45, 15)
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "error"),
+    [
+        ("DAY_WINDOW_END", "09:00", "day window"),  # not after the start
+        ("LUNCH_LATEST_START", "11:59", "lunch"),  # before its earliest start
+        ("LUNCH_EARLIEST_START", "08:59", "lunch"),  # before the day starts
+        ("DINNER_EARLIEST_START", "14:00", "dinner"),  # not after lunch's latest start
+        ("DINNER_LATEST_START", "22:00", "dinner"),  # dinner would end after the day window
+        ("DAY_WINDOW_START", "09:00:30", "whole minute"),
+        ("MEAL_MINUTES", "0", "meal_minutes"),
+        ("WALKING_LIMIT_MINUTES", "0", "walking_limit_minutes"),
+    ],
+)
+def test_inconsistent_day_plan_times_are_rejected(
+    monkeypatch: pytest.MonkeyPatch, name: str, value: str, error: str
+) -> None:
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ValueError, match=error):
+        Settings(_env_file=None)
+
+
+def test_the_day_window_end_is_a_parameter() -> None:
+    route = route_of([visit(1, 1, 1200, 1250)])  # ends 20:50
+    assert check_day_load(route, 480) == []
+    assert codes(check_day_load(route, 480, day_end=20 * 60 + 30)) == [(DAY_WINDOW_EXCEEDED, 1, 1)]
 
 
 # --- FR-36 what the load counts ----------------------------------------------------------------
@@ -153,6 +224,16 @@ def test_the_first_stop_ending_after_ten_gets_day_window_exceeded() -> None:
         ]
     )
     assert codes(check_day_load(route, 480)) == [(DAY_WINDOW_EXCEEDED, 1, 2)]
+
+
+def test_a_late_stop_on_a_later_day_names_that_day() -> None:
+    # Review of #51: a warning must carry its own day, not always day 1 (FR-42).
+    route = route_of(
+        day_with_load(200),
+        [visit(1, 3, 1200, 1290), visit(2, 4, 1300, DAY_END_MINUTE + 1, leg=10)],
+        day_with_load(200, 5),
+    )
+    assert check_day_load(route, 480) == [RouteWarning(code=DAY_WINDOW_EXCEEDED, day=2, position=2)]
 
 
 def test_a_meal_after_ten_also_exceeds_the_window() -> None:

@@ -9,6 +9,8 @@ LLM plans" or "after a manual edit". Completed later:
 - "No place is planned on a day it is closed" (FR-39) and "No day is planned beyond the daily load
   of the pace" (FR-36) need the repair of WBS-5.3; the checks they rely on are unit-tested in
   `test_hours.py` and `test_load.py`.
+- "Validating a route again does not add meal breaks" (FR-37) is only partly covered: the
+  entry point that takes a route with its meals comes with WBS-5.3 (#52, part a).
 - "Reordering a day does not increase its travel time" (FR-38) and the other repair scenarios
   belong to WBS-5.3; "Travel times are estimated when the routing service is down" (FR-32) to
   WBS-5.1.
@@ -167,10 +169,10 @@ def test_SC01_an_unknown_fee_makes_the_total_a_lower_bound(
     assert check.total_try == known
     assert check.route.total_cost_try == known
     assert check.complete is False
-    # And the route has only the budget warning "<warning>"
-    assert [w.code for w in check.warnings if w.code in BUDGET_CODES] == [warning]
-    # And the route is not shown as within budget
-    assert not (check.complete and check.total_try <= budget)
+    # And the route has only the budget warning "<warning>", for the whole route (no day, no stop)
+    assert [w for w in check.warnings if w.code in BUDGET_CODES] == [RouteWarning(code=warning)]
+    # And the route is not shown as within budget: how the route view shows the total and the
+    # warning is checked with the frontend (WBS-8.1); here the warning above is what it shows.
 
 
 # --- FR-37 meal breaks ------------------------------------------------------------------------
@@ -201,6 +203,12 @@ def test_SC01_every_day_has_a_lunch_and_a_dinner_break_with_the_estimates_of_the
 def test_SC01_validating_a_route_again_does_not_add_meal_breaks(
     db_session: Session, make_place: Callable[..., int], mid_range: Settings
 ) -> None:
+    """Only partly covered: rebuilding a day from its visits gives the same meals.
+
+    Validating a route that already holds meal breaks needs the `validate` entry point of
+    WBS-5.3 (#52, part a), which takes a route with its meals and replaces them; this scenario is
+    completed there (review of #51). Until then the test removes the meals itself.
+    """
     places = [make_place(f"Place {n}", "museum", visit_minutes=120) for n in range(3)]
     # Given day 1 of Elena's route has one lunch break and one dinner break
     route, _ = plan_route(db_session, [places], TUESDAY, mid_range)

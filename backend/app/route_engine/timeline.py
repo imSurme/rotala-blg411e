@@ -24,13 +24,14 @@ FR-39). The day window's end and the daily load are checked in `load.py` (WBS-5.
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.config import Settings
 from app.models import Category, Place
 from app.route_engine.costs import DayPlanCosts
 from app.route_engine.distance import Mode, TravelEstimate
@@ -42,11 +43,6 @@ from app.route_engine.warning_codes import (
 )
 from app.schemas.route import MAX_MINUTE, Route, RouteDay, RouteStop, RouteWarning
 
-# BR-11 (PO, 6 Nov, Q-19 to Q-21).
-DAY_START_MINUTE = 9 * 60
-WALKING_LIMIT_MINUTES = 20
-MEAL_MINUTES = 60
-
 
 @dataclass(frozen=True)
 class MealWindow:
@@ -55,8 +51,47 @@ class MealWindow:
     latest_start: int
 
 
-LUNCH = MealWindow("Lunch", 12 * 60, 14 * 60)
-DINNER = MealWindow("Dinner", 18 * 60, 20 * 60)
+@dataclass(frozen=True)
+class DayPlanTimes:
+    """The times of BR-11's day plan in minutes after midnight (PO, 6 Nov, Q-18 to Q-21).
+
+    The defaults are BR-11's values; `day_plan_times` reads them from the settings, where the PO
+    can change them before the demo without a release (review of #51).
+    """
+
+    day_start: int = 9 * 60
+    day_end: int = 22 * 60
+    lunch: MealWindow = MealWindow("Lunch", 12 * 60, 14 * 60)
+    dinner: MealWindow = MealWindow("Dinner", 18 * 60, 20 * 60)
+    meal_minutes: int = 60
+    walking_limit: int = 20
+
+
+BR_11_TIMES = DayPlanTimes()
+
+
+def _minute(value: time) -> int:
+    return value.hour * 60 + value.minute
+
+
+def day_plan_times(settings: Settings) -> DayPlanTimes:
+    """The day window, meal windows, meal length and walking limit from the settings (BR-11)."""
+    return DayPlanTimes(
+        day_start=_minute(settings.day_window_start),
+        day_end=_minute(settings.day_window_end),
+        lunch=MealWindow(
+            "Lunch",
+            _minute(settings.lunch_earliest_start),
+            _minute(settings.lunch_latest_start),
+        ),
+        dinner=MealWindow(
+            "Dinner",
+            _minute(settings.dinner_earliest_start),
+            _minute(settings.dinner_latest_start),
+        ),
+        meal_minutes=settings.meal_minutes,
+        walking_limit=settings.walking_limit_minutes,
+    )
 
 
 @dataclass(frozen=True)
@@ -71,11 +106,14 @@ class TravelTimes:
     driving_from_start: Mapping[int, TravelEstimate] = field(default_factory=dict)
 
 
-def walking_limit(max_walking_minutes: int | None) -> int:
-    """20 minutes, or the traveler's lower limit; a higher one is ignored. Implements FR-33."""
+def walking_limit(max_walking_minutes: int | None, limit: int = DayPlanTimes.walking_limit) -> int:
+    """`limit` (20 minutes), or the traveler's lower limit; a higher one is ignored.
+
+    Implements FR-33 (BR-11, BR-13).
+    """
     if max_walking_minutes is None:
-        return WALKING_LIMIT_MINUTES
-    return min(WALKING_LIMIT_MINUTES, max_walking_minutes)
+        return limit
+    return min(limit, max_walking_minutes)
 
 
 def choose_leg(
@@ -87,14 +125,15 @@ def choose_leg(
     return "driving", driving
 
 
-def _meal(window: MealWindow, position: int, start: int, plan: DayPlanCosts) -> dict[str, Any]:
-    cost: Decimal = plan.lunch_try if window is LUNCH else plan.dinner_try
+def _meal(
+    window: MealWindow, position: int, start: int, minutes: int, cost: Decimal
+) -> dict[str, Any]:
     return {
         "position": position,
         "kind": "meal",
         "label": window.label,
         "arrival_minute": start,
-        "departure_minute": start + MEAL_MINUTES,
+        "departure_minute": start + minutes,
         "cost_try": cost,
     }
 
@@ -147,6 +186,7 @@ def _plan_day(
     visit_minutes: Mapping[int, int],
     hours: Mapping[int, PlaceHours],
     plan: DayPlanCosts,
+    times: DayPlanTimes,
 ) -> _DayPlan:
     """The day with lunch after visit `meal_slots[0]` and dinner after visit `meal_slots[1]`.
 
@@ -156,24 +196,25 @@ def _plan_day(
     """
     stops: list[dict[str, Any]] = []
     warnings: list[RouteWarning] = []
-    now = DAY_START_MINUTE
+    now = times.day_start
     closed = outside = 0
     meal_waits: list[int] = []
 
     def add_meals(slot: int) -> None:
         nonlocal now, outside
-        for window, meal_slot in zip((LUNCH, DINNER), meal_slots, strict=True):
+        meals = ((times.lunch, plan.lunch_try), (times.dinner, plan.dinner_try))
+        for (window, cost), meal_slot in zip(meals, meal_slots, strict=True):
             if meal_slot != slot:
                 continue
             start = max(now, window.earliest_start)
             meal_waits.extend((start - now, start))
-            stops.append(_meal(window, len(stops) + 1, start, plan))
+            stops.append(_meal(window, len(stops) + 1, start, times.meal_minutes, cost))
             if start > window.latest_start:
                 outside += 1
                 warnings.append(
                     RouteWarning(code=MEAL_OUTSIDE_WINDOW, day=day_number, position=len(stops))
                 )
-            now = start + MEAL_MINUTES
+            now = start + times.meal_minutes
 
     for slot, (place_id, leg) in enumerate(zip(visits, legs, strict=True), start=1):
         place = hours[place_id]
@@ -211,6 +252,7 @@ def _build_day(
     travel: TravelTimes,
     hours: Mapping[int, PlaceHours],
     plan: DayPlanCosts,
+    times: DayPlanTimes,
     limit: int,
 ) -> tuple[RouteDay | None, list[RouteWarning], int]:
     """One day's stops, warnings and travel minutes; no day when it ends after `MAX_MINUTE`.
@@ -240,6 +282,7 @@ def _build_day(
                 visit_minutes=visit_minutes,
                 hours=hours,
                 plan=plan,
+                times=times,
             )
             if best is None or candidate.score < best.score:
                 best = candidate
@@ -260,18 +303,20 @@ def build_timeline(
     hours: Mapping[int, PlaceHours],
     plan: DayPlanCosts,
     max_walking_minutes: int | None = None,
+    times: DayPlanTimes = BR_11_TIMES,
 ) -> tuple[Route | None, list[RouteWarning]]:
     """Times, legs and meal breaks for the visits of each day. Implements FR-30, FR-33, FR-37.
 
-    Day 1 is `start_date`. The returned route's `total_cost_try` is 0 until `check_costs` prices
-    it; `total_travel_minutes` is the sum of all legs. Warnings are in route order.
+    Day 1 is `start_date`. `times` are BR-11's day plan times (`day_plan_times(settings)`; the
+    default is BR-11's values). The returned route's `total_cost_try` is 0 until `check_costs`
+    prices it; `total_travel_minutes` is the sum of all legs. Warnings are in route order.
 
     A day whose stops end after `MAX_MINUTE` (48:00) cannot be a `Route` (FR-36). Then the route
     is None, such a day gets only `DAY_DOES_NOT_FIT` (its other warnings would point at stops that
     are not built) and the days that fit keep their warnings, for the repair (FR-39, WBS-5.3;
     review of #46). Times are never clamped and visits never shortened or dropped here.
     """
-    limit = walking_limit(max_walking_minutes)
+    limit = walking_limit(max_walking_minutes, times.walking_limit)
     days: list[RouteDay] = []
     warnings: list[RouteWarning] = []
     fits = True
@@ -285,6 +330,7 @@ def build_timeline(
             travel=travel,
             hours=hours,
             plan=plan,
+            times=times,
             limit=limit,
         )
         if day is None:

@@ -13,7 +13,8 @@ from app.route_engine.costs import DayPlanCosts
 from app.route_engine.distance import TravelEstimate
 from app.route_engine.hours import OpeningInterval, PlaceHours, earliest_open_start
 from app.route_engine.timeline import (
-    DAY_START_MINUTE,
+    DayPlanTimes,
+    MealWindow,
     TravelTimes,
     build_timeline,
     choose_leg,
@@ -148,7 +149,7 @@ def test_a_day_starts_at_nine_and_each_visit_follows_the_previous_one() -> None:
         plan=PLAN,
     )
 
-    assert DAY_START_MINUTE == 540
+    assert DayPlanTimes().day_start == 540
     visits = [s for s in stops_of(route) if s[0] == "visit"]
     assert visits == [
         ("visit", 1, 540, 600, None, None),  # no accommodation: the first visit has no leg
@@ -637,3 +638,50 @@ def test_the_day_that_ends_earlier_wins_when_both_keep_their_meals_in_their_wind
         ("meal", None, 1170, 1230, None, None),
     ]
     assert warnings == []
+
+
+# --- BR-11 values as settings (review of #51) ----------------------------------------------------
+
+
+def test_the_timeline_uses_the_given_day_plan_times() -> None:
+    # Day from 10:00, lunch 12:30-13:00 for 45 minutes, dinner 19:00-19:30, walking up to 10 min.
+    times = DayPlanTimes(
+        day_start=600,
+        day_end=1320,
+        lunch=MealWindow("Lunch", 750, 780),
+        dinner=MealWindow("Dinner", 1140, 1170),
+        meal_minutes=45,
+        walking_limit=10,
+    )
+    route, warnings = build_timeline(
+        [[1, 2]],
+        start_date=SATURDAY,
+        visit_minutes={1: 120, 2: 60},
+        travel=symmetric({(1, 2): 15}, {(1, 2): 6}),
+        hours={1: ALWAYS_OPEN, 2: ALWAYS_OPEN},
+        plan=PLAN,
+        times=times,
+    )
+    assert route is not None
+    assert stops_of(route) == [
+        ("visit", 1, 600, 720, None, None),
+        ("meal", None, 750, 795, None, None),
+        ("visit", 2, 801, 861, 6, "driving"),  # 15 minutes on foot is over the limit of 10
+        ("meal", None, 1140, 1185, None, None),
+    ]
+    assert warnings == []
+
+
+def test_a_meal_past_a_given_latest_start_gets_the_warning() -> None:
+    times = DayPlanTimes(lunch=MealWindow("Lunch", 720, 730))
+    route, warnings = build_timeline(
+        [[1, 2]],
+        start_date=SATURDAY,
+        visit_minutes={1: 200, 2: 30},
+        travel=symmetric({(1, 2): 10}, {(1, 2): 5}),
+        hours={1: ALWAYS_OPEN, 2: ALWAYS_OPEN},
+        plan=PLAN,
+        times=times,
+    )
+    assert route is not None
+    assert codes(warnings) == [(MEAL_OUTSIDE_WINDOW, 1, 2)]  # lunch at 12:20, after 12:10
