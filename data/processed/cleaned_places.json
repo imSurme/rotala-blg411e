@@ -1830,7 +1830,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "default",
+    "fee_status": "unknown",
     "fees": []
   },
   {
@@ -4518,8 +4518,10 @@
     "name": "Yıldız Sarayı",
     "name_en": "Yıldız Palace",
     "description": "palace in Istanbul, Turkey",
-    "category_code": "attraction",
-    "extra_categories": [],
+    "category_code": "palace",
+    "extra_categories": [
+      "attraction"
+    ],
     "lat": 41.0507108,
     "lon": 29.0117042,
     "address": null,
@@ -4531,8 +4533,57 @@
     "is_active": true,
     "hours_source_url": null,
     "popularity_score": 0.6816,
-    "hours_status": "unknown",
-    "opening_hours_intervals": [],
+    "hours_status": "default",
+    "opening_hours_intervals": [
+      {
+        "weekday": 1,
+        "opens_minute": 540,
+        "closes_minute": 1020,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 2,
+        "opens_minute": 540,
+        "closes_minute": 1020,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 3,
+        "opens_minute": 540,
+        "closes_minute": 1020,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 4,
+        "opens_minute": 540,
+        "closes_minute": 1020,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 5,
+        "opens_minute": 540,
+        "closes_minute": 1020,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 6,
+        "opens_minute": 540,
+        "closes_minute": 1020,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      }
+    ],
     "fee_status": "unknown",
     "fees": []
   },
@@ -5429,7 +5480,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "default",
+    "fee_status": "unknown",
     "fees": []
   },
   {
@@ -7275,7 +7326,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -7337,7 +7388,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "default",
+    "fee_status": "unknown",
     "fees": []
   },
   {
@@ -12497,7 +12548,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "default",
+    "fee_status": "unknown",
     "fees": []
   },
   {
@@ -13149,7 +13200,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "default",
+    "fee_status": "unknown",
     "fees": []
   },
   {
@@ -20666,7 +20717,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -20728,7 +20779,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "default",
+    "fee_status": "unknown",
     "fees": []
   },
   {
@@ -21533,10 +21584,10 @@
     "name": "Aya İrini Kilisesi",
     "name_en": "Hagia Irene",
     "description": "Byzantine church building in Istanbul, Turkey now a hall and museum",
-    "category_code": "place_of_worship",
+    "category_code": "museum",
     "extra_categories": [
       "historic",
-      "museum"
+      "place_of_worship"
     ],
     "lat": 41.0098292,
     "lon": 28.9809477,
@@ -21552,16 +21603,8 @@
     "hours_status": "default",
     "opening_hours_intervals": [
       {
-        "weekday": 0,
-        "opens_minute": 540,
-        "closes_minute": 1020,
-        "last_entry_minute": null,
-        "valid_from": null,
-        "valid_to": null
-      },
-      {
         "weekday": 1,
-        "opens_minute": 540,
+        "opens_minute": 600,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -21569,7 +21612,7 @@
       },
       {
         "weekday": 2,
-        "opens_minute": 540,
+        "opens_minute": 600,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -21577,7 +21620,7 @@
       },
       {
         "weekday": 3,
-        "opens_minute": 540,
+        "opens_minute": 600,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -21585,7 +21628,7 @@
       },
       {
         "weekday": 4,
-        "opens_minute": 540,
+        "opens_minute": 600,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -21593,7 +21636,7 @@
       },
       {
         "weekday": 5,
-        "opens_minute": 540,
+        "opens_minute": 600,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -21601,14 +21644,14 @@
       },
       {
         "weekday": 6,
-        "opens_minute": 540,
+        "opens_minute": 600,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "default",
+    "fee_status": "unknown",
     "fees": []
   },
   {
@@ -22592,7 +22635,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "default",
+    "fee_status": "unknown",
     "fees": []
   },
   {
@@ -24055,7 +24098,8 @@
     "description": "palace",
     "category_code": "museum",
     "extra_categories": [
-      "historic"
+      "historic",
+      "palace"
     ],
     "lat": 41.033955,
     "lon": 28.9405351,
@@ -25601,8 +25645,11 @@
     "name": "Dolmabahçe Sarayı",
     "name_en": "Dolmabahçe Palace",
     "description": "palace in Istanbul, Turkey",
-    "category_code": "park",
-    "extra_categories": [],
+    "category_code": "palace",
+    "extra_categories": [
+      "museum",
+      "park"
+    ],
     "lat": 41.0390167,
     "lon": 28.9996491,
     "address": null,
@@ -25617,17 +25664,9 @@
     "hours_status": "default",
     "opening_hours_intervals": [
       {
-        "weekday": 0,
-        "opens_minute": 540,
-        "closes_minute": 1320,
-        "last_entry_minute": null,
-        "valid_from": null,
-        "valid_to": null
-      },
-      {
         "weekday": 1,
         "opens_minute": 540,
-        "closes_minute": 1320,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -25635,7 +25674,7 @@
       {
         "weekday": 2,
         "opens_minute": 540,
-        "closes_minute": 1320,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -25643,7 +25682,7 @@
       {
         "weekday": 3,
         "opens_minute": 540,
-        "closes_minute": 1320,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -25651,7 +25690,7 @@
       {
         "weekday": 4,
         "opens_minute": 540,
-        "closes_minute": 1320,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -25659,7 +25698,7 @@
       {
         "weekday": 5,
         "opens_minute": 540,
-        "closes_minute": 1320,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -25667,13 +25706,13 @@
       {
         "weekday": 6,
         "opens_minute": 540,
-        "closes_minute": 1320,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "default",
+    "fee_status": "unknown",
     "fees": []
   },
   {
@@ -26822,8 +26861,10 @@
     "name": "Beylerbeyi Sarayı",
     "name_en": "Beylerbeyi Palace",
     "description": "building in Istanbul, Turkey",
-    "category_code": "museum",
-    "extra_categories": [],
+    "category_code": "palace",
+    "extra_categories": [
+      "museum"
+    ],
     "lat": 41.0427184,
     "lon": 29.0400359,
     "address": "Beylerbeyi Mahallesi, Üsküdar",
@@ -28444,7 +28485,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "default",
+    "fee_status": "unknown",
     "fees": []
   },
   {
@@ -63327,7 +63368,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "default",
+    "fee_status": "unknown",
     "fees": []
   },
   {
@@ -77907,7 +77948,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "default",
+    "fee_status": "unknown",
     "fees": []
   },
   {

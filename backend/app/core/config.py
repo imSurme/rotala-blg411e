@@ -43,6 +43,9 @@ class Settings(BaseSettings):
     # Access-token signing key (WBS-2.2, NFR-10). Required in staging and production; locally a
     # random key is used when it is not set. Read it through `jwt_secret`.
     jwt_secret_key: SecretStr | None = None
+    # Request header that holds the client address behind a proxy, for login throttling (NFR-11,
+    # Q-50). Empty: the address the server sees, as locally. X-Forwarded-For is refused at startup.
+    client_ip_header: str = ""
     # LLM providers (WBS-4.3): Gemini first, Groq as fallback. SecretStr keeps them out of logs.
     gemini_api_key: SecretStr | None = None
     groq_api_key: SecretStr | None = None
@@ -54,6 +57,9 @@ class Settings(BaseSettings):
     ors_matrix_max_elements: int = Field(default=3500, gt=0)
     # Seconds ORS may stay silent (connect or each read) before we give up (NFR-01, #25).
     ors_timeout_seconds: float = Field(default=5.0, gt=0)
+    # EUR/TRY exchange rate for converting EUR entry fees into TRY (BR-01, NFR-28,
+    # DatabaseSchema.md §3.1).
+    eur_try_rate: Decimal = Field(default=Decimal("38.00"), gt=0)
     # Day plan amounts per person in lira (BR-11, decided by the PO on 6 Nov, Q-17): settings, so
     # they can change before the demo without a release.
     lunch_try_economy: Money = Decimal("350.00")
@@ -88,6 +94,21 @@ class Settings(BaseSettings):
     def _empty_jwt_secret_is_unset(cls, value: object) -> object:
         return None if isinstance(value, str) and not value.strip() else value
 
+    @field_validator("client_ip_header")
+    @classmethod
+    def _check_header_name(cls, value: str) -> str:
+        """Implements NFR-11 (Q-50): the client address never comes from `X-Forwarded-For`.
+
+        Render appends to that header, so its first entry is whatever the caller sent. Header
+        names are not case-sensitive, so every spelling is refused when the app starts.
+        """
+        name = value.strip()
+        if name.lower() == "x-forwarded-for":
+            raise ValueError(
+                "CLIENT_IP_HEADER must not be X-Forwarded-For: its first entry is set by the caller"
+            )
+        return name
+
     @model_validator(mode="after")
     def _check_jwt_secret(self) -> Self:
         """Implements NFR-10: the token secret comes only from the environment."""
@@ -111,6 +132,22 @@ class Settings(BaseSettings):
         if self.jwt_secret_key is None:  # pragma: no cover - the validator above always sets it
             raise RuntimeError("settings were not validated")
         return self.jwt_secret_key.get_secret_value()
+
+
+class AdminSetupSettings(BaseSettings):
+    """Read only by the administrator setup command (BR-08, `backend/manage.py`), never by the
+    API, so the API process never holds an administrator password.
+    """
+
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    admin_email: str | None = None
+    admin_password: SecretStr | None = None
+
+    @field_validator("admin_email", "admin_password", mode="before")
+    @classmethod
+    def _empty_is_unset(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
 
 
 @lru_cache
