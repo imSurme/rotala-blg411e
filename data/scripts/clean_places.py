@@ -105,11 +105,12 @@ _WIKIDATA_OVERRIDES: dict[tuple[str, int], dict[str, Any]] = {
     },
 }
 
-# Known OSM category omissions identified in Issue #44 (FR-22):
+# Known OSM category omissions identified in Issues #40 & #44 (FR-04, FR-22, FR-35):
 # - way/24826707 ("Dolmabahçe Sarayı") is tagged only `leisure=park` in OSM.
 # - way/61736367 ("Beylerbeyi Sarayı") is tagged only `tourism=museum` in OSM.
 # - node/4477143891 ("Yıldız Sarayı") is tagged only `tourism=attraction` in OSM.
 # - relation/21597522 ("Tekfur Sarayı Müzesi") is a Byzantine palace museum missing `palace`.
+# - relation/4742554 ("Aya İrini Kilisesi") is a ticketed museum in Topkapı's courtyard, not free.
 _CATEGORY_OVERRIDES: dict[tuple[str, int], dict[str, Any]] = {
     ("way", 24826707): {
         "category_code": "palace",
@@ -127,7 +128,40 @@ _CATEGORY_OVERRIDES: dict[tuple[str, int], dict[str, Any]] = {
         "category_code": "museum",
         "extra_categories": ["historic", "palace"],
     },
+    ("relation", 4742554): {
+        "category_code": "museum",
+        "extra_categories": ["historic", "place_of_worship"],
+    },
 }
+
+# Paid or restricted viewpoints, parks, and tourist-ticketed mosques missing `fee=yes` in OSM
+# (Issue #40, FR-04, FR-35). Setting `fee_status = 'unknown'` when OSM has no fee tag prevents them
+# from inheriting a 0 TL (`fee_status = 'default'`) category default until verified fees are loaded.
+_PAID_FEE_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
+    {
+        # Viewpoints with admission or private/paid terrace access
+        ("node", 2246566959),  # Istanbul Sapphire (observation deck)
+        ("node", 5120269825),  # Agora hotel terrace
+        ("node", 9217147447),  # Cam Teras
+        ("node", 14333940201),  # Buyuk Valide Han (rooftop)
+        # Paid nature parks, arboretums, and restricted botanical gardens
+        ("way", 516901046),  # Atatürk Arboretumu
+        ("node", 9062385906),  # Falih Rıfkı Atay Tabiat Parkı
+        ("way", 883967369),  # Mihrabat Korusu
+        ("node", 4763681623),  # Alfred Heilbronn Botanik Bahçesi
+        # Mosques charging foreign-visitor gallery admission (verified per-visitor fees in WBS-1.3)
+        ("way", 109862851),  # Ayasofya
+        ("relation", 7614527),  # Kariye Camii
+    }
+)
+
+# Private hotel terraces and rooftops without official public visitor access (Issue #40 review)
+_DEACTIVATED_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
+    {
+        ("node", 5120269825),  # Agora hotel terrace (private hotel terrace)
+        ("node", 14333940201),  # Buyuk Valide Han (rooftop without official visitor access)
+    }
+)
 
 _ISTANBUL_BOUNDARY_PATH = Path(__file__).resolve().parent / "istanbul_boundary.json"
 _ISTANBUL_POLYGON: list[tuple[float, float]] | None = None
@@ -534,6 +568,8 @@ def clean_places_dataset(raw_places: list[dict[str, Any]]) -> list[dict[str, Any
     max_sl = max(max_sl, 50)
 
     for p in deduped:
+        if (str(p.get("osm_type", "")), int(p.get("osm_id", 0))) in _DEACTIVATED_OVERRIDES:
+            p["is_active"] = False
         # 2. Text & URL normalization (DatabaseSchema.md §2 & §3.1 Rule 4)
         p["name"] = normalize_text(p.get("name"), max_length=200) or "Unnamed"
         p["name_en"] = normalize_text(p.get("name_en"), max_length=200)
@@ -580,8 +616,12 @@ def clean_places_dataset(raw_places: list[dict[str, Any]]) -> list[dict[str, Any
             p["hours_status"] = "unknown"
             p["opening_hours_intervals"] = []
 
-        # 5. Fees and fee_status (DatabaseSchema.md §3.1)
-        fee_status, fees = parse_fee_raw(p.get("fee_raw"), cat)
+        # 5. Fees and fee_status (DatabaseSchema.md §3.1, Issue #40)
+        osm_key = (str(p.get("osm_type", "")), int(p.get("osm_id", 0)))
+        if not p.get("fee_raw") and osm_key in _PAID_FEE_OVERRIDES:
+            fee_status, fees = "unknown", []
+        else:
+            fee_status, fees = parse_fee_raw(p.get("fee_raw"), cat)
         p["fee_status"] = fee_status
         p["fees"] = fees
 
