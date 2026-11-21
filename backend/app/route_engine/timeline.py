@@ -10,13 +10,13 @@ route twice never adds meals (FR-37).
 - **Travel mode (FR-33):** walk when walking takes at most the walking limit (20 minutes, or the
   lower limit the traveler set by an edit), otherwise drive. A straight-line leg is flagged
   `TRAVEL_ESTIMATED` (FR-32).
-- **Meal breaks (FR-37):** 60 minutes each, costing the budget level's estimate. Lunch goes at the
-  first point of the day, between two visits or after the last, that is at 12:00 or later; dinner
-  likewise from 18:00. A wait for an opening also holds a meal that can start in its window,
-  as long as the visit after it is still open. A meal break has no place, so the leg after it
-  starts at the last visit (BR-04). A meal that can only start after the latest start of its
-  window (14:00 / 20:00) gets `MEAL_OUTSIDE_WINDOW`; reordering or repairing such a day is
-  WBS-5.3's job.
+- **Meal breaks (FR-37):** 60 minutes each, costing the budget level's estimate. Lunch goes after
+  one of the day's visits and starts at 12:00 at the earliest, dinner likewise from 18:00; every
+  such place is tried and the best day kept (`_build_day`): it fits, then the fewest closed
+  visits, then the fewest meals outside their windows, then the earliest end. A meal break has
+  no place, so the leg after it starts at the last visit (BR-04). A meal that can only start
+  after the latest start of its window (14:00 / 20:00) gets `MEAL_OUTSIDE_WINDOW`; reordering or
+  repairing such a day is WBS-5.3's job.
 
 A day that ends after 48:00 (`MAX_MINUTE`) gives no route and `DAY_DOES_NOT_FIT` (FR-36,
 FR-39). The day window's end and the daily load are checked in WBS-5.2d.
@@ -99,6 +99,109 @@ def _meal(window: MealWindow, position: int, start: int, plan: DayPlanCosts) -> 
     }
 
 
+@dataclass(frozen=True)
+class _Leg:
+    mode: Mode | None
+    minutes: int | None
+    estimated: bool
+
+
+@dataclass
+class _DayPlan:
+    stops: list[dict[str, Any]]
+    warnings: list[RouteWarning]
+    # (ends after 48:00, closed visits, meals outside their windows, end of the day, then per meal
+    # the minutes waited before it and its start): lower is better.
+    score: tuple[bool | int, ...]
+
+
+def _legs(visits: Sequence[int], travel: TravelTimes, limit: int) -> tuple[list[_Leg], int]:
+    """The leg to each visit (none for the first one without an accommodation) and their sum."""
+    legs: list[_Leg] = []
+    total = 0
+    previous: int | None = None
+    for place_id in visits:
+        if previous is None:
+            walking = travel.walking_from_start.get(place_id)
+            driving = travel.driving_from_start.get(place_id)
+        else:
+            walking = travel.walking[(previous, place_id)]
+            driving = travel.driving[(previous, place_id)]
+        if walking is not None and driving is not None:
+            mode, leg = choose_leg(walking, driving, limit)
+            legs.append(_Leg(mode, leg.minutes, leg.estimated))
+            total += leg.minutes
+        else:
+            legs.append(_Leg(None, None, False))
+        previous = place_id
+    return legs, total
+
+
+def _plan_day(
+    day_number: int,
+    day: date,
+    visits: Sequence[int],
+    legs: Sequence[_Leg],
+    meal_slots: tuple[int, int],
+    *,
+    visit_minutes: Mapping[int, int],
+    hours: Mapping[int, PlaceHours],
+    plan: DayPlanCosts,
+) -> _DayPlan:
+    """The day with lunch after visit `meal_slots[0]` and dinner after visit `meal_slots[1]`.
+
+    Visits count from 1. A meal starts when the previous stop ends, or waits for its window to
+    open; the leg after it starts at the last visit (BR-04). Each visit waits for its opening if
+    needed (FR-30).
+    """
+    stops: list[dict[str, Any]] = []
+    warnings: list[RouteWarning] = []
+    now = DAY_START_MINUTE
+    closed = outside = 0
+    meal_waits: list[int] = []
+
+    def add_meals(slot: int) -> None:
+        nonlocal now, outside
+        for window, meal_slot in zip((LUNCH, DINNER), meal_slots, strict=True):
+            if meal_slot != slot:
+                continue
+            start = max(now, window.earliest_start)
+            meal_waits.extend((start - now, start))
+            stops.append(_meal(window, len(stops) + 1, start, plan))
+            if start > window.latest_start:
+                outside += 1
+                warnings.append(
+                    RouteWarning(code=MEAL_OUTSIDE_WINDOW, day=day_number, position=len(stops))
+                )
+            now = start + MEAL_MINUTES
+
+    for slot, (place_id, leg) in enumerate(zip(visits, legs, strict=True), start=1):
+        place = hours[place_id]
+        duration = visit_minutes[place_id]
+        arrival = earliest_open_start(place, day, now + (leg.minutes or 0), duration)
+        if classify_visit(place, day, arrival, arrival + duration) == "closed":
+            closed += 1
+        stops.append(
+            {
+                "position": len(stops) + 1,
+                "kind": "visit",
+                "place_id": place_id,
+                "arrival_minute": arrival,
+                "departure_minute": arrival + duration,
+                "travel_minutes_from_previous": leg.minutes,
+                "travel_mode": leg.mode,
+            }
+        )
+        if leg.estimated:
+            warnings.append(
+                RouteWarning(code=TRAVEL_ESTIMATED, day=day_number, position=len(stops))
+            )
+        now = arrival + duration
+        add_meals(slot)
+
+    return _DayPlan(stops, warnings, (now > MAX_MINUTE, closed, outside, now, *meal_waits))
+
+
 def _build_day(
     day_number: int,
     day: date,
@@ -112,95 +215,40 @@ def _build_day(
 ) -> tuple[RouteDay | None, list[RouteWarning], int]:
     """One day's stops, warnings and travel minutes; no day when it ends after `MAX_MINUTE`.
 
-    The stops are planned as plain values first and only made `RouteStop`s when the whole day
-    fits, so a day that is too long is reported (`DAY_DOES_NOT_FIT`) instead of failing validation.
+    Lunch and dinner are tried at every point of the day after a visit (between two visits or
+    after the last; never before the first, so a day does not start by waiting for lunch) and
+    the best day is kept (third review of #46): one that ends by 48:00, then the fewest closed
+    visits (FR-34), then the fewest meals outside their windows (FR-37), then the earliest end;
+    among equal days, the shortest wait before lunch, the earliest lunch, and the same for
+    dinner. So a meal never closes a later visit or moves it to a later interval when another
+    place avoids it, and a meal waits for its window when that keeps it inside. The stops are
+    planned as plain values first and only made `RouteStop`s when the day fits, so a day that is
+    too long is reported (`DAY_DOES_NOT_FIT`) instead of failing validation.
     """
     if not visits:
         raise ValueError(f"day {day_number} has no visit; every day needs at least one (BR-04)")
-    stops: list[dict[str, Any]] = []
-    warnings: list[RouteWarning] = []
-    meals = [LUNCH, DINNER]
-    now = DAY_START_MINUTE
-    travel_total = 0
-
-    def add_meal(start: int) -> None:
-        nonlocal now
-        window = meals.pop(0)
-        stops.append(_meal(window, len(stops) + 1, start, plan))
-        if start > window.latest_start:
-            warnings.append(
-                RouteWarning(code=MEAL_OUTSIDE_WINDOW, day=day_number, position=len(stops))
+    legs, travel_total = _legs(visits, travel, limit)
+    best: _DayPlan | None = None
+    for lunch in range(1, len(visits) + 1):
+        for dinner in range(lunch, len(visits) + 1):
+            candidate = _plan_day(
+                day_number,
+                day,
+                visits,
+                legs,
+                (lunch, dinner),
+                visit_minutes=visit_minutes,
+                hours=hours,
+                plan=plan,
             )
-        now = start + MEAL_MINUTES
-
-    def place_meals_due() -> None:
-        while meals and now >= meals[0].earliest_start:
-            add_meal(now)
-
-    previous: int | None = None
-    for place_id in visits:
-        place_meals_due()
-        if previous is None:
-            walking = travel.walking_from_start.get(place_id)
-            driving = travel.driving_from_start.get(place_id)
-        else:
-            walking = travel.walking[(previous, place_id)]
-            driving = travel.driving[(previous, place_id)]
-
-        mode: Mode | None = None
-        leg_minutes: int | None = None
-        estimated = False
-        if walking is not None and driving is not None:
-            mode, leg = choose_leg(walking, driving, limit)
-            leg_minutes, estimated = leg.minutes, leg.estimated
-            travel_total += leg.minutes
-
-        place = hours[place_id]
-        duration = visit_minutes[place_id]
-        leg_time = leg_minutes or 0
-        arrival = earliest_open_start(place, day, now + leg_time, duration)
-        # A wait for the opening can hold a meal that starts in its window, if the visit is still
-        # open after it (review of #46, FR-37). The leg then starts after the meal (BR-04). A meal
-        # still missing here has not reached its window yet (`place_meals_due`), so it starts at
-        # the window's earliest start. A wait that ends exactly when the window opens holds the meal
-        # too (second review of #46), as one that ends a minute later already does.
-        while meals and arrival > now + leg_time:
-            start = meals[0].earliest_start
-            if start > arrival:
-                break
-            later = earliest_open_start(place, day, start + MEAL_MINUTES + leg_time, duration)
-            if classify_visit(place, day, later, later + duration) != "open":
-                break
-            add_meal(start)
-            arrival = later
-
-        stops.append(
-            {
-                "position": len(stops) + 1,
-                "kind": "visit",
-                "place_id": place_id,
-                "arrival_minute": arrival,
-                "departure_minute": arrival + duration,
-                "travel_minutes_from_previous": leg_minutes,
-                "travel_mode": mode,
-            }
-        )
-        if estimated:
-            warnings.append(
-                RouteWarning(code=TRAVEL_ESTIMATED, day=day_number, position=len(stops))
-            )
-        now = arrival + duration
-        previous = place_id
-
-    # Meals still missing at the end of the day wait for their window to open.
-    for window in list(meals):
-        now = max(now, window.earliest_start)
-        place_meals_due()
-
-    if any(stop["departure_minute"] > MAX_MINUTE for stop in stops):
+            if best is None or candidate.score < best.score:
+                best = candidate
+    if best is None:  # pragma: no cover - at least one visit gives at least one candidate
+        raise AssertionError("no day plan")
+    if best.score[0]:
         return None, [RouteWarning(code=DAY_DOES_NOT_FIT, day=day_number)], travel_total
-    route_day = RouteDay(day_number=day_number, stops=[RouteStop(**stop) for stop in stops])
-    return route_day, warnings, travel_total
+    route_day = RouteDay(day_number=day_number, stops=[RouteStop(**stop) for stop in best.stops])
+    return route_day, best.warnings, travel_total
 
 
 def build_timeline(

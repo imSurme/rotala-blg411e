@@ -286,11 +286,22 @@ def test_a_short_morning_waits_for_lunch_at_noon() -> None:
 
 
 def test_a_meal_that_cannot_start_in_its_window_gets_a_warning() -> None:
-    # 09:00-11:50, then a long visit 12:00-14:30: lunch can only start at 14:30, after 14:00.
-    route, warnings = three_visits({1: 170, 2: 150, 3: 30})
+    # The first visit fills 09:00-14:40, so lunch can only start at 14:40, after 14:00.
+    route, warnings = three_visits({1: 340, 2: 30, 3: 30})
     lunch = next(s for s in route.days[0].stops if s.label == "Lunch")
-    assert lunch.arrival_minute > 840
-    assert codes(warnings) == [(MEAL_OUTSIDE_WINDOW, 1, lunch.position)]
+    assert (lunch.position, lunch.arrival_minute) == (2, 880)
+    assert codes(warnings) == [(MEAL_OUTSIDE_WINDOW, 1, 2)]
+
+
+def test_a_short_wait_for_noon_avoids_a_late_lunch() -> None:
+    # 09:00-11:50, then a visit of 150 minutes: lunch waits ten minutes for 12:00 instead of
+    # starting at 14:30 after the visit (third review of #46). Before, this day got the warning.
+    route, warnings = three_visits({1: 170, 2: 150, 3: 30})
+    assert stops_of(route)[1:3] == [
+        ("meal", None, 720, 780, None, None),
+        ("visit", 2, 790, 940, 10, "walking"),
+    ]
+    assert warnings == []
 
 
 def wait_for(
@@ -471,3 +482,134 @@ def test_a_day_may_end_exactly_at_the_last_minute(last_minutes: int, fits: bool)
     else:
         assert route is None
         assert codes(warnings) == [(DAY_DOES_NOT_FIT, 1, None)]
+
+
+# --- A meal now or after the next visit (third review of #46; FR-30, FR-34, FR-36, FR-37) -----
+
+
+def plan_day(
+    places: list[tuple[PlaceHours, int]], walking: int = 10, driving: int = 5
+) -> tuple[Route | None, list[RouteWarning]]:
+    """Visits 1, 2, ... with the given hours and minutes; every leg is the same."""
+    ids = list(range(1, len(places) + 1))
+    pairs = {(a, b): 0 for a in ids for b in ids if a < b}
+    return build_timeline(
+        [ids],
+        start_date=SATURDAY,
+        visit_minutes={i: minutes for i, (_, minutes) in zip(ids, places, strict=True)},
+        travel=symmetric(dict.fromkeys(pairs, walking), dict.fromkeys(pairs, driving)),
+        hours={i: hours for i, (hours, _) in zip(ids, places, strict=True)},
+        plan=PLAN,
+    )
+
+
+def test_lunch_in_a_wait_never_closes_a_later_visit() -> None:
+    # Third review of #46, case 1: lunch at 12:00 would move visit 3 past its last entry (14:10).
+    route, warnings = plan_day(
+        [(ALWAYS_OPEN, 30), (museum(720, 1020), 60), (museum(540, 1260, 850), 350)]
+    )
+    assert route is not None
+    assert stops_of(route) == [
+        ("visit", 1, 540, 570, None, None),
+        ("visit", 2, 720, 780, 10, "walking"),
+        ("meal", None, 780, 840, None, None),
+        ("visit", 3, 850, 1200, 10, "walking"),
+        ("meal", None, 1200, 1260, None, None),
+    ]
+    assert warnings == []
+
+
+def test_dinner_in_a_wait_never_moves_a_visit_to_a_later_interval() -> None:
+    # Case 2: visit 2 is open 18:00-19:00 and 21:40-22:50; dinner first would end the day at 22:40.
+    two_intervals = PlaceHours(
+        "verified",
+        "museum",
+        tuple(OpeningInterval(d, o, c) for d in range(7) for o, c in ((1080, 1140), (1300, 1370))),
+    )
+    route, warnings = plan_day([(ALWAYS_OPEN, 180), (two_intervals, 60)])
+    assert route is not None
+    assert stops_of(route) == [
+        ("visit", 1, 540, 720, None, None),
+        ("meal", None, 720, 780, None, None),
+        ("visit", 2, 1080, 1140, 10, "walking"),
+        ("meal", None, 1140, 1200, None, None),
+    ]
+    assert warnings == []
+
+
+def test_a_meal_due_at_noon_never_closes_the_next_visit() -> None:
+    # Case 3: visit 2 opens 12:30 with last entry 12:30; lunch at 12:00 would make it closed.
+    route, warnings = plan_day([(ALWAYS_OPEN, 180), (museum(750, 840, 750), 30)])
+    assert route is not None
+    assert stops_of(route)[:3] == [
+        ("visit", 1, 540, 720, None, None),
+        ("visit", 2, 750, 780, 10, "walking"),
+        ("meal", None, 780, 840, None, None),
+    ]
+    assert warnings == []
+
+
+@pytest.mark.parametrize(
+    ("first_minutes", "opens", "second_minutes", "second"),
+    [
+        (60, 719, 180, (790, 970)),  # case 4: visit 2 opens a minute before 12:00
+        (170, 720, 150, (790, 940)),  # case 4: the walk arrives exactly at the opening, 12:00
+    ],
+)
+def test_lunch_waits_for_noon_when_that_keeps_it_in_its_window(
+    first_minutes: int, opens: int, second_minutes: int, second: tuple[int, int]
+) -> None:
+    route, warnings = plan_day(
+        [(ALWAYS_OPEN, first_minutes), (museum(opens, 1200), second_minutes)]
+    )
+    assert route is not None
+    assert stops_of(route)[1:3] == [
+        ("meal", None, 720, 780, None, None),
+        ("visit", 2, *second, 10, "walking"),
+    ]
+    assert warnings == []
+
+
+def test_a_long_leg_after_noon_takes_lunch_before_it() -> None:
+    # Case 5: a 240-minute drive would arrive at 14:00, after the lunch window. A meal has no
+    # place, so the leg after it starts at the last visit (BR-04): lunch is before the drive.
+    route, warnings = plan_day([(ALWAYS_OPEN, 60), (museum(540, 1200), 60)], 300, 240)
+    assert route is not None
+    assert stops_of(route) == [
+        ("visit", 1, 540, 600, None, None),
+        ("meal", None, 720, 780, None, None),
+        ("visit", 2, 1020, 1080, 240, "driving"),
+        ("meal", None, 1080, 1140, None, None),
+    ]
+    assert warnings == []
+
+
+def test_a_meal_never_pushes_a_day_past_the_last_minute_when_it_can_go_later() -> None:
+    # Case 6: dinner before visit 2 would end visit 3 at 2881; after visit 2 it ends at 2871.
+    all_saturday = PlaceHours("verified", "attraction", (OpeningInterval(5, 0, 2880),))
+    route, warnings = plan_day([(ALWAYS_OPEN, 180), (museum(1080, 1210), 60), (all_saturday, 1661)])
+    assert route is not None
+    assert stops_of(route)[2:] == [
+        ("visit", 2, 1080, 1140, 10, "walking"),
+        ("meal", None, 1140, 1200, None, None),
+        ("visit", 3, 1210, 2871, 10, "walking"),
+    ]
+    assert warnings == []
+
+
+def test_the_day_that_ends_earlier_wins_when_both_keep_their_meals_in_their_windows() -> None:
+    # Dinner right after visit 2 (18:20, no wait) would move visit 3 to its 21:40 interval and end
+    # the day at 22:40; after visit 3 it starts at 19:30, still in its window, and the day ends at
+    # 20:30. The end decides, not the earlier dinner.
+    two_intervals = PlaceHours(
+        "verified",
+        "museum",
+        tuple(OpeningInterval(d, o, c) for d in range(7) for o, c in ((1080, 1180), (1300, 1400))),
+    )
+    route, warnings = plan_day([(ALWAYS_OPEN, 180), (ALWAYS_OPEN, 310), (two_intervals, 60)])
+    assert route is not None
+    assert stops_of(route)[3:] == [
+        ("visit", 3, 1110, 1170, 10, "walking"),
+        ("meal", None, 1170, 1230, None, None),
+    ]
+    assert warnings == []
