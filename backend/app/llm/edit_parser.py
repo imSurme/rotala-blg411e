@@ -12,12 +12,14 @@ request in a clarification answer, Q-63 the time limit.
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from decimal import Decimal
 from functools import partial
 from typing import Annotated, Literal, Protocol, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.core.text import fold
 from app.llm.client import LLMClient
 from app.llm.edit_prompts import (
     Clarification,
@@ -76,6 +78,8 @@ _MAX_FEEDBACK_CHARS = 1000
 _DEFAULT_WEIGHT = 1
 _WEIGHTS = {"none": 0, "default": 1, "more": 2}
 _BUDGET_QUESTION = "What should the new total budget be?"
+# The largest budget a route can store (routes.budget_try is NUMERIC(10, 2), `RouteEdit`).
+MAX_BUDGET_TRY = Decimal("99999999.99")
 
 
 # --- Place search (FR-52, WBS-7.1, Celil): the smallest interface the parser needs -------------
@@ -159,18 +163,23 @@ class EditClarification(_Model):
         "category_level",
         "day_out_of_range",
         "budget_not_positive",
+        "budget_too_high",
     ]
     question: str
 
 
 class EditRejected(_Model):
     """The route stays unchanged. `unsupported` and `not_understood` list the supported changes
-    (FR-46, UC-05 A2, A6), `unknown_place` offers the place search (UC-05 A3), and
-    `days_out_of_range` says that trips last 1 to 7 days (UC-05 A4).
+    (FR-46, UC-05 A2, A6), `unknown_place` offers the place search (UC-05 A3), `ambiguous_place`
+    also offers it when several places have the name and the district cannot tell them apart
+    (all 30 "Korugan" places lie in Çatalca), and `days_out_of_range` says that trips last 1 to
+    7 days (UC-05 A4).
     """
 
     status: Literal["rejected"] = "rejected"
-    reason: Literal["unsupported", "not_understood", "unknown_place", "days_out_of_range"]
+    reason: Literal[
+        "unsupported", "not_understood", "unknown_place", "ambiguous_place", "days_out_of_range"
+    ]
     place_name: str | None = None
     supported_changes: tuple[ChangeType, ...] = SUPPORTED_CHANGES
 
@@ -222,12 +231,14 @@ def parse_edit(
 
 
 def _masked(request: EditRequest) -> EditRequest:
+    # Not validated again: a placeholder can be longer than what it replaces ("a@b.co" ->
+    # "[email]"), so a request of the maximum length may grow beyond it (#57 review).
     clarification = request.clarification
-    return EditRequest(
+    return EditRequest.model_construct(
         text=mask_personal_data(request.text),
         clarification=None
         if clarification is None
-        else Clarification(
+        else Clarification.model_construct(
             original_request=mask_personal_data(clarification.original_request),
             question=mask_personal_data(clarification.question),
         ),
@@ -266,25 +277,66 @@ def _clarify(reason: str, question: str) -> _NoChangeError:
     return _NoChangeError(EditClarification(reason=reason, question=question))  # type: ignore[arg-type]
 
 
-_FOLD = str.maketrans("ıİşŞğĞüÜöÖçÇâÂîÎûÛ", "iIsSgGuUoOcCaAiIuU")
-
-
-def _fold(text: str) -> str:
-    """Compare names ignoring case and Turkish letters ("suleymaniye" = "Süleymaniye")."""
-    return " ".join(text.translate(_FOLD).casefold().split())
-
-
 def _label(category: str) -> str:
     return category.replace("_", " ")
 
 
-def _place_list(places: Sequence[PlaceMatch]) -> str:
-    shown = ", ".join(f"{p.name} ({p.district})" for p in places[:PLACES_IN_QUESTION])
-    return shown + (", …" if len(places) > PLACES_IN_QUESTION else "")
+class _Named(Protocol):
+    @property
+    def name(self) -> str: ...
+    @property
+    def name_en(self) -> str | None: ...
+    @property
+    def district(self) -> str: ...
+
+
+def _names(place: _Named) -> set[str]:
+    return {fold(n) for n in (place.name, place.name_en) if n}
+
+
+def _place_label(place: _Named) -> str:
+    return f"{place.name} ({place.district})"
+
+
+def _distinct_labels(places: Sequence[_Named]) -> list[str]:
+    """One "name (district)" per place that a traveler can tell apart from the others."""
+    labels: dict[str, str] = {}
+    for place in places:
+        labels.setdefault(fold(_place_label(place)), _place_label(place))
+    return list(labels.values())
+
+
+def _in_district[P: _Named](places: Sequence[P], district: str | None) -> list[P]:
+    if not district:
+        return list(places)
+    return [p for p in places if fold(district) in fold(p.district)]
+
+
+def _named_route_places(name: str, places: Sequence[RoutePlace]) -> list[RoutePlace]:
+    """Route places with the name: exact matches, otherwise those whose name contains the text
+    or is contained in it ("Galata Kulesi'ni" names "Galata Kulesi").
+    """
+    wanted = fold(name)
+    exact = [p for p in places if wanted in _names(p)]
+    if exact:
+        return exact
+    return [p for p in places if any(wanted in n or n in wanted for n in _names(p))]
+
+
+@dataclass(frozen=True)
+class _Addition:
+    place_id: int
+    day: int | None
+    place_name: str  # as the traveler wrote it
+    names: frozenset[str]  # folded names of the place found and the traveler's text
 
 
 class _Resolver:
-    """Resolves the LLM's changes against the route and the place search (BR-13)."""
+    """Resolves the LLM's changes against the route and the place search (BR-13).
+
+    Changes that stop the whole request are checked first, contradictions included, and only
+    then the skip rules (Q-61), so that a skipped value cannot hide a contradiction.
+    """
 
     def __init__(self, route: EditRouteContext, find_places: PlaceLookup) -> None:
         self.route = route
@@ -294,9 +346,9 @@ class _Resolver:
         self.day_counts: list[int] = []
         self.walking: list[int] = []
         self.weights: dict[CategoryCode, list[int]] = {}
-        self.additions: list[tuple[int, int | None, str]] = []
+        self.additions: list[_Addition] = []
         self.removals: list[tuple[int, str]] = []
-        self.notices: list[EditNotice] = []
+        self.not_in_route: list[str] = []  # names of removals that match no route place
 
     def resolve(self, changes: Sequence[EditChange]) -> EditAccepted:
         for change in changes:
@@ -306,7 +358,7 @@ class _Resolver:
                 case SetDayCount():
                     self._day_count(change)
                 case SetMaxWalking():
-                    self._walking(change)
+                    self.walking.append(change.minutes)
                 case SetCategoryWeight():
                     self._weight(change)
                 case AddPlace():
@@ -324,6 +376,11 @@ class _Resolver:
             amount = self.route.budget_try + (change.change_try or Decimal(0))
         if amount <= 0:
             raise _clarify("budget_not_positive", _BUDGET_QUESTION)
+        if amount > MAX_BUDGET_TRY:
+            raise _clarify(
+                "budget_too_high",
+                f"The budget can be at most {MAX_BUDGET_TRY:,} TL. {_BUDGET_QUESTION}",
+            )
         self.budgets.append(amount)
 
     def _day_count(self, change: SetDayCount) -> None:
@@ -333,12 +390,6 @@ class _Resolver:
         if not 1 <= count <= MAX_DAYS:
             raise _NoChangeError(EditRejected(reason="days_out_of_range"))  # UC-05 A4
         self.day_counts.append(count)
-
-    def _walking(self, change: SetMaxWalking) -> None:
-        if change.minutes > MAX_WALKING_MINUTES:  # BR-11, BR-13: ignored, and the reply says so
-            self.notices.append(EditNotice(code="walking_limit_ignored", minutes=change.minutes))
-        else:
-            self.walking.append(change.minutes)
 
     def _weight(self, change: SetCategoryWeight) -> None:
         if change.level == "less":  # Q-59: from "more" back to the default, otherwise ask
@@ -352,43 +403,56 @@ class _Resolver:
         self.weights.setdefault(change.category, []).append(value)
 
     def _add(self, change: AddPlace) -> None:
-        if change.place_id is not None:
-            self.additions.append((change.place_id, change.day, change.place_name))
-            return
-        matches = self._search(change.place_name, change.district)
-        if not matches:
-            raise _NoChangeError(EditRejected(reason="unknown_place", place_name=change.place_name))
-        if len(matches) > 1:
-            raise self._ambiguous(matches)
-        self.additions.append((matches[0].id, change.day, change.place_name))
+        typed = fold(change.place_name)
+        in_route = [p for p in self.route.places if p.place_id == change.place_id]
+        if in_route and _named_route_places(change.place_name, in_route):
+            place: _Named = in_route[0]  # the route place the model named, with a matching name
+            place_id = in_route[0].place_id
+        else:  # no ID, or the ID of another place: the name decides
+            matches = self._search(change.place_name, change.district)
+            if not matches:
+                raise _NoChangeError(
+                    EditRejected(reason="unknown_place", place_name=change.place_name)
+                )
+            if len(matches) > 1:
+                raise self._ambiguous(matches, change.place_name)
+            place, place_id = matches[0], matches[0].id
+        self.additions.append(
+            _Addition(place_id, change.day, change.place_name, frozenset({typed, *_names(place)}))
+        )
 
     def _remove(self, change: RemovePlace) -> None:
-        if change.place_id is not None:
-            self.removals.append((change.place_id, change.place_name))
-            return
-        in_route = [
-            m for m in self._search(change.place_name, change.district) if m.id in self.route_ids
-        ]
-        if not in_route:  # BR-13: changes nothing and says so (also for unknown places)
-            self.notices.append(EditNotice(code="place_not_in_route", place_name=change.place_name))
-        elif len(in_route) > 1:
-            raise self._ambiguous(in_route)
+        """Only the route's places can be removed, so the name is resolved against them; a
+        `place_id` from the model counts only if its place has that name (#57 review).
+        """
+        places = _in_district(self.route.places, change.district)
+        matches = _named_route_places(change.place_name, places)
+        if not matches:  # BR-13: changes nothing and says so (also for unknown places)
+            self.not_in_route.append(change.place_name)
+        elif len(matches) > 1:
+            raise self._ambiguous(matches, change.place_name)
         else:
-            self.removals.append((in_route[0].id, change.place_name))
+            self.removals.append((matches[0].place_id, change.place_name))
 
     def _search(self, name: str, district: str | None) -> list[PlaceMatch]:
-        matches = list(self.find_places(name, limit=PLACE_SEARCH_LIMIT))
-        if district:
-            matches = [m for m in matches if _fold(district) in _fold(m.district)]
-        wanted = _fold(name)
-        exact = [m for m in matches if wanted in (_fold(m.name), _fold(m.name_en or ""))]
+        matches = _in_district(self.find_places(name, limit=PLACE_SEARCH_LIMIT), district)
+        wanted = fold(name)
+        exact = [m for m in matches if wanted in _names(m)]
         return exact or matches
 
     @staticmethod
-    def _ambiguous(matches: Sequence[PlaceMatch]) -> _NoChangeError:
+    def _ambiguous(matches: Sequence[_Named], place_name: str) -> _NoChangeError:
+        """Ask for the district; if the places cannot be told apart by it, end the loop and
+        offer the place search instead (UC-05 A3, FR-52).
+        """
+        labels = _distinct_labels(matches)
+        if len(labels) < 2:
+            return _NoChangeError(EditRejected(reason="ambiguous_place", place_name=place_name))
+        shown = ", ".join(labels[:PLACES_IN_QUESTION])
+        more = ", …" if len(labels) > PLACES_IN_QUESTION else ""
         return _clarify(
             "ambiguous_place",
-            f"Which place do you mean: {_place_list(matches)}? Please name the district.",
+            f"Which place do you mean: {shown}{more}? Please name the district.",
         )
 
     # The changes together ---------------------------------------------------------------------
@@ -404,26 +468,28 @@ class _Resolver:
         return distinct[0] if distinct else None
 
     def _build(self) -> EditAccepted:
+        # 1. What stops the whole request (Q-61), contradictions first.
         budget = self._single(self.budgets, "the budget")
         day_count = self._single(self.day_counts, "the number of days")
-        walking = self._single(self.walking, "the walking limit")
+        walking = self._single(self.walking, "the walking limit")  # above 20 included
         weights = {
             category: self._single(values, f"{_label(category)} places")
             for category, values in self.weights.items()
         }
         additions = self._place_additions()
         removals = list(dict.fromkeys(place_id for place_id, _ in self.removals))
-        names = {place_id: name for place_id, _, name in self.additions}
+        names = {a.place_id: a.place_name for a in self.additions}
         for place_id in removals:
             if place_id in additions:
-                raise _clarify(
-                    "contradiction",
-                    f"Your request both adds and removes {names[place_id]}. Which one do you want?",
-                )
+                raise self._adds_and_removes(names[place_id])
+        for removed in self.not_in_route:
+            for addition in self.additions:
+                if fold(removed) in addition.names:
+                    raise self._adds_and_removes(addition.place_name)
 
         last_day = day_count or self.route.day_count
         for place_id, day in additions.items():
-            if day is not None and day > last_day:
+            if day is not None and not 1 <= day <= last_day:  # day 0 as well as day 5 (Q-61)
                 raise _clarify(
                     "day_out_of_range",
                     f"The trip has {last_day} days. Which day should {names[place_id]} be "
@@ -440,13 +506,20 @@ class _Resolver:
                 "should the route include?",
             )
 
-        notices = list(self.notices)
+        # 2. The skip rules: the change does nothing and the reply says so (BR-13).
+        notices: list[EditNotice] = []
+        if walking is not None and walking > MAX_WALKING_MINUTES:  # BR-11
+            notices.append(EditNotice(code="walking_limit_ignored", minutes=walking))
+            walking = None
         new_places: list[PlaceAddition] = []
         for place_id, day in additions.items():
-            if place_id in self.route_ids:  # BR-13: changes nothing and says so
+            if place_id in self.route_ids:
                 notices.append(EditNotice(code="place_already_in_route", place_id=place_id))
             else:
                 new_places.append(PlaceAddition(place_id=place_id, day=day))
+        notices.extend(
+            EditNotice(code="place_not_in_route", place_name=name) for name in self.not_in_route
+        )
 
         return EditAccepted(
             edit=RouteEdit(
@@ -460,14 +533,21 @@ class _Resolver:
             notices=notices,
         )
 
+    @staticmethod
+    def _adds_and_removes(place_name: str) -> _NoChangeError:
+        return _clarify(
+            "contradiction",
+            f"Your request both adds and removes {place_name}. Which one do you want?",
+        )
+
     def _place_additions(self) -> dict[int, int | None]:
         """Place ID → day; a place added to two different days is a contradiction."""
         days: dict[int, list[int]] = {}
-        for place_id, day, _ in self.additions:
-            days.setdefault(place_id, [])
-            if day is not None:
-                days[place_id].append(day)
-        names = {place_id: name for place_id, _, name in self.additions}
+        for addition in self.additions:
+            days.setdefault(addition.place_id, [])
+            if addition.day is not None:
+                days[addition.place_id].append(addition.day)
+        names = {a.place_id: a.place_name for a in self.additions}
         return {
             place_id: self._single(values, f"the day of {names[place_id]}")
             for place_id, values in days.items()

@@ -4,7 +4,8 @@ The LLM only writes down what the traveler asked for; it never computes or check
 relative amount ("200 TL less") stays relative, a place stays the name the traveler typed (plus
 the ID when it is one of the route's places), and limits that need a specific reply to the
 traveler (a walking limit above 20 minutes, a number of days outside 1-7, a day the trip does not
-have) are not checked here, so that they reach the parser's BR-13 checks instead of a retry.
+have, day 0 included) are not checked here, so that they reach the parser's BR-13 checks instead
+of a retry.
 """
 
 from decimal import Decimal
@@ -95,10 +96,14 @@ class AddPlace(_Change):
     place_name: PlaceText
     district: PlaceText | None = None
     place_id: PlaceId | None = None  # only one of the route's places
-    day: Annotated[StrictInt, Field(ge=1)] | None = None
+    day: StrictInt | None = None  # a day the trip does not have is the parser's question
 
 
 class RemovePlace(_Change):
+    """The parser resolves `place_name` (and `district`) against the route's places; a
+    `place_id` does not decide which place is removed (#57 review).
+    """
+
     type: Literal["remove_place"]
     place_name: PlaceText
     district: PlaceText | None = None

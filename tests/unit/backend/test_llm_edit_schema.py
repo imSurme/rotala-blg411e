@@ -116,7 +116,6 @@ def test_number_of_changes_is_limited() -> None:
         {"type": "set_category_weight", "category": "museum", "level": 2},
         {"type": "add_place", "place_name": ""},
         {"type": "add_place", "place_name": "x" * (MAX_PLACE_TEXT_LENGTH + 1)},
-        {"type": "add_place", "place_name": "Galata Tower", "day": 0},
         {"type": "add_place", "place_name": "Galata Tower", "place_id": 0},
         {"type": "add_place", "place_name": "Galata Tower", "place_id": "7"},
         {"type": "remove_place", "place_name": "Galata Tower", "day": 1},
@@ -136,9 +135,10 @@ def test_values_the_parser_must_answer_are_not_rejected_by_the_schema() -> None:
         {"type": "set_day_count", "days": 10},
         {"type": "set_day_count", "change": -5},
         {"type": "add_place", "place_name": "Galata Tower", "day": 9},
+        {"type": "add_place", "place_name": "Galata Tower", "day": 0},  # Q-61, #57 review
     )
 
-    assert len(result.changes) == 4
+    assert len(result.changes) == 5
 
 
 def test_relative_budget_may_be_negative() -> None:

@@ -19,6 +19,7 @@ from tests.unit.backend.edit_cases import (
     KORUGAN_FATIH,
     PLACES,
     ROUTE,
+    SULEYMANIYE,
     FakeSearch,
     Place,
     accepted,
@@ -46,6 +47,7 @@ from app.llm.edit_parser import (
     PlaceAddition,
     parse_edit,
 )
+from app.llm.edit_prompts import MAX_REQUEST_LENGTH
 from app.schemas.candidate import RouteConstraints
 
 MAIN, FALLBACK = "gemini/main", "groq/fallback"
@@ -251,6 +253,61 @@ def test_an_exact_name_wins_over_partial_matches() -> None:
     assert result == accepted(notices=[EditNotice(code="place_already_in_route", place_id=101)])
 
 
+def catalca_korugans(count: int, first_id: int = 400) -> list[Place]:
+    # In the place data all active "Korugan" places have no address and lie in Çatalca.
+    return [Place(first_id + n, "Korugan", None, "Çatalca") for n in range(count)]
+
+
+def test_places_the_district_cannot_tell_apart_offer_the_place_search() -> None:
+    # UC-05 A3: a district question would list "Korugan (Çatalca)" five times and loop.
+    search = FakeSearch(catalca_korugans(30))
+
+    result, _ = run("Add Korugan", changes(add("Korugan")), search=search)
+
+    assert result == EditRejected(reason="ambiguous_place", place_name="Korugan")
+
+
+def test_a_district_answer_that_still_matches_several_places_ends_the_loop() -> None:
+    search = FakeSearch([*catalca_korugans(3), KORUGAN_BESIKTAS])
+    clarification = Clarification(
+        original_request="Add Korugan",
+        question="Which place do you mean: Korugan (Çatalca), Korugan (Beşiktaş)? "
+        "Please name the district.",
+    )
+
+    result, _ = run(
+        "Çatalca",
+        changes(add("Korugan", district="Çatalca")),
+        clarification=clarification,
+        search=search,
+    )
+
+    assert result == EditRejected(reason="ambiguous_place", place_name="Korugan")
+
+
+def test_the_district_question_names_each_place_and_district_once() -> None:
+    search = FakeSearch([*catalca_korugans(29), KORUGAN_BESIKTAS])
+
+    result, _ = run("Add Korugan", changes(add("Korugan")), search=search)
+
+    assert isinstance(result, EditClarification)
+    assert result.reason == "ambiguous_place"
+    assert result.question.count("Korugan (Çatalca)") == 1
+    assert "Korugan (Beşiktaş)" in result.question
+
+
+def test_the_search_returns_enough_places_to_find_the_named_district() -> None:
+    # 30 places are called "Korugan"; the one in Fatih is the last the search returns.
+    search = FakeSearch([*catalca_korugans(29), KORUGAN_FATIH])
+
+    result, _ = run(
+        "Add Korugan in Fatih", changes(add("Korugan", district="Fatih")), search=search
+    )
+
+    assert result == accepted(add_places=[PlaceAddition(place_id=202)])
+    assert search.queries == [("Korugan", 50)]
+
+
 def test_single_partial_match_is_used() -> None:
     result, _ = run("Add Dolmabahce", changes(add("Dolmabahce")))
 
@@ -343,6 +400,19 @@ def test_deadline_is_passed_to_the_client() -> None:
         (
             "Add Dolmabahçe to day 1 and day 2",
             [add("Dolmabahçe Palace", day=1), add("Dolmabahçe Palace", day=2)],
+        ),
+        # Q-61: the contradiction is found before a skip rule hides one of the values (#57 review)
+        (
+            "Walk 10 or 30 minutes and set the budget to 2600 TL",
+            [walking(10), walking(30), budget(2600)],
+        ),
+        (
+            "Add and remove Süleymaniye Mosque",  # not in the route
+            [add("Süleymaniye Mosque"), remove("Süleymaniye Mosque")],
+        ),
+        (
+            "Remove and add Süleymaniye Camii",
+            [remove("Süleymaniye Camii"), add("Süleymaniye Mosque")],
         ),
     ],
 )
@@ -458,6 +528,75 @@ def test_removing_by_a_shared_name_picks_the_one_in_the_route() -> None:
     assert result == accepted(remove_place_ids=[202])
 
 
+# Removals are resolved against the route's places, not the place search (#57 review, Celil)
+
+TWO_KORUGANS = ROUTE.model_copy(
+    update={"places": [route_place(KORUGAN_BESIKTAS, 1), route_place(KORUGAN_FATIH, 2)]}
+)
+
+
+def test_removal_with_the_id_of_another_place_removes_nothing() -> None:
+    # The model gave Galata Tower's ID for a place that is not in the route.
+    result, _ = run("Remove the Eiffel Tower", changes(remove("Eiffel Tower", place_id=101)))
+
+    assert result == accepted(
+        notices=[EditNotice(code="place_not_in_route", place_name="Eiffel Tower")]
+    )
+
+
+def test_removal_with_an_id_still_asks_when_two_route_places_have_the_name() -> None:
+    result, _ = run("Remove Korugan", changes(remove("Korugan", place_id=201)), route=TWO_KORUGANS)
+
+    assert isinstance(result, EditClarification)
+    assert result.reason == "ambiguous_place"
+    assert "Korugan (Beşiktaş)" in result.question
+    assert "Korugan (Fatih)" in result.question
+
+
+def test_removal_with_a_district_picks_the_route_place() -> None:
+    result, _ = run(
+        "Remove the Korugan in Fatih",
+        changes(remove("Korugan", district="fatih", place_id=201)),
+        route=TWO_KORUGANS,
+    )
+
+    assert result == accepted(remove_place_ids=[202])
+
+
+def test_removal_does_not_use_the_place_search() -> None:
+    # A route place that the search would not return among its first results is still found.
+    search = FakeSearch([])
+    route = ROUTE.model_copy(update={"places": [route_place(SULEYMANIYE, 1)]})
+
+    result, _ = run(
+        "Remove Süleymaniye Mosque",
+        changes(remove("Süleymaniye Mosque")),
+        route=route,
+        search=search,
+    )
+
+    assert result == accepted(remove_place_ids=[105])
+    assert search.queries == []
+
+
+@pytest.mark.parametrize(
+    ("name", "place_id"),
+    [
+        ("Galata Tower", 101),
+        ("galata kulesi", 101),
+        ("Galata Kulesi'ni", 101),  # with the Turkish suffix the traveler typed
+        ("Galata", None),
+        ("Hagia Sophia", None),
+    ],
+)
+def test_removal_matches_the_route_names_ignoring_letters_and_suffixes(
+    name: str, place_id: int | None
+) -> None:
+    result, _ = run("Remove it", changes(remove(name, place_id=place_id)))
+
+    assert result == accepted(remove_place_ids=[101 if "alata" in name else 103])
+
+
 def test_adding_a_place_already_in_the_route_changes_nothing_and_says_so() -> None:
     result, _ = run(
         "Add Galata Tower and make it 2600 TL",
@@ -487,11 +626,18 @@ def test_fewer_of_a_category_at_its_default_weight_gets_a_question() -> None:
     assert "museum" in result.question
 
 
-def test_adding_to_a_day_the_trip_does_not_have_gets_a_question() -> None:
-    result, _ = run("Add Süleymaniye Mosque to day 5", changes(add("Süleymaniye Mosque", day=5)))
+@pytest.mark.parametrize("day", [5, 3, 0, -1])
+def test_adding_to_a_day_the_trip_does_not_have_gets_a_question(day: int) -> None:
+    # Q-61: day 0 and day 5 of a two-day trip get the same reply (#57 review, Celil).
+    result, completion = run(
+        f"Add Süleymaniye Mosque to day {day}", changes(add("Süleymaniye Mosque", day=day))
+    )
 
-    assert isinstance(result, EditClarification)
-    assert result.reason == "day_out_of_range"
+    assert result == EditClarification(
+        reason="day_out_of_range",
+        question="The trip has 2 days. Which day should Süleymaniye Mosque be added to?",
+    )
+    assert len(completion.calls) == 1
 
 
 def test_budget_that_would_not_be_positive_gets_a_question() -> None:
@@ -500,6 +646,28 @@ def test_budget_that_would_not_be_positive_gets_a_question() -> None:
     assert result == EditClarification(
         reason="budget_not_positive", question="What should the new total budget be?"
     )
+
+
+def test_budget_above_what_a_route_can_store_gets_a_question() -> None:
+    # routes.budget_try is NUMERIC(10, 2); "2 TL more" must not raise (#57 review, Celil).
+    route = ROUTE.model_copy(update={"budget_try": Decimal("99999999")})
+
+    result, _ = run("2 TL more", changes(budget(change=2)), route=route)
+
+    assert result == EditClarification(
+        reason="budget_too_high",
+        question="The budget can be at most 99,999,999.99 TL. What should the new total budget be?",
+    )
+
+
+def test_highest_budget_a_route_can_store_is_accepted() -> None:
+    route = ROUTE.model_copy(update={"budget_try": Decimal("99999999")})
+
+    result, _ = run(
+        "99 kuruş more", changes({"type": "set_budget", "change_try": "0.99"}), route=route
+    )
+
+    assert result == accepted(budget_try=Decimal("99999999.99"))
 
 
 # --- NFR-15: masking, including retries and the fallback provider ------------------------------
@@ -516,8 +684,11 @@ def test_email_never_reaches_a_provider_with_the_rate_limited_main_model() -> No
 
     assert result == accepted(budget_try=Decimal("2600"))
     assert [c["model"] for c in completion.calls] == [MAIN, FALLBACK, MAIN]
+    for call in range(3):
+        assert completion.request_data(call)["request"] == (
+            "Lower the budget to 2600 TL and send it to [email]"
+        )
     assert "caner@example.com" not in completion.sent_text
-    assert "[email]" in completion.sent_text
 
 
 def test_phone_numbers_are_masked_in_every_field_of_a_clarification() -> None:
@@ -527,8 +698,25 @@ def test_phone_numbers_are_masked_in_every_field_of_a_clarification() -> None:
     )
 
     _, completion = run(
-        "yes, +90 532 123 45 67", {"kind": "unsupported"}, clarification=clarification
+        "yes, +90 532 123 45 67", "not json", {"kind": "unsupported"}, clarification=clarification
     )
 
+    assert len(completion.calls) == 2
+    for call in range(2):
+        data = completion.request_data(call)
+        assert data["original_request"] == "Remove Galata Tower and call [phone]"
+        assert data["question"] == "Did you mean [email]?"
+        assert data["answer"] == "yes, [phone]"
     for secret in ("0532 123 45 67", "+90 532 123 45 67", "caner@example.com"):
         assert secret not in completion.sent_text
+
+
+def test_request_that_grows_by_masking_is_still_parsed() -> None:
+    # "a@b.co" (6 characters) becomes "[email]" (7) at the end of a request of the maximum length.
+    text = "Remove Galata Tower " + "x" * (MAX_REQUEST_LENGTH - 27) + " a@b.co"
+    assert len(text) == MAX_REQUEST_LENGTH
+
+    result, completion = run(text, {"kind": "unsupported"})
+
+    assert result == EditRejected(reason="unsupported")
+    assert completion.request_data()["request"].endswith(" [email]")

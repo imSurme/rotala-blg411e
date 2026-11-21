@@ -218,8 +218,8 @@
         "{\"kind\": \"changes\", \"changes\": [{\"type\": \"add_place\", \"place_name\": \"istanbul archaeology museums\", \"day\": 1}]}"
       ],
       "matched": true,
-      "recorded": "2026-11-19",
-      "prompt": "e61face25687"
+      "recorded": "2026-11-21",
+      "prompt": "4e65c5ea77b0"
     },
     {
       "case_id": "suleymaniye-camii-ni-1--gune-ekle",

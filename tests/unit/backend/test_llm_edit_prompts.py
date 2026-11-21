@@ -108,6 +108,16 @@ def test_system_message_names_every_change_type_and_the_safety_rules() -> None:
         assert code in system
 
 
+def test_system_message_accepts_only_english_and_turkish() -> None:
+    # FR-49, UC-05 A6 (#57 review): the rule the real-model check measured.
+    system = build_edit_messages(EditRequest(text="x"), ROUTE)[0]["content"]
+
+    assert (
+        'Requests may be in English or Turkish. A request in any other language is "unsupported", '
+        "even if you understand it." in system
+    )
+
+
 def test_route_without_places_is_allowed() -> None:
     route = ROUTE.model_copy(update={"places": []})
 

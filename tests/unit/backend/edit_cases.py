@@ -7,6 +7,7 @@ under `fixtures/edit_answers/`; `test_llm_edit_recorded.py` replays them (FR-45:
 recorded LLM answers). Not a test module itself.
 """
 
+import hashlib
 import json
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
@@ -15,6 +16,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
+from app.core.text import fold
 from app.llm.client import LLMClient
 from app.llm.edit_parser import (
     Clarification,
@@ -30,6 +32,7 @@ from app.llm.edit_parser import (
     RoutePlace,
     parse_edit,
 )
+from app.llm.edit_prompts import build_edit_messages
 from app.schemas.candidate import RouteConstraints
 
 FIXTURE_DIR = Path(__file__).parent / "fixtures" / "edit_answers"
@@ -65,12 +68,6 @@ PLACES = [
     KORUGAN_FATIH,
     KORUGAN_USKUDAR,
 ]
-
-_FOLD = str.maketrans("ıİşŞğĞüÜöÖçÇ", "iIsSgGuUoOcC")
-
-
-def fold(text: str) -> str:
-    return text.translate(_FOLD).casefold()
 
 
 class FakeSearch:
@@ -397,6 +394,12 @@ class Recording:
     prompt: str  # short hash of the edit prompt's system message
 
 
+def prompt_hash() -> str:
+    """Short sha256 of the edit prompt's system message, saved with each recording."""
+    system = build_edit_messages(EditRequest(text="-"), ROUTE)[0]["content"]
+    return hashlib.sha256(system.encode()).hexdigest()[:12]
+
+
 def fixture_path(model: str, directory: Path = FIXTURE_DIR) -> Path:
     return directory / f"{model.replace('/', '__')}.json"
 
@@ -414,4 +417,5 @@ def save_recordings(path: Path, model: str, recordings: Sequence[Recording]) -> 
     cases = sorted(merged.values(), key=lambda r: order.get(r.case_id, len(order)))
     path.parent.mkdir(parents=True, exist_ok=True)
     data = {"model": model, "cases": [asdict(r) for r in cases]}
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    text = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+    path.write_text(text, encoding="utf-8", newline="\n")  # LF on Windows too

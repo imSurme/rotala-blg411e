@@ -8,6 +8,7 @@ expected one is a known deviation: it is marked `xfail(strict=True)`, so a fix s
 """
 
 import json
+import re
 from decimal import Decimal
 from pathlib import Path
 
@@ -25,6 +26,7 @@ from tests.unit.backend.edit_cases import (
     fixture_path,
     load_recordings,
     matches,
+    prompt_hash,
     remove,
     replay,
     result_code,
@@ -33,6 +35,7 @@ from tests.unit.backend.edit_cases import (
     weight,
 )
 
+from app.llm.client import EDIT_MODELS
 from app.llm.edit_parser import (
     EditAccepted,
     EditClarification,
@@ -194,6 +197,7 @@ def test_recordings_are_saved_per_model_and_merged_by_case(tmp_path: Path) -> No
     save_recordings(path, "groq/openai/gpt-oss-120b", [new, again])
 
     assert path.name == "groq__openai__gpt-oss-120b.json"
+    assert b"\r" not in path.read_bytes()  # LF on every platform
     model, recordings = load_recordings(path)
     assert model == "groq/openai/gpt-oss-120b"
     assert recordings == [again, new]  # in the order of REAL_MODEL_CASES
@@ -213,6 +217,30 @@ def _saved() -> list[tuple[str, Recording]]:
 def _param(model: str, recording: Recording) -> object:
     marks = [] if recording.matched else [pytest.mark.xfail(strict=True, reason="known deviation")]
     return pytest.param(model, recording, id=f"{model}:{recording.case_id}", marks=marks)
+
+
+@pytest.mark.parametrize("model", EDIT_MODELS)
+def test_every_case_is_recorded_for_every_edit_model(model: str) -> None:
+    # A deleted recording or a new case without one fails (#57 review, Celil).
+    path = fixture_path(model)
+    assert path.exists(), f"no recordings for {model}; run llm_smoke_check.py --edit"
+    recorded_model, recordings = load_recordings(path)
+
+    assert recorded_model == model
+    missing = [case_id for case_id in CASES if case_id not in {r.case_id for r in recordings}]
+    assert missing == [], "record again: llm_smoke_check.py --edit --save-fixtures --cases ..."
+
+
+def test_prompt_hash_is_the_short_sha256_of_the_system_message() -> None:
+    assert re.fullmatch(r"[0-9a-f]{12}", prompt_hash())
+
+
+def test_every_recording_is_from_the_current_prompt() -> None:
+    # A recording made with another edit prompt says nothing about the current one; not marked
+    # xfail, so a known deviation cannot hide a stale recording (#57 review, Celil).
+    stale = [f"{m}:{r.case_id}" for m, r in _saved() if r.prompt != prompt_hash()]
+
+    assert stale == [], "record again with llm_smoke_check.py --edit --save-fixtures --cases ..."
 
 
 @pytest.mark.parametrize(("model", "recording"), [_param(m, r) for m, r in _saved()])

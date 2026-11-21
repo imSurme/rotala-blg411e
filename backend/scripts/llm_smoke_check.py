@@ -43,7 +43,6 @@ read them before committing. Calls that failed (timeout, rate limit) are not sav
 """
 
 import argparse
-import hashlib
 import json
 import os
 import sys
@@ -296,7 +295,7 @@ def run_edit(args: argparse.Namespace) -> int:
         return 2
     effort = args.reasoning_effort or EDIT_REASONING_EFFORT
     system = build_edit_messages(EditRequest(text="-"), cases_module.ROUTE)[0]["content"]
-    prompt = hashlib.sha256(system.encode()).hexdigest()[:12]
+    prompt = cases_module.prompt_hash()  # the hash the replay test compares (#57 review)
     print(
         f"edit parsing: {len(cases)} sentences x {len(models)} models, system prompt "
         f"{len(system)} characters (sha256 {prompt}), reasoning_effort={effort}"

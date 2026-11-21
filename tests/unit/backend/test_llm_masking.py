@@ -33,6 +33,12 @@ def test_email_addresses_are_masked(email: str) -> None:
         "+90 (532) 123.45.67",
         "532 123 45 67",
         "+44 20 7946 0958",
+        # copied from a web page or a document (#57 review, Celil)
+        "+90\u00a0532\u00a0123\u00a045\u00a067",  # no-break space
+        "0532\t123\t45\t67",
+        "0532\u2011123\u201145\u201167",  # non-breaking hyphen
+        "0532\u202f123\u202f45\u202f67",  # narrow no-break space
+        "0532\u2013123\u201345\u201367",  # en dash
     ],
 )
 def test_phone_numbers_are_masked(phone: str) -> None:
@@ -51,6 +57,14 @@ def test_phone_numbers_are_masked(phone: str) -> None:
         "From 2026-11-18 to 2026-11-20",
         "Budget 2600, 3000 or 3500",
         "At most 10 minutes walking",
+        "Add place 123456789 on day 2",  # 9 digits: below the phone threshold
+        "Budget 123 456 789",
+        # digits across a date or a time are not one number (#57 review, Celil)
+        "2026-11-19 2600 TL",
+        "2026-11-19 14:30",
+        "19.11.2026 2600 TL",
+        "19/11/2026 14:30 and 2600 TL",
+        "14:30 2600 TL",
     ],
 )
 def test_amounts_dates_and_short_numbers_are_kept(text: str) -> None:
@@ -63,3 +77,18 @@ def test_several_items_are_masked_and_the_rest_is_kept() -> None:
     assert mask_personal_data(text) == (
         f"Mail {EMAIL_MASK} or {EMAIL_MASK}, phone {PHONE_MASK}; remove Galata Tower"
     )
+
+
+def test_a_phone_number_after_a_date_is_still_masked() -> None:
+    assert mask_personal_data("2026-11-19 0532 123 45 67") == f"2026-11-19 {PHONE_MASK}"
+
+
+@pytest.mark.parametrize("phone", ["2012-11-12-34", "0212-555-12-34", "12.11.2012.34.56"])
+def test_a_phone_number_that_starts_like_a_date_is_masked(phone: str) -> None:
+    assert mask_personal_data(f"call {phone}") == f"call {PHONE_MASK}"
+
+
+def test_numbers_on_different_lines_are_not_joined() -> None:
+    text = "Budget 2600\n3000 4000"
+
+    assert mask_personal_data(text) == text
