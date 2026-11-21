@@ -382,6 +382,42 @@ def test_processed_cleaned_places_artifact_complies_with_all_schema_constraints(
     assert tekfur["category_code"] == "museum"
     assert set(tekfur["extra_categories"]) == {"historic", "palace"}
 
+    # Issue #40 (FR-04, FR-35): Dolmabahçe and paid viewpoints/parks/monuments must not be 0 TL free
+    assert CATEGORY_DEFAULTS[dolmabahce["category_code"]]["default_fee_try"] is None
+    assert dolmabahce["fee_status"] != "default"
+    assert dolmabahce["fee_status"] == "unknown" or (
+        len(dolmabahce["fees"]) > 0 and all(f["amount"] > 0 for f in dolmabahce["fees"])
+    )
+
+    aya_irini = by_osm[("relation", 4742554)]
+    assert aya_irini["category_code"] == "museum"
+    assert set(aya_irini["extra_categories"]) == {"historic", "place_of_worship"}
+    assert aya_irini["fee_status"] == "unknown"
+
+    paid_osm_keys = [
+        ("node", 2246566959),  # Istanbul Sapphire observation deck
+        ("node", 9217147447),  # Cam Teras
+        ("way", 516901046),  # Atatürk Arboretumu
+        ("node", 9062385906),  # Falih Rıfkı Atay Tabiat Parkı
+        ("way", 883967369),  # Mihrabat Korusu
+        ("node", 4763681623),  # Alfred Heilbronn Botanik Bahçesi
+        ("way", 109862851),  # Ayasofya
+        ("relation", 7614527),  # Kariye Camii
+    ]
+    for osm_key in paid_osm_keys:
+        place = by_osm[osm_key]
+        assert place["is_active"] is True
+        assert place["fee_status"] != "default", f"{place['name']} must not default to 0 TL"
+        assert place["fees"] or place["fee_status"] == "unknown"
+
+    # Private hotel terrace and closed rooftop without official visitor access are deactivated
+    all_by_osm = {(p["osm_type"], int(p["osm_id"])): p for p in places}
+    for osm_key in [("node", 5120269825), ("node", 14333940201)]:
+        assert osm_key not in by_osm
+        place = all_by_osm[osm_key]
+        assert place["is_active"] is False
+        assert place["fee_status"] != "default"
+
 
 def test_clean_places_edge_cases_for_full_coverage() -> None:
     """Cover URL schemes, malformed opening hours, overrides, and unknown-hours fallbacks."""
@@ -396,7 +432,7 @@ def test_clean_places_edge_cases_for_full_coverage() -> None:
     merged = parse_opening_hours_to_intervals("Mo 09:00-13:00,12:00-17:00")
     assert [(iv["opens_minute"], iv["closes_minute"]) for iv in merged] == [(540, 1020)]
 
-    # clean_places_dataset: _WIKIDATA_OVERRIDES, _CATEGORY_OVERRIDES, osm/unparseable/no-default
+    # clean_places_dataset: _WIKIDATA_OVERRIDES, _CATEGORY_OVERRIDES, _PAID_FEE_OVERRIDES
     sample = [
         {
             "osm_type": "node",
@@ -420,6 +456,23 @@ def test_clean_places_edge_cases_for_full_coverage() -> None:
         },
         {
             "osm_type": "node",
+            "osm_id": 2246566959,
+            "name": "Istanbul Sapphire",
+            "category_code": "viewpoint",
+            "lat": 41.0849,
+            "lon": 29.0059,
+            "fee_raw": None,
+        },
+        {
+            "osm_type": "node",
+            "osm_id": 5120269825,
+            "name": "Agora hotel terrace",
+            "category_code": "viewpoint",
+            "lat": 41.0105,
+            "lon": 28.9762,
+        },
+        {
+            "osm_type": "node",
             "osm_id": 999999,
             "wikidata_id": "Q999999",
             "name": "Kapalıçarşı Örnek",
@@ -430,10 +483,14 @@ def test_clean_places_edge_cases_for_full_coverage() -> None:
         },
     ]
     cleaned = clean_places_dataset(sample)
-    assert len(cleaned) == 3
+    assert len(cleaned) == 5
     by_id = {p["osm_id"]: p for p in cleaned}
     assert by_id[1620494633]["wikidata_id"] == "Q66537010"
     assert by_id[1620494633]["hours_status"] == "osm"
     assert by_id[24826707]["category_code"] == "palace"
     assert by_id[24826707]["hours_status"] == "unknown"
+    assert by_id[24826707]["fee_status"] == "unknown"
+    assert by_id[2246566959]["fee_status"] == "unknown"
+    assert by_id[2246566959]["fee_raw"] is None
+    assert by_id[5120269825]["is_active"] is False
     assert by_id[999999]["hours_status"] == "unknown"
