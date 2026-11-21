@@ -1,6 +1,6 @@
 """Acceptance tests: the @SC-07 scenarios of tests/acceptance/features/administration.feature.
 
-Covered here (WBS-2.2, #23 PR C): FR-16 and FR-65. Completed later:
+Covered here (WBS-2.2, #23 PR C): FR-16, FR-65 and, from CR-01 (#61), FR-06. Completed later:
 - "A deactivated place is no longer planned and is flagged in saved routes": the deactivation
   and the candidate step are tested here (candidate selection, WBS-4.2). "The place search does
   not find it" needs the place search (WBS-7.1), and the warning in Elena's saved route needs
@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.candidates import select_candidates
 from app.schemas.candidate import CandidateQueryParams
+from data.scripts.load_places import load_places_to_db
 
 pytestmark = pytest.mark.integration
 
@@ -117,3 +118,52 @@ def test_SC07_a_traveler_cannot_use_administrator_operations(
         headers=headers,
     )
     assert usage.status_code == 403
+
+
+def place_data() -> list[dict[str, Any]]:
+    """The cleaned place data as the loader reads it; it lists both museums as open."""
+    return [
+        {
+            "osm_type": "node",
+            "osm_id": osm_id,
+            "name": name,
+            "category_code": "museum",
+            "lat": 41.01,
+            "lon": 28.98,
+            "is_active": True,
+        }
+        for osm_id, name in ((1, "Museum B"), (2, "Museum C"))
+    ]
+
+
+def test_SC07_a_later_data_load_keeps_a_deactivated_place_inactive(
+    api_client: TestClient, db_session: Session, make_user: Any, issue_token: Any
+) -> None:
+    load_places_to_db(place_data(), db_session)
+    museum_b = db_session.scalar(
+        text("SELECT id FROM places WHERE osm_type = 'node' AND osm_id = 1")
+    )
+
+    # Given Zeynep deactivated "Museum B" through the API
+    zeynep = make_user("zeynep@example.com", role="admin")
+    response = api_client.patch(
+        f"{PLACES}/{museum_b}",
+        json={"is_active": False},
+        headers={"Authorization": f"Bearer {issue_token(zeynep.id)}"},
+    )
+    assert response.status_code == 200
+    # And the place data still lists "Museum B" as open
+    data = place_data()
+    assert data[0]["name"] == "Museum B"
+    assert data[0]["is_active"] is True
+
+    # When the data maintainer loads the place data again
+    report = load_places_to_db(data, db_session)
+
+    # Then "Museum B" is still inactive
+    assert (
+        db_session.scalar(text("SELECT is_active FROM places WHERE id = :id"), {"id": museum_b})
+        is False
+    )
+    # And the load report counts one place kept inactive for an administrator
+    assert report["places_kept_inactive_by_admin"] == 1
