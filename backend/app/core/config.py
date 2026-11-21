@@ -17,6 +17,8 @@ logger = logging.getLogger(__name__)
 _POSTGRES_PREFIXES = ("postgres://", "postgresql://")
 _DEPLOYED = ("staging", "production")
 MIN_JWT_SECRET_LENGTH = 32  # HS256 needs a key of at least 256 bits (RFC 7518 §3.2)
+# Providers with an API key setting below; a model of any other provider would get no key.
+_LLM_PROVIDERS = ("gemini", "groq")
 
 
 def normalize_database_url(url: str) -> str:
@@ -49,6 +51,11 @@ class Settings(BaseSettings):
     # LLM providers (WBS-4.3): Gemini first, Groq as fallback. SecretStr keeps them out of logs.
     gemini_api_key: SecretStr | None = None
     groq_api_key: SecretStr | None = None
+    # Route generation and repair chain (WBS-4.3, #27, BR-12): LiteLLM model names in fallback
+    # order, comma-separated, each starting with "gemini/" or "groq/". Empty or not set: the
+    # measured chain `ROUTE_MODELS` in app/llm/client.py. Commas without names, or another
+    # provider, stop the app at startup.
+    llm_route_models: Annotated[tuple[str, ...] | None, NoDecode] = None
     # OpenRouteService (WBS-5.1). Without a key, travel times are straight-line estimates.
     ors_api_key: SecretStr | None = None
     # api.openrouteservice.org is retired (EI-03); the paths stay /v2/matrix/<profile>.
@@ -93,6 +100,29 @@ class Settings(BaseSettings):
     @classmethod
     def _empty_jwt_secret_is_unset(cls, value: object) -> object:
         return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("llm_route_models", mode="before")
+    @classmethod
+    def _split_route_models(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        if not value.strip():
+            return None  # as in a copied .env.example: the default chain
+        return tuple(name.strip() for name in value.split(",") if name.strip())
+
+    @field_validator("llm_route_models")
+    @classmethod
+    def _check_route_models(cls, value: tuple[str, ...] | None) -> tuple[str, ...] | None:
+        """Implements FR-26 (#27): a chain of at least one model, each with an API key setting."""
+        if value is None:
+            return None
+        if not value:
+            raise ValueError("LLM_ROUTE_MODELS has commas but no model names")
+        for name in value:
+            provider, _, model = name.partition("/")
+            if provider not in _LLM_PROVIDERS or not model:
+                raise ValueError(f"LLM_ROUTE_MODELS: {name!r} must start with 'gemini/' or 'groq/'")
+        return value
 
     @field_validator("client_ip_header")
     @classmethod

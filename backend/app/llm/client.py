@@ -5,6 +5,7 @@ timeout or a rate limit, to the next model in the chain (BR-12). An answer that 
 ends the attempt: the caller decides whether to ask again with the error (FR-25, WBS-4.4).
 """
 
+import logging
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -14,15 +15,18 @@ import litellm
 
 from app.core.config import Settings
 
+logger = logging.getLogger(__name__)
+
 Purpose = Literal["generate", "repair", "edit_parse"]
 Outcome = Literal["ok", "invalid_output", "timeout", "rate_limited", "error"]
 Status = Literal["ok", "invalid_output", "no_provider"]
 
-# Gemini as the main provider (EI-01), Groq as the fallback (EI-02), ordered by the PR #21
-# measurements on the free tier (7 Nov, 3-day request with 40 candidates): Flash Lite answered in
-# 1.7-3.9 s (500 requests per day, shared with edit parsing), Groq in 2.3 s with low reasoning
-# (8K tokens per minute, about 2-3 generations per minute). 3.8 Flash timed out twice after 60 s
-# (20 requests per day) and is only the last resort; 3.6 Flash took 15.8 s once and gave a 503.
+# The default of the LLM_ROUTE_MODELS setting (#27). Gemini as the main provider (EI-01), Groq as
+# the fallback (EI-02), ordered by the PR #21 measurements on the free tier (7 Nov, 3-day request
+# with 40 candidates): Flash Lite answered in 1.7-3.9 s (500 requests per day, shared with edit
+# parsing), Groq in 2.3 s with low reasoning (8K tokens per minute, about 2-3 generations per
+# minute). 3.8 Flash timed out twice after 60 s (20 requests per day) and is only the last resort;
+# 3.6 Flash took 15.8 s once and gave a 503.
 ROUTE_MODELS: tuple[str, ...] = (
     "gemini/gemini-3.5-flash-lite",
     "groq/openai/gpt-oss-120b",
@@ -32,8 +36,9 @@ ROUTE_MODELS: tuple[str, ...] = (
 # about a third in the same measurements. LiteLLM maps it to Gemini 3's thinking level.
 ROUTE_REASONING_EFFORT = "low"
 # BR-12: text edits use Flash Lite and Groq only (the 20 requests per day of 3.8 Flash are kept
-# for route generation); parsing a sentence needs little reasoning as well.
-EDIT_MODELS: tuple[str, ...] = ROUTE_MODELS[:2]
+# for route generation); parsing a sentence needs little reasoning as well. Fixed and independent
+# of LLM_ROUTE_MODELS (#27): the recorded answers and the --edit check use exactly these two.
+EDIT_MODELS: tuple[str, ...] = ("gemini/gemini-3.5-flash-lite", "groq/openai/gpt-oss-120b")
 EDIT_REASONING_EFFORT = "low"
 # BR-12: confirmed by the measurements above; the first two models answer well within it.
 CALL_TIMEOUT_SECONDS = 10.0
@@ -83,6 +88,17 @@ def _outcome_of(error: Exception) -> Outcome:
     if isinstance(error, litellm.RateLimitError):
         return "rate_limited"
     return "error"
+
+
+def _log_failure(model: str, outcome: Outcome, error: Exception) -> None:
+    """Log a failed provider call. Implements NFR-15 for issue #28.
+
+    Only the model, the outcome and the exception's class name: the message of a provider error
+    can repeat the prompt (user or place text), so neither it nor a traceback is logged.
+    """
+    logger.warning(
+        "LLM call failed: model=%s, outcome=%s, error=%s", model, outcome, type(error).__name__
+    )
 
 
 def _answer_text(response: Any) -> str:
@@ -169,9 +185,9 @@ class LLMClient:
                 response = self._completion(**self._request(model, messages, timeout))
                 text = _answer_text(response)
             except Exception as error:  # any provider failure moves to the next model
-                records.append(
-                    self._call(purpose, model, started, _outcome_of(error), _usage(response))
-                )
+                outcome = _outcome_of(error)
+                records.append(self._call(purpose, model, started, outcome, _usage(response)))
+                _log_failure(model, outcome, error)
                 continue
 
             usage = _usage(response)
@@ -227,9 +243,12 @@ def route_client(
     *,
     completion: Callable[..., Any] = litellm.completion,
 ) -> LLMClient:
-    """The client for route generation and repair, with the API keys from the settings."""
+    """The client for route generation and repair, with the API keys from the settings.
+
+    The chain is `LLM_ROUTE_MODELS` when it is set, else `ROUTE_MODELS` (FR-26, #27).
+    """
     return LLMClient(
-        ROUTE_MODELS,
+        settings.llm_route_models or ROUTE_MODELS,
         record,
         api_keys=_api_keys(settings),
         completion=completion,
