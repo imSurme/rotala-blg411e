@@ -28,7 +28,7 @@ MAX_QUESTION_LENGTH = 200
 MAX_PLACE_TEXT_LENGTH = 100
 
 # "none" = 0 (exclude), "default" = 1, "more" = 2 (`RouteConstraints.category_weights`); "less"
-# depends on the route's saved weight, which the LLM does not see (Q-59).
+# depends on the route's saved weight, which the LLM does not see (Q-64).
 WeightLevel = Literal["none", "less", "default", "more"]
 PlaceText = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_PLACE_TEXT_LENGTH)

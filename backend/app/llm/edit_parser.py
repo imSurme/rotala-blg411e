@@ -6,9 +6,9 @@ a reply that lists the supported changes (FR-46). The LLM only writes down what 
 twice (BR-12), finds places by name, computes relative amounts and applies the edit cases of BR-13.
 Applying the result to the route is WBS-6.2.
 
-Decisions of the Product Owner (İbrahim, 18 Nov, `docs/QUESTIONS.md`): Q-59 "less" of a category,
-Q-60 requests without a value, Q-61 which BR-13 cases stop the whole request, Q-62 the original
-request in a clarification answer, Q-63 the time limit.
+Decisions of the Product Owner (İbrahim, 18 Nov, `docs/QUESTIONS.md`): Q-60 requests without a
+value, Q-61 which BR-13 cases stop the whole request, Q-62 the original request in a clarification
+answer, Q-63 the time limit, Q-64 "less" of a category.
 """
 
 from collections.abc import Sequence
@@ -392,7 +392,7 @@ class _Resolver:
         self.day_counts.append(count)
 
     def _weight(self, change: SetCategoryWeight) -> None:
-        if change.level == "less":  # Q-59: from "more" back to the default, otherwise ask
+        if change.level == "less":  # Q-64: from "more" back to the default, otherwise ask
             current = self.route.constraints.category_weights.get(change.category, _DEFAULT_WEIGHT)
             if current <= _DEFAULT_WEIGHT:
                 label = _label(change.category)

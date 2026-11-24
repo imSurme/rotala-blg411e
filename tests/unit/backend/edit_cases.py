@@ -307,7 +307,7 @@ REAL_MODEL_CASES: list[EditCase] = [
             budget_try=Decimal("2600"),
         ),
     ),
-    _case("Fewer museums", _QUESTION),  # Q-59: museum is at its default weight
+    _case("Fewer museums", _QUESTION),  # Q-64: museum is at its default weight
     _case("Add Süleymaniye Mosque to day 5", _QUESTION),
     _case("Make it 5000 TL cheaper", _QUESTION),
 ]
