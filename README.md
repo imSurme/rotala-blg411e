@@ -28,7 +28,7 @@ Rules for AI coding agents: [AGENTS.md](AGENTS.md).
 A shared deployment of `main` for the team, the TA and test participants (WBS-10.4, #47), on
 free tiers only: the API on Render, the database on Neon (PostgreSQL 17 with PostGIS), both in
 Frankfurt. The API is at <https://rotala-api.onrender.com>: interactive docs at `/docs`, health
-checks at `/health` and `/health/ready`. PR #67 adds the frontend to staging as `rotala-web`.
+checks at `/health` and `/health/ready`. Open the [staging trip planner](https://rotala-web.onrender.com) in a browser.
 
 - Render deploys a commit of `main` only after its CI checks pass. The services are defined in
   [render.yaml](render.yaml); secrets are set in Render, never in the repository.
