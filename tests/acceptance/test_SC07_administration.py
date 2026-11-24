@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.candidates import select_candidates
 from app.schemas.candidate import CandidateQueryParams
-from data.scripts.load_places import load_places_to_db
+from data.scripts.load_places import format_load_report, load_places_to_db
 
 pytestmark = pytest.mark.integration
 
@@ -167,3 +167,4 @@ def test_SC07_a_later_data_load_keeps_a_deactivated_place_inactive(
     )
     # And the load report counts one place kept inactive for an administrator
     assert report["places_kept_inactive_by_admin"] == 1
+    assert "kept 1 places inactive for an administrator" in format_load_report(report)

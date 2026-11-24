@@ -96,7 +96,11 @@ def format_load_report(
     *,
     missing_coverage_report: bool = False,
 ) -> str:
-    """Format a human-readable summary of the loader run and any FR-06 incomplete categories."""
+    """Format a human-readable summary of the loader run and any FR-06 incomplete categories.
+
+    It also counts the places the run kept inactive for an administrator (FR-06, FR-65, UC-09
+    step 7).
+    """
     effective_inc = (
         incomplete_categories
         if incomplete_categories is not None
@@ -106,6 +110,8 @@ def format_load_report(
     base = (
         f"Upserted {stats.get('places_upserted', 0)} places, "
         f"deactivated {stats.get('places_deactivated', 0)} missing places, "
+        f"kept {stats.get('places_kept_inactive_by_admin', 0)} places inactive "
+        "for an administrator, "
         f"rejected {stats.get('places_rejected', 0)} records "
         f"(extra_categories={stats.get('extra_categories_inserted', 0)}, "
         f"hours={stats.get('opening_hours_inserted', 0)}, "
