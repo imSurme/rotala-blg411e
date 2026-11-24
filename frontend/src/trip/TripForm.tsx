@@ -9,6 +9,7 @@ import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 
 import { SOMETHING_WENT_WRONG } from '@/api/trips'
 
+import { BUDGET_FORMAT_MESSAGE, normalizeBudget } from './budget'
 import { InterestIcon } from './icons'
 import { dateRange, formatLira, parseBudget } from './summary'
 import {
@@ -82,14 +83,23 @@ export function TripForm({ onSubmit }: TripFormProps) {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (inFlight.current) return
+    setMessage(undefined)
+    if (request.budget_try.trim() !== '' && normalizeBudget(request.budget_try) === null) {
+      setFieldErrors({ budget_try: BUDGET_FORMAT_MESSAGE })
+      // The button may be far from the field (summary card, bottom bar on phones).
+      const input = document.getElementById('budget_try')
+      input?.scrollIntoView?.({ block: 'center' })
+      input?.focus({ preventScroll: true })
+      return
+    }
     inFlight.current = true
     setSubmitting(true)
-    setMessage(undefined)
     try {
       const result = await onSubmit(request)
       setFieldErrors(result.ok ? {} : result.fieldErrors)
-      if (!result.ok) setMessage(result.message)
+      if (!result.ok) setMessage(formMessage(result))
     } catch {
+      setFieldErrors({})
       setMessage(SOMETHING_WENT_WRONG)
     } finally {
       inFlight.current = false
@@ -308,6 +318,22 @@ function Section({ title, hint, children }: SectionProps) {
       {children}
     </section>
   )
+}
+
+/** Fields with a control on the form; their messages are shown next to them. */
+const FORM_FIELDS = new Set(Object.keys(EMPTY_REQUEST))
+
+/**
+ * The message above the button for a refused request: the answer's own message, else the
+ * message of a field the form has no control for (such as the accommodation until WBS-8.2), else
+ * a plain message when no field message can be shown, so a refusal never shows nothing (FR-19).
+ */
+function formMessage(result: Extract<SubmitResult, { ok: false }>): string | undefined {
+  if (result.message) return result.message
+  const entries = Object.entries(result.fieldErrors).filter(([, text]) => text)
+  const elsewhere = entries.find(([field]) => !FORM_FIELDS.has(field))
+  if (elsewhere) return elsewhere[1]
+  return entries.length === 0 ? SOMETHING_WENT_WRONG : undefined
 }
 
 function FieldError({ field, errors }: { field: string; errors: FieldErrors }) {

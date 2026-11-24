@@ -1,4 +1,5 @@
 import { fieldErrorsFrom422 } from '@/api/fieldErrors'
+import { normalizeBudget } from '@/trip/budget'
 import type { SubmitResult, TripRequest } from '@/trip/types'
 
 /** Same origin: Vite forwards /api to the backend in development (vite.config.ts). */
@@ -11,10 +12,11 @@ export const SOMETHING_WENT_WRONG = 'Something went wrong. Please try again.'
 /**
  * The request body of `POST /api/v1/routes` (contract in #41). Empty fields are left out, so the
  * API names them as missing instead of reporting a parsing error (#41, Q3). `interests` is always
- * sent: an empty list gets the SC-05 message. A decimal comma in the budget becomes a point.
+ * sent: an empty list gets the SC-05 message. A decimal comma in the budget becomes a point
+ * (`normalizeBudget`); the form refuses other formats before sending.
  */
 function requestBody(request: TripRequest): Record<string, unknown> {
-  const budget = request.budget_try.trim().replace(',', '.')
+  const budget = normalizeBudget(request.budget_try) ?? request.budget_try.trim()
   const body: Record<string, unknown> = {
     start_date: request.start_date || undefined,
     day_count: request.day_count ?? undefined,
@@ -68,6 +70,6 @@ export async function submitTripRequest(
   if (response.status === 422) return { ok: false, fieldErrors: fieldErrorsFrom422(body) }
 
   const detail = (body as { detail?: unknown } | null)?.detail
-  const message = typeof detail === 'string' ? detail : SOMETHING_WENT_WRONG
+  const message = typeof detail === 'string' && detail.trim() ? detail : SOMETHING_WENT_WRONG
   return { ok: false, fieldErrors: {}, message }
 }

@@ -57,7 +57,15 @@ describe('submitTripRequest', () => {
     expect(init?.method).toBe('POST')
     expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer the-token')
     expect(new Headers(init?.headers).get('Content-Type')).toBe('application/json')
-    expect(JSON.parse(String(init?.body))).toEqual(FILLED)
+    expect(JSON.parse(String(init?.body))).toEqual({
+      start_date: '2026-12-20',
+      day_count: 2,
+      budget_try: '3000',
+      budget_level: 'mid_range',
+      pace: 'relaxed',
+      visitor_type: 'citizen',
+      interests: ['museum', 'viewpoint'],
+    })
   })
 
   it('leaves empty fields out so the API names them as missing (#41 Q3)', async () => {
@@ -122,13 +130,36 @@ describe('submitTripRequest', () => {
     })
   })
 
-  it('asks the traveler to log in when the token is missing or expired (FR-14, UC-02 A3)', async () => {
+  it('asks the traveler to log in again when the token has expired (FR-14, UC-02 A3)', async () => {
+    const fetchMock = stubFetch(json(401, { detail: 'Not authenticated' }))
+
+    expect(await submitTripRequest(FILLED, () => 'an-expired-token')).toEqual({
+      ok: false,
+      fieldErrors: {},
+      message: LOGIN_NEEDED,
+    })
+    expect(new Headers(fetchMock.mock.calls[0][1]?.headers).get('Authorization')).toBe(
+      'Bearer an-expired-token',
+    )
+  })
+
+  it('asks the traveler to log in when there is no token (FR-14)', async () => {
     stubFetch(json(401, { detail: 'Not authenticated' }))
 
     expect(await submitTripRequest(FILLED, () => null)).toEqual({
       ok: false,
       fieldErrors: {},
       message: LOGIN_NEEDED,
+    })
+  })
+
+  it('shows a plain message for a refusal with an empty detail', async () => {
+    stubFetch(json(500, { detail: '  ' }))
+
+    expect(await submitTripRequest(FILLED, () => 'the-token')).toEqual({
+      ok: false,
+      fieldErrors: {},
+      message: SOMETHING_WENT_WRONG,
     })
   })
 
