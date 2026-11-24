@@ -1,0 +1,29 @@
+/// <reference types="vitest/config" />
+import { fileURLToPath } from 'node:url'
+import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite'
+
+// All tests live under the repository's tests/ folder (course rule, CONTRIBUTING §3).
+const testsDir = fileURLToPath(new URL('../tests/unit/frontend', import.meta.url))
+
+// https://vite.dev/config/
+export default defineConfig({
+  plugins: [react()],
+  resolve: {
+    alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
+    // The tests sit outside this folder, so their package imports are resolved from here.
+    dedupe: ['react', 'react-dom', '@testing-library/react', '@testing-library/user-event'],
+  },
+  server: {
+    // The FastAPI backend (CONTRIBUTING §2); same-origin calls avoid CORS in development.
+    proxy: { '/api': 'http://localhost:8000' },
+    // Lets Vitest load the test files from ../tests.
+    fs: { allow: ['..'] },
+  },
+  test: {
+    dir: testsDir,
+    include: ['**/*.test.{ts,tsx}'],
+    environment: 'jsdom',
+    setupFiles: ['./vitest.setup.ts'],
+  },
+})
