@@ -38,6 +38,8 @@ answers applied (Q-29, Q-33, Q-34/Q-48 through CR-01 if approved, Q-37, later an
 |---|---|---|---|---|---|
 | 0.1 | 2026-11-20 | Celil Aslan (with Claude) | All | Added | Skeleton: the template's headings and the cover page (#64) |
 | 0.2 | 2026-11-21 | Deniz İnan Doğan (with Gemini) | §2.1, §3.2, §3.4, §5.3.3 | Added | Condensed place-data, candidate-selection and museum-card items (FR-01–FR-07, FR-22, FR-23, FR-70; SC-06, SC-09; US-01–US-04, US-10, US-27; UC-09, UC-10, UC-14 with CR-01 and Q-33) and Level 2 DFDs (#64) |
+| 0.3 | 2026-11-24 | Celil Aslan (with Claude) | §5.3 | Added | Notation of the data flow diagrams, Level 0 and Level 1, and a Level 2 template (draw.io sources and PNGs in `docs/images/dfd/`); Level 1 process, store and flow names proposed (#64) |
+| 0.4 | 2026-11-25 | Celil Aslan (with Claude) | §5.1, §5.2 | Added | ER diagram of the eleven tables in the course's Bachman notation (draw.io source in `docs/images/er/`), entity table and relationship rules; data-exchange table for EI-01 to EI-07 and the shared data types (#64) |
 
 ---
 
@@ -326,7 +328,29 @@ The rows below are the proposal from #64; Hikmet decides the final list. -->
 
 <!-- Owner: Celil · Reviewer: Mustafa · Budget: 500 words. ER diagram of the 11 tables in
 docs/design/DatabaseSchema.md (v1.4 once #60 is merged): entities, keys, cardinality, optionality and
-business rules. Name the notation in the text. The full data dictionary stays in DatabaseSchema.md. -->
+business rules. Name the notation in the text. The full data dictionary stays in DatabaseSchema.md.
+Source: images/er/data-model.drawio (draw.io); PNG exported at 300% zoom. It shows v1.4:
+places.deactivated_by_admin_at comes with #60 (migration 0004), which must be on main before the release. -->
+
+![General data model in Bachman notation](images/er/data-model.png)
+
+The data model shows the eleven tables of `DatabaseSchema.md` (v1.4) in the course's **Bachman notation** (Week 5, slides 9–11): rectangles are entities, diamonds relationships and ellipses primary keys (underlined). At each end of a relationship, the mark next to the entity is its cardinality (a bar for one, a crow's foot for many) and the outer mark its optionality (a bar for mandatory, a circle for optional). `DatabaseSchema.md` remains the data dictionary with every column.
+
+| Entity | Purpose | Significant attributes (FK = foreign key) |
+|---|---|---|
+| `categories` | The eight place types and their defaults | `default_visit_minutes`, `default_fee_try`, `default_opening_hours` |
+| `places` | Istanbul places for planning | `category_code` (FK), `location` (PostGIS point), `popularity_score`, `hours_status`, `fee_status`, `is_active`, `deactivated_by_admin_at` |
+| `place_extra_categories` | Further categories of a place | `place_id`, `category_code` (both FK) |
+| `place_opening_hours` | Weekly opening intervals | `place_id` (FK), `weekday`, `opens_minute`, `closes_minute`, `last_entry_minute`, `valid_from`, `valid_to` |
+| `place_fees` | Fee per visitor type | `place_id` (FK), `visitor_type`, `amount`, `currency`, `is_synthetic`, `source_url` |
+| `users` | Accounts | `email` (unique), `password_hash`, `role` |
+| `routes` | Draft and saved routes with their trip request | `user_id` (FK), `status`, `start_date`, `day_count`, `budget_try`, `constraints`, `warnings`, `version` |
+| `route_interests` | Interests chosen for a route | `route_id`, `category_code` (both FK) |
+| `route_stops` | Visits and meal breaks per day | `route_id` (FK), `place_id` (FK), `day_number`, `position`, `arrival_minute`, `cost_try` |
+| `travel_times` | Cached routing-service results | `origin_place_id`, `destination_place_id` (both FK), `mode`, `duration_seconds`, `source` |
+| `llm_calls` | One row per LLM request | `route_id` (FK), `purpose`, `provider`, `outcome`, token counts |
+
+Every place has exactly one main category, and a category classifies zero or more places; extra categories and route interests are many-to-many links with composite keys. A place has zero or more opening intervals, fees and cached travel times, as origin and as destination; a place without its own hours or fee gets its category's default, marked `default`, or is marked `unknown`, never treated as closed or free (FR-04). A user owns zero or more routes, which are deleted with the account (FR-17). A route consists of zero or more stops; a stop visits at most one place, none for a meal break. An LLM call belongs to at most one route, none when generation failed or the route was deleted, and stores no prompt or answer (FR-28). The database also enforces these rules: `role` is `traveler` or `admin`, a saved route needs a title, `version` grows with every change so that an edit on an older version gets 409 (FR-63), a deactivated place stays referenced by existing routes, and `deactivated_by_admin_at` is set only on an inactive place (FR-65).
 
 ### 5.2 Important Data Considerations
 
@@ -334,6 +358,15 @@ business rules. Name the notation in the text. The full data dictionary stays in
 
 | Interface or data exchange | Format or mechanism | Reason for choice | Validation or compatibility constraints |
 |---|---|---|---|
+| Browser ↔ API | REST/JSON over HTTPS; OpenAPI from the Pydantic models; JWT bearer token | One contract for frontend and tests; stateless sessions | 422 names the invalid field (FR-10, FR-19); 60-minute tokens (FR-11); stale `version` gets 409 (FR-63) |
+| API ↔ LLM (EI-01, EI-02) | LiteLLM: Gemini, Groq as fallback; JSON parsed into Pydantic models | One client with fallback (FR-26) | Candidate IDs only, 1–13 visits a day, two retries (FR-25); no account data or accommodation (NFR-15) |
+| API ↔ OpenRouteService (EI-03) | Matrix API v2; cached in `travel_times` | 500 free requests a day | Cached pairs not requested again (FR-31); failures give marked straight-line estimates (FR-32, NFR-04) |
+| Place data (EI-04, EI-05) | Overpass and Wikidata JSON, `verified_places.json`; idempotent loader | Repeatable loads from versioned files | Coverage report, Istanbul boundary, unique Wikidata IDs, sourced verified data (FR-01, FR-03, FR-06) |
+| Google Places (EI-06) | On-demand lookups for the maintainer's check (FR-07) | Project policy, stricter than Google's terms | Nothing stored or shown to travelers (NFR-30) |
+| Map tiles (EI-07) | OpenStreetMap tiles via Leaflet | Open data | Attribution, no prefetching, configurable address (FR-57, NFR-29) |
+| Data types | `geography(Point, 4326)` in the database, `lat`/`lon` in JSON; GeoJSON boundary; amounts as decimal strings (`"12.50"`); `YYYY-MM-DD` dates | Exact values end to end | Two-decimal lira, Istanbul time (NFR-28) |
+
+A Pydantic model checks every value where it crosses an interface, so the frontend, route engine and LLM layer share one contract and invalid or invented data stops there.
 
 ### 5.3 Data Flow Diagrams
 
@@ -341,13 +374,27 @@ business rules. Name the notation in the text. The full data dictionary stays in
 in the text. Explain every external entity, process, data store and named flow. Each Level 2 diagram
 balances with its parent. Level 1 process and store names are fixed by Tue 24 Nov. -->
 
+The diagrams use the **Gane & Sarson** notation of the course: double squares are external entities (the actors of §3.1), rounded rectangles numbered processes, open-ended rectangles data stores, and arrows data flows. A label with several flows starts each with a bullet; a store drawn twice has an extra line next to its ID.
+
 #### 5.3.1 Level 0
 
-<!-- Owner: Celil · Reviewer: Mustafa -->
+<!-- Owner: Celil · Reviewer: Mustafa. Source: images/dfd/level-0.drawio (draw.io); PNG exported at 300% zoom. -->
+
+![DFD Level 0](images/dfd/level-0.png)
+
+Level 0 shows Rotala as one process with the nine actors of §3.1 as external entities (the optional UT-10 is not drawn). Its flows are those that cross the system boundary on Level 1, where grouped flows are defined.
 
 #### 5.3.2 Level 1
 
-<!-- Owner: Celil · Reviewer: Mustafa -->
+<!-- Owner: Celil · Reviewer: Mustafa. Source: images/dfd/level-1.drawio (draw.io); PNG exported at 300% zoom.
+Process, store and flow names proposed on 24 Nov (#64): each Level 2 diagram uses the names of the flows that cross
+its parent process and starts from images/dfd/level-2-template.drawio. -->
+
+![DFD Level 1](images/dfd/level-1.png)
+
+Level 1 has seven processes: 1.0 loads and verifies places (UC-09, UC-10), 2.0 plans a draft route (UC-03), 3.0 applies text and manual edits (UC-05, UC-06), 4.0 validates and repairs the routes of both (UC-08), 5.0 shows, saves and lists the routes in D2 (UC-04, UC-07), 6.0 handles accounts (UC-01, UC-02), and 7.0 administers places and LLM usage (UC-11). After a manual edit 4.0 only reports warnings (FR-53); otherwise it repairs the route, with at most two LLM corrections (FR-39).
+
+D1 to D5 hold the eleven tables of §5.1 (D1 the five place tables; D2 `routes`, `route_interests` and `route_stops`). Grouped flows: *credentials* are registration or login details; an *edit request* is a text edit, manual change or place search, sent with the route's version, and an *edit reply* is a clarification question, place matches, a change summary or a conflict or limit notice; a *route request* opens, lists, saves, renames or deletes routes; an *admin request* searches places, lists deactivated ones, changes a status or asks for LLM usage. A *planning notice* is a field error, the daily limit or too few places; an *edited itinerary* carries its edit kind. Prompts carry only database candidates and trip values (NFR-15); LLM call records hold no prompt or answer (FR-28). Traveler requests read only the traveler's own routes and are checked against D3 (FR-14 to FR-17); these reads are not drawn.
 
 #### 5.3.3 Level 2
 
