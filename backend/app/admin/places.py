@@ -31,7 +31,9 @@ def set_place_active(db: Session, place_id: int, is_active: bool) -> Place:
 
     A place that is already in the requested state keeps it, and a deactivated place keeps the
     moment of its first deactivation. A place a data load deactivated (FR-06) gets the mark when
-    an administrator deactivates it, and can be reactivated like any other. Raises
+    an administrator deactivates it, and can be reactivated like any other; a reactivation is not
+    marked, so a place the data lists as inactive (e.g. a duplicate) is inactive again after the
+    next load (DatabaseSchema §3.1 rule 2). Raises
     `PlaceNotFoundError`, and `WikidataConflictError` when the reactivation would give two active
     places the same Wikidata ID (the database's unique index decides, so a concurrent change is
     caught too; NFR-04).

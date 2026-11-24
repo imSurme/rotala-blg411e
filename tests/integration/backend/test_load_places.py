@@ -6,7 +6,8 @@ Verifies D-01 acceptance criteria and DatabaseSchema.md §3.1 loader rules:
 - At least 300 active places are loaded across the 8 categories.
 - Re-running the loader with the same input is idempotent and creates no duplicates.
 - Places that disappear from the source get `is_active = false` and are never deleted.
-- A place an administrator deactivated stays inactive and keeps its mark (#23 PR C, Q-34).
+- A place an administrator deactivated stays inactive and keeps its mark (#23 PR C, Q-34); it
+  deactivates no other place with its Wikidata ID, and a reactivation is not marked (#60 review).
 """
 
 from __future__ import annotations
@@ -142,11 +143,14 @@ def test_load_cleaned_places_artifact_into_postgis(db_session: Session) -> None:
 MARKED_AT = datetime(2026, 12, 1, 6, 30, tzinfo=UTC)
 
 
-def small_place(osm_id: int, name: str, *, is_active: bool = True) -> dict[str, Any]:
+def small_place(
+    osm_id: int, name: str, *, is_active: bool = True, wikidata_id: str | None = None
+) -> dict[str, Any]:
     return {
         "osm_type": "node",
         "osm_id": osm_id,
         "name": name,
+        "wikidata_id": wikidata_id,
         "category_code": "museum",
         "lat": 41.01,
         "lon": 28.98,
@@ -229,3 +233,80 @@ def test_a_marked_place_the_data_deactivates_is_not_counted_as_kept(db_session: 
 
     assert state(db_session, 1) == ("Ayasofya", False, MARKED_AT)
     assert stats["places_kept_inactive_by_admin"] == 0
+
+
+# --- A place with the same Wikidata ID that an administrator reactivated (review of #60) ------
+
+QID = "Q47476"
+
+
+def reactivate(db_session: Session, osm_id: int) -> None:
+    """What an administrator's reactivation does (FR-65): active, no mark."""
+    db_session.execute(
+        text(
+            "UPDATE places SET is_active = true, deactivated_by_admin_at = NULL"
+            " WHERE osm_type = 'node' AND osm_id = :osm_id"
+        ),
+        {"osm_id": osm_id},
+    )
+
+
+def load_a_and_its_duplicate_b(db_session: Session) -> None:
+    """A is the canonical place, B an inactive duplicate with the same Wikidata ID. Then an
+    administrator deactivates A and reactivates B instead, as the 409 message suggests."""
+    load_places_to_db(
+        [
+            small_place(1, "Ayasofya", wikidata_id=QID),
+            small_place(2, "Ayasofya Camii", is_active=False, wikidata_id=QID),
+        ],
+        db_session,
+    )
+    mark_as_deactivated_by_admin(db_session, 1)
+    reactivate(db_session, 2)
+
+
+@pytest.mark.parametrize("skipped", ["no coverage report", "incomplete category"])
+def test_a_place_an_administrator_deactivated_does_not_deactivate_its_qid_twin(
+    db_session: Session, tmp_path: Path, skipped: str
+) -> None:
+    """A stays inactive, so it makes no room under `uq_places_wikidata_active`: B, missing from
+    a run that deactivates nothing in its category, stays active (FR-65, FR-06)."""
+    load_a_and_its_duplicate_b(db_session)
+
+    options: dict[str, Any] = (
+        {"coverage_report_path": tmp_path / "missing_coverage_report.json"}
+        if skipped == "no coverage report"
+        else {"incomplete_categories": {"museum"}}
+    )
+    load_places_to_db([small_place(1, "Ayasofya", wikidata_id=QID)], db_session, **options)
+
+    assert state(db_session, 1) == ("Ayasofya", False, MARKED_AT)
+    assert state(db_session, 2) == ("Ayasofya Camii", True, None)
+
+
+def test_a_qid_twin_missing_from_a_complete_run_is_deactivated_and_counted(
+    db_session: Session,
+) -> None:
+    load_a_and_its_duplicate_b(db_session)
+
+    stats = load_places_to_db([small_place(1, "Ayasofya", wikidata_id=QID)], db_session)
+
+    assert state(db_session, 2) == ("Ayasofya Camii", False, None)
+    assert stats["places_deactivated"] == 1
+
+
+def test_a_reactivation_against_the_data_lasts_until_the_next_load(db_session: Session) -> None:
+    """Only a deactivation is marked (Q-34): a place the data lists as inactive, here a
+    duplicate, is inactive again after the next load (DatabaseSchema §3.1 rule 2)."""
+    load_a_and_its_duplicate_b(db_session)
+
+    load_places_to_db(
+        [
+            small_place(1, "Ayasofya", wikidata_id=QID),
+            small_place(2, "Ayasofya Camii", is_active=False, wikidata_id=QID),
+        ],
+        db_session,
+    )
+
+    assert state(db_session, 1) == ("Ayasofya", False, MARKED_AT)
+    assert state(db_session, 2) == ("Ayasofya Camii", False, None)

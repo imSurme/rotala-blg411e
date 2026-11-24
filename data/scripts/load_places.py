@@ -6,7 +6,9 @@ loader rules:
 2. Upsert places with ON CONFLICT (osm_type, osm_id) DO UPDATE; deactivate places
    that disappear from the source (`is_active = false`, never delete). A place an
    administrator deactivated (`deactivated_by_admin_at` set) stays inactive, and the
-   loader never writes that mark (FR-65, Q-34).
+   loader never writes that mark (FR-65, Q-34); it makes no room for such a place under
+   uq_places_wikidata_active. A reactivation is not marked, so a place the data lists as
+   inactive is inactive again after the next load.
 3. Replace hours, fees, and extra categories together in one transaction.
 4. Write PostGIS coordinates longitude first: POINT(lon lat); normalize URLs and empty text.
 5. Respect uq_places_wikidata_active, foreign keys, and check constraints.
@@ -143,7 +145,8 @@ def load_places_to_db(
       are never deactivated (`FR-06`). If `coverage_report_path` is provided and the file does
       not exist, deactivation is skipped for all categories and reported (`FR-06`).
     - A place an administrator deactivated stays inactive; `places_kept_inactive_by_admin`
-      counts those the data lists as active (FR-65, Q-34, issue #23 PR C).
+      counts those the data lists as active (FR-65, Q-34, issue #23 PR C). Its Wikidata ID
+      deactivates no other place (review of #60).
     """
     stats: dict[str, Any] = {
         "places_upserted": 0,
@@ -166,6 +169,14 @@ def load_places_to_db(
     sorted_places = sorted(places_data, key=lambda item: bool(item.get("is_active", True)))
     seen_osm_keys: set[tuple[str, int]] = set()
     active_in_data: set[tuple[str, int]] = set()
+    # A place an administrator deactivated stays inactive (FR-65, Q-34), so it never needs room
+    # under `uq_places_wikidata_active` (review of #60).
+    admin_deactivated: set[tuple[str, int]] = {
+        (row.osm_type, row.osm_id)
+        for row in session.execute(
+            select(Place.osm_type, Place.osm_id).where(Place.deactivated_by_admin_at.is_not(None))
+        ).all()
+    }
     skipped_categories: set[str] = {str(c) for c in incomplete_categories if c}
     missing_coverage_report = False
     if coverage_report_path is not None:
@@ -224,8 +235,9 @@ def load_places_to_db(
         if is_active:
             active_in_data.add((osm_type, osm_id))
 
-        # Ensure no other active place currently holds the same wikidata_id before upserting
-        if is_active and wikidata_id:
+        # Ensure no other active place currently holds the same wikidata_id before upserting,
+        # unless this place stays inactive because an administrator deactivated it
+        if is_active and wikidata_id and (osm_type, osm_id) not in admin_deactivated:
             session.execute(
                 update(Place)
                 .where(

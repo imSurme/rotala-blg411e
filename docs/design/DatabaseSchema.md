@@ -339,7 +339,10 @@ do not protect this data; these rules do:
    `is_active = EXCLUDED.is_active AND places.deactivated_by_admin_at IS NULL`, so a marked place
    stays inactive, and the loader never writes the mark. A place that was inactive only because
    it was missing becomes active again when it returns. The load report counts the places kept
-   inactive (`places_kept_inactive_by_admin`).
+   inactive (`places_kept_inactive_by_admin`). Because a marked place stays inactive, the loader
+   never deactivates another place with the same Wikidata ID to make room for it under
+   `uq_places_wikidata_active`. A reactivation is not marked: when the data lists the place as
+   inactive (for example a duplicate), it is inactive again after the next load.
 3. A place's hours, fees and extra categories are replaced together: delete that place's rows and
    insert the new ones in one transaction.
 4. Coordinates are written longitude first, `POINT(28.98 41.01)`; the Istanbul check rejects
@@ -708,3 +711,4 @@ None. Hikmet's view on how draft routes appear in the UI (Q-08) goes into the UI
 | 1.1 | 1 Nov 2026 | Schema implemented (Celil, with Claude): SQLAlchemy models, migration `0002`, the checks of §3.6 as pytest tests (rules, example queries, models match migrations). Fee query of §3.7 (b): exchange rate cast to `numeric`, found by the tests |
 | 1.2 | 2 Nov 2026 | Category default values (§3.1) proposed by Claude for Celil, for Deniz to confirm: visit times, fees and hours with the reason for each, and how the loader uses them. Migration `0003` inserts the eight rows; tests for the rows and for two more category rules (visit time, fee) |
 | 1.3 | 4 Nov 2026 | Deniz's confirmation of the category defaults (review of #13, 3 Nov) recorded as Q-16 (Celil, with Claude). No value changed |
+| 1.4 | 19 Nov 2026 | The mark of a place an administrator deactivated (FR-65, Q-34; #23 PR C, written with Claude Code by Celil): `places.deactivated_by_admin_at` and `ck_places_admin_deactivated_inactive` (migration `0004`); loader rule 2 keeps a marked place inactive and counts it. 25 Nov, from the review of #60: a marked place makes no room under `uq_places_wikidata_active`, and a reactivation is not marked, so it lasts until the next load when the data lists the place as inactive (§3.1 rule 2) |
