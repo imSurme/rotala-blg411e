@@ -14,10 +14,11 @@ loader rules:
 
 from __future__ import annotations
 
+import argparse
 import json
 import logging
 import sys
-from collections.abc import Collection
+from collections.abc import Collection, Mapping, Sequence
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -45,9 +46,79 @@ from data.scripts.clean_places import (  # noqa: E402
     normalize_text,
     normalize_url,
 )
-from data.scripts.collect_places import ISTANBUL_BBOX  # noqa: E402
+from data.scripts.collect_places import CATEGORIES, ISTANBUL_BBOX  # noqa: E402
 
 logger = logging.getLogger(__name__)
+
+DEFAULT_COVERAGE_REPORT_PATH = Path("data/raw/coverage_report.json")
+
+
+def parse_incomplete_categories_from_report(coverage_report_path: Path) -> set[str]:
+    """Read `coverage_report.json` and return categories whose collection was incomplete (FR-06).
+
+    Accepts the list-of-`CategoryCoverage` JSON written by `collect_places.py`. Marks a category
+    incomplete if `is_complete` is `False`, `used_cached_files` is `True`, `place_count <= 0`,
+    or if a schema category in `CATEGORIES` is missing from the report.
+    """
+    if not coverage_report_path.is_file():
+        raise FileNotFoundError(f"Collector coverage report not found: {coverage_report_path}")
+
+    payload = json.loads(coverage_report_path.read_text(encoding="utf-8"))
+    if not isinstance(payload, list):
+        raise ValueError(f"Unexpected JSON structure in {coverage_report_path}")
+
+    incomplete: set[str] = set()
+    seen_report_cats: set[str] = set()
+    for entry in payload:
+        if not isinstance(entry, Mapping):
+            raise ValueError(f"Invalid category entry in {coverage_report_path}")
+        cat = str(entry.get("category_code") or "").strip()
+        if not cat:
+            continue
+        seen_report_cats.add(cat)
+        if (
+            not bool(entry.get("is_complete", True))
+            or bool(entry.get("used_cached_files"))
+            or int(entry.get("place_count", 0)) <= 0
+        ):
+            incomplete.add(cat)
+
+    for expected_cat in CATEGORIES:
+        if expected_cat not in seen_report_cats:
+            incomplete.add(expected_cat)
+
+    return incomplete
+
+
+def format_load_report(
+    stats: Mapping[str, Any],
+    incomplete_categories: Collection[str] | None = None,
+    *,
+    missing_coverage_report: bool = False,
+) -> str:
+    """Format a human-readable summary of the loader run and any FR-06 incomplete categories."""
+    effective_inc = (
+        incomplete_categories
+        if incomplete_categories is not None
+        else (stats.get("skipped_categories") or ())
+    )
+    inc_sorted = sorted({str(c) for c in effective_inc if c})
+    base = (
+        f"Upserted {stats.get('places_upserted', 0)} places, "
+        f"deactivated {stats.get('places_deactivated', 0)} missing places, "
+        f"rejected {stats.get('places_rejected', 0)} records "
+        f"(extra_categories={stats.get('extra_categories_inserted', 0)}, "
+        f"hours={stats.get('opening_hours_inserted', 0)}, "
+        f"fees={stats.get('fees_inserted', 0)})."
+    )
+    if missing_coverage_report or bool(stats.get("missing_coverage_report")):
+        return f"{base} No coverage report found (deactivation skipped per FR-06)."
+    if inc_sorted:
+        return (
+            f"{base} Incomplete categories (deactivation skipped per FR-06): "
+            f"{', '.join(inc_sorted)}."
+        )
+    return f"{base} All categories complete."
 
 
 def load_places_to_db(
@@ -56,20 +127,29 @@ def load_places_to_db(
     *,
     deactivate_missing: bool = True,
     incomplete_categories: Collection[str] = (),
-) -> dict[str, int]:
+    coverage_report_path: Path | None = None,
+) -> dict[str, Any]:
     """Upsert places and replace hours/fees/extra categories inside a transaction.
 
-    Implements T-01 (WBS-1.2, D-01, FR-01, FR-04, FR-06) and DatabaseSchema.md §3.1 Rules 1-5.
-    A place an administrator deactivated stays inactive; `places_kept_inactive_by_admin` counts
-    those the data lists as active (FR-65, Q-34, issue #23 PR C).
+    Implements T-01 (WBS-1.2, D-01, FR-01, FR-04, FR-06) and DatabaseSchema.md §3.1 Rules 1-5:
+    - Reads collector completeness from `coverage_report_path` (when provided) and merges with
+      `incomplete_categories` plus any category with rejected records so incomplete categories
+      are never deactivated (`FR-06`). If `coverage_report_path` is provided and the file does
+      not exist, deactivation is skipped for all categories and reported (`FR-06`).
+    - A place an administrator deactivated stays inactive; `places_kept_inactive_by_admin`
+      counts those the data lists as active (FR-65, Q-34, issue #23 PR C).
     """
-    stats = {
+    stats: dict[str, Any] = {
         "places_upserted": 0,
         "places_deactivated": 0,
         "places_kept_inactive_by_admin": 0,
+        "places_rejected": 0,
         "extra_categories_inserted": 0,
         "opening_hours_inserted": 0,
         "fees_inserted": 0,
+        "incomplete_categories_count": 0,
+        "missing_coverage_report": 0,
+        "skipped_categories": [],
     }
 
     # Verify categories exist in database
@@ -81,6 +161,18 @@ def load_places_to_db(
     seen_osm_keys: set[tuple[str, int]] = set()
     active_in_data: set[tuple[str, int]] = set()
     skipped_categories: set[str] = {str(c) for c in incomplete_categories if c}
+    missing_coverage_report = False
+    if coverage_report_path is not None:
+        if coverage_report_path.is_file():
+            skipped_categories.update(parse_incomplete_categories_from_report(coverage_report_path))
+        else:
+            missing_coverage_report = True
+            stats["missing_coverage_report"] = 1
+            skipped_categories.update(CATEGORIES)
+            logger.warning(
+                "Coverage report %s not found; skipping place deactivation (FR-06)",
+                coverage_report_path,
+            )
 
     for p in sorted_places:
         cat_code = p.get("category_code")
@@ -91,7 +183,9 @@ def load_places_to_db(
                 p.get("osm_id"),
                 cat_code,
             )
-            skipped_categories.add(str(cat_code))
+            stats["places_rejected"] += 1
+            if cat_code:
+                skipped_categories.add(str(cat_code))
             continue
 
         osm_type = str(p["osm_type"])
@@ -102,6 +196,7 @@ def load_places_to_db(
         name = normalize_text(p.get("name"), max_length=200)
         if not name:
             logger.warning("Skipping place %s/%s with empty name", osm_type, osm_id)
+            stats["places_rejected"] += 1
             skipped_categories.add(str(cat_code))
             continue
 
@@ -115,6 +210,7 @@ def load_places_to_db(
                 lon,
                 lat,
             )
+            stats["places_rejected"] += 1
             skipped_categories.add(str(cat_code))
             continue
 
@@ -244,16 +340,19 @@ def load_places_to_db(
         1 for row in marked if (row.osm_type, row.osm_id) in active_in_data
     )
 
+    stats["skipped_categories"] = sorted(skipped_categories)
+    stats["incomplete_categories_count"] = len(skipped_categories)
+
     # Loader Rule 2: a place that disappears from the source gets is_active = false
-    # Per FR-06: categories with skipped/rejected records are excluded from deactivation
-    if deactivate_missing and seen_osm_keys:
+    # Per FR-06: skip when coverage report is missing or exclude incomplete/rejected categories
+    if deactivate_missing and not missing_coverage_report and seen_osm_keys:
         deact_query = select(Place.id, Place.osm_type, Place.osm_id, Place.category_code).where(
             Place.is_active.is_(True)
         )
         if skipped_categories:
             logger.warning(
                 "Skipping deactivation for categories %s (FR-06 protection)",
-                skipped_categories,
+                stats["skipped_categories"],
             )
             deact_query = deact_query.where(Place.category_code.not_in(skipped_categories))
         active_in_db = session.execute(deact_query).all()
@@ -265,24 +364,56 @@ def load_places_to_db(
             stats["places_deactivated"] = len(missing_ids)
 
     session.commit()
-    logger.info("Successfully loaded places to database: %s", stats)
+    logger.info("%s", format_load_report(stats))
     return stats
 
 
 def run_load_pipeline(
     input_path: Path = Path("data/processed/cleaned_places.json"),
-) -> dict[str, int]:
-    """Load cleaned places from JSON into PostgreSQL/PostGIS database."""
+    *,
+    coverage_report_path: Path | None = None,
+) -> dict[str, Any]:
+    """Load cleaned places from JSON into PostgreSQL/PostGIS database (FR-01, FR-06)."""
     if not input_path.exists():
         raise FileNotFoundError(f"Cleaned places file not found: {input_path}")
+
+    resolved_report = (
+        coverage_report_path if coverage_report_path is not None else DEFAULT_COVERAGE_REPORT_PATH
+    )
 
     with open(input_path, encoding="utf-8") as f:
         data = json.load(f)
 
     with get_sessionmaker()() as session:
-        return load_places_to_db(data, session)
+        return load_places_to_db(data, session, coverage_report_path=resolved_report)
 
 
-if __name__ == "__main__":
+def main(argv: Sequence[str] | None = None) -> int:
+    """CLI entry point for WBS-1.2 place database loading."""
+    parser = argparse.ArgumentParser(
+        description="Load cleaned Istanbul places into PostgreSQL/PostGIS (WBS-1.2, FR-06)."
+    )
+    parser.add_argument(
+        "--input",
+        type=Path,
+        default=Path("data/processed/cleaned_places.json"),
+        help="Path to cleaned places JSON (default: data/processed/cleaned_places.json)",
+    )
+    parser.add_argument(
+        "--coverage-report",
+        type=Path,
+        default=None,
+        help="Path to collector coverage_report.json (default: data/raw/coverage_report.json)",
+    )
+    args = parser.parse_args(list(argv) if argv is not None else None)
+    report_path = (
+        args.coverage_report if args.coverage_report is not None else DEFAULT_COVERAGE_REPORT_PATH
+    )
+    stats = run_load_pipeline(args.input, coverage_report_path=report_path)
+    print(format_load_report(stats))
+    return 0
+
+
+if __name__ == "__main__":  # pragma: no cover
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
-    run_load_pipeline()
+    raise SystemExit(main())

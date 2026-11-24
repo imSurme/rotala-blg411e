@@ -873,3 +873,78 @@ def test_parse_overpass_response_handles_malformed_elements() -> None:
         )
         == []
     )
+
+
+def test_collect_istanbul_places_cache_fallback_and_incomplete_report(tmp_path: Path) -> None:
+    """Verify UC-09 A1 / FR-06: failed live fetch falls back to cache and marks incomplete."""
+    # Seed a prior snapshot from 2026-11-01
+    (tmp_path / "overpass_places_2026-11-01.json").write_text(
+        json.dumps(
+            {
+                "elements": [
+                    {
+                        "type": "way",
+                        "id": 100,
+                        "center": {"lat": 41.01, "lon": 28.98},
+                        "tags": {
+                            "name": "Kapalı Çarşı",
+                            "historic": "bazaar",
+                            "wikidata": "Q505954",
+                        },
+                    }
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    (tmp_path / "wikidata_entities_2026-11-01.json").write_text(
+        json.dumps(
+            {
+                "Q505954": {
+                    "wikidata_id": "Q505954",
+                    "label_tr": "Kapalı Çarşı",
+                    "label_en": "Grand Bazaar",
+                    "description_en": "bazaar in Istanbul",
+                    "description_tr": None,
+                    "sitelinks": 46,
+                    "official_website": None,
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    def failing_handler(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(503, text="Service Unavailable")
+
+    client = httpx2.Client(transport=httpx2.MockTransport(failing_handler))
+    records = collect_istanbul_places(
+        output_dir=tmp_path,
+        use_cache=False,
+        collection_date=date(2026, 11, 16),
+        client=client,
+        sleep_fn=lambda _: None,
+    )
+    assert len(records) == 1
+    report = json.loads((tmp_path / "coverage_report.json").read_text(encoding="utf-8"))
+    by_cat = {r["category_code"]: r for r in report}
+    assert by_cat["market"]["is_complete"] is False
+    assert by_cat["market"]["used_cached_files"] is True
+    assert "used cached raw files" in by_cat["market"]["status_note"]
+
+    # Also verify cached-files formatting in format_coverage_report
+    direct_report = build_coverage_report(records, used_cached_files=True)
+    md = format_coverage_report(direct_report)
+    assert "used cached raw files" in md
+    assert "Incomplete categories (no deactivation per FR-06):" in md
+
+    # Without any cached snapshot, live failure still raises CollectionError
+    empty_dir = tmp_path / "empty"
+    with pytest.raises(CollectionError):
+        collect_istanbul_places(
+            output_dir=empty_dir,
+            use_cache=False,
+            collection_date=date(2026, 11, 16),
+            client=client,
+            sleep_fn=lambda _: None,
+        )
