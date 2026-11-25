@@ -15,6 +15,7 @@ import litellm
 import pytest
 from tests.unit.backend.edit_cases import (
     EXAMPLES,
+    GALATA,
     KORUGAN_BESIKTAS,
     KORUGAN_FATIH,
     PLACES,
@@ -36,6 +37,7 @@ from tests.unit.backend.edit_cases import (
 from app.llm.client import LLMCallRecord, LLMClient
 from app.llm.edit_parser import (
     MAX_ATTEMPTS,
+    PLACE_SEARCH_ALL,
     SUPPORTED_CHANGES,
     Clarification,
     EditClarification,
@@ -305,7 +307,7 @@ def test_the_search_returns_enough_places_to_find_the_named_district() -> None:
     )
 
     assert result == accepted(add_places=[PlaceAddition(place_id=202)])
-    assert search.queries == [("Korugan", 50)]
+    assert search.queries == [("Korugan", PLACE_SEARCH_ALL)]  # every match (#57 comment)
 
 
 def test_single_partial_match_is_used() -> None:
@@ -720,3 +722,172 @@ def test_request_that_grows_by_masking_is_still_parsed() -> None:
 
     assert result == EditRejected(reason="unsupported")
     assert completion.request_data()["request"].endswith(" [email]")
+
+
+# --- Celil's re-review of e42f612 (24 Nov) and comment of 25 Nov on #57 -------------------------
+
+LITTLE_HAGIA_SOPHIA = Place(107, "Küçük Ayasofya Camii", "Little Hagia Sophia", "Fatih")
+
+
+@pytest.mark.parametrize("place_id", [None, 103])
+def test_removing_a_longer_name_does_not_remove_the_shorter_route_place(
+    place_id: int | None,
+) -> None:
+    # Hagia Sophia (103) is in the route; Little Hagia Sophia is another place (#57 review 1).
+    result, _ = run(
+        "Remove Little Hagia Sophia", changes(remove("Little Hagia Sophia", place_id=place_id))
+    )
+
+    assert result == accepted(
+        notices=[EditNotice(code="place_not_in_route", place_name="Little Hagia Sophia")]
+    )
+
+
+def test_adding_a_longer_name_with_a_route_id_adds_the_other_place() -> None:
+    search = FakeSearch([*PLACES, LITTLE_HAGIA_SOPHIA])
+
+    result, _ = run(
+        "Add Little Hagia Sophia",
+        changes(add("Little Hagia Sophia", place_id=103)),
+        search=search,
+    )
+
+    assert result == accepted(add_places=[PlaceAddition(place_id=107)])
+
+
+@pytest.mark.parametrize("name", ["Galata Kulesi'ni", "Galata Kulesi\u2019ni", "galata kulesini"])
+def test_removal_still_matches_a_name_with_a_turkish_suffix(name: str) -> None:
+    result, _ = run("Remove it", changes(remove(name)))
+
+    assert result == accepted(remove_place_ids=[101])
+
+
+def test_route_id_of_a_place_in_another_district_is_not_the_addition() -> None:
+    # The model gave the ID of the Beşiktaş Korugan in the route for a Korugan in Fatih (#57
+    # review 2).
+    route = ROUTE.model_copy(update={"places": [route_place(KORUGAN_BESIKTAS, 1)]})
+
+    result, _ = run(
+        "Add Korugan in Fatih",
+        changes(add("Korugan", district="Fatih", place_id=201)),
+        route=route,
+    )
+
+    assert result == accepted(add_places=[PlaceAddition(place_id=202)])
+
+
+def test_route_id_in_the_named_district_is_already_in_the_route() -> None:
+    route = ROUTE.model_copy(update={"places": [route_place(KORUGAN_BESIKTAS, 1)]})
+
+    result, _ = run(
+        "Add Korugan in Beşiktaş",
+        changes(add("Korugan", district="Beşiktaş", place_id=201)),
+        route=route,
+    )
+
+    assert result == accepted(notices=[EditNotice(code="place_already_in_route", place_id=201)])
+
+
+def test_adding_and_removing_the_name_in_different_districts_is_no_contradiction() -> None:
+    # No Korugan in the route (#57 review 3): the addition applies, the removal is said.
+    result, _ = run(
+        "Add Korugan in Fatih and remove Korugan in Üsküdar",
+        changes(add("Korugan", district="Fatih"), remove("Korugan", district="Üsküdar")),
+    )
+
+    assert result == accepted(
+        notices=[EditNotice(code="place_not_in_route", place_name="Korugan")],
+        add_places=[PlaceAddition(place_id=202)],
+    )
+
+
+@pytest.mark.parametrize("district", [None, "Fatih", "fatih"])
+def test_adding_and_removing_the_name_in_the_same_district_is_a_contradiction(
+    district: str | None,
+) -> None:
+    result, _ = run(
+        "Add Korugan in Fatih and remove Korugan",
+        changes(add("Korugan", district="Fatih"), remove("Korugan", district=district)),
+    )
+
+    assert isinstance(result, EditClarification)
+    assert result.reason == "contradiction"
+
+
+def mosques(district: str, count: int, first_id: int) -> list[Place]:
+    return [Place(first_id + n, f"Cami {first_id + n}", None, district) for n in range(count)]
+
+
+def test_a_second_place_in_the_district_beyond_the_first_50_matches_gets_a_question() -> None:
+    # #57 comment 4: "camii" in Sarıyer, only one of them among the first 50 matches.
+    first, second = mosques("Sarıyer", 2, 500)
+    search = FakeSearch([first, *mosques("Fatih", 49, 600), second])
+
+    result, _ = run(
+        "Add the mosque in Sarıyer", changes(add("Cami", district="Sarıyer")), search=search
+    )
+
+    assert isinstance(result, EditClarification)
+    assert result.reason == "ambiguous_place"
+    assert "Cami 500 (Sarıyer)" in result.question
+    assert "Cami 501 (Sarıyer)" in result.question
+
+
+def test_the_only_place_in_the_district_beyond_the_first_50_matches_is_found() -> None:
+    # "cami" in Adalar: none of the first 50 matches lies there.
+    search = FakeSearch([*mosques("Fatih", 50, 600), *mosques("Adalar", 1, 700)])
+
+    result, _ = run(
+        "Add the mosque in Adalar", changes(add("Cami", district="Adalar")), search=search
+    )
+
+    assert result == accepted(add_places=[PlaceAddition(place_id=700)])
+
+
+def test_without_a_district_the_search_asks_for_50_places() -> None:
+    search = FakeSearch()
+
+    run("Add Korugan", changes(add("Korugan")), search=search)
+
+    assert search.queries == [("Korugan", 50)]
+
+
+ONLY_LITTLE_HAGIA_SOPHIA = ROUTE.model_copy(
+    update={"places": [route_place(GALATA, 1), route_place(LITTLE_HAGIA_SOPHIA, 2)]}
+)
+
+
+@pytest.mark.parametrize("place_id", [None, 107])
+def test_removing_a_shorter_name_does_not_remove_a_longer_route_name(
+    place_id: int | None,
+) -> None:
+    # The reverse of review 1: only Little Hagia Sophia is in the route.
+    result, _ = run(
+        "Remove Hagia Sophia",
+        changes(remove("Hagia Sophia", place_id=place_id)),
+        route=ONLY_LITTLE_HAGIA_SOPHIA,
+    )
+
+    assert result == accepted(
+        notices=[EditNotice(code="place_not_in_route", place_name="Hagia Sophia")]
+    )
+
+
+def test_adding_a_shorter_name_with_a_longer_route_name_id_adds_the_named_place() -> None:
+    search = FakeSearch([*PLACES, LITTLE_HAGIA_SOPHIA])
+
+    result, _ = run(
+        "Add Hagia Sophia",
+        changes(add("Hagia Sophia", place_id=107)),
+        route=ONLY_LITTLE_HAGIA_SOPHIA,
+        search=search,
+    )
+
+    assert result == accepted(add_places=[PlaceAddition(place_id=103)])
+
+
+@pytest.mark.parametrize(("name", "place_id"), [("Galata", 101), ("Little Hagia", 107)])
+def test_removal_matches_the_beginning_of_a_route_name(name: str, place_id: int) -> None:
+    result, _ = run("Remove it", changes(remove(name)), route=ONLY_LITTLE_HAGIA_SOPHIA)
+
+    assert result == accepted(remove_place_ids=[place_id])

@@ -15,7 +15,6 @@ by İbrahim on 18 Nov). The prompt (`app/llm/prompts.py`) switches to them in İ
 this one; until then it keeps its own `Pace` and `BudgetLevel`, with the same values.
 """
 
-import re
 from datetime import date
 from decimal import Decimal
 from typing import Annotated, Any, Literal, Self, get_args
@@ -23,7 +22,6 @@ from typing import Annotated, Any, Literal, Self, get_args
 from pydantic import (
     AfterValidator,
     BaseModel,
-    BeforeValidator,
     ConfigDict,
     Field,
     StrictFloat,
@@ -35,6 +33,7 @@ from pydantic_core import PydanticCustomError
 
 from app.core import clock
 from app.geo.istanbul import is_in_istanbul
+from app.schemas.dates import IsoDate
 from app.schemas.llm_route import MAX_DAYS
 
 # The eight categories of migrations/versions/20261102_0003_seed_categories.py, in their order.
@@ -56,27 +55,6 @@ VisitorType = Literal["foreign", "citizen"]
 MIN_DAYS = 1
 MAX_ACCOMMODATION_NAME_LENGTH = 200  # routes.accommodation_name
 _CENT = Decimal("0.01")
-_ISO_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")  # not \d, which matches any digit
-
-
-def _iso_date(value: Any) -> Any:
-    """Only `YYYY-MM-DD` (or a `date` from Python code) is a start date.
-
-    Pydantic alone would also read a number as a Unix time and a midnight datetime as its date,
-    ignoring its time zone: "2026-12-18T00:00:00+14:00" is still 17 Dec in Istanbul.
-    """
-    if type(value) is date:
-        return value
-    if not isinstance(value, str):
-        raise PydanticCustomError("date_type", "Input should be a valid date")
-    if _ISO_DATE.fullmatch(value):
-        try:
-            return date.fromisoformat(value)
-        except ValueError:
-            pass  # e.g. 2026-02-30
-    raise PydanticCustomError(
-        "date_parsing", "Input should be a valid date in the format YYYY-MM-DD"
-    )
 
 
 def _not_in_past(start: date) -> date:
@@ -104,8 +82,7 @@ def _at_least_one(interests: list[str]) -> list[str]:
 
 
 StartDate = Annotated[
-    date,
-    BeforeValidator(_iso_date),
+    IsoDate,  # only YYYY-MM-DD
     AfterValidator(_not_in_past),
     Field(description="Not before today in Istanbul time", examples=["2026-12-18"]),
 ]
