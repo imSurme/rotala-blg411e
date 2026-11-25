@@ -16,6 +16,8 @@ Each code, where it applies (a stop, a day or the route) and what it means:
 - `BUDGET_EXCEEDED` (route): The known costs alone are above the budget; given instead of
   `BUDGET_INCOMPLETE` (FR-35)
 - `BUDGET_BELOW_ESTIMATES` (route): The budget is below the meal and transport estimates (FR-40)
+- `PLACE_INACTIVE` (stop): The place was deactivated after the route was stored; added when a
+  stored route is opened, never stored (FR-60, FR-65). Proposed name, to be confirmed (Q-66)
 """
 
 PLACE_CLOSED = "PLACE_CLOSED"
@@ -27,3 +29,4 @@ FEE_SYNTHETIC = "FEE_SYNTHETIC"
 BUDGET_INCOMPLETE = "BUDGET_INCOMPLETE"
 BUDGET_EXCEEDED = "BUDGET_EXCEEDED"
 BUDGET_BELOW_ESTIMATES = "BUDGET_BELOW_ESTIMATES"
+PLACE_INACTIVE = "PLACE_INACTIVE"

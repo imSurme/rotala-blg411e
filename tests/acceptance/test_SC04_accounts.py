@@ -1,12 +1,8 @@
 """Acceptance tests: the @SC-04 scenarios of tests/acceptance/features/accounts.feature.
 
-Covered here (WBS-2.2, #22): FR-12, FR-17 and the token part of FR-11. Completed later:
-- "An access token expires after 60 minutes": "she finds her draft route under My routes"
-  needs the saved-routes endpoints (WBS-9.1); a test-only protected endpoint stands in for
-  "My routes" until then.
-- "Route operations need a login" (FR-14) and "A traveler cannot open another traveler's route"
-  (FR-15) need the route endpoints of WBS-9.1.
-- "Deleting the account …": the routes are inserted directly until WBS-9.1 can save them.
+Covered here: FR-11, FR-12, FR-17 (WBS-2.2, #22), and FR-14 and FR-15 with the saved-route
+endpoints of WBS-9.1 (#71), which are "My routes". The routes are inserted directly, as
+generation will store them, because routes are generated only from WBS-4.4.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -23,7 +19,7 @@ pytestmark = pytest.mark.integration
 
 LOGIN = "/api/v1/auth/login"
 DELETE_ACCOUNT = "/api/v1/account/delete"
-MY_ROUTES_STAND_IN = "/api/v1/_test/me"
+MY_ROUTES = "/api/v1/routes"
 
 
 @pytest.mark.parametrize(
@@ -48,26 +44,54 @@ def test_SC04_a_failed_login_does_not_reveal_which_value_was_wrong(
 
 
 def test_SC04_an_access_token_expires_after_60_minutes(
-    api_client: TestClient, make_user: Any, monkeypatch: pytest.MonkeyPatch
+    api_client: TestClient, make_user: Any, make_route: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     credentials = {"email": "elena@example.com", "password": "correct horse battery"}
-    make_user(**credentials)
+    elena = make_user(**credentials)
 
     # Given Elena logged in at 10:00 (61 minutes before now, so "now" is 11:01)
     ten_o_clock = datetime.now(UTC) - timedelta(minutes=61)
     with monkeypatch.context() as clock:
         clock.setattr(tokens, "utcnow", lambda: ten_o_clock)
         old_token = api_client.post(LOGIN, json=credentials).json()["access_token"]
+    # And she has a draft route
+    draft = make_route(elena)
 
     # When she opens "My routes" at 11:01
-    response = api_client.get(MY_ROUTES_STAND_IN, headers={"Authorization": f"Bearer {old_token}"})
+    response = api_client.get(MY_ROUTES, headers={"Authorization": f"Bearer {old_token}"})
 
     # Then she is asked to log in again
     assert response.status_code == 401
-    # And after logging in she can open it again (her draft route: WBS-9.1)
+    # And after logging in she finds her draft route under "My routes"
     new_token = api_client.post(LOGIN, json=credentials).json()["access_token"]
-    response = api_client.get(MY_ROUTES_STAND_IN, headers={"Authorization": f"Bearer {new_token}"})
+    response = api_client.get(MY_ROUTES, headers={"Authorization": f"Bearer {new_token}"})
     assert response.status_code == 200
+    assert [row["id"] for row in response.json()["drafts"]] == [str(draft.id)]
+
+
+def test_SC04_route_operations_need_a_login(api_client: TestClient) -> None:
+    # When a request to list saved routes is sent without an access token
+    response = api_client.get(MY_ROUTES)
+
+    # Then the request is rejected as unauthenticated (HTTP 401)
+    assert response.status_code == 401
+
+
+def test_SC04_a_traveler_cannot_open_another_travelers_route(
+    api_client: TestClient, make_user: Any, make_route: Any, issue_token: Any
+) -> None:
+    # Given Elena owns the saved route "Cultural Istanbul"
+    route = make_route(make_user("elena@example.com"), title="Cultural Istanbul")
+    # And Caner is logged in
+    caner = make_user("caner@example.com")
+
+    # When Caner requests that route by its identifier
+    response = api_client.get(
+        f"{MY_ROUTES}/{route.id}", headers={"Authorization": f"Bearer {issue_token(caner.id)}"}
+    )
+
+    # Then the answer is "route not found" (HTTP 404)
+    assert (response.status_code, response.json()) == (404, {"detail": "Route not found"})
 
 
 def test_SC04_deleting_the_account_deletes_the_travelers_routes_and_access(
@@ -105,6 +129,6 @@ def test_SC04_deleting_the_account_deletes_the_travelers_routes_and_access(
     assert routes == 0
     # And a request with the token issued at 10:00 is rejected as unauthenticated (HTTP 401)
     response = api_client.get(
-        MY_ROUTES_STAND_IN, headers={"Authorization": f"Bearer {token_of_ten_o_clock}"}
+        MY_ROUTES, headers={"Authorization": f"Bearer {token_of_ten_o_clock}"}
     )
     assert response.status_code == 401
