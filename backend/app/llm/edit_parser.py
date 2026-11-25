@@ -73,6 +73,9 @@ SUPPORTED_CHANGES: tuple[ChangeType, ...] = get_args(ChangeType)
 # Many places share a name (30 are called "Korugan"), so the search asks for enough results to
 # find the one in the district the traveler named; a question lists only the first few.
 PLACE_SEARCH_LIMIT = 50
+# With a district the search asks for every match, so that the district filter sees them all;
+# Istanbul has fewer than 2,000 active places (DatabaseSchema §7) (#57 comment, Celil).
+PLACE_SEARCH_ALL = 100_000
 PLACES_IN_QUESTION = 5
 _MAX_FEEDBACK_CHARS = 1000
 _DEFAULT_WEIGHT = 1
@@ -306,21 +309,42 @@ def _distinct_labels(places: Sequence[_Named]) -> list[str]:
     return list(labels.values())
 
 
+def _district_matches(district: str | None, place_district: str) -> bool:
+    return not district or fold(district) in fold(place_district)
+
+
 def _in_district[P: _Named](places: Sequence[P], district: str | None) -> list[P]:
-    if not district:
-        return list(places)
-    return [p for p in places if fold(district) in fold(p.district)]
+    return [p for p in places if _district_matches(district, p.district)]
+
+
+def _with_suffix(text: str, name: str) -> bool:
+    """`text` is `name` with a Turkish suffix ("galata kulesi'ni", "galata kulesini"), not a
+    longer name ("little hagia sophia" is not "hagia sophia", #57 review).
+    """
+    return text.startswith(name) and " " not in text[len(name) :]
+
+
+def _beginning_of(text: str, name: str) -> bool:
+    """`text` is the first words of `name` ("galata" of "galata kulesi"), not words from its
+    middle or end ("hagia sophia" of "little hagia sophia" is another place).
+    """
+    return name.startswith(text) and name[len(text) :][:1] in ("", " ")
 
 
 def _named_route_places(name: str, places: Sequence[RoutePlace]) -> list[RoutePlace]:
-    """Route places with the name: exact matches, otherwise those whose name contains the text
-    or is contained in it ("Galata Kulesi'ni" names "Galata Kulesi").
+    """Route places with the name: exact matches, otherwise those whose name begins with the
+    text's words ("Galata" names "Galata Kulesi") or that the text names with a suffix ("Galata
+    Kulesi'ni"). A name inside a longer one is another place in either direction (#57 review).
     """
     wanted = fold(name)
     exact = [p for p in places if wanted in _names(p)]
     if exact:
         return exact
-    return [p for p in places if any(wanted in n or n in wanted for n in _names(p))]
+    return [
+        p
+        for p in places
+        if any(_beginning_of(wanted, n) or _with_suffix(wanted, n) for n in _names(p))
+    ]
 
 
 @dataclass(frozen=True)
@@ -329,6 +353,7 @@ class _Addition:
     day: int | None
     place_name: str  # as the traveler wrote it
     names: frozenset[str]  # folded names of the place found and the traveler's text
+    district: str  # of the place found
 
 
 class _Resolver:
@@ -348,7 +373,8 @@ class _Resolver:
         self.weights: dict[CategoryCode, list[int]] = {}
         self.additions: list[_Addition] = []
         self.removals: list[tuple[int, str]] = []
-        self.not_in_route: list[str] = []  # names of removals that match no route place
+        # name and district of removals that match no route place
+        self.not_in_route: list[tuple[str, str | None]] = []
 
     def resolve(self, changes: Sequence[EditChange]) -> EditAccepted:
         for change in changes:
@@ -405,8 +431,10 @@ class _Resolver:
     def _add(self, change: AddPlace) -> None:
         typed = fold(change.place_name)
         in_route = [p for p in self.route.places if p.place_id == change.place_id]
+        in_route = _in_district(in_route, change.district)  # #57 review: the district decides
         if in_route and _named_route_places(change.place_name, in_route):
-            place: _Named = in_route[0]  # the route place the model named, with a matching name
+            # the route place the model named, with a matching name and district
+            place: _Named = in_route[0]
             place_id = in_route[0].place_id
         else:  # no ID, or the ID of another place: the name decides
             matches = self._search(change.place_name, change.district)
@@ -418,7 +446,13 @@ class _Resolver:
                 raise self._ambiguous(matches, change.place_name)
             place, place_id = matches[0], matches[0].id
         self.additions.append(
-            _Addition(place_id, change.day, change.place_name, frozenset({typed, *_names(place)}))
+            _Addition(
+                place_id,
+                change.day,
+                change.place_name,
+                frozenset({typed, *_names(place)}),
+                place.district,
+            )
         )
 
     def _remove(self, change: RemovePlace) -> None:
@@ -428,14 +462,17 @@ class _Resolver:
         places = _in_district(self.route.places, change.district)
         matches = _named_route_places(change.place_name, places)
         if not matches:  # BR-13: changes nothing and says so (also for unknown places)
-            self.not_in_route.append(change.place_name)
+            self.not_in_route.append((change.place_name, change.district))
         elif len(matches) > 1:
             raise self._ambiguous(matches, change.place_name)
         else:
             self.removals.append((matches[0].place_id, change.place_name))
 
     def _search(self, name: str, district: str | None) -> list[PlaceMatch]:
-        matches = _in_district(self.find_places(name, limit=PLACE_SEARCH_LIMIT), district)
+        # The district is applied before any limit: a place in it may come after the first 50
+        # matches across Istanbul (#57 comment, Celil).
+        limit = PLACE_SEARCH_ALL if district else PLACE_SEARCH_LIMIT
+        matches = _in_district(self.find_places(name, limit=limit), district)
         wanted = fold(name)
         exact = [m for m in matches if wanted in _names(m)]
         return exact or matches
@@ -482,9 +519,12 @@ class _Resolver:
         for place_id in removals:
             if place_id in additions:
                 raise self._adds_and_removes(names[place_id])
-        for removed in self.not_in_route:
+        for removed, district in self.not_in_route:
             for addition in self.additions:
-                if fold(removed) in addition.names:
+                # The same name in another district is another place (#57 review).
+                if fold(removed) in addition.names and _district_matches(
+                    district, addition.district
+                ):
                     raise self._adds_and_removes(addition.place_name)
 
         last_day = day_count or self.route.day_count
@@ -518,7 +558,7 @@ class _Resolver:
             else:
                 new_places.append(PlaceAddition(place_id=place_id, day=day))
         notices.extend(
-            EditNotice(code="place_not_in_route", place_name=name) for name in self.not_in_route
+            EditNotice(code="place_not_in_route", place_name=name) for name, _ in self.not_in_route
         )
 
         return EditAccepted(
