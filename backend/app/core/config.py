@@ -19,6 +19,8 @@ _DEPLOYED = ("staging", "production")
 MIN_JWT_SECRET_LENGTH = 32  # HS256 needs a key of at least 256 bits (RFC 7518 §3.2)
 # Providers with an API key setting below; a model of any other provider would get no key.
 _LLM_PROVIDERS = ("gemini", "groq")
+# BR-12: the main model, one fallback and one last-resort model.
+_MAX_ROUTE_MODELS = 3
 
 
 def normalize_database_url(url: str) -> str:
@@ -53,8 +55,9 @@ class Settings(BaseSettings):
     groq_api_key: SecretStr | None = None
     # Route generation and repair chain (WBS-4.3, #27, BR-12): LiteLLM model names in fallback
     # order, comma-separated, each starting with "gemini/" or "groq/". Empty or not set: the
-    # measured chain `ROUTE_MODELS` in app/llm/client.py. Commas without names, or another
-    # provider, stop the app at startup.
+    # measured chain `ROUTE_MODELS` in app/llm/client.py. Commas without names, another
+    # provider, a malformed name, a repeated model or more than three models stop the app at
+    # startup.
     llm_route_models: Annotated[tuple[str, ...] | None, NoDecode] = None
     # OpenRouteService (WBS-5.1). Without a key, travel times are straight-line estimates.
     ors_api_key: SecretStr | None = None
@@ -113,7 +116,9 @@ class Settings(BaseSettings):
     @field_validator("llm_route_models")
     @classmethod
     def _check_route_models(cls, value: tuple[str, ...] | None) -> tuple[str, ...] | None:
-        """Implements FR-26 (#27): a chain of at least one model, each with an API key setting."""
+        """Implements FR-26 (#27) and BR-12: one to three different models, each with an API key
+        setting and a well-formed name (nested names such as `groq/openai/gpt-oss-120b` allowed).
+        """
         if value is None:
             return None
         if not value:
@@ -122,6 +127,17 @@ class Settings(BaseSettings):
             provider, _, model = name.partition("/")
             if provider not in _LLM_PROVIDERS or not model:
                 raise ValueError(f"LLM_ROUTE_MODELS: {name!r} must start with 'gemini/' or 'groq/'")
+            if "" in model.split("/") or any(c.isspace() or not c.isprintable() for c in name):
+                raise ValueError(
+                    f"LLM_ROUTE_MODELS: {name!r} has a space, a control character or an empty part"
+                )
+        if len(set(value)) < len(value):
+            raise ValueError("LLM_ROUTE_MODELS names a model more than once")
+        if len(value) > _MAX_ROUTE_MODELS:
+            raise ValueError(
+                f"LLM_ROUTE_MODELS has more than {_MAX_ROUTE_MODELS} models "
+                "(BR-12: main, fallback and last resort)"
+            )
         return value
 
     @field_validator("client_ip_header")

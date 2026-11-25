@@ -36,6 +36,7 @@ from app.llm.prompts import parse_route_answer
 CHAIN = ("gemini/main", "gemini/second", "gemini/third", "groq/fallback")
 MAIN, SECOND, THIRD, FALLBACK = CHAIN
 MESSAGES = [{"role": "system", "content": "rules"}, {"role": "user", "content": "{}"}]
+KEYS = ("g-key", "q-key")  # the API keys of `make_client`
 VALID = json.dumps(
     {"days": [{"day_number": 1, "stops": [{"place_id": 5, "explanation": "Great view."}]}]}
 )
@@ -132,7 +133,7 @@ def make_client(
         client = LLMClient(
             CHAIN,
             recorder,
-            api_keys={"gemini": "g-key", "groq": "q-key"},
+            api_keys=dict(zip(("gemini", "groq"), KEYS, strict=True)),
             completion=fake,
             clock=clock,
         )
@@ -387,10 +388,10 @@ def test_failed_call_logs_model_outcome_and_exception_class(
 
     [record] = client_warnings(caplog)
     assert record.levelno == logging.WARNING
-    message = record.getMessage()
-    assert MAIN in message
-    assert outcome in message
-    assert error_class in message
+    # The whole message: `error=` contains "error", so a part check would pass a wrong outcome.
+    assert record.getMessage() == (
+        f"LLM call failed: model={MAIN}, outcome={outcome}, error={error_class}"
+    )
 
 
 def test_failed_call_never_logs_the_exception_message_prompt_or_answer(make_client, caplog) -> None:
@@ -406,7 +407,7 @@ def test_failed_call_never_logs_the_exception_message_prompt_or_answer(make_clie
 
     assert result.status == "ok"
     assert len(client_warnings(caplog)) == 1
-    for fragment in (USER_TEXT, "ayse@example.com", "quota for request", "Great view."):
+    for fragment in (USER_TEXT, "ayse@example.com", "quota for request", "Great view.", *KEYS):
         assert fragment not in caplog.text
     assert client_warnings(caplog)[0].exc_info is None  # a traceback would repeat the message
 
@@ -418,9 +419,7 @@ def test_response_without_an_answer_is_logged_as_an_error(make_client, caplog) -
         attempt(client)
 
     [record] = client_warnings(caplog)
-    assert MAIN in record.getMessage()
-    assert "error" in record.getMessage()
-    assert "IndexError" in record.getMessage()
+    assert record.getMessage() == f"LLM call failed: model={MAIN}, outcome=error, error=IndexError"
 
 
 def test_every_failed_call_of_an_attempt_is_logged(make_client, caplog) -> None:
@@ -458,6 +457,76 @@ def test_invalid_output_is_not_logged(make_client, caplog) -> None:
 
     assert client_warnings(caplog) == []
     assert USER_TEXT not in caplog.text
+
+
+# Celil's review of #69 (item 2): LiteLLM's own loggers write the request and the answer at DEBUG.
+
+LITELLM_LOGGERS = ("LiteLLM", "LiteLLM Router", "LiteLLM Proxy")
+LITELLM_KEY = "gemini-key-4b1d9e"
+LITELLM_ANSWER = json.dumps(
+    {"days": [{"day_number": 1, "stops": [{"place_id": 5, "explanation": "Answer marker 7c2e."}]}]}
+)
+
+
+@pytest.fixture
+def litellm_debug_logging() -> Any:
+    """LiteLLM's loggers at DEBUG, as with LITELLM_LOG=DEBUG; their levels are restored after."""
+    loggers = [logging.getLogger(name) for name in LITELLM_LOGGERS]
+    levels = [lg.level for lg in loggers]
+    for lg in loggers:
+        lg.setLevel(logging.DEBUG)
+    yield
+    for lg, level in zip(loggers, levels, strict=True):
+        lg.setLevel(level)
+
+
+def test_litellm_logger_names_are_litellms_own() -> None:
+    # A LiteLLM upgrade that renames its loggers must fail here, not leak prompts silently.
+    from litellm import _logging
+
+    names = {
+        _logging.verbose_logger.name,
+        _logging.verbose_router_logger.name,
+        _logging.verbose_proxy_logger.name,
+    }
+    assert names == set(LITELLM_LOGGERS) == set(llm_client.LITELLM_LOGGERS)
+
+
+@pytest.mark.parametrize(
+    ("mock_response", "status"),
+    [
+        pytest.param(LITELLM_ANSWER, "ok", id="success"),
+        pytest.param(
+            litellm.RateLimitError(
+                message=f"quota for request {USER_TEXT}", llm_provider="gemini", model="m"
+            ),
+            "no_provider",
+            id="failure",
+        ),
+    ],
+)
+@pytest.mark.usefixtures("litellm_debug_logging")
+def test_litellm_logs_no_prompt_answer_or_key(
+    recorder, caplog, capfd, mock_response, status
+) -> None:
+    # NFR-15 (#28): the real litellm.completion with a mock answer (no network call) and every
+    # logger at DEBUG; nothing in the logs, stdout or stderr repeats the prompt, answer or key.
+    client = LLMClient(
+        ("gemini/gemini-3.5-flash-lite",),
+        recorder,
+        api_keys={"gemini": LITELLM_KEY},
+        completion=partial(litellm.completion, mock_response=mock_response),
+        reasoning_effort="low",
+    )
+
+    with caplog.at_level(logging.DEBUG):
+        result = client.attempt("generate", LOG_MESSAGES, parse_route_answer)
+
+    assert result.status == status
+    out, err = capfd.readouterr()
+    for output in (caplog.text, out, err):
+        for fragment in (USER_TEXT, "ayse@example.com", "Answer marker 7c2e", LITELLM_KEY):
+            assert fragment not in output
 
 
 def test_one_recorder_call_per_attempt(make_client, recorder) -> None:
@@ -567,7 +636,9 @@ def test_missing_api_key_is_not_sent(recorder) -> None:
     assert "api_key" not in fake.calls[0]
 
 
-def test_route_client_uses_the_route_chain_keys_and_reasoning(recorder) -> None:
+def test_route_client_uses_the_route_chain_keys_and_reasoning(monkeypatch, recorder) -> None:
+    # `_env_file=None` still reads the environment (Celil's review of #69, item 4).
+    monkeypatch.delenv("LLM_ROUTE_MODELS", raising=False)
     settings = Settings(
         _env_file=None, gemini_api_key=SecretStr("g-secret"), groq_api_key=SecretStr("q-secret")
     )
@@ -658,6 +729,55 @@ def test_an_invalid_route_chain_stops_the_app_at_startup(monkeypatch, value) -> 
 def test_an_empty_route_chain_from_code_is_rejected() -> None:
     with pytest.raises(ValidationError, match="LLM_ROUTE_MODELS"):
         Settings(_env_file=None, llm_route_models=())
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param("gemini/a,gemini/a,gemini/a,gemini/a", id="four-copies"),
+        pytest.param("gemini/main, groq/fallback, gemini/main", id="repeated-model"),
+        pytest.param("gemini/a,groq/b,gemini/c,groq/d", id="four-models"),
+    ],
+)
+def test_a_route_chain_beyond_br12_stops_the_app_at_startup(monkeypatch, value) -> None:
+    # Celil's review of #69, item 1 (PO decision 25 Nov): BR-12 allows the main model, the
+    # fallback and one last resort, so at most three different models.
+    monkeypatch.setenv("LLM_ROUTE_MODELS", value)
+
+    with pytest.raises(ValidationError, match="LLM_ROUTE_MODELS"):
+        Settings(_env_file=None)
+
+
+def test_a_too_long_route_chain_from_code_is_rejected() -> None:
+    with pytest.raises(ValidationError, match="LLM_ROUTE_MODELS"):
+        Settings(_env_file=None, llm_route_models=("gemini/a", "groq/b", "gemini/c", "groq/d"))
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param("gemini/ typo", id="space-after-provider"),
+        pytest.param("gemini/flash lite", id="space-inside"),
+        pytest.param("groq//", id="empty-segments"),
+        pytest.param("groq/openai//gpt-oss-120b", id="empty-middle-segment"),
+        pytest.param("groq/openai/", id="empty-last-segment"),
+        pytest.param("gemini/a\nb", id="newline"),
+        pytest.param("gemini/a\tb", id="tab"),
+        pytest.param("gemini/a\x1b[31m", id="escape"),
+        pytest.param("gemini/a" + chr(0xA0) + "b", id="no-break-space"),
+    ],
+)
+def test_a_malformed_model_name_stops_the_app_at_startup(value) -> None:
+    # Celil's review of #69, item 5: a newline would split the warning line of #28.
+    with pytest.raises(ValidationError, match="LLM_ROUTE_MODELS"):
+        Settings(_env_file=None, llm_route_models=value)
+
+
+def test_nested_model_names_are_accepted(monkeypatch) -> None:
+    # groq/openai/gpt-oss-120b has two slashes; the measured chain must stay a valid setting.
+    monkeypatch.setenv("LLM_ROUTE_MODELS", ",".join(ROUTE_MODELS))
+
+    assert Settings(_env_file=None).llm_route_models == ROUTE_MODELS
 
 
 def test_accepted_providers_are_the_ones_with_an_api_key() -> None:

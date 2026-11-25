@@ -1,7 +1,9 @@
 """WBS-4.3 (issue #20): the route-generation prompt and the parsing of the LLM's answer."""
 
+import ast
 import json
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -310,6 +312,29 @@ def test_candidate_rejects_an_unknown_category(overrides: dict[str, Any]) -> Non
 def test_trip_options_are_defined_once_in_the_trip_request(name: str) -> None:
     # Q-56 (answered 18 Nov on #50): app/schemas/trip.py is the one definition.
     assert getattr(prompts, name) is getattr(trip_schema, name)
+
+
+def test_trip_options_are_imported_not_redefined() -> None:
+    # Celil's review of #69, item 7: an identical Literal in prompts.py would pass the identity
+    # check above (typing caches equal Literals), so check the module's source as well.
+    names = {"CategoryCode", "Pace", "BudgetLevel"}
+    tree = ast.parse(Path(prompts.__file__).read_text(encoding="utf-8"))
+
+    imported = {
+        alias.asname or alias.name
+        for node in tree.body
+        if isinstance(node, ast.ImportFrom) and node.module == "app.schemas.trip"
+        for alias in node.names
+    }
+    defined = {
+        target.id
+        for node in tree.body
+        if isinstance(node, ast.Assign | ast.AnnAssign | ast.TypeAlias)
+        for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
+        if isinstance(target, ast.Name)
+    }
+    assert names <= imported
+    assert not names & defined
 
 
 # Parsing the answer

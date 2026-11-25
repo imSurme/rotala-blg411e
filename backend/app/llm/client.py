@@ -42,6 +42,8 @@ EDIT_MODELS: tuple[str, ...] = ("gemini/gemini-3.5-flash-lite", "groq/openai/gpt
 EDIT_REASONING_EFFORT = "low"
 # BR-12: confirmed by the measurements above; the first two models answer well within it.
 CALL_TIMEOUT_SECONDS = 10.0
+# LiteLLM's own loggers write the request (prompt included) and the answer at DEBUG and INFO.
+LITELLM_LOGGERS = ("LiteLLM", "LiteLLM Router", "LiteLLM Proxy")
 
 
 @dataclass(frozen=True)
@@ -101,6 +103,16 @@ def _log_failure(model: str, outcome: Outcome, error: Exception) -> None:
     )
 
 
+def _quiet_litellm_logging() -> None:
+    """Keep LiteLLM's own loggers at WARNING. Implements NFR-15 for issue #28.
+
+    Whatever the root logger or LITELLM_LOG says, LiteLLM's debug and info lines would repeat the
+    prompt (user and place text) and the answer.
+    """
+    for name in LITELLM_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)
+
+
 def _answer_text(response: Any) -> str:
     # Raises (IndexError, TypeError, AttributeError) for a response without an answer, e.g.
     # `choices=[]`; that is a provider failure, not invalid output.
@@ -135,6 +147,7 @@ class LLMClient:
     ) -> None:
         if not models:
             raise ValueError("the client needs at least one model")
+        _quiet_litellm_logging()
         self._models = tuple(models)
         self._record = record
         self._api_keys = dict(api_keys or {})
