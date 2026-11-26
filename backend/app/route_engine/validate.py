@@ -4,8 +4,10 @@ Implements the checks of UC-08 in one call: the timeline (FR-30, FR-33, FR-37), 
 (FR-34), the costs (FR-35) and the daily load and day window (FR-36), with their FR-42 warnings.
 Reordering (FR-38) and repair (FR-39 to FR-41) build on it in WBS-5.3b-d.
 
-- `validate_route` needs no database: everything it reads is in `PlaceData` and `TripRules`, so
-  the repair can call it many times for candidate routes. `load_place_data` reads the data once.
+- `validate_route` takes the ordered visits of each day; `revalidate_route` takes a route that
+  already has its meals and replaces them (FR-37). Neither needs a database: everything they read
+  is in `PlaceData` and `TripRules`, so the repair can call them many times for candidate routes.
+  `load_place_data` reads the data once.
 - **Violations** are the failed checks of FR-34 to FR-36, which FR-39 repairs and FR-40 counts:
   a closed visit, the budget exceeded, a day above its load, past the day window, or one that
   does not fit at all. Other warnings (unknown hours or fees, estimated legs, a meal outside its
@@ -143,6 +145,23 @@ def validate_route(
     )
     checked = costs.route.model_copy(update={"warnings": warnings})
     return Validation(checked, warnings, costs.total_try, costs.complete)
+
+
+def visits_of(route: Route) -> list[list[int]]:
+    """The ordered place ids of each day of a route; its meal breaks are left out (FR-37)."""
+    return [
+        [stop.place_id for stop in day.stops if stop.place_id is not None] for day in route.days
+    ]
+
+
+def revalidate_route(route: Route, data: PlaceData, rules: TripRules) -> Validation:
+    """Validate a route that already has its timeline and meals, e.g. a stored route after an edit.
+
+    Implements FR-37 (meal breaks are placed again, never added) and the checks of FR-43. Keeping
+    the planned cost of visits that stay in the route (BR-01) is the edit flow's job (WBS-6.2,
+    WBS-7.1).
+    """
+    return validate_route(visits_of(route), data, rules)
 
 
 def load_place_data(
