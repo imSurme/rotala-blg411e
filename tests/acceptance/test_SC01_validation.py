@@ -9,16 +9,18 @@ LLM plans" or "after a manual edit". Completed later:
 - "No place is planned on a day it is closed" (FR-39) and "No day is planned beyond the daily load
   of the pace" (FR-36) need the repair of WBS-5.3; the checks they rely on are unit-tested in
   `test_hours.py` and `test_load.py`.
-- "Reordering a day does not increase its travel time" (FR-38) and the other repair scenarios
-  belong to WBS-5.3; "Travel times are estimated when the routing service is down" (FR-32) to
-  WBS-5.1.
+- "Reordering a day does not increase its travel time" (FR-38) is covered with the reordering of
+  WBS-5.3b; the other repair scenarios belong to WBS-5.3c-d, and "Travel times are estimated when
+  the routing service is down" (FR-32) to WBS-5.1.
 """
 
 from collections.abc import Callable, Sequence
 from datetime import date
 from decimal import Decimal
+from itertools import product
 
 import pytest
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -26,6 +28,7 @@ from app.route_engine.costs import check_costs, day_plan_costs, load_place_fees
 from app.route_engine.distance import get_travel_matrix
 from app.route_engine.hours import check_opening_hours, classify_visit, load_place_hours
 from app.route_engine.load import daily_load_limit
+from app.route_engine.reorder import reorder_route
 from app.route_engine.timeline import (
     TravelTimes,
     build_timeline,
@@ -248,3 +251,57 @@ def test_SC01_the_helper_follows_the_configured_day_plan_times(
     meals = [s for s in route.days[0].stops if s.kind == "meal"]
     assert [s.departure_minute - s.arrival_minute for s in meals] == [45, 45]
     assert meals[0].arrival_minute >= 12 * 60 + 30
+
+
+# --- FR-38 reordering -------------------------------------------------------------------------
+
+
+def test_SC01_reordering_a_day_does_not_increase_its_travel_time(
+    db_session: Session, make_place: Callable[..., int], mid_range: Settings
+) -> None:
+    """The travel times are stored as routed (`travel_times`, source `ors`), so the matrix uses
+    them as ORS answers; on a line at 0, 10, 25 and 45 minutes.
+    """
+    open_all_day = [(weekday, 540, 1080, None) for weekday in range(7)]
+    places = [
+        make_place(f"Place {n}", "museum", hours_status="osm", hours=open_all_day, visit_minutes=60)
+        for n in range(4)
+    ]
+    at = dict(zip(places, (0, 10, 25, 45), strict=True))
+    for (a, x), (b, y), mode in product(at.items(), at.items(), ("walking", "driving")):
+        if a != b:
+            db_session.execute(
+                text(
+                    "INSERT INTO travel_times (origin_place_id, destination_place_id, mode,"
+                    " duration_seconds, distance_meters, source)"
+                    " VALUES (:a, :b, :m, :s, :d, 'ors')"
+                ),
+                {"a": a, "b": b, "m": mode, "s": abs(x - y) * 60, "d": abs(x - y) * 80},
+            )
+    data = load_place_data(db_session, places, ors=None)
+    rules = TripRules(
+        start_date=TUESDAY,
+        visitor_type="foreign",
+        budget_try=Decimal("10000.00"),
+        plan=day_plan_costs(mid_range, "mid_range"),
+        eur_try_rate=mid_range.eur_try_rate,
+        load_limit=daily_load_limit(mid_range, "normal"),
+        times=day_plan_times(mid_range),
+    )
+    # Given the LLM ordered day 1 of Elena's route with a total travel time of 95 minutes
+    llm_order = [places[0], places[3], places[1], places[2]]
+    before = validate_route([llm_order], data, rules).route
+    assert before is not None
+    assert before.total_travel_minutes == 95
+
+    # When the route is validated and optimized
+    (day_1,) = reorder_route([llm_order], data, rules)
+    after = validate_route([day_1], data, rules)
+
+    # Then day 1 has the same visits
+    assert sorted(day_1) == sorted(llm_order)
+    # And its total travel time is at most 95 minutes
+    assert after.route is not None
+    assert after.route.total_travel_minutes <= 95
+    # And no visit of day 1 is closed
+    assert PLACE_CLOSED not in {w.code for w in after.warnings}
