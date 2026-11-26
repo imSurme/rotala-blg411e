@@ -1,7 +1,8 @@
 """Dependencies shared by the API routers (WBS-2.2).
 
-Every endpoint that needs a login takes `user: CurrentUser`; every endpoint that reads or
-changes a route loads it with `get_owned_route_or_404`. A test fails when an `/api/v1` endpoint
+Every endpoint that needs a login takes `user: CurrentUser`; every endpoint that reads a route
+loads it with `get_owned_route_or_404`, and every endpoint that changes one with
+`lock_route_for_change` (WBS-9.1). A test fails when an `/api/v1` endpoint
 other than register and login answers without a token or does not declare the bearer token in
 the OpenAPI document (`tests/unit/backend/auth/test_protected_endpoints.py`).
 """
@@ -13,7 +14,7 @@ from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
 from app.auth.service import ROLE_ADMIN
@@ -27,6 +28,7 @@ logger = logging.getLogger(__name__)
 
 NOT_AUTHENTICATED = "Not authenticated"
 ROUTE_NOT_FOUND = "Route not found"
+ROUTE_CHANGED = "This route was changed elsewhere. Reload to see the latest version."
 ADMIN_REQUIRED = "Administrator role required"
 
 # Missing header or another scheme: 401 "Not authenticated" with `WWW-Authenticate: Bearer`.
@@ -126,16 +128,60 @@ def get_login_throttle(request: Request) -> LoginThrottle:
 Throttle = Annotated[LoginThrottle, Depends(get_login_throttle)]
 
 
-def get_owned_route_or_404(db: Session, route_id: uuid.UUID, user: User) -> Route:
+def get_owned_route_or_404(
+    db: Session, route_id: uuid.UUID, user: User, *, lock_for_reading: bool = False
+) -> Route:
     """The route if `user` owns it, otherwise 404. Implements FR-15.
 
     The query itself filters by owner (DatabaseSchema §4.2), so another user's route and a
     route that does not exist get the same answer. Administrators are no exception.
+
+    With `lock_for_reading`, the row is locked `FOR SHARE` until the transaction ends, so a
+    response read from the route and its stops in several queries sees no change or deletion
+    in between: every change locks the row first (`lock_route_for_change`), and the draft
+    cleanup skips it (WBS-9.1).
     """
-    route = db.scalar(select(Route).where(Route.id == route_id, Route.user_id == user.id))
+    query = _owned_route(route_id, user)
+    if lock_for_reading:
+        query = query.with_for_update(read=True, of=Route).execution_options(populate_existing=True)
+    route = db.scalar(query)
     if route is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=ROUTE_NOT_FOUND)
+        raise _route_not_found()
     return route
+
+
+def lock_route_for_change(db: Session, route_id: uuid.UUID, user: User, version: int) -> Route:
+    """The route of `user`, locked for one change based on `version`. Implements FR-15, FR-63.
+
+    404 as in `get_owned_route_or_404`, before the version is compared, so a 409 never reveals
+    another user's route. Any other version than the stored one, older or newer, gets 409: the
+    traveler reloads and nothing is changed (BR-10). The row stays locked until the caller
+    commits or rolls back, so two requests with the same version cannot both pass.
+
+    The caller makes the whole change in this transaction and commits once. Updating the route
+    row increases `version` by exactly one (the model's `version_id_col`) and the database sets
+    `updated_at`; a change of stops only must also update the route row (WBS-6.2, WBS-7.1), or
+    the version stays and the draft cleanup takes an edited draft for an old one (FR-64).
+    """
+    route = db.scalar(
+        _owned_route(route_id, user)
+        .with_for_update(of=Route)
+        .execution_options(populate_existing=True)  # the locked row, not an older copy
+    )
+    if route is None:
+        raise _route_not_found()
+    if route.version != version:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=ROUTE_CHANGED)
+    return route
+
+
+def _owned_route(route_id: uuid.UUID, user: User) -> Select[tuple[Route]]:
+    # The owner is part of the query, never checked afterwards (DatabaseSchema §4.2).
+    return select(Route).where(Route.id == route_id, Route.user_id == user.id)
+
+
+def _route_not_found() -> HTTPException:
+    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=ROUTE_NOT_FOUND)
 
 
 def _not_authenticated() -> HTTPException:
