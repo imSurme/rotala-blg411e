@@ -162,6 +162,18 @@ REJECTED = [
         "UPDATE places SET description = repeat('a', 1001) WHERE id = :p",
     ),
     (
+        "active place marked as deactivated by an administrator (Q-34)",
+        "ck_places_admin_deactivated_inactive",
+        "UPDATE places SET deactivated_by_admin_at = now() WHERE id = :p",
+    ),
+    (
+        "reactivated place that keeps the administrator's mark (Q-34)",
+        "ck_places_admin_deactivated_inactive",
+        "INSERT INTO places (osm_type, osm_id, name, category_code, location,"
+        " deactivated_by_admin_at) VALUES ('node', 22, 'x', 'museum',"
+        " 'SRID=4326;POINT(28.98 41.0)', now())",
+    ),
+    (
         "extra category that does not exist",
         "fk_place_extra_categories_category_code_categories",
         "INSERT INTO place_extra_categories VALUES (:p, 'zoo')",
@@ -463,6 +475,22 @@ def test_valid_place_data_is_accepted(conn: Connection, ids: dict[str, Any]) -> 
     )
     run(conn, "INSERT INTO place_extra_categories VALUES (:p, 'historic')", p=ids["p"])
     assert scalar(conn, "SELECT count(*) FROM places") == 3
+
+
+def test_an_inactive_place_can_carry_the_administrators_mark(
+    conn: Connection, ids: dict[str, Any]
+) -> None:
+    run(
+        conn,
+        "UPDATE places SET is_active = false, deactivated_by_admin_at = now() WHERE id = :p",
+        p=ids["p"],
+    )
+    run(
+        conn,
+        "UPDATE places SET is_active = true, deactivated_by_admin_at = NULL WHERE id = :p",
+        p=ids["p"],
+    )
+    assert scalar(conn, "SELECT count(*) FROM places WHERE is_active") == 1
 
 
 def test_valid_route_data_is_accepted(conn: Connection, ids: dict[str, Any]) -> None:

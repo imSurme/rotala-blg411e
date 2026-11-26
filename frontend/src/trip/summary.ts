@@ -1,7 +1,7 @@
 /** Formatting for the trip summary card. */
+import { normalizeBudget } from './budget'
 
 const dayFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
-const lira = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 })
 
 function parseDate(value: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
@@ -20,12 +20,21 @@ export function dateRange(start: string, days: number | null): string | null {
   return days === 1 ? format(first) : `${format(first)} – ${format(last)}`
 }
 
-/** A positive amount in lira, or null for anything else. */
+/** A positive amount in lira, or null for anything else, including "15,000" (see budget.ts). */
 export function parseBudget(value: string): number | null {
-  const amount = Number(value.replace(',', '.'))
-  return value.trim() !== '' && Number.isFinite(amount) && amount > 0 ? amount : null
+  const normalized = normalizeBudget(value)
+  const amount = normalized === null ? NaN : Number(normalized)
+  return amount > 0 ? amount : null
 }
 
+const wholeLira = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 0 })
+const liraAndKurus = new Intl.NumberFormat('en-GB', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+})
+
+/** "₺3,000", or "₺3,000.50" when there are kuruş, so the summary shows the entered budget. */
 export function formatLira(amount: number): string {
-  return `₺${lira.format(amount)}`
+  const format = Number.isInteger(amount) ? wholeLira : liraAndKurus
+  return `₺${format.format(amount)}`
 }
