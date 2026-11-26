@@ -190,9 +190,10 @@ def _plan_day(
 ) -> _DayPlan:
     """The day with lunch after visit `meal_slots[0]` and dinner after visit `meal_slots[1]`.
 
-    Visits count from 1. A meal starts when the previous stop ends, or waits for its window to
-    open; the leg after it starts at the last visit (BR-04). Each visit waits for its opening if
-    needed (FR-30).
+    Visits count from 1; slot 0 is before the first visit, at the accommodation. A meal starts
+    when the previous stop ends, or waits for its window to open; the leg after it starts at the
+    last visit, or at the accommodation (BR-04). Each visit waits for its opening if needed
+    (FR-30).
     """
     stops: list[dict[str, Any]] = []
     warnings: list[RouteWarning] = []
@@ -216,6 +217,7 @@ def _plan_day(
                 )
             now = start + times.meal_minutes
 
+    add_meals(0)
     for slot, (place_id, leg) in enumerate(zip(visits, legs, strict=True), start=1):
         place = hours[place_id]
         duration = visit_minutes[place_id]
@@ -258,7 +260,9 @@ def _build_day(
     """One day's stops, warnings and travel minutes; no day when it ends after `MAX_MINUTE`.
 
     Lunch and dinner are tried at every point of the day after a visit (between two visits or
-    after the last; never before the first, so a day does not start by waiting for lunch) and
+    after the last) and, when the day starts at the accommodation, also before the first visit
+    (fourth review of #46: lunch at the hotel before a museum that opens at 15:00); without an
+    accommodation there is nowhere to eat first, so the day never starts with a meal. Then
     the best day is kept (third review of #46): one that ends by 48:00, then the fewest closed
     visits (FR-34), then the fewest meals outside their windows (FR-37), then the earliest end;
     among equal days, the shortest wait before lunch, the earliest lunch, and the same for
@@ -271,7 +275,8 @@ def _build_day(
         raise ValueError(f"day {day_number} has no visit; every day needs at least one (BR-04)")
     legs, travel_total = _legs(visits, travel, limit)
     best: _DayPlan | None = None
-    for lunch in range(1, len(visits) + 1):
+    first_slot = 0 if legs[0].minutes is not None else 1  # 0: at the accommodation
+    for lunch in range(first_slot, len(visits) + 1):
         for dinner in range(lunch, len(visits) + 1):
             candidate = _plan_day(
                 day_number,

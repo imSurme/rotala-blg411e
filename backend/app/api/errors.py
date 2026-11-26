@@ -45,11 +45,16 @@ def _first_per_field(errors: Any) -> list[dict[str, Any]]:
     return list(first.values())
 
 
-def field_error(field: str, error_type: str, message: str) -> HTTPException:
-    """A 422 for one body field, in the same shape as the validation errors (FR-10)."""
+def field_error(
+    field: str, error_type: str, message: str, *, location: str = "body"
+) -> HTTPException:
+    """A 422 for one field, in the same shape as the validation errors (FR-10).
+
+    `location` is where the field is sent, as in FastAPI's `loc`: "body" or "query".
+    """
     return HTTPException(
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-        detail=[{"type": error_type, "loc": ["body", field], "msg": message}],
+        detail=[{"type": error_type, "loc": [location, field], "msg": message}],
     )
 
 

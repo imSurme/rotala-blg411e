@@ -71,7 +71,7 @@ Processes raw places into the cleaned, deduplicated dataset ([data/processed/cle
 4. **Popularity Scoring**: Computes normalized `popularity_score` (`0.0..1.0`) from log-scaled `wikidata_sitelinks` and `osm_tag_completeness`.
 5. **Opening Hours Expansion**: Parses OSM syntax (including multi-rule, day-override, `off`, and past-midnight intervals) into non-overlapping weekday/minute rows (`place_opening_hours`, `ex_place_opening_hours_overlap`) with fallback to category defaults (`hours_status` in `osm`, `default`, `unknown`).
 6. **Fee Status**: Maps free/numeric OSM fees (`fee_status = 'osm'`) and falls back to `categories.default_fee_try` (`fee_status = 'default'` or `'unknown'`) per `DatabaseSchema.md` v1.2 §3.1.
-7. **Idempotent Upsert & Deactivation (`load_places.py`)**: Upserts places via `INSERT ... ON CONFLICT (osm_type, osm_id) DO UPDATE`, replaces child tables inside one transaction, deactivates (`is_active = false`) places missing from source, and excludes rejected/skipped categories from deactivation per FR-06.
+7. **Idempotent Upsert & Deactivation (`load_places.py`)**: Upserts places via `INSERT ... ON CONFLICT (osm_type, osm_id) DO UPDATE`, replaces child tables inside one transaction, deactivates (`is_active = false`) places missing from a complete collection run, excludes incomplete/cached/rejected categories read from `data/raw/coverage_report.json` (`FR-06`), and skips deactivation altogether (reporting it in the load summary) when no coverage report is present.
 
 ### Running Cleaning and Loading
 
@@ -79,7 +79,7 @@ Processes raw places into the cleaned, deduplicated dataset ([data/processed/cle
 # Clean raw places and export to data/processed/cleaned_places.json
 uv run python -m data.scripts.clean_places
 
-# Load cleaned places into PostgreSQL/PostGIS
+# Load cleaned places into PostgreSQL/PostGIS (skips deactivation if data/raw/coverage_report.json is absent)
 uv run python -m data.scripts.load_places
 ```
 
