@@ -137,11 +137,11 @@ Columns as in the template. Verification: test type or @SC tag. Rationale and so
 
 <!-- BR-01 to BR-13 in ID order. BR-01 to BR-05: Mustafa. BR-06 to BR-10: Celil. BR-11 to BR-13: İbrahim (#64). -->
 
-- **BR-01 Fee lookup.** A visit costs the place's fee for the visitor type, else its standard fee, else its category default unless the place's fee status is `unknown` (Q-59); otherwise the fee is unknown, never free. Euro fees use one configured rate, rounded to 0.01 TL; edits keep the planned cost of visits that stay.
-- **BR-02 Opening hours.** Only hours valid on the visit date count: none valid that date means unknown; valid hours but none that weekday mean closed. A visit fits one interval and arrives by the last entry; an interval past midnight belongs to its start day. Istanbul time.
-- **BR-03 Defaults.** A category default is never more optimistic than a real place of the category; default or unknown hours and fees always get a warning (FR-42; Q-53: `FEE_ASSUMED_FREE`).
-- **BR-04 Route shape.** 1–7 days; each day has at least one visit and at most 15 stops with two meal breaks, so 13 visits; a place appears once; a meal has no place, so the next leg starts at the previous visit.
-- **BR-05 Budget scope.** The budget covers one traveler's entry fees, meal estimates and daily transport estimate, not accommodation or shopping. With an unknown fee the total is "at least …": "budget check incomplete" if the known costs fit, otherwise only "budget exceeded" (FR-35).
+- **BR-01 Fee lookup.** A visit costs the place's fee for the visitor type, else its standard fee, else its category default unless its fee status is `unknown` (Q-59); otherwise unknown, never free. Euro fees use one rate, rounded to 0.01 TL; edits keep planned costs.
+- **BR-02 Opening hours.** Only hours valid on the visit date count (none: unknown; none that weekday: closed). A visit fits one interval, arriving by last entry; past-midnight intervals belong to their start day.
+- **BR-03 Defaults.** Category defaults are never more optimistic than real places; default or unknown hours and fees are warned (FR-42, Q-53).
+- **BR-04 Route shape.** 1–7 days; each day 1–13 visits plus two meal breaks; a place appears once; a meal has no place, so the next leg starts at the previous visit.
+- **BR-05 Budget scope.** The budget covers one traveler's fees, meal and transport estimates, not accommodation or shopping; unknown fees make the total a lower bound (FR-35).
 - **BR-06 Persistent edits.** Budget, category weights, walking limit, number of days, and required and removed places are stored with the route for every regeneration; adding a place makes it required, removing it makes it removed, and the latest edit wins.
 - **BR-07 Drafts.** A generated route is a draft until saved; a draft unchanged for 7 days is deleted at the next generation by any traveler.
 - **BR-08 Roles.** Registration creates only travelers; only the setup command creates or removes administrators, from an e-mail address and password in environment variables.
@@ -621,7 +621,7 @@ and Hikmet (WBS-3.2), 3, A2 and A3 Deniz (WBS-4.2), 4, A4–A7 İbrahim (WBS-4.3
 **Exception / error flows:**
 - **E1 — Database unavailable (steps 1–3):** The including use case fails; the stored route is unchanged (NFR-05).
 
-**Post-condition(s):** Times, meals, totals and warnings agree; fixtures with a feasible route end without violations.
+**Post-condition(s):** Times, meals, totals and warnings agree.
 
 #### 3.4.10 UC-09 — Collect and load place data
 
