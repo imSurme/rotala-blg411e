@@ -107,8 +107,6 @@ Columns as in the template. Verification: test type or @SC tag. Rationale and so
 | FR-64 | T-09 (WBS-9.1) | D-02 | Each generation by any traveler **shall** delete drafts unchanged for 7 days (BR-07), except one being changed then; saved routes **shall never** be deleted automatically. | Must | `@SC-04` |
 | FR-65 | T-02 (WBS-2.2), T-01 | D-02 | Administrators **should** deactivate/reactivate places and list admin-deactivated ones via the API only; these **shall** stay out of candidates and search, also across loads. | Should | `@SC-07` |
 | FR-66 | T-02 (WBS-2.2), T-11 | D-02 | Administrators **may** see the daily number of LLM requests and their token totals by provider and outcome. | Could | Integration test |
-| FR-67 | T-12 (WBS-12.1) | D-09 | Travelers **may** write one review per place and change or delete only their own; anyone **may** read reviews; writing without login **shall** get HTTP 401. | Could | `@SC-10` |
-| FR-68 | T-12 (WBS-12.1) | D-09 | The system **may** use a place's average rating when ranking candidates but **shall never** put review text into an LLM prompt. | Could | Unit test |
 | FR-70 | T-14 (WBS-14.1) | D-09 | With two or more card-covered museums, validation **may** compare visitor-type single tickets against the card, apply the cheaper total, and pass numbers for LLM wording. | Could | `@SC-09` |
 
 **Business rules.**
@@ -198,12 +196,6 @@ Zeynep, an administrator, deactivates a museum closed for restoration through th
 
 Elena's route visits five card-covered museums; validation applies the cheaper museum card over foreign single tickets in her budget check and has the LLM word the savings. On two low-cost museums, Rotala keeps single tickets.
 
-**SC-10 — Reviews of a viewpoint (optional, T-12)**  
-**Persona:** P-02 — Caner Yılmaz; P-01 — Elena Rostova  
-**Related requirements:** FR-67, FR-68
-
-Caner gives the Pierre Loti viewpoint five stars and a comment; Elena reads the reviews and the average without logging in but must log in to write one. Average ratings may rank candidates; review texts never reach the LLM.
-
 #### User Stories Linked to the Project Plan
 
 <!-- US-01 to US-27, one line each, by the owner of the story's WBS activity. -->
@@ -228,7 +220,6 @@ Caner gives the Pierre Loti viewpoint five stars and a comment; Elena reads the 
 | US-22 | SC-01 | WBS-8.2 | As a traveler, I want each day's stops numbered on a map with my hotel, so that I can picture the walk. | FR-56, FR-57 |
 | US-23 | SC-04, SC-07 | WBS-9.1 | As a traveler, I want my plans saved to my account, so that I can open them on any device. | FR-59, FR-60, FR-63, FR-64 |
 | US-24 | SC-04 | WBS-9.2 | As a traveler, I want a list of my saved trips where I can open, rename or delete them, so that my plans stay organised. | FR-60, FR-61, FR-62 |
-| US-25 | SC-10 | WBS-12.1 *(optional)* | As a traveler, I want to rate places and read other travelers' reviews, so that I can choose better stops. | FR-67, FR-68 |
 | US-27 | SC-09 | WBS-14.1 *(optional)* | As a foreign visitor, I want to see when a museum card beats single tickets so I spend less. | FR-05, FR-70 |
 
 ### 3.3 Use Case Diagrams
@@ -284,8 +275,7 @@ one line per alternative and error flow. Owners: the owner of each use case's ma
 | T-03 | FR-18 to FR-21 | UC-03 | SC-01, SC-05 |
 | T-07 | FR-50 to FR-53 | UC-06 | SC-03 |
 | T-09 | FR-59 to FR-64 | UC-07 | SC-04 |
-| T-12 *(optional)* | FR-67, FR-68 | UC-12 | SC-10 |
-| T-14 *(optional)* | FR-70; baseline part FR-05 | UC-14; visitor type in UC-03 | SC-09, SC-05 |
+| T-12–T-14 | optional (Could), not in the baseline; see RequirementsSpec.md | – | – |
 
 #### 3.4.2 UC-01 — Register an account
 
@@ -587,37 +577,6 @@ and Hikmet (WBS-3.2), 3, A2 and A3 Deniz (WBS-4.2), 4, A4–A7 İbrahim (WBS-4.3
 
 **Post-condition(s):** The place's state is as chosen, and later data loads keep a deactivation (FR-65); no personal data is shown.
 
-#### 3.4.13 UC-12 — Write and read place reviews (optional)
-
-<!-- Celil and Hikmet (WBS-12.1). Drafted by Celil; Hikmet checks the UI steps. -->
-
-| Field | Description |
-|---|---|
-| **Use case ID** | UC-12 |
-| **Use case name** | Write and read place reviews |
-| **Goal / Purpose** | Travelers review places, and everyone can read the reviews |
-| **Actor(s)** | UT-02 — Traveler (write and read); UT-01 — Guest (read) |
-| **Related Project Plan task(s)** | T-12 (WBS-12.1) |
-| **Related functional requirement(s)** | FR-67, FR-68 |
-
-**Pre-condition(s):** The place is active; writing needs a login.
-
-**Main success flow:**
-1. **Actor:** Opens a place's details.
-2. **System:** Shows its reviews, newest first, and the average rating, or "No reviews yet".
-3. **Actor:** The traveler rates 1–5, with optional text up to 1,000 characters.
-4. **System:** Stores the review and shows it with the new average.
-
-**Alternative flows:**
-- **A1 — Guest writes (step 3):** Asked to log in (HTTP 401); continues at step 3 after UC-02.
-- **A2 — Invalid rating or text (step 4):** Names the problem; back to step 3.
-- **A3 — Already reviewed (step 3):** Their own review opens for editing; saving replaces it.
-
-**Exception / error flows:**
-- **E1 — Service unavailable (step 4):** Nothing is stored; the text stays in the form.
-
-**Post-condition(s):** Reading changes nothing; reviews are public, their text never in an LLM prompt; A1 without a login, A2 and E1 store nothing.
-
 #### 3.4.14 UC-13 — Use transit or traffic times (optional)
 
 <!-- Mustafa (WBS-13.1) -->
@@ -768,7 +727,7 @@ The diagram uses **Bachman notation**. Primary keys are `id`, except `categories
 | `place_extra_categories` | Further categories of a place | `place_id`, `category_code` (both FK) |
 | `place_opening_hours` | Weekly opening intervals | `place_id` (FK), `weekday`, `opens_minute`, `closes_minute`, `last_entry_minute`, `valid_from`, `valid_to` |
 | `place_fees` | Fee per visitor type | `place_id` (FK), `visitor_type`, `amount`, `currency`, `is_synthetic`, `source_url` |
-| `users` | Accounts | `email` (unique), `password_hash`, `role` |
+| `users` | Accounts and their daily usage | `email` (unique), `password_hash`, `role`, the day's generation and text-edit counts (FR-29) |
 | `routes` | Draft and saved routes with their trip request | `user_id` (FK), `status`, `start_date`, `day_count`, `budget_try`, `constraints`, `warnings`, `version` |
 | `route_interests` | Interests chosen for a route | `route_id`, `category_code` (both FK) |
 | `route_stops` | Visits and meal breaks per day | `route_id` (FK), `place_id` (FK), `day_number`, `position`, `arrival_minute`, `cost_try` |
@@ -819,7 +778,7 @@ its parent process and starts from images/dfd/level-2-template.drawio. -->
 
 Level 1 has seven processes: 1.0 loads and verifies places (UC-09, UC-10), 2.0 plans a draft route (UC-03), 3.0 applies text and manual edits (UC-05, UC-06), 4.0 validates and repairs the routes of both (UC-08), 5.0 shows, saves and lists the routes in D2 (UC-04, UC-07), 6.0 handles accounts (UC-01, UC-02), and 7.0 administers places and LLM usage (UC-11). After a manual edit 4.0 only reports warnings (FR-53); otherwise it repairs a route that fails its checks, with at most two LLM corrections (FR-39).
 
-D1 to D5 hold the eleven tables of §5.1 (D1 the five place tables; D2 `routes`, `route_interests` and `route_stops`; D3 `users`; D4 `travel_times`; D5 `llm_calls`). Grouped flows: *credentials* are registration or login details; an *edit request* is a versioned text edit, manual change or place search, answered by an *edit reply*: a clarification question, place matches, a change summary or a conflict or limit notice; a *route request* opens, lists, saves, renames or deletes routes; an *admin request* searches places, lists deactivated ones, changes a status or asks for LLM usage. A *planning notice* is a field error, the daily limit or too few places; an *edited itinerary* carries its edit kind. Route prompts carry only candidates and trip values, edit prompts the traveler's text with e-mail addresses and phone numbers masked, and none the e-mail address, account identity or accommodation (NFR-15). Checks against D3 that keep each traveler to their own routes (FR-14 to FR-17) are not drawn.
+D1 to D5 hold the eleven tables of §5.1 (D1 the five place tables; D2 `routes`, `route_interests` and `route_stops`; D3 `users`; D4 `travel_times`; D5 `llm_calls`). Grouped flows: *credentials* are registration or login details; an *edit request* is a versioned text edit, manual change or place search, answered by an *edit reply*: a clarification question, place matches, a change summary or a conflict or limit notice; a *route request* opens, lists, saves, renames or deletes routes; an *admin request* searches places, lists deactivated ones, changes a status or asks for LLM usage. A *planning notice* is a field error, the daily limit or too few places; an *edited itinerary* carries its edit kind; *daily usage* is the traveler's generations and text edits that Istanbul day, read to refuse a request over the limit and counted when the LLM is first asked (FR-29). Route prompts carry only candidates and trip values, edit prompts the traveler's text with e-mail addresses and phone numbers masked, and none the e-mail address, account identity or accommodation (NFR-15). Checks against D3 that keep each traveler to their own routes (FR-14 to FR-17) are not drawn.
 
 #### 5.3.3 Level 2
 
@@ -845,4 +804,4 @@ to 4.0) using the names agreed on #64, re-exports the PNG and adds one sentence 
 
 ![DFD Level 2 of 2.0 Plan route](images/dfd/level-2-plan-route.png)
 
-**2.1 Check trip request** checks the *trip request* (FR-19) and the traveler's *generation count* for the day from D2 (FR-29); errors and the daily limit return as a *planning notice*, and a valid request goes on as the *checked trip request*. **2.2 Select candidate places** reads *active places* from D1, filters and ranks candidates per FR-22 and FR-23, and returns a *planning notice* if too few qualify or sends *candidates* and *trip values* to 2.3. **2.4 Store draft route** writes the *checked route* from 4.0 to D2 as a *draft route* and sends the *expired-draft deletion* (FR-27, FR-64).
+**2.1 Check trip request** checks the *trip request* (FR-19) and the traveler's *daily usage* from D3 (FR-29); errors and the daily limit return as a *planning notice*, and a valid request goes on as the *checked trip request*. **2.2 Select candidate places** reads *active places* from D1, filters and ranks candidates per FR-22 and FR-23, and returns a *planning notice* if too few qualify or sends *candidates* and *trip values* to 2.3. **2.4 Store draft route** writes the *checked route* from 4.0 to D2 as a *draft route* and sends the *expired-draft deletion* (FR-27, FR-64).
