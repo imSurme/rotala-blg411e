@@ -285,6 +285,21 @@ def test_lunch_at_its_latest_start_must_end_by_dinners_earliest_start(
     assert (times.lunch.latest_start, times.dinner.earliest_start) == (720, 780)
 
 
+def test_a_dinner_at_its_latest_start_may_end_exactly_at_the_end_of_the_day(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review of #51: dinner from 20:00 for 70 minutes ends at 21:10, the end of the day window."""
+    monkeypatch.setenv("DINNER_LATEST_START", "20:00")
+    monkeypatch.setenv("MEAL_MINUTES", "70")
+    monkeypatch.setenv("DAY_WINDOW_END", "21:10")
+    times = day_plan_times(Settings(_env_file=None))
+    assert (times.dinner.latest_start, times.meal_minutes, times.day_end) == (1200, 70, 1270)
+
+    monkeypatch.setenv("DAY_WINDOW_END", "21:09")  # one minute earlier: dinner would not fit
+    with pytest.raises(ValueError, match="dinner"):
+        Settings(_env_file=None)
+
+
 def test_the_walking_limit_setting_may_be_20_at_most(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("WALKING_LIMIT_MINUTES", "20")
     assert day_plan_times(Settings(_env_file=None)).walking_limit == 20

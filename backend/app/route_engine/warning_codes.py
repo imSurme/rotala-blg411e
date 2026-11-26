@@ -24,6 +24,8 @@ Each code, where it applies (a stop, a day or the route) and what it means:
   the day window, 22:00 by default (FR-36, BR-11)
 - `DAY_DOES_NOT_FIT` (day): The day's visits, legs and meals end after the last minute a route can
   hold (48:00), so no timeline is built and the day must be repaired (FR-36, FR-39)
+- `PLACE_INACTIVE` (stop): The place was deactivated after the route was stored; added when a
+  stored route is opened, never stored (FR-60, FR-65; Q-66)
 """
 
 PLACE_CLOSED = "PLACE_CLOSED"
@@ -40,3 +42,4 @@ MEAL_OUTSIDE_WINDOW = "MEAL_OUTSIDE_WINDOW"
 DAY_OVERLOADED = "DAY_OVERLOADED"
 DAY_WINDOW_EXCEEDED = "DAY_WINDOW_EXCEEDED"
 DAY_DOES_NOT_FIT = "DAY_DOES_NOT_FIT"
+PLACE_INACTIVE = "PLACE_INACTIVE"
