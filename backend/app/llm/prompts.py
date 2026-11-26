@@ -9,15 +9,11 @@ checks hours, budget and travel times afterwards.
 import json
 import re
 from datetime import date, timedelta
-from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.llm_route import MAX_DAYS, MAX_EXPLANATION_LENGTH, MAX_VISITS_PER_DAY, LLMRoute
-
-Pace = Literal["relaxed", "normal", "intensive"]
-BudgetLevel = Literal["economy", "mid_range", "high"]
-CategoryCode = Annotated[str, StringConstraints(pattern=r"^[a-z_]+$")]
+from app.schemas.trip import BudgetLevel, CategoryCode, Pace  # defined once there (Q-56)
 
 # BR-11: visits plus travel per day, in minutes (meal breaks are added by the route engine).
 DAILY_LOAD_MINUTES: dict[str, int] = {"relaxed": 300, "normal": 420, "intensive": 480}
@@ -148,8 +144,11 @@ def parse_route_answer(text: str) -> LLMRoute:
     A Markdown code fence around the JSON is accepted. Whether the places are candidates is
     checked by the caller (FR-25, WBS-4.4).
     """
+    return LLMRoute.model_validate_json(strip_code_fence(text))
+
+
+def strip_code_fence(text: str) -> str:
+    """The JSON inside a Markdown code fence, or the stripped text if there is none."""
     text = text.strip()
     fenced = _CODE_FENCE.match(text)
-    if fenced:
-        text = fenced.group(1)
-    return LLMRoute.model_validate_json(text)
+    return fenced.group(1) if fenced else text
