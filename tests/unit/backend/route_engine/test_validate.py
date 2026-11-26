@@ -18,7 +18,9 @@ from app.route_engine.validate import (
     VIOLATIONS,
     PlaceData,
     TripRules,
+    revalidate_route,
     validate_route,
+    visits_of,
 )
 from app.route_engine.warning_codes import (
     BUDGET_EXCEEDED,
@@ -241,3 +243,23 @@ def test_violations_are_the_failed_checks_of_fr_34_to_fr_36() -> None:
 def test_an_unknown_place_raises() -> None:
     with pytest.raises(KeyError):
         validate_route([[1, 99]], data([1]), rules())
+
+
+def test_visits_of_a_route_leave_out_its_meal_breaks() -> None:
+    result = validate_route([[1, 2], [3]], data([1, 2, 3]), rules())
+
+    assert result.route is not None
+    assert visits_of(result.route) == [[1, 2], [3]]
+
+
+def test_validating_a_route_again_replaces_its_meal_breaks() -> None:
+    """FR-37: a route that already has its meals gets the same two meals, not two more."""
+    d = data([1, 2, 3])
+    first = validate_route([[1, 2, 3]], d, rules())
+    assert first.route is not None
+
+    again = revalidate_route(first.route, d, rules())
+
+    assert again == first
+    assert again.route is not None
+    assert [s.label for s in again.route.days[0].stops if s.kind == "meal"] == ["Lunch", "Dinner"]
