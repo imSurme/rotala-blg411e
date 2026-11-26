@@ -21,6 +21,7 @@ from app.route_engine.warning_codes import (
     BUDGET_BELOW_ESTIMATES,
     BUDGET_EXCEEDED,
     BUDGET_INCOMPLETE,
+    FEE_ASSUMED_FREE,
     FEE_SYNTHETIC,
     FEE_UNKNOWN,
 )
@@ -29,8 +30,12 @@ from app.schemas.route import Route, RouteWarning
 RATE = Decimal("40.00")
 
 
-def fees(*rows: FeeRow, default: str | None = None) -> PlaceFees:
-    return PlaceFees(rows=rows, default_fee_try=None if default is None else Decimal(default))
+def fees(*rows: FeeRow, default: str | None = None, status: str = "default") -> PlaceFees:
+    return PlaceFees(
+        rows=rows,
+        default_fee_try=None if default is None else Decimal(default),
+        fee_status=status,
+    )
 
 
 TOPKAPI = fees(
@@ -42,7 +47,8 @@ MUSEUM_A = fees(  # validation.feature @FR-35: 20 EUR for foreign visitors, 300 
     FeeRow("citizen", Decimal("300.00"), "TRY", False),
 )
 SYNTHETIC_MUSEUM = fees(FeeRow("standard", Decimal("150.00"), "TRY", True))
-FREE_PARK = fees(default="0.00")
+FREE_PARK = fees(default="0.00")  # free by the category default: assumed free (Q-53)
+FREE_KNOWN = fees(FeeRow("standard", Decimal("0.00"), "TRY", False), status="verified")
 UNKNOWN = fees()
 
 
@@ -167,7 +173,7 @@ def route(*days: list[dict[str, Any]]) -> Route:
     )
 
 
-PLACES = {1: TOPKAPI, 2: FREE_PARK, 3: MUSEUM_A, 4: UNKNOWN, 5: SYNTHETIC_MUSEUM, 6: FREE_PARK}
+PLACES = {1: TOPKAPI, 2: FREE_KNOWN, 3: MUSEUM_A, 4: UNKNOWN, 5: SYNTHETIC_MUSEUM, 6: FREE_KNOWN}
 
 
 def codes(warnings: list[RouteWarning]) -> list[tuple[str, int | None, int | None]]:
@@ -238,7 +244,7 @@ def test_a_total_equal_to_the_budget_is_within_budget() -> None:
     ("paid_place", "known", "expected_route_codes"),
     [
         # validation.feature @FR-35 @FR-42 outline: known costs below / above the 3,000 budget.
-        (2, "1050.00", [BUDGET_INCOMPLETE]),  # free park + estimates
+        (2, "1050.00", [BUDGET_INCOMPLETE]),  # a free place + estimates
         # Known costs over the budget: only "budget exceeded" (FR-35 v0.8, PO on #18, 8 Nov).
         (1, "3800.00", [BUDGET_EXCEEDED]),  # Topkapı 2,750 + estimates
     ],
@@ -281,7 +287,7 @@ def test_a_synthetic_fee_gets_a_warning_and_counts() -> None:
 def test_a_budget_below_the_meal_and_transport_estimates_gets_its_own_warning() -> None:
     # validation.feature @FR-40: 2 economy days at 1,050 a day, budget 1,500.
     trip = route(day_of(2, 6), day_of(7, 8))
-    free = {place: FREE_PARK for place in (2, 6, 7, 8)}
+    free = {place: FREE_KNOWN for place in (2, 6, 7, 8)}
     result = check_costs(
         trip,
         places=free,
@@ -335,3 +341,58 @@ def test_the_priced_route_with_its_warnings_is_a_valid_route() -> None:
     Route.model_validate(
         result.route.model_dump() | {"warnings": [w.model_dump() for w in result.warnings]}
     )
+
+
+# --- Q-53 and Q-59: a fee from the category default --------------------------------------------
+
+
+def test_a_fee_from_the_category_default_is_assumed_free() -> None:
+    fee = lookup_fee(FREE_PARK, "foreign", RATE)
+    assert fee.amount_try == Decimal("0.00")
+    assert fee.assumed_free
+    assert not lookup_fee(FREE_KNOWN, "foreign", RATE).assumed_free  # its own 0 TL fee
+
+
+def test_a_place_whose_fee_status_is_unknown_has_an_unknown_fee_not_the_default() -> None:
+    """Q-59 (PO, 18 Nov): fee_status 'unknown' means unknown, even if the category default is 0."""
+    paid_viewpoint = fees(default="0.00", status="unknown")
+    fee = lookup_fee(paid_viewpoint, "foreign", RATE)
+    assert fee.amount_try is None
+    assert not fee.assumed_free
+
+
+def test_own_fee_rows_win_over_the_fee_status() -> None:
+    # A row for the visitor type or a standard row is used whatever the place's fee_status.
+    place = fees(
+        FeeRow("standard", Decimal("120.00"), "TRY", False), default="0.00", status="unknown"
+    )
+    assert lookup_fee(place, "citizen", RATE).amount_try == Decimal("120.00")
+
+
+def test_a_visit_with_an_assumed_free_fee_gets_fee_assumed_free() -> None:
+    """Q-53 (PO on #36, 18 Nov): like HOURS_UNVERIFIED for default hours (BR-03)."""
+    trip = route(day_of(1, 9))
+    result = check_costs(
+        trip,
+        places={1: TOPKAPI, 9: FREE_PARK},
+        visitor_type="foreign",
+        budget_try=Decimal("6000"),
+        plan=ECONOMY,
+        eur_try_rate=RATE,
+    )
+    assert result.complete  # an assumed-free fee is a known amount, 0 TL
+    assert codes(result.warnings) == [(FEE_ASSUMED_FREE, 1, 3)]
+
+
+def test_a_place_with_unknown_fee_status_gets_fee_unknown() -> None:
+    trip = route(day_of(1, 9))
+    result = check_costs(
+        trip,
+        places={1: TOPKAPI, 9: fees(default="0.00", status="unknown")},
+        visitor_type="foreign",
+        budget_try=Decimal("6000"),
+        plan=ECONOMY,
+        eur_try_rate=RATE,
+    )
+    assert not result.complete
+    assert codes(result.warnings) == [(FEE_UNKNOWN, 1, 3), (BUDGET_INCOMPLETE, None, None)]
