@@ -132,7 +132,6 @@ Columns as in the template. Verification: test type or @SC tag. Rationale and so
 | FR-64 | T-09 (WBS-9.1) | D-02 | Each generation by any traveler **shall** delete drafts unchanged for 7 days (BR-07), except one being changed then; saved routes **shall never** be deleted automatically. | Must | `@SC-04` |
 | FR-65 | T-02 (WBS-2.2), T-01 | D-02 | Administrators **should** deactivate/reactivate places and list admin-deactivated ones via the API only; these **shall** stay out of candidates and search, also across loads. | Should | `@SC-07` |
 | FR-66 | T-02 (WBS-2.2), T-11 | D-02 | Administrators **may** see the daily number of LLM requests and their token totals by provider and outcome. | Could | Integration test |
-| FR-70 | T-14 (WBS-14.1) | D-09 | With two or more card-covered museums, validation **may** compare visitor-type single tickets against the card, apply the cheaper total, and pass numbers for LLM wording. | Could | `@SC-09` |
 
 **Business rules.**
 
@@ -269,12 +268,6 @@ Zeynep, an administrator, deactivates a museum closed for restoration through th
 
 The main LLM provider rate-limits Elena's request; Rotala asks the fallback and shows her route seconds later. Had both failed, Rotala would order the candidates itself, show "Explanations are not available for this route" and record the failed calls. She never sees a technical error.
 
-**SC-09 — A museum card for Elena (optional, T-14)**  
-**Persona:** P-01 — Elena Rostova  
-**Related requirements:** FR-70
-
-Elena's route visits five card-covered museums; validation applies the cheaper museum card over foreign single tickets in her budget check and has the LLM word the savings. On two low-cost museums, Rotala keeps single tickets.
-
 #### User Stories Linked to the Project Plan
 
 <!-- US-01 to US-27, one line each, by the owner of the story's WBS activity. -->
@@ -306,7 +299,6 @@ Elena's route visits five card-covered museums; validation applies the cheaper m
 | US-22 | SC-01 | WBS-8.2 | As a traveler, I want each day's stops numbered on a map with my hotel, so that I can picture the walk. | FR-56, FR-57 |
 | US-23 | SC-04, SC-07 | WBS-9.1 | As a traveler, I want my plans saved to my account, so that I can open them on any device. | FR-59, FR-60, FR-63, FR-64 |
 | US-24 | SC-04 | WBS-9.2 | As a traveler, I want a list of my saved trips where I can open, rename or delete them, so that my plans stay organised. | FR-60, FR-61, FR-62 |
-| US-27 | SC-09 | WBS-14.1 *(optional)* | As a foreign visitor, I want to see when a museum card beats single tickets so I spend less. | FR-05, FR-70 |
 
 ### 3.3 Use Case Diagrams
 
@@ -727,35 +719,6 @@ and Hikmet (WBS-3.2), 3, A2 and A3 Deniz (WBS-4.2), 4, A4–A7 İbrahim (WBS-4.3
 
 <!-- Mustafa (WBS-13.1) -->
 
-#### 3.4.15 UC-14 — Get a museum card suggestion (optional)
-
-<!-- Deniz and İbrahim (WBS-14.1). Q-33 answered by the TA on #18. -->
-
-| Field | Description |
-|---|---|
-| **Use case ID** | UC-14 |
-| **Use case name** | Get a museum card suggestion |
-| **Goal / Purpose** | Apply the cheaper of single tickets or a museum card in the budget check and explain savings |
-| **Actor(s)** | No primary actor (extends UC-08 step 3); UT-05 — LLM provider (secondary, wording only) |
-| **Related Project Plan task(s)** | T-14 (WBS-14.1) |
-| **Related functional requirement(s)** | FR-05, FR-70 |
-
-**Pre-condition(s):** Route includes ≥ 2 museums covered by a stored museum card.
-
-**Main success flow:**
-1. **System:** Sums covered museums' single-ticket fees for the route's visitor type.
-2. **System:** Compares the sum with the card price in validation and uses the cheaper total in the budget check.
-3. **System:** Passes the computed figures to the LLM only to word a short savings note.
-
-**Alternative flows:**
-- **A1 — Single tickets cheaper (step 2):** Keeps single tickets and notes the card costs more.
-- **A2 — LLM unavailable (step 3):** Shows a fixed sentence with the computed numbers.
-
-**Exception / error flows:**
-- **E1 — Card data missing (step 1):** Skips comparison and uses single tickets.
-
-**Post-condition(s):** Budget check uses the cheaper option with a validation-computed savings note.
-
 ---
 
 ## 4. User Interface Model
@@ -939,7 +902,7 @@ Reviewers: Deniz ↔ İbrahim, Mustafa → Celil. -->
 
 ![DFD Level 2 of 1.0 Manage place data](images/dfd/level-2-place-data.png)
 
-Level 2 decomposes **1.0 Manage place data** (UC-09, UC-10) in balance with Level 1 across UT-04, UT-07, UT-08 and D1. **1.1** queries UT-07 and passes *raw places & coverage report* to **1.2**, which cleans, overlays verified top-100 data and museum fees (FR-03, FR-05) and emits *cleaned places & completeness flags*. **1.3** reads *category defaults & admin-deactivation flags* from D1, upserts places while preserving incomplete/admin states (FR-04, FR-06, FR-65) and returns *load & coverage summary*. **1.4** compares *stored top-place hours* against UT-08 and outputs *hours discrepancy list* without storing Google data (FR-07, NFR-30).
+Decomposes **1.0** (UC-09, UC-10) in balance with Level 1: **1.1** queries UT-07 and passes *raw places & coverage report* to **1.2**, which overlays verified data and museum fees (FR-03, FR-05) into *cleaned places & completeness flags*. **1.3** reads *category defaults & admin-deactivation flags* from D1, upserts places (FR-04, FR-06, FR-65) and emits *load & coverage summary*. **1.4** checks *stored top-place hours* against UT-08 for *hours discrepancy list* without storing Google data (FR-07, NFR-30).
 
 ##### Level 2 — 2.0 Plan route
 
