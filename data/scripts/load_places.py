@@ -4,7 +4,11 @@ Implements T-01 (WBS-1.2, D-01, FR-01, FR-02, FR-04, FR-06) and DatabaseSchema.m
 loader rules:
 1. Alembic owns the tables (never drop or truncate).
 2. Upsert places with ON CONFLICT (osm_type, osm_id) DO UPDATE; deactivate places
-   that disappear from the source (`is_active = false`, never delete).
+   that disappear from the source (`is_active = false`, never delete). A place an
+   administrator deactivated (`deactivated_by_admin_at` set) stays inactive, and the
+   loader never writes that mark (FR-65, Q-34); it makes no room for such a place under
+   uq_places_wikidata_active. A reactivation is not marked, so a place the data lists as
+   inactive is inactive again after the next load.
 3. Replace hours, fees, and extra categories together in one transaction.
 4. Write PostGIS coordinates longitude first: POINT(lon lat); normalize URLs and empty text.
 5. Respect uq_places_wikidata_active, foreign keys, and check constraints.
@@ -22,7 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from geoalchemy2 import WKTElement
-from sqlalchemy import delete, select, tuple_, update
+from sqlalchemy import and_, delete, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -94,7 +98,11 @@ def format_load_report(
     *,
     missing_coverage_report: bool = False,
 ) -> str:
-    """Format a human-readable summary of the loader run and any FR-06 incomplete categories."""
+    """Format a human-readable summary of the loader run and any FR-06 incomplete categories.
+
+    It also counts the places the run kept inactive for an administrator (FR-06, FR-65, UC-09
+    step 7).
+    """
     effective_inc = (
         incomplete_categories
         if incomplete_categories is not None
@@ -104,6 +112,8 @@ def format_load_report(
     base = (
         f"Upserted {stats.get('places_upserted', 0)} places, "
         f"deactivated {stats.get('places_deactivated', 0)} missing places, "
+        f"kept {stats.get('places_kept_inactive_by_admin', 0)} places inactive "
+        "for an administrator, "
         f"rejected {stats.get('places_rejected', 0)} records "
         f"(extra_categories={stats.get('extra_categories_inserted', 0)}, "
         f"hours={stats.get('opening_hours_inserted', 0)}, "
@@ -134,10 +144,14 @@ def load_places_to_db(
       `incomplete_categories` plus any category with rejected records so incomplete categories
       are never deactivated (`FR-06`). If `coverage_report_path` is provided and the file does
       not exist, deactivation is skipped for all categories and reported (`FR-06`).
+    - A place an administrator deactivated stays inactive; `places_kept_inactive_by_admin`
+      counts those the data lists as active (FR-65, Q-34, issue #23 PR C). Its Wikidata ID
+      deactivates no other place (review of #60).
     """
     stats: dict[str, Any] = {
         "places_upserted": 0,
         "places_deactivated": 0,
+        "places_kept_inactive_by_admin": 0,
         "places_rejected": 0,
         "extra_categories_inserted": 0,
         "opening_hours_inserted": 0,
@@ -154,6 +168,15 @@ def load_places_to_db(
     # `uq_places_wikidata_active` (WHERE is_active) never conflicts during QID swaps.
     sorted_places = sorted(places_data, key=lambda item: bool(item.get("is_active", True)))
     seen_osm_keys: set[tuple[str, int]] = set()
+    active_in_data: set[tuple[str, int]] = set()
+    # A place an administrator deactivated stays inactive (FR-65, Q-34), so it never needs room
+    # under `uq_places_wikidata_active` (review of #60).
+    admin_deactivated: set[tuple[str, int]] = {
+        (row.osm_type, row.osm_id)
+        for row in session.execute(
+            select(Place.osm_type, Place.osm_id).where(Place.deactivated_by_admin_at.is_not(None))
+        ).all()
+    }
     skipped_categories: set[str] = {str(c) for c in incomplete_categories if c}
     missing_coverage_report = False
     if coverage_report_path is not None:
@@ -209,9 +232,12 @@ def load_places_to_db(
             continue
 
         seen_osm_keys.add((osm_type, osm_id))
+        if is_active:
+            active_in_data.add((osm_type, osm_id))
 
-        # Ensure no other active place currently holds the same wikidata_id before upserting
-        if is_active and wikidata_id:
+        # Ensure no other active place currently holds the same wikidata_id before upserting,
+        # unless this place stays inactive because an administrator deactivated it
+        if is_active and wikidata_id and (osm_type, osm_id) not in admin_deactivated:
             session.execute(
                 update(Place)
                 .where(
@@ -251,15 +277,17 @@ def load_places_to_db(
             "is_active": is_active,
         }
 
-        stmt = (
-            insert(Place)
-            .values(osm_type=osm_type, osm_id=osm_id, **row_values)
-            .on_conflict_do_update(
-                constraint="uq_places_osm",
-                set_=dict(row_values),
-            )
-            .returning(Place.id)
-        )
+        insert_place = insert(Place).values(osm_type=osm_type, osm_id=osm_id, **row_values)
+        stmt = insert_place.on_conflict_do_update(
+            constraint="uq_places_osm",
+            set_={
+                **row_values,
+                # An administrator's deactivation wins over the data (FR-65, Q-34).
+                "is_active": and_(
+                    insert_place.excluded.is_active, Place.deactivated_by_admin_at.is_(None)
+                ),
+            },
+        ).returning(Place.id)
 
         place_id = session.scalar(stmt)
         stats["places_upserted"] += 1
@@ -320,6 +348,11 @@ def load_places_to_db(
             stats["fees_inserted"] += 1
         if fee_rows:
             session.execute(insert(PlaceFee), fee_rows)
+
+    # Places the data lists as active that stay inactive because an administrator deactivated
+    # them (FR-65, Q-34). Already inactive, so the deactivation below never touches them. The
+    # loader never writes `deactivated_by_admin_at`, so the set read before the loop is current.
+    stats["places_kept_inactive_by_admin"] = len(admin_deactivated & active_in_data)
 
     stats["skipped_categories"] = sorted(skipped_categories)
     stats["incomplete_categories_count"] = len(skipped_categories)

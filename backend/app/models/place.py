@@ -76,6 +76,9 @@ class Place(Base):
     hours_checked_at: Mapped[date | None] = mapped_column(Date)
     fee_status: Mapped[str] = mapped_column(Text, server_default=text("'unknown'"))
     is_active: Mapped[bool] = mapped_column(server_default=text("true"))
+    # Set when an administrator deactivates the place: a data load keeps it inactive until an
+    # administrator reactivates it (FR-65, Q-34). No reference to the administrator.
+    deactivated_by_admin_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), server_onupdate=FetchedValue()
@@ -107,6 +110,9 @@ class Place(Base):
             "hours_status <> 'verified'"
             " OR (hours_source_url IS NOT NULL AND hours_checked_at IS NOT NULL)",
             name="verified_hours_have_source",
+        ),
+        CheckConstraint(
+            "deactivated_by_admin_at IS NULL OR NOT is_active", name="admin_deactivated_inactive"
         ),
         Index(
             "uq_places_wikidata_active",
