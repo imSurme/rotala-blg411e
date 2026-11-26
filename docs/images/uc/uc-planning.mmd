@@ -1,0 +1,24 @@
+flowchart LR
+    Traveler["«actor» UT-02 Traveler"]
+
+    subgraph Planning["Rotala: trip planning and validation"]
+        UC03(["UC-03 Plan a trip route"])
+        UC13(["UC-13 Use transit or traffic times (optional)"])
+        UC14(["UC-14 Get a museum card suggestion (optional)"])
+        UC08(["UC-08 Validate and repair route"])
+    end
+
+    LLM["«system» UT-05 LLM provider"]
+    ORS["«system» UT-06 Routing service"]
+
+    Traveler --- UC03
+    Traveler --- UC13
+    UC03 -.->|«include»| UC08
+    UC13 -.->|«extend»| UC08
+    UC14 -.->|«extend»| UC08
+    UC03 --- LLM
+    UC08 --- LLM
+    UC08 --- ORS
+
+    classDef optional stroke-dasharray: 6 4
+    class UC13,UC14 optional

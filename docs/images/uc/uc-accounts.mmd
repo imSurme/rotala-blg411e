@@ -1,0 +1,16 @@
+flowchart LR
+    Guest["«actor» UT-01 Guest"]
+    Traveler["«actor» UT-02 Traveler"]
+    Admin["«actor» UT-03 Administrator"]
+
+    subgraph Accounts["Rotala: accounts and access control"]
+        UC01(["UC-01 Register an account"])
+        UC02(["UC-02 Log in and log out"])
+        UC11(["UC-11 Administer places and LLM usage"])
+    end
+
+    Guest --- UC01
+    Guest --- UC02
+    Traveler --- UC02
+    Admin --- UC02
+    Admin --- UC11

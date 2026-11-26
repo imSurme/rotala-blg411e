@@ -1,0 +1,21 @@
+flowchart LR
+    Guest["«actor» UT-01 Guest"]
+    Traveler["«actor» UT-02 Traveler"]
+
+    subgraph Optional["Rotala: optional extensions"]
+        UC12(["UC-12 Write and read place reviews"])
+        UC13(["UC-13 Use transit or traffic times"])
+        UC14(["UC-14 Get a museum card suggestion"])
+    end
+
+    Transit["«system» UT-10 Transit or traffic source"]
+    LLM["«system» UT-05 LLM provider"]
+
+    Guest --- UC12
+    Traveler --- UC12
+    Traveler --- UC13
+    UC13 --- Transit
+    UC14 --- LLM
+
+    classDef optional stroke-dasharray: 6 4
+    class UC12,UC13,UC14 optional

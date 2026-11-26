@@ -1,0 +1,18 @@
+flowchart LR
+    Maintainer["«actor» UT-04 Data maintainer"]
+    Admin["«actor» UT-03 Administrator"]
+
+    subgraph Data["Rotala: place data and administration"]
+        UC09(["UC-09 Collect and load place data"])
+        UC10(["UC-10 Verify place hours and fees"])
+        UC11(["UC-11 Administer places and LLM usage"])
+    end
+
+    Sources["«system» UT-07 Place data sources (Overpass, Wikidata)"]
+    Google["«system» UT-08 Google Places API"]
+
+    Maintainer --- UC09
+    Maintainer --- UC10
+    Admin --- UC11
+    UC09 --- Sources
+    UC10 --- Google

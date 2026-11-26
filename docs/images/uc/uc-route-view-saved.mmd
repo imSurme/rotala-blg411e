@@ -1,0 +1,13 @@
+flowchart LR
+    Traveler["«actor» UT-02 Traveler"]
+
+    subgraph Saved["Rotala: route view and saved routes"]
+        UC04(["UC-04 View route and map"])
+        UC07(["UC-07 Save and manage routes"])
+    end
+
+    Tiles["«system» UT-09 Map tile server"]
+
+    Traveler --- UC04
+    Traveler --- UC07
+    UC04 --- Tiles
