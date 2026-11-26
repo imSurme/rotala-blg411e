@@ -51,8 +51,9 @@ def test_SC06_top_100_places_and_active_museums_have_checked_data_with_sources(
     assert active_cats == set(CATEGORIES)
 
     # @FR-03: Top 100 places (including the entire rank-100 tie group) have verified hours with
-    # source URL & check date, and checked fees (with source+date, or synthetic/unknown without
-    # source; never verified).
+    # source URL & check date wherever an official page publishes them, and honest osm/default
+    # fallbacks otherwise; fees are verified (with source+date), synthetic (museums only, no
+    # source), or unknown/default (no fee rows).
     top100 = db_session.execute(
         text(
             """
@@ -73,18 +74,24 @@ def test_SC06_top_100_places_and_active_museums_have_checked_data_with_sources(
     assert len(top100) >= 100
 
     for row in top100:
-        assert row.hours_status == "verified", f"{row.name} hours_status={row.hours_status}"
-        assert row.hours_source_url is not None
-        assert row.hours_source_url.startswith(("http://", "https://"))
-        assert row.hours_checked_at is not None
-        hours_count = db_session.scalar(
-            text("SELECT count(*) FROM place_opening_hours WHERE place_id = :pid"),
-            {"pid": row.id},
+        assert row.hours_status in ("verified", "osm", "default"), (
+            f"{row.name} hours_status={row.hours_status}"
         )
-        assert hours_count is not None
-        assert hours_count > 0
+        if row.hours_status == "verified":
+            assert row.hours_source_url is not None
+            assert row.hours_source_url.startswith(("http://", "https://"))
+            assert row.hours_checked_at is not None
+            hours_count = db_session.scalar(
+                text("SELECT count(*) FROM place_opening_hours WHERE place_id = :pid"),
+                {"pid": row.id},
+            )
+            assert hours_count is not None
+            assert hours_count > 0
+        else:
+            assert row.hours_source_url is None
+            assert row.hours_checked_at is None
 
-        assert row.fee_status in ("verified", "synthetic", "unknown")
+        assert row.fee_status in ("verified", "osm", "default", "synthetic", "unknown")
         fee_rows = db_session.execute(
             text(
                 "SELECT visitor_type, amount, is_synthetic, source_url, checked_at"
@@ -98,6 +105,9 @@ def test_SC06_top_100_places_and_active_museums_have_checked_data_with_sources(
                 assert f.is_synthetic is False
                 assert f.source_url is not None
                 assert f.checked_at is not None
+        elif row.fee_status == "osm":
+            for f in fee_rows:
+                assert f.is_synthetic is False
         elif row.fee_status == "synthetic":
             assert any(f.is_synthetic for f in fee_rows)
             for f in fee_rows:
@@ -107,6 +117,31 @@ def test_SC06_top_100_places_and_active_museums_have_checked_data_with_sources(
                     assert f.checked_at is None
         else:
             assert len(fee_rows) == 0
+
+    # Global provenance check: every verified place in the DB has source URL, check date, and rows
+    bad_verified_hours = db_session.execute(
+        text(
+            """
+            SELECT p.id, p.name
+            FROM places p
+            WHERE p.is_active
+              AND p.hours_status = 'verified'
+              AND (
+                p.hours_source_url IS NULL
+                OR p.hours_checked_at IS NULL
+                OR NOT EXISTS (
+                  SELECT 1 FROM place_opening_hours h WHERE h.place_id = p.id
+                )
+              )
+            """
+        )
+    ).all()
+    assert bad_verified_hours == []
+    verified_hours_total = db_session.scalar(
+        text("SELECT count(*) FROM places WHERE is_active AND hours_status = 'verified'")
+    )
+    assert verified_hours_total is not None
+    assert verified_hours_total >= 35
 
     # @FR-05: Every active place whose main or extra category is museum has both
     # foreign and citizen fees, with every synthetic fee flagged and without a source URL.

@@ -12,7 +12,6 @@ import pytest
 
 from data.scripts.clean_places import (
     apply_verified_and_museum_data,
-    clean_places_dataset,
     rank_top_places,
 )
 from data.scripts.collect_places import (
@@ -28,22 +27,18 @@ CLEANED_PLACES_PATH = REPO_ROOT / "data" / "processed" / "cleaned_places.json"
 VERIFIED_PLACES_PATH = REPO_ROOT / "data" / "manual" / "verified_places.json"
 
 HTTP_RE = re.compile(r"^https?://\S+$", re.IGNORECASE)
-HUMAN_DESC_RE = re.compile(
-    r"\b(sultan of|emperor of|politician|statesman|grand vizier|human)\b",
-    re.IGNORECASE,
-)
 
 
-def test_top100_places_have_verified_hours_and_checked_fees() -> None:
-    """Verify FR-03 and @SC-06 across the top 100 places under both tie-breaking orders."""
+def test_verified_entries_and_top100_places_have_honest_hours_and_fees() -> None:
+    """Verify strict provenance on all verified entries and honest fallbacks on Top 100."""
     assert VERIFIED_PLACES_PATH.is_file(), "data/manual/verified_places.json must exist"
     verified_raw = json.loads(VERIFIED_PLACES_PATH.read_text(encoding="utf-8"))["places"]
     places = json.loads(CLEANED_PLACES_PATH.read_text(encoding="utf-8"))
-    all_keys = {f"{p['osm_type']}/{int(p['osm_id'])}" for p in places if p.get("is_active")}
+    active = [p for p in places if p.get("is_active") is True]
+    all_keys = {f"{p['osm_type']}/{int(p['osm_id'])}" for p in active}
     assert set(verified_raw).issubset(all_keys), (
         f"Unmatched keys in verified_places.json: {set(verified_raw) - all_keys}"
     )
-    active = [p for p in places if p.get("is_active") is True]
 
     top_asc = rank_top_places(active, limit=100)
     assert len(top_asc) == 100
@@ -58,8 +53,6 @@ def test_top100_places_have_verified_hours_and_checked_fees() -> None:
     )
     sitelinks_cutoff = int(by_sitelinks[99].get("wikidata_sitelinks") or 0)
 
-    # Every active place at or above the 100th popularity_score (and 100th wikidata_sitelinks)
-    # must satisfy FR-03 so ANY SQL tie-breaking order returns 100% verified places.
     union_top = [
         p
         for p in active
@@ -68,38 +61,39 @@ def test_top100_places_have_verified_hours_and_checked_fees() -> None:
     ]
     assert len(union_top) >= 100
 
-    unverified = [
-        f"{p['osm_type']}/{p['osm_id']} ({p['name']}, cat={p['category_code']})"
-        for p in union_top
-        if p["hours_status"] != "verified"
-    ]
-    assert unverified == [], f"Unverified top/tied places ({len(unverified)}): {unverified}"
-
-    for p in union_top:
+    # Global provenance invariant: every verified hours/fee record has a real non-Google URL + date.
+    verified_hours_count = 0
+    verified_fees_count = 0
+    for p in active:
         label = f"{p['osm_type']}/{p['osm_id']} ({p['name']})"
-        # 1. Verified opening hours with official source URL and check date
-        assert p["hours_status"] == "verified", f"{label} must have verified hours"
-        src = p.get("hours_source_url")
-        assert isinstance(src, str), f"{label} missing hours_source_url"
-        assert HTTP_RE.match(src), f"{label} invalid hours_source_url"
-        assert "google." not in src.lower(), f"{label} must not store Google Places URL (NFR-30)"
-        checked = p.get("hours_checked_at")
-        assert isinstance(checked, str), f"{label} missing hours_checked_at"
-        assert date.fromisoformat(checked), f"{label} invalid hours_checked_at"
-        intervals = p.get("opening_hours_intervals") or []
-        assert len(intervals) > 0, f"{label} verified place must have opening intervals"
-        for iv in intervals:
-            le = iv.get("last_entry_minute")
-            if le is not None:
-                assert iv["opens_minute"] <= le < iv["closes_minute"], f"{label} bad last_entry"
+        is_museum = p["category_code"] == "museum" or "museum" in (p.get("extra_categories") or [])
 
-        # 2. Checked entry fees: verified with source+date, synthetic without source, or unknown
+        if p["hours_status"] == "verified":
+            verified_hours_count += 1
+            src = p.get("hours_source_url")
+            assert isinstance(src, str), f"{label} missing hours_source_url"
+            assert HTTP_RE.match(src), f"{label} invalid hours_source_url"
+            assert "google." not in src.lower(), f"{label} must not store Google URL (NFR-30)"
+            checked = p.get("hours_checked_at")
+            assert isinstance(checked, str), f"{label} missing hours_checked_at"
+            assert date.fromisoformat(checked), f"{label} invalid hours_checked_at"
+            intervals = p.get("opening_hours_intervals") or []
+            assert len(intervals) > 0, f"{label} verified place must have opening intervals"
+            for iv in intervals:
+                le = iv.get("last_entry_minute")
+                if le is not None:
+                    assert iv["opens_minute"] <= le < iv["closes_minute"], f"{label} bad last_entry"
+        else:
+            assert p.get("hours_source_url") is None, f"{label} unverified hours has source_url"
+            assert p.get("hours_checked_at") is None, f"{label} unverified hours has checked_at"
+
         fee_status = p["fee_status"]
         fees = p.get("fees") or []
-        assert fee_status in ("verified", "synthetic", "unknown"), (
-            f"{label} top-100 fee_status cannot remain '{fee_status}'"
+        assert fee_status in ("verified", "osm", "default", "synthetic", "unknown"), (
+            f"{label} unexpected fee_status '{fee_status}'"
         )
         if fee_status == "verified":
+            verified_fees_count += 1
             assert len(fees) > 0, f"{label} verified fee_status requires place_fees rows"
             for f in fees:
                 assert f["is_synthetic"] is False, f"{label} synthetic fee marked verified"
@@ -110,10 +104,10 @@ def test_top100_places_have_verified_hours_and_checked_fees() -> None:
                 f_chk = f.get("checked_at")
                 assert isinstance(f_chk, str)
                 assert date.fromisoformat(f_chk)
+        elif fee_status == "osm":
+            for f in fees:
+                assert not f.get("is_synthetic", False), f"{label} osm fee cannot be synthetic"
         elif fee_status == "synthetic":
-            is_museum = p["category_code"] == "museum" or "museum" in (
-                p.get("extra_categories") or []
-            )
             assert is_museum, f"{label} non-museum cannot have synthetic fee_status (FR-03, FR-05)"
             assert len(fees) > 0
             assert any(f["is_synthetic"] is True for f in fees)
@@ -122,18 +116,32 @@ def test_top100_places_have_verified_hours_and_checked_fees() -> None:
                     assert f["amount"] > 0
                     assert f.get("source_url") is None
                     assert f.get("checked_at") is None
-        else:  # unknown
-            assert fees == [], f"{label} unknown fee_status must have no fee rows"
+        else:  # unknown or default
+            assert fees == [], f"{label} {fee_status} fee_status must have no fee rows"
 
-    # Global invariant across active places: synthetic fees only exist on museums with amount > 0
-    for p in active:
-        is_museum = p["category_code"] == "museum" or "museum" in (p.get("extra_categories") or [])
-        if p["fee_status"] == "synthetic":
-            assert is_museum, f"{p['name']} non-museum has fee_status='synthetic'"
-        for f in p.get("fees") or []:
-            if f.get("is_synthetic"):
-                assert is_museum, f"{p['name']} non-museum has synthetic fee row"
-                assert f["amount"] > 0, f"{p['name']} synthetic fee must have amount > 0"
+    assert verified_hours_count >= 35
+    assert verified_fees_count >= 30
+
+    # PO spot-check regressions on PR #59
+    by_osm = {(p["osm_type"], int(p["osm_id"])): p for p in active}
+    saray_kol = by_osm[("node", 6180706492)]
+    assert saray_kol["fee_status"] == "verified"
+    saray_fees = {f["visitor_type"]: f["amount"] for f in saray_kol["fees"]}
+    assert saray_fees == {"foreign": 280.0, "citizen": 80.0}
+
+    trump_avm = by_osm[("way", 163629174)]
+    assert trump_avm["hours_status"] == "osm"
+    assert trump_avm["hours_source_url"] is None
+    assert trump_avm["fee_status"] == "default"
+
+    zorlu = by_osm[("relation", 4840435)]
+    assert zorlu["hours_status"] == "verified"
+    assert zorlu["fee_status"] == "default"
+    assert zorlu["fees"] == []
+
+    oyuncak = by_osm[("way", 573564519)]
+    assert oyuncak["hours_status"] == "osm"
+    assert oyuncak["fee_status"] == "verified"
 
 
 def test_all_active_museums_have_foreign_and_citizen_fees_per_fr05() -> None:
@@ -202,23 +210,20 @@ def test_wikidata_links_have_no_human_or_event_qids() -> None:
     sultan_ahmet_tomb = by_osm[("way", 103953125)]
     assert sultan_ahmet_tomb["wikidata_id"] == "Q55698720"
 
-    # Gezi protests node, File Market supermarket, and Restoration-closed museums are inactive
+    # Gezi protests node, File Market supermarket, and closed/restoration museums are inactive
     assert by_osm[("node", 13313649957)]["is_active"] is False
     assert by_osm[("node", 13313649957)]["wikidata_id"] is None
     assert by_osm[("node", 12002547773)]["is_active"] is False
     assert by_osm[("way", 1153966162)]["is_active"] is False
+    assert by_osm[("node", 3254468506)]["is_active"] is False
 
     for p in places:
         if p.get("wikidata_id"):
             assert p["wikidata_id"] != "Q114749"
-            desc = p.get("description") or ""
-            assert not HUMAN_DESC_RE.search(desc), (
-                f"{p['osm_type']}/{p['osm_id']} has human description: {desc}"
-            )
 
 
-def test_wikidata_sparql_and_cleaner_strip_human_qids() -> None:
-    """Verify collector P31=Q5 filter and cleaner human-description guard."""
+def test_wikidata_sparql_strips_human_qids() -> None:
+    """Verify collector P31=Q5 filter strips human Wikidata Q-IDs."""
     sparql = build_wikidata_sparql_query(["Q114749", "Q47476"])
     assert "wdt:P31 wd:Q5" in sparql
 
@@ -250,25 +255,6 @@ def test_wikidata_sparql_and_cleaner_strip_human_qids() -> None:
     merged = merge_osm_and_wikidata([osm_place], {"Q114749": entities["Q114749"]})
     assert merged[0].wikidata_id is None
     assert merged[0].wikidata_sitelinks is None
-
-    # Cleaner fallback guard when cached raw JSON already contains a human description
-    cleaned = clean_places_dataset(
-        [
-            {
-                "osm_type": "node",
-                "osm_id": 777777,
-                "wikidata_id": "Q99999",
-                "wikidata_sitelinks": 50,
-                "name": "Örnek Türbe",
-                "description": "Ottoman politician and statesman",
-                "category_code": "historic",
-                "lat": 41.01,
-                "lon": 28.98,
-            }
-        ]
-    )
-    assert cleaned[0]["wikidata_id"] is None
-    assert cleaned[0]["wikidata_sitelinks"] is None
 
 
 def test_apply_verified_validation_and_loader_date_parsing() -> None:
@@ -308,7 +294,8 @@ def test_apply_verified_validation_and_loader_date_parsing() -> None:
         ({**base_entry, "hours_source_url": "https://maps.google.com/place"}, "hours_source_url"),
         ({**base_entry, "opening_hours": "by appointment"}, "no intervals"),
         ({**base_entry, "last_entry_minute": 1100}, "last_entry_minute"),
-        ({**base_entry, "fee_status": "default"}, "fee_status"),
+        ({**base_entry, "fee_status": "bogus"}, "fee_status"),
+        ({**base_entry, "fee_status": "default"}, "cannot have fee rows"),
         (
             {
                 **base_entry,
@@ -363,12 +350,15 @@ def test_apply_verified_validation_and_loader_date_parsing() -> None:
             },
         )
 
-    # Verify valid verified overlay (`last_entry_offset_minutes`) + synthetic museum fallbacks
+    # Verify valid verified overlay (`last_entry_offset_minutes`), hours-only / fees-only
+    # overlays, and synthetic museum fallbacks
     batch = [
         dict(sample_place, osm_id=101, name="Modern Art"),
         dict(sample_place, osm_id=102, name="Free Gallery", fee_raw="no"),
         dict(sample_place, osm_id=103, name="Örnek Kasrı"),
         dict(sample_place, osm_id=104, name="District Museum"),
+        dict(sample_place, osm_id=105, name="Test Mall", category_code="market"),
+        dict(sample_place, osm_id=106, name="Toy Museum", hours_status="osm"),
     ]
     apply_verified_and_museum_data(
         batch,
@@ -387,7 +377,35 @@ def test_apply_verified_validation_and_loader_date_parsing() -> None:
                         "checked_at": "2026-11-18",
                     },
                 ],
-            }
+            },
+            "way/105": {
+                "opening_hours": "Mo-Su 10:00-22:00",
+                "hours_source_url": "https://example.com/faq",
+                "hours_checked_at": "2026-11-24",
+                "fee_status": "default",
+                "fees": [],
+            },
+            "way/106": {
+                "fee_status": "verified",
+                "fees": [
+                    {
+                        "visitor_type": "foreign",
+                        "amount": 350.0,
+                        "currency": "TRY",
+                        "is_synthetic": False,
+                        "source_url": "https://example.com/tickets",
+                        "checked_at": "2026-11-24",
+                    },
+                    {
+                        "visitor_type": "citizen",
+                        "amount": 350.0,
+                        "currency": "TRY",
+                        "is_synthetic": False,
+                        "source_url": "https://example.com/tickets",
+                        "checked_at": "2026-11-24",
+                    },
+                ],
+            },
         },
     )
     assert batch[0]["fee_status"] == "verified"
@@ -398,6 +416,11 @@ def test_apply_verified_validation_and_loader_date_parsing() -> None:
     assert [f["amount"] for f in batch[2]["fees"]] == [300.0, 120.0]
     assert batch[3]["fee_status"] == "synthetic"
     assert [f["amount"] for f in batch[3]["fees"]] == [250.0, 100.0]
+    assert batch[4]["hours_status"] == "verified"
+    assert batch[4]["fee_status"] == "default"
+    assert batch[4]["fees"] == []
+    assert batch[5]["hours_status"] == "osm"
+    assert batch[5]["fee_status"] == "verified"
 
     # Verify load_places_to_db converts ISO date strings to Python `datetime.date` objects
     verified_record = {

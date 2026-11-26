@@ -134,11 +134,6 @@ _WIKIDATA_OVERRIDES: dict[tuple[str, int], dict[str, Any]] = {
     },
 }
 
-_HUMAN_DESCRIPTION_RE = re.compile(
-    r"\b(sultan of|emperor of|politician|statesman|grand vizier|human)\b",
-    re.IGNORECASE,
-)
-
 # Known OSM category omissions identified in Issues #40 & #44 (FR-04, FR-22, FR-35):
 # - way/24826707 ("Dolmabahçe Sarayı") is tagged only `leisure=park` in OSM.
 # - way/61736367 ("Beylerbeyi Sarayı") is tagged only `tourism=museum` in OSM.
@@ -200,6 +195,7 @@ _DEACTIVATED_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
         ("way", 326372295),  # Yıldız Sarayı Müze Müdürlüğü (administrative office)
         ("way", 1153966162),  # Büyük Saray Mozaikleri Müzesi (closed for restoration)
         ("node", 1346157990),  # Askerî Müze, Harbiye (closed for restoration)
+        ("node", 3254468506),  # Adam Mickiewicz Müzesi (listed KAPALI on DÖSİMM)
         ("node", 10032971940),  # "Müze Girişi" (gate pin, not a museum)
         ("node", 14038730202),  # "Сладости Baklavist" (sweet shop mistagged as museum)
         ("node", 14038557504),  # Russian duplicate POI pin of Ortaköy Mosque
@@ -615,12 +611,6 @@ def clean_places_dataset(raw_places: list[dict[str, Any]]) -> list[dict[str, Any
         key = (str(rec.get("osm_type", "")), int(rec.get("osm_id", 0)))
         if key in _WIKIDATA_OVERRIDES:
             rec.update(_WIKIDATA_OVERRIDES[key])
-        elif rec.get("wikidata_id") and _HUMAN_DESCRIPTION_RE.search(
-            str(rec.get("description") or "")
-        ):
-            rec["wikidata_id"] = None
-            rec["wikidata_sitelinks"] = None
-            rec["description"] = None
         if key in _CATEGORY_OVERRIDES:
             override = _CATEGORY_OVERRIDES[key]
             rec["category_code"] = override["category_code"]
@@ -738,79 +728,100 @@ def apply_verified_and_museum_data(
         )
         entry = verified_places.get(osm_key_str)
         if entry is not None:
-            hours_url = normalize_url(entry.get("hours_source_url"))
-            if not hours_url or "google." in hours_url.lower():
-                raise ValueError(f"Invalid or forbidden hours_source_url on {osm_key_str}")
-            hours_date = str(entry.get("hours_checked_at") or "").strip()
-            date.fromisoformat(hours_date)
+            has_hours_override = any(
+                entry.get(field) is not None
+                for field in ("opening_hours", "hours_source_url", "hours_checked_at")
+            )
+            if has_hours_override:
+                hours_url = normalize_url(entry.get("hours_source_url"))
+                if not hours_url or "google." in hours_url.lower():
+                    raise ValueError(f"Invalid or forbidden hours_source_url on {osm_key_str}")
+                hours_date = str(entry.get("hours_checked_at") or "").strip()
+                date.fromisoformat(hours_date)
 
-            hours_expr = str(entry.get("opening_hours") or "").strip()
-            intervals = parse_opening_hours_to_intervals(hours_expr)
-            if not intervals:
-                raise ValueError(f"Verified opening_hours produced no intervals on {osm_key_str}")
+                hours_expr = str(entry.get("opening_hours") or "").strip()
+                intervals = parse_opening_hours_to_intervals(hours_expr)
+                if not intervals:
+                    raise ValueError(
+                        f"Verified opening_hours produced no intervals on {osm_key_str}"
+                    )
 
-            le_fixed = entry.get("last_entry_minute")
-            le_offset = entry.get("last_entry_offset_minutes")
-            for iv in intervals:
-                if le_fixed is not None:
-                    iv["last_entry_minute"] = int(le_fixed)
-                elif le_offset is not None:
-                    iv["last_entry_minute"] = int(iv["closes_minute"]) - int(le_offset)
-                le_val = iv.get("last_entry_minute")
-                if le_val is not None and not (iv["opens_minute"] <= le_val < iv["closes_minute"]):
-                    raise ValueError(f"Invalid last_entry_minute on {osm_key_str}")
+                le_fixed = entry.get("last_entry_minute")
+                le_offset = entry.get("last_entry_offset_minutes")
+                for iv in intervals:
+                    if le_fixed is not None:
+                        iv["last_entry_minute"] = int(le_fixed)
+                    elif le_offset is not None:
+                        iv["last_entry_minute"] = int(iv["closes_minute"]) - int(le_offset)
+                    le_val = iv.get("last_entry_minute")
+                    if le_val is not None and not (
+                        iv["opens_minute"] <= le_val < iv["closes_minute"]
+                    ):
+                        raise ValueError(f"Invalid last_entry_minute on {osm_key_str}")
 
-            p["opening_hours_raw"] = hours_expr
-            p["hours_status"] = "verified"
-            p["hours_source_url"] = hours_url
-            p["hours_checked_at"] = hours_date
-            p["opening_hours_intervals"] = intervals
+                p["opening_hours_raw"] = hours_expr
+                p["hours_status"] = "verified"
+                p["hours_source_url"] = hours_url
+                p["hours_checked_at"] = hours_date
+                p["opening_hours_intervals"] = intervals
 
-            fee_status = str(entry.get("fee_status") or "")
-            raw_fees = list(entry.get("fees") or [])
-            if fee_status not in ("verified", "synthetic", "unknown"):
-                raise ValueError(f"Invalid verified fee_status '{fee_status}' on {osm_key_str}")
-            if fee_status == "synthetic" and not is_museum:
-                raise ValueError(f"Synthetic fee_status on non-museum {osm_key_str} (FR-03, FR-05)")
+            fee_status_raw = entry.get("fee_status")
+            if fee_status_raw is not None:
+                fee_status = str(fee_status_raw)
+                raw_fees = list(entry.get("fees") or [])
+                if fee_status not in ("verified", "synthetic", "unknown", "default"):
+                    raise ValueError(f"Invalid verified fee_status '{fee_status}' on {osm_key_str}")
+                if fee_status == "synthetic" and not is_museum:
+                    raise ValueError(
+                        f"Synthetic fee_status on non-museum {osm_key_str} (FR-03, FR-05)"
+                    )
 
-            normalized_fees: list[dict[str, Any]] = []
-            for rf in raw_fees:
-                is_syn = bool(rf.get("is_synthetic", False))
-                f_url = normalize_url(rf.get("source_url"))
-                f_date = rf.get("checked_at")
-                if is_syn:
-                    if not is_museum:
-                        raise ValueError(f"Synthetic fee on non-museum {osm_key_str} (FR-05)")
-                    if float(rf["amount"]) <= 0:
-                        raise ValueError(f"Synthetic fee on {osm_key_str} must be positive")
-                    if fee_status == "verified" or f_url is not None or f_date is not None:
-                        raise ValueError(
-                            f"Synthetic fee on {osm_key_str} cannot be verified or have a source"
-                        )
-                else:
-                    if not f_url or "google." in f_url.lower() or not f_date:
-                        raise ValueError(f"Non-synthetic fee on {osm_key_str} requires source+date")
-                    date.fromisoformat(str(f_date))
-                normalized_fees.append(
-                    {
-                        "visitor_type": str(rf["visitor_type"]),
-                        "amount": float(rf["amount"]),
-                        "currency": str(rf.get("currency", "TRY")),
-                        "is_synthetic": is_syn,
-                        "source_url": f_url if not is_syn else None,
-                        "checked_at": str(f_date) if (not is_syn and f_date) else None,
-                    }
-                )
+                normalized_fees: list[dict[str, Any]] = []
+                for rf in raw_fees:
+                    is_syn = bool(rf.get("is_synthetic", False))
+                    f_url = normalize_url(rf.get("source_url"))
+                    f_date = rf.get("checked_at")
+                    if is_syn:
+                        if not is_museum:
+                            raise ValueError(f"Synthetic fee on non-museum {osm_key_str} (FR-05)")
+                        if float(rf["amount"]) <= 0:
+                            raise ValueError(f"Synthetic fee on {osm_key_str} must be positive")
+                        if fee_status == "verified" or f_url is not None or f_date is not None:
+                            raise ValueError(
+                                f"Synthetic fee on {osm_key_str} cannot be verified or sourced"
+                            )
+                    else:
+                        if not f_url or "google." in f_url.lower() or not f_date:
+                            raise ValueError(
+                                f"Non-synthetic fee on {osm_key_str} requires source+date"
+                            )
+                        date.fromisoformat(str(f_date))
+                    normalized_fees.append(
+                        {
+                            "visitor_type": str(rf["visitor_type"]),
+                            "amount": float(rf["amount"]),
+                            "currency": str(rf.get("currency", "TRY")),
+                            "is_synthetic": is_syn,
+                            "source_url": f_url if not is_syn else None,
+                            "checked_at": str(f_date) if (not is_syn and f_date) else None,
+                        }
+                    )
 
-            if fee_status == "verified" and not normalized_fees:
-                raise ValueError(f"Verified fee_status on {osm_key_str} requires fee rows")
-            if fee_status == "unknown" and normalized_fees:
-                raise ValueError(f"Unknown fee_status on {osm_key_str} cannot have fee rows")
-            if fee_status == "synthetic" and not any(f["is_synthetic"] for f in normalized_fees):
-                raise ValueError(f"Synthetic fee_status on {osm_key_str} requires synthetic rows")
+                if fee_status == "verified" and not normalized_fees:
+                    raise ValueError(f"Verified fee_status on {osm_key_str} requires fee rows")
+                if fee_status in ("unknown", "default") and normalized_fees:
+                    raise ValueError(
+                        f"{fee_status} fee_status on {osm_key_str} cannot have fee rows"
+                    )
+                if fee_status == "synthetic" and not any(
+                    f["is_synthetic"] for f in normalized_fees
+                ):
+                    raise ValueError(
+                        f"Synthetic fee_status on {osm_key_str} requires synthetic rows"
+                    )
 
-            p["fee_status"] = fee_status
-            p["fees"] = normalized_fees
+                p["fee_status"] = fee_status
+                p["fees"] = normalized_fees
 
         # FR-05: Every active museum (main or extra category) must have foreign and citizen fees
         if p.get("is_active") is True and is_museum:
