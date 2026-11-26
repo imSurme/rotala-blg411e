@@ -652,3 +652,47 @@ def test_without_an_accommodation_the_day_does_not_start_with_lunch() -> None:
     assert route is not None
     assert route.days[0].stops[0].kind == "visit"
     assert codes(warnings) == [(MEAL_OUTSIDE_WINDOW, 1, 2)]
+
+
+def test_an_accommodation_zero_minutes_away_still_allows_lunch_before_the_first_visit() -> None:
+    """A 0-minute leg is a leg from the accommodation, not "no accommodation" (review of #46)."""
+    travel = TravelTimes(
+        walking={}, driving={}, walking_from_start={1: walk(0)}, driving_from_start={1: drive(0)}
+    )
+    route, warnings = build_timeline(
+        [[1]],
+        start_date=SATURDAY,
+        visit_minutes={1: 60},
+        travel=travel,
+        hours={1: museum(900, 1080)},
+        plan=PLAN,
+    )
+
+    assert route is not None
+    assert [(s.kind, s.label, s.arrival_minute) for s in route.days[0].stops] == [
+        ("meal", "Lunch", 720),
+        ("visit", None, 900),
+        ("meal", "Dinner", 1080),
+    ]
+    assert warnings == []
+
+
+def test_lunch_and_dinner_can_both_be_at_the_accommodation_before_an_evening_visit() -> None:
+    """A place open 20:00-23:00: both meals come before the visit (review of #46)."""
+    start = {"walking_from_start": {1: walk(10)}, "driving_from_start": {1: drive(4)}}
+    route, warnings = build_timeline(
+        [[1]],
+        start_date=SATURDAY,
+        visit_minutes={1: 90},
+        travel=TravelTimes(walking={}, driving={}, **start),
+        hours={1: museum(1200, 1380)},
+        plan=PLAN,
+    )
+
+    assert route is not None
+    assert [(s.kind, s.label, s.arrival_minute) for s in route.days[0].stops] == [
+        ("meal", "Lunch", 720),
+        ("meal", "Dinner", 1080),
+        ("visit", None, 1200),
+    ]
+    assert warnings == []

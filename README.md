@@ -27,12 +27,16 @@ Rules for AI coding agents: [AGENTS.md](AGENTS.md).
 
 A shared deployment of `main` for the team, the TA and test participants (WBS-10.4, #47), on
 free tiers only: the API on Render, the database on Neon (PostgreSQL 17 with PostGIS), both in
-Frankfurt. The URL follows with the first deploy.
+Frankfurt. The API is at <https://rotala-api.onrender.com>: interactive docs at `/docs`, health
+checks at `/health` and `/health/ready`. Open the [staging trip planner](https://rotala-web.onrender.com) in a browser.
 
 - Render deploys a commit of `main` only after its CI checks pass. The services are defined in
   [render.yaml](render.yaml); secrets are set in Render, never in the repository.
 - The API sleeps after 15 minutes without requests; the first request then takes about a minute.
 - Staging is for testing: use test accounts with made-up e-mail addresses, never real personal
   data, until the registration page shows the privacy notice (NFR-16).
+- Login throttling counts the client address from the `CF-Connecting-IP` header
+  (`CLIENT_IP_HEADER`, Q-50). Ten failed logins for one account from the same client IP within
+  15 minutes block further attempts for that account from that IP for 15 minutes (NFR-11).
 - Render's free plan has one member, so ask Celil (configuration and release manager) for logs,
-  settings and deploys; the whole team can see the Neon project.
+  settings, deploys and the test administrator; the whole team can see the Neon project.

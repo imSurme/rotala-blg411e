@@ -11,12 +11,13 @@ route twice never adds meals (FR-37).
   lower limit the traveler set by an edit), otherwise drive. A straight-line leg is flagged
   `TRAVEL_ESTIMATED` (FR-32).
 - **Meal breaks (FR-37):** 60 minutes each, costing the budget level's estimate. Lunch goes after
-  one of the day's visits and starts at 12:00 at the earliest, dinner likewise from 18:00; every
-  such place is tried and the best day kept (`_build_day`): it fits, then the fewest closed
-  visits, then the fewest meals outside their windows, then the earliest end. A meal break has
-  no place, so the leg after it starts at the last visit (BR-04). A meal that can only start
-  after the latest start of its window (14:00 / 20:00) gets `MEAL_OUTSIDE_WINDOW`; reordering or
-  repairing such a day is WBS-5.3's job.
+  one of the day's visits, or before the first one at the accommodation when there is one, and
+  starts at 12:00 at the earliest, dinner likewise from 18:00; every such place is tried and the
+  best day kept (`_build_day`): it fits, then the fewest closed visits, then the fewest meals
+  outside their windows, then the earliest end. A meal break has no place, so the leg after it
+  starts at the last visit (BR-04). A meal that can only start after the latest start of its
+  window (14:00 / 20:00) gets `MEAL_OUTSIDE_WINDOW`; reordering or repairing such a day is
+  WBS-5.3's job.
 
 A day that ends after 48:00 (`MAX_MINUTE`) gives no route and `DAY_DOES_NOT_FIT` (FR-36,
 FR-39). The day window's end and the daily load are checked in WBS-5.2d.
