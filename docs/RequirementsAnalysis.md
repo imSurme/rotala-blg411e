@@ -91,8 +91,8 @@ Columns as in the template. Verification: test type or @SC tag. Rationale and so
 | FR-60 | T-09 (WBS-9.1, WBS-9.2) | D-02, D-05 | The system **shall** list the traveler's saved routes, most recently changed first (title, start date, number of days, last-change date) and drafts separately, noting that drafts are deleted after 7 days without changes; an opened route **shall** show its stored stops, costs, explanations and warnings and flag places no longer active. | Must | `@SC-04`, `@SC-07` |
 | FR-63 | T-06, T-07, T-09 (WBS-9.1) | D-02 | A change based on an older route version **shall** be rejected (HTTP 409), leaving the route unchanged and asking the traveler to reload. | Must | `@SC-04` |
 | FR-64 | T-09 (WBS-9.1) | D-02 | Every route generation by any traveler **shall** delete drafts unchanged for 7 days (BR-07), except one being changed at that moment; saved routes **shall never** be deleted automatically. | Must | `@SC-04` |
-| FR-65 | T-02 (WBS-2.2), T-01 | D-02 | The system **should** let administrators deactivate and reactivate a place through the API only and list the places administrators deactivated; deactivated places **shall not** be candidates or search results, and data loads **shall** keep an administrator's deactivation until an administrator reactivates the place. | Should | `@SC-07` |
-| FR-66 | T-02 (WBS-2.2), T-11 | D-02 | The system **may** show administrators, per day, the number of LLM requests by provider and outcome and their token totals. | Could | Integration test |
+| FR-65 | T-02 (WBS-2.2), T-01 | D-02 | Administrators **should** deactivate and reactivate places through the API only and list those they deactivated; deactivated places **shall not** be candidates or search results, and data loads **shall** keep an administrator's deactivation until an administrator reverses it. | Should | `@SC-07` |
+| FR-66 | T-02 (WBS-2.2), T-11 | D-02 | Administrators **may** see the daily number of LLM requests and their token totals by provider and outcome. | Could | Integration test |
 | FR-67 | T-12 (WBS-12.1) | D-09 | A traveler **may** write one review per place (rating 1–5, optional text up to 1,000 characters) and change or delete only their own; anyone **may** read a place's reviews and average rating ("No reviews yet" if none); writing without a login **shall** get HTTP 401. | Could | `@SC-10` |
 | FR-68 | T-12 (WBS-12.1) | D-09 | The system **may** use a place's average rating when ranking candidates but **shall never** put review text into an LLM prompt. | Could | Unit test |
 | FR-70 | T-14 (WBS-14.1) | D-09 | For routes with two or more card-covered museums, the validation layer **may** compare visitor-type single tickets against the card price, apply the cheaper option in the budget check, and pass the numbers to the LLM only to word the explanation. | Could | `@SC-09` |
@@ -103,7 +103,7 @@ Columns as in the template. Verification: test type or @SC tag. Rationale and so
 
 - **BR-06 Persistent edits.** Budget, category weights, walking limit, number of days, required and removed places are stored with the route for every regeneration; adding a removed place makes it required again, removing a required one makes it removed, and the latest edit wins.
 - **BR-07 Drafts.** A generated route is a draft until saved; a draft unchanged for 7 days is deleted at the next generation by any traveler.
-- **BR-08 Roles.** Registration creates only travelers; administrators are created by the setup command from an e-mail address and password in environment variables and removed with the same command, never through the app.
+- **BR-08 Roles.** Registration creates only travelers. Only the setup command creates administrators, from an e-mail address and password in environment variables, and removes them; the app never does.
 - **BR-09 Text.** At most 200 characters for names, titles and labels, 1,000 for descriptions and stored explanations, 200 for LLM explanations and 254 for e-mail addresses; required names, titles and explanations are never empty, and empty optional text is stored as null.
 - **BR-10 Versions.** Every route change increases its version, and each change request carries the version it was based on (FR-63).
 
@@ -149,7 +149,7 @@ Elena moves the Spice Bazaar above the Archaeology Museums; Rotala keeps her ord
 **Persona:** P-01 — Elena Rostova  
 **Related requirements:** FR-11 to FR-15, FR-17, FR-59 to FR-64
 
-Elena saves her draft as "Cultural Istanbul", opens it on her phone with its stored stops and costs, and logs in again when her session expires. A change from an outdated laptop tab is refused with a request to reload. Any traveler's next generation deletes drafts unchanged for a week; her saved route stays until she deletes it or her account, and nobody else can open it.
+Elena saves her draft as "Cultural Istanbul", opens its stored stops and costs on her phone and logs in again when her session expires. A change from an outdated laptop tab is refused with a request to reload. Only she can open the saved route, and it survives the draft cleanup of any traveler's generation until she deletes it or her account.
 
 **SC-06 — Zeynep refreshes and verifies the place data**  
 **Persona:** P-03 — Zeynep Arslan  
@@ -161,7 +161,7 @@ Zeynep runs the collector; when markets time out, the loader skips deactivating 
 **Persona:** P-03 — Zeynep Arslan  
 **Related requirements:** FR-06, FR-16, FR-60, FR-65, FR-66
 
-A museum closes for restoration, so Zeynep, also an administrator, deactivates it through the API: new routes and the place search skip it, Elena's saved route flags it, and the next data load keeps it inactive. She checks yesterday's LLM usage against the free quota; when Caner, a traveler, tries to deactivate a place, Rotala refuses.
+When a museum closes for restoration, the administrator Zeynep deactivates it through the API: new routes and the place search skip it, Elena's saved route flags it, and the next data load keeps it inactive. She checks yesterday's LLM usage against the free quota; Rotala refuses the traveler Caner's deactivation attempt.
 
 **SC-09 — A museum card for Elena (optional, T-14)**  
 **Persona:** P-01 — Elena Rostova  
@@ -188,7 +188,7 @@ Caner gives the Pierre Loti viewpoint five stars and a comment; Elena reads the 
 | – | – | WBS-2.1 | No user story: internal schema and migrations. | FR-01 to FR-06, FR-27, FR-63, NFR-27, NFR-28 |
 | US-05 | SC-01, SC-04 | WBS-2.2 | As a traveler, I want to register and log in so that only I can see and change my routes. | FR-08 to FR-12, FR-14, FR-15, FR-17 |
 | US-06 | SC-07 | WBS-2.2 | As an administrator, I want to deactivate a closed place and see the daily LLM usage, so that routes avoid it and we stay within the free quotas. | FR-16, FR-65, FR-66 |
-| US-08 | SC-05 | WBS-3.1 | As a traveler, I want a clear message for each wrong field of my trip request, so that I can fix it before anything is generated. | FR-18, FR-19 |
+| US-08 | SC-05 | WBS-3.1 | As a traveler, I want a clear error for each invalid field of my trip request, so that I can correct it before generation. | FR-18, FR-19 |
 | US-10 | SC-01, SC-02 | WBS-4.2 | As a traveler, I want active places matching my interests near my accommodation while honouring required and removed stops, so each day is compact. | FR-22, FR-23 |
 | US-19 | SC-03 | WBS-7.1 | As a traveler, I want my manual changes kept as I made them, with warnings only, so that I control my day. | FR-43, FR-53, FR-63 |
 | US-23 | SC-04, SC-07 | WBS-9.1 | As a traveler, I want my plans saved to my account, so that I can open them on any device. | FR-59, FR-60, FR-63, FR-64 |
@@ -571,7 +571,7 @@ places.deactivated_by_admin_at comes with #60 (migration 0004), which must be on
 
 ![General data model in Bachman notation](images/er/data-model.png)
 
-The data model shows the eleven tables of `DatabaseSchema.md` (v1.4) in the course's **Bachman notation** (Week 5, slides 9–11): rectangles are entities, diamonds relationships and ellipses primary keys (underlined). At each end of a relationship, the mark next to the entity is its cardinality (a bar for one, a crow's foot for many) and the outer mark its optionality (a bar for mandatory, a circle for optional). `DatabaseSchema.md` remains the data dictionary with every column.
+The diagram uses **Bachman notation**. Primary keys are `id`, except `categories` (`code`), the two link tables (both foreign keys) and `travel_times` (origin, destination and mode); `DatabaseSchema.md` (v1.4) is the data dictionary.
 
 | Entity | Purpose | Significant attributes (FK = foreign key) |
 |---|---|---|
@@ -587,7 +587,7 @@ The data model shows the eleven tables of `DatabaseSchema.md` (v1.4) in the cour
 | `travel_times` | Cached routing-service results | `origin_place_id`, `destination_place_id` (both FK), `mode`, `duration_seconds`, `source` |
 | `llm_calls` | One row per LLM request | `route_id` (FK), `purpose`, `provider`, `outcome`, token counts |
 
-Every place has exactly one main category, and a category classifies zero or more places; extra categories and route interests are many-to-many links with composite keys. A place has zero or more opening intervals, fees and cached travel times, as origin and as destination; a place without its own hours or fee gets its category's default, marked `default`, or is marked `unknown`, never treated as closed or free (FR-04). A user owns zero or more routes, which are deleted with the account (FR-17). A route consists of zero or more stops; a stop visits at most one place, none for a meal break. An LLM call belongs to at most one route, none when generation failed or the route was deleted, and stores no prompt or answer (FR-28). The database also enforces these rules: `role` is `traveler` or `admin`, a saved route needs a title, `version` grows with every change so that an edit on an older version gets 409 (FR-63), a deactivated place stays referenced by existing routes, and `deactivated_by_admin_at` is set only on an inactive place (FR-65).
+Every place has exactly one main category, and a category classifies zero or more places; extra categories and route interests are many-to-many links with composite keys (a place has zero or more extra categories, a route one or more interests). Opening intervals and fees belong to exactly one place, cached travel times to two (origin and destination); a place has zero or more of each, and missing hours and fees take its main category's defaults (FR-04). A user owns zero or more routes, each with exactly one owner and deleted with the account (FR-17). A route has zero or more stops, each in exactly one route; a stop visits at most one place (none for a meal break), and a place is in zero or more stops. An LLM call belongs to at most one route, none when generation failed or the route was deleted, and stores no prompt or answer (FR-28). The database also enforces these rules: `role` is `traveler` or `admin`, a saved route needs a title, a deactivated place stays referenced by existing routes, and `deactivated_by_admin_at` is set only on an inactive place (FR-65). Each route change increments `version`, and a stale edit gets 409 from the API (FR-63).
 
 ### 5.2 Important Data Considerations
 
@@ -596,14 +596,14 @@ Every place has exactly one main category, and a category classifies zero or mor
 | Interface or data exchange | Format or mechanism | Reason for choice | Validation or compatibility constraints |
 |---|---|---|---|
 | Browser ↔ API | REST/JSON over HTTPS; OpenAPI from the Pydantic models; JWT bearer token | One contract for frontend and tests; stateless sessions | 422 names the invalid field (FR-10, FR-19); 60-minute tokens (FR-11); stale `version` gets 409 (FR-63) |
-| API ↔ LLM (EI-01, EI-02) | LiteLLM: Gemini, Groq as fallback; JSON parsed into Pydantic models | One client with fallback (FR-26) | Candidate IDs only, 1–13 visits a day, two retries (FR-25); no account data or accommodation (NFR-15) |
-| API ↔ OpenRouteService (EI-03) | Matrix API v2; cached in `travel_times` | 500 free requests a day | Cached pairs not requested again (FR-31); failures give marked straight-line estimates (FR-32, NFR-04) |
+| API ↔ LLM (EI-01, EI-02) | LiteLLM: Gemini, Groq as fallback; JSON parsed into Pydantic models | One client with fallback (FR-26) | Candidate IDs only, 1–13 visits a day, at most two retries (FR-25); no account data or accommodation (NFR-15) |
+| API ↔ OpenRouteService (EI-03) | Matrix API v2; cached in `travel_times` | 500 free requests a day | Returned times reused per pair, direction and mode, straight-line estimates asked again (FR-31); failures give marked straight-line estimates (FR-32, NFR-04) |
 | Place data (EI-04, EI-05) | Overpass and Wikidata JSON, `verified_places.json`; idempotent loader | Repeatable loads from versioned files | Coverage report, Istanbul boundary, unique Wikidata IDs, sourced verified data (FR-01, FR-03, FR-06) |
 | Google Places (EI-06) | On-demand lookups for the maintainer's check (FR-07) | Project policy, stricter than Google's terms | Nothing stored or shown to travelers (NFR-30) |
 | Map tiles (EI-07) | OpenStreetMap tiles via Leaflet | Open data | Attribution, no prefetching, configurable address (FR-57, NFR-29) |
 | Data types | `geography(Point, 4326)` in the database, `lat`/`lon` in JSON; GeoJSON boundary; amounts as decimal strings (`"12.50"`); `YYYY-MM-DD` dates | Exact values end to end | Two-decimal lira, Istanbul time (NFR-28) |
 
-A Pydantic model checks every value where it crosses an interface, so the frontend, route engine and LLM layer share one contract and invalid or invented data stops there.
+The frontend, route engine and LLM layer share data contracts; an LLM answer that breaks them or names a place outside the candidates is rejected (FR-25).
 
 ### 5.3 Data Flow Diagrams
 
@@ -611,7 +611,7 @@ A Pydantic model checks every value where it crosses an interface, so the fronte
 in the text. Explain every external entity, process, data store and named flow. Each Level 2 diagram
 balances with its parent. Level 1 process and store names are fixed by Tue 24 Nov. -->
 
-The diagrams use the **Gane & Sarson** notation of the course: double squares are external entities (the actors of §3.1), rounded rectangles numbered processes, open-ended rectangles data stores, and arrows data flows. A label with several flows starts each with a bullet; a store drawn twice has an extra line next to its ID.
+The diagrams use **Gane & Sarson** notation. Bullets separate flows that share an arrow, and an extra line next to a store's ID marks a store drawn twice.
 
 #### 5.3.1 Level 0
 
@@ -619,7 +619,7 @@ The diagrams use the **Gane & Sarson** notation of the course: double squares ar
 
 ![DFD Level 0](images/dfd/level-0.png)
 
-Level 0 shows Rotala as one process with the nine actors of §3.1 as external entities (the optional UT-10 is not drawn). Its flows are those that cross the system boundary on Level 1, where grouped flows are defined.
+Level 0 shows Rotala as one process with the nine actors of §3.1 (the optional UT-10 is not drawn). Guests trade credentials for a token or an error; travelers send trip, edit, route and account-deletion requests and get notices, edit replies and route views; the administrator exchanges admin requests and replies; the data maintainer sends collection commands, verified top-100 hours and fees and verification requests, and gets load summaries and discrepancy lists. The LLM provider answers route, edit and correction prompts with itineraries, parsed changes and corrected itineraries; the routing service, tile server, place data sources and Google Places supply travel times, tiles, raw place data, and live hours and business status. Level 1 has the same boundary flows and defines the grouped ones.
 
 #### 5.3.2 Level 1
 
@@ -629,9 +629,9 @@ its parent process and starts from images/dfd/level-2-template.drawio. -->
 
 ![DFD Level 1](images/dfd/level-1.png)
 
-Level 1 has seven processes: 1.0 loads and verifies places (UC-09, UC-10), 2.0 plans a draft route (UC-03), 3.0 applies text and manual edits (UC-05, UC-06), 4.0 validates and repairs the routes of both (UC-08), 5.0 shows, saves and lists the routes in D2 (UC-04, UC-07), 6.0 handles accounts (UC-01, UC-02), and 7.0 administers places and LLM usage (UC-11). After a manual edit 4.0 only reports warnings (FR-53); otherwise it repairs the route, with at most two LLM corrections (FR-39).
+Level 1 has seven processes: 1.0 loads and verifies places (UC-09, UC-10), 2.0 plans a draft route (UC-03), 3.0 applies text and manual edits (UC-05, UC-06), 4.0 validates and repairs the routes of both (UC-08), 5.0 shows, saves and lists the routes in D2 (UC-04, UC-07), 6.0 handles accounts (UC-01, UC-02), and 7.0 administers places and LLM usage (UC-11). After a manual edit 4.0 only reports warnings (FR-53); otherwise it repairs a route that fails its checks, with at most two LLM corrections (FR-39).
 
-D1 to D5 hold the eleven tables of §5.1 (D1 the five place tables; D2 `routes`, `route_interests` and `route_stops`). Grouped flows: *credentials* are registration or login details; an *edit request* is a text edit, manual change or place search, sent with the route's version, and an *edit reply* is a clarification question, place matches, a change summary or a conflict or limit notice; a *route request* opens, lists, saves, renames or deletes routes; an *admin request* searches places, lists deactivated ones, changes a status or asks for LLM usage. A *planning notice* is a field error, the daily limit or too few places; an *edited itinerary* carries its edit kind. Prompts carry only database candidates and trip values (NFR-15); LLM call records hold no prompt or answer (FR-28). Traveler requests read only the traveler's own routes and are checked against D3 (FR-14 to FR-17); these reads are not drawn.
+D1 to D5 hold the eleven tables of §5.1 (D1 the five place tables; D2 `routes`, `route_interests` and `route_stops`; D3 `users`; D4 `travel_times`; D5 `llm_calls`). Grouped flows: *credentials* are registration or login details; an *edit request* is a versioned text edit, manual change or place search, answered by an *edit reply*: a clarification question, place matches, a change summary or a conflict or limit notice; a *route request* opens, lists, saves, renames or deletes routes; an *admin request* searches places, lists deactivated ones, changes a status or asks for LLM usage. A *planning notice* is a field error, the daily limit or too few places; an *edited itinerary* carries its edit kind. Route prompts carry only candidates and trip values, edit prompts the traveler's text with e-mail addresses and phone numbers masked, and none the e-mail address, account identity or accommodation (NFR-15). Checks against D3 that keep each traveler to their own routes (FR-14 to FR-17) are not drawn.
 
 #### 5.3.3 Level 2
 
