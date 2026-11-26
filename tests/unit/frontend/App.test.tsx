@@ -101,4 +101,33 @@ describe('App', () => {
     await logIn(user)
     expect(await screen.findByLabelText('Budget (TL)')).toHaveValue('3000')
   })
+
+  it('opens the account page and deletes the account: the token is gone (FR-17)', async () => {
+    saveSession('stored-token', 3600, Date.now(), 'elena@example.com')
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(screen.getByRole('button', { name: 'Account' }))
+    expect(screen.getByText('elena@example.com')).toBeInTheDocument()
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
+    await user.type(screen.getByLabelText('Password'), 'correct horse battery')
+    await user.click(screen.getByRole('button', { name: 'Delete my account' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Your account and all your routes have been deleted.',
+    )
+    expect(screen.getByRole('tab', { name: 'Log in' })).toBeInTheDocument()
+    expect(localStorage.length).toBe(0)
+  })
+
+  it('goes back from the account page to the trip form', async () => {
+    saveSession('stored-token', 3600)
+    const user = userEvent.setup()
+    render(<App />)
+
+    await user.click(screen.getByRole('button', { name: 'Account' }))
+    await user.click(screen.getByRole('button', { name: 'Plan a trip' }))
+
+    expect(screen.getByLabelText('Start date')).toBeVisible()
+  })
 })

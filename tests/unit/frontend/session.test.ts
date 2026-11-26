@@ -1,7 +1,7 @@
 /** The access token in the browser (WBS-2.3). Tests FR-11 and FR-13. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { clearSession, getAccessToken, saveSession } from '@/auth/session'
+import { clearSession, getAccessToken, getSessionEmail, saveSession } from '@/auth/session'
 
 afterEach(() => {
   localStorage.clear()
@@ -14,6 +14,13 @@ describe('session', () => {
 
     expect(getAccessToken(1_000_000 + 3_599_000)).toBe('the-token')
     expect(getAccessToken(1_000_000 + 3_600_000)).toBeNull()
+  })
+
+  it('remembers the e-mail address of the login for the account page', () => {
+    saveSession('the-token', 3600, 0, 'elena@example.com')
+
+    expect(getSessionEmail(0)).toBe('elena@example.com')
+    expect(getSessionEmail(3_600_000)).toBeNull()
   })
 
   it('is shared by the tabs of the browser', () => {

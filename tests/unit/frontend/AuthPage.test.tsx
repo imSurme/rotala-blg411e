@@ -38,7 +38,7 @@ describe('AuthPage', () => {
       'elena@example.com',
       'correct horse battery',
     )
-    expect(onAuthenticated).toHaveBeenCalledExactlyOnceWith('t', 3600)
+    expect(onAuthenticated).toHaveBeenCalledExactlyOnceWith('t', 3600, 'elena@example.com')
   })
 
   it('allows pasting the password (NFR-08)', async () => {
@@ -66,7 +66,7 @@ describe('AuthPage', () => {
     await user.click(screen.getByRole('button', { name: 'Create account' }))
 
     expect(submit).toHaveBeenCalledWith('register', 'elena@example.com', 'correct horse battery')
-    expect(onAuthenticated).toHaveBeenCalledWith('t', 3600)
+    expect(onAuthenticated).toHaveBeenCalledWith('t', 3600, 'elena@example.com')
   })
 
   it('shows one message for a wrong address or password and keeps the address (FR-12)', async () => {
