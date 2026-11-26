@@ -38,6 +38,7 @@ answers applied (Q-29, Q-33, Q-34/Q-48 through CR-01 if approved, Q-37, later an
 |---|---|---|---|---|---|
 | 1.0 | 2026-11-29 | Group enAI | §1–§3 | Updated | Requirements Specification v1.0 condensed to the word limit; rationale, sources and full verification stay in `RequirementsSpec.md` |
 | 1.0 | 2026-11-29 | Group enAI | §2.1, §3.2, §3.4 | Updated | CR-01 (#61): FR-06, FR-65, SC-07, UC-09, UC-11; answered Q-29 (English UI only) and Q-33 (museum card) |
+| 1.0 | 2026-11-29 | Group enAI | §2.1, §2.2 | Updated | Answered questions since v1.0: Q-52 (NFR-11 covers account deletion), Q-53 (BR-03, FR-42), Q-59 (BR-01, FR-35), Q-60 to Q-64 (BR-12: 15 s for parsing an edit; BR-13: edit cases) |
 | 1.0 | 2026-11-29 | Group enAI | §4, §5 | Added | User Interface Model (UI-01–UI-08) and Flow Diagrams (ER model, data exchanges, DFD Levels 0–2) |
 
 ---
@@ -88,6 +89,12 @@ Columns as in the template. Verification: test type or @SC tag. Rationale and so
 | FR-21 | T-03, T-04 (WBS-3.2) | D-05 | While a route is generated, the system **should** show that it is working and prevent the same request from being sent twice. | Should | E2E with a delayed mock |
 | FR-22 | T-04 (WBS-4.2) | D-01, D-03 | The system **shall** select 30–60 active interest-matched places (all <30) by popularity/proximity, omitting Adalar on mainland trips unless required (FR-23) or island-based; under days aborts. | Must | `@SC-01` |
 | FR-23 | T-04, T-06, T-07 (WBS-4.2) | D-03 | Candidates **shall** include all active required places (even outside interests or beyond 60), exclude removed places, and omit inactive required ones (FR-41). | Must | `@SC-01`, `@SC-02` |
+| FR-24 | T-04 (WBS-4.3, WBS-4.4) | D-03 | The LLM **shall** only choose and order candidates into the trip's days (1–13 visits a day, BR-04), explaining each visit in ≤ 200 characters. | Must | `@SC-01` |
+| FR-25 | T-04 (WBS-4.4) | D-03 | An LLM answer **shall** use the route format, only candidates, each once, and 1–13 visits a day; otherwise it is re-asked at most twice (BR-12). | Must | `@SC-01`, `@SC-08` |
+| FR-26 | T-04 (WBS-4.3) | D-03 | After a provider error, timeout or rate limit, the fallback **shall** be used; without a usable answer, Rotala orders candidates itself, unexplained, and says so. | Must | `@SC-08` |
+| FR-27 | T-04, T-09 (WBS-4.4) | D-02 | Every generated route **shall** be stored at once as the traveler's draft and shown. | Must | `@SC-01` |
+| FR-28 | T-04, T-11 (WBS-4.3) | D-03 | Every LLM request **shall** be recorded with purpose, provider, model, reported token counts, duration and outcome, never its prompt or answer. | Must | Unit test |
+| FR-29 | T-04 (WBS-4.4) | D-02 | Each traveler **should** get at most 5 generations and 20 text edits per Istanbul day (configurable, BR-11) and be told when they can continue. | Should | `@SC-05` |
 | FR-30 | T-05 (WBS-5.2) | D-04 | Each day **shall** start at the day window (BR-11), from any accommodation; visits follow departure plus leg, may wait, and last their visit time. | Must | Unit test |
 | FR-31 | T-05 (WBS-5.1) | D-04 | Walking and driving times **shall** come from the routing service, reused per pair, direction and mode; estimates are re-requested, accommodation legs never cached. | Must | Integration test |
 | FR-32 | T-05 (WBS-5.1) | D-04 | When the routing service fails or cannot route a pair, the system **shall** use a straight-line estimate (BR-11) and mark the leg as estimated. | Must | `@SC-01` |
@@ -101,8 +108,13 @@ Columns as in the template. Verification: test type or @SC tag. Rationale and so
 | FR-40 | T-05 (WBS-5.3) | D-04 | Unrepairable violations **shall** leave the best route (most required places, then fewest violations, then shortest travel), warned at the affected stop, day or route. | Must | `@SC-05` |
 | FR-41 | T-05 (WBS-5.3) | D-04 | An unschedulable required place (closed on every trip day, inactive) **shall** stay required, off the timeline, with a warning naming it and why. | Must | `@SC-01` |
 | FR-42 | T-05 (WBS-5.2) | D-04 | Warnings **shall** be recorded per stop, day or route for default or unknown hours; unknown, synthetic or default fees (Q-53); prayer times; estimates; closures; budget; overload; meals; inactive or unscheduled places; missing explanations. | Must | `@SC-01` |
+| FR-43 | T-05, T-06, T-07 (WBS-6.2, WBS-7.1) | D-02, D-04 | After every edit, timeline, totals and warnings **shall** be recomputed before the route is shown; staying visits keep their planned cost (BR-01). | Must | `@SC-03` |
 | FR-44 | T-06 (WBS-6.3) | D-05 | The system **shall** let a traveler type an edit request for an open route, draft or saved. | Must | `@SC-02` |
+| FR-45 | T-06 (WBS-6.1) | D-03 | Edit requests **shall** become supported changes: budget; category weight (more, less, none); walking limit per leg; 1–7 days; adding or removing a place (BR-13). | Must | `@SC-02` |
+| FR-46 | T-06 (WBS-6.1) | D-03 | Unclear or unsupported requests, or ones naming a place outside the database, **shall** leave the route unchanged and get a question or the supported changes. | Must | `@SC-02` |
+| FR-47 | T-06 (WBS-6.2) | D-02, D-03, D-04 | Parsed changes **shall** be applied and kept for regenerations; the affected days are regenerated or adjusted, then validated and repaired (FR-38–FR-43). | Must | `@SC-02` |
 | FR-48 | T-06 (WBS-6.3) | D-05 | After a text edit, the system **should** summarise what changed, e.g. "Budget set to 3,000 TL; Galata Tower removed". | Should | `@SC-02` |
+| FR-49 | T-06 (WBS-6.1) | D-03 | Edit requests **should** be accepted in Turkish as well as in English. | Should | `@SC-02` |
 | FR-50 | T-07 (WBS-7.1, WBS-7.2) | D-02, D-05 | The system **shall** let a traveler remove a visit but **shall** reject removing a day's last visit. | Must | `@SC-03` |
 | FR-51 | T-07 (WBS-7.1, WBS-7.2) | D-02, D-05 | The system **shall** let a traveler move a visit one position up or down among its day's visits; meal breaks are placed again (FR-37). | Must | `@SC-03` |
 | FR-52 | T-07 (WBS-7.1, WBS-7.2) | D-02, D-05 | Travelers **shall** search active places by name (ignoring case, Turkish letters) or category and add one not in their route to a chosen day. | Must | `@SC-03` |
@@ -136,6 +148,9 @@ Columns as in the template. Verification: test type or @SC tag. Rationale and so
 - **BR-08 Roles.** Registration creates only travelers. Only the setup command creates administrators, from an e-mail address and password in environment variables, and removes them; the app never does.
 - **BR-09 Text.** At most 200 characters for names, titles and labels, 1,000 for descriptions and stored explanations, 200 for LLM explanations and 254 for e-mail addresses; required names, titles and explanations are never empty, and empty optional text is stored as null.
 - **BR-10 Versions.** Every route change increases its version, and each change request carries the version it was based on (FR-63).
+- **BR-11 Day plan settings** (all configurable). Day window 09:00–22:00; daily load relaxed 300, normal 420, intensive 480 minutes. Lunch starts 12:00–14:00 and dinner 18:00–20:00, 60 minutes each, estimated at 350/500 TL (economy), 800/1,200 TL (mid-range) or 1,800/3,000 TL (high); transport 200, 500 or 1,000 TL a day. A leg is walked up to 20 minutes (or the traveler's lower limit), otherwise driven; straight-line estimates use 5 and 25 km/h on 1.3 × the distance. 5 generations and 20 text edits a day (FR-29).
+- **BR-12 LLM call budget.** A generation or text edit makes at most three attempts, each to the main model, then the fallback, then, for generations only, a second main model (Gemini 3.5 Flash Lite, Groq `openai/gpt-oss-120b`, Gemini 3.8 Flash). Each call times out after 10 s; repair makes at most two calls (FR-39). Rotala uses its own ordering after 25 s; parsing an edit stops after 15 s (Q-63). Every call is recorded (FR-28).
+- **BR-13 Edit cases.** One request's changes apply together or not at all (NFR-05). Contradictions, ambiguous places, missing values (Q-60), a day the trip lacks and no weight on every interest get a question; unknown places and days outside 1–7 change nothing (Q-61). Walking limits above 20 minutes, adding a place already in the route or removing one not in it are skipped and reported. "Less" moves a preferred category to the default, otherwise asks (Q-64). Fewer days drop the last days. An answer returns with its question and the original request (Q-62).
 
 ### 2.2 Non-functional Requirements
 
@@ -218,6 +233,12 @@ NFR-01 to NFR-32. Q-29 answered: English UI only, so NFR-31 loses "(Turkish TBD,
 
 <!-- SC-01 to SC-11, two or three sentences each, by the owner of the scenario's main WBS activity. -->
 
+**SC-02 — Caner trims his weekend in plain words**  
+**Persona:** P-02 — Caner Yılmaz  
+**Related requirements:** FR-23, FR-43 to FR-49
+
+Caner types "Lower the budget to 2600 TL and remove Galata Tower" into his 3,400 TL draft. Rotala replans with free stops and shows "Budget set to 2,600 TL; Galata Tower removed". "Make it cheaper" gets a question; a third day keeps the tower out.
+
 **SC-03 — Elena rearranges a day by hand**  
 **Persona:** P-01 — Elena Rostova  
 **Related requirements:** FR-43, FR-50 to FR-53, FR-58
@@ -242,6 +263,12 @@ Zeynep runs the collector; timed-out `market` skips deactivation while a complet
 
 Zeynep, an administrator, deactivates a museum closed for restoration through the API: new routes and the place search skip it, Elena's saved route flags it, and the next data load keeps it inactive. She checks yesterday's LLM usage; Rotala refuses the traveler Caner's deactivation attempt.
 
+**SC-08 — The LLM is busy while Elena plans**  
+**Persona:** P-01 — Elena Rostova  
+**Related requirements:** FR-25, FR-26, FR-28
+
+The main LLM provider rate-limits Elena's request; Rotala asks the fallback and shows her route seconds later. Had both failed, Rotala would order the candidates itself, show "Explanations are not available for this route" and record the failed calls. She never sees a technical error.
+
 **SC-09 — A museum card for Elena (optional, T-14)**  
 **Persona:** P-01 — Elena Rostova  
 **Related requirements:** FR-70
@@ -265,9 +292,13 @@ Elena's route visits five card-covered museums; validation applies the cheaper m
 | US-08 | SC-05 | WBS-3.1 | As a traveler, I want a clear error per invalid trip field, so I can correct my request before generation. | FR-18, FR-19 |
 | US-09 | SC-01, SC-05 | WBS-3.2 | As a traveler, I want one form for my dates, budget, pace, visitor type, interests and hotel, so that I can describe my trip in one place. | FR-18, FR-20, FR-21 |
 | US-10 | SC-01, SC-02 | WBS-4.2 | As a traveler, I want active interest-matched places near my hotel, honouring required and removed stops, for compact days. | FR-22, FR-23 |
+| US-11 | SC-08 | WBS-4.3 | As a traveler, I want a plan even when the AI is busy or fails, so I am never blocked. | FR-24, FR-26, FR-28 |
+| US-12 | SC-01, SC-05, SC-08 | WBS-4.4 | As a traveler, I want day-by-day plans of real places, each with a short reason, so nothing is invented. | FR-24, FR-25, FR-27, FR-29 |
 | US-13 | SC-01 | WBS-5.1 | As a traveler, I want realistic walking and driving times, marked when estimated, so my day is achievable. | FR-31, FR-32 |
 | US-14 | SC-01, SC-05 | WBS-5.2 | As a traveler, I want warnings for closed stops, unknown fees, overspending or overfull days, so I see uncertainty. | FR-30, FR-33–FR-37, FR-42 |
 | US-15 | SC-01, SC-05 | WBS-5.3 | As a traveler, I want Rotala to reorder or replace stops itself, so I get a feasible plan. | FR-38–FR-41 |
+| US-16 | SC-02 | WBS-6.1 | As a traveler, I want to type changes like "lower the budget to 3000 TL" and be asked when unclear. | FR-45, FR-46, FR-49 |
+| US-17 | SC-02 | WBS-6.2 | As a traveler, I want my sentence applied and the route rechecked, keeping earlier changes, so it still works. | FR-23, FR-43, FR-47, FR-63 |
 | US-18 | SC-02 | WBS-6.3 | As a traveler on my phone, I want a text box next to my route and a short summary of what changed, so that editing feels like a conversation. | FR-44, FR-48 |
 | US-19 | SC-03 | WBS-7.1 | As a traveler, I want my manual changes kept as made, with warnings only, so I control my day. | FR-43, FR-53, FR-63 |
 | US-20 | SC-03 | WBS-7.2 | As a traveler, I want buttons to remove a stop, move it up or down and add a place I searched for, so that I can adjust a day quickly. | FR-50, FR-51, FR-52 |
@@ -328,6 +359,8 @@ one line per alternative and error flow. Owners: the owner of each use case's ma
 | T-01 | FR-01 to FR-07 | UC-09, UC-10 | SC-06 |
 | T-02 | FR-08 to FR-17, FR-65, FR-66 | UC-01, UC-02, UC-11 | SC-01, SC-04, SC-07 |
 | T-03 | FR-18 to FR-21 | UC-03 | SC-01, SC-05 |
+| T-04 | FR-22 to FR-29 | UC-03 | SC-01, SC-02, SC-05, SC-08 |
+| T-06 | FR-44 to FR-49 | UC-05 | SC-02 |
 | T-07 | FR-50 to FR-53 | UC-06 | SC-03 |
 | T-09 | FR-59 to FR-64 | UC-07 | SC-04 |
 | T-12–T-14 | optional (Could), not in the baseline; see RequirementsSpec.md | – | – |
@@ -468,7 +501,38 @@ and Hikmet (WBS-3.2), 3, A2 and A3 Deniz (WBS-4.2), 4, A4–A7 İbrahim (WBS-4.3
 
 #### 3.4.6 UC-05 — Edit route in natural language
 
-<!-- İbrahim -->
+<!-- İbrahim (WBS-6.1, WBS-6.2); Hikmet checks the UI steps (WBS-6.3). -->
+
+| Field | Description |
+|---|---|
+| **Use case ID** | UC-05 |
+| **Use case name** | Edit route in natural language |
+| **Goal / Purpose** | A traveler changes the route by typing a sentence |
+| **Actor(s)** | UT-02 — Traveler (primary); UT-05 — LLM provider; UT-06 — Routing service (through UC-08) |
+| **Related Project Plan task(s)** | T-06 (WBS-6.1 to WBS-6.3) |
+| **Related functional requirement(s)** | FR-23, FR-43 to FR-49, FR-63 |
+
+**Pre-condition(s):** Route open at its current version.
+
+**Main success flow:**
+1. **Actor:** Types a change, e.g. "Remove Galata Tower".
+2. **System:** Masks contact data; parses supported changes.
+3. **System:** Applies and keeps them; replans and validates (UC-08).
+4. **System:** Stores a new version; shows a change summary.
+
+**Alternative flows:**
+- **A1 — Unclear (step 2):** Asks; the answer returns with it.
+- **A2 — Unsupported (step 2):** Lists the supported changes.
+- **A3 — Unknown place (step 2):** Offers the place search.
+- **A4 — Days outside 1–7 (step 2):** Says 1–7 days.
+- **A5 — Budget below estimates (step 3):** Applies it and warns.
+- **A6 — Turkish (step 2):** Handled like English.
+
+**Exception / error flows:**
+- **E1 — Stale version (step 4):** Nothing stored; asks to reload.
+- **E2 — No LLM provider (step 2):** Points to manual editing.
+
+**Post-condition(s):** Changes stored as a new version; otherwise none.
 
 #### 3.4.7 UC-06 — Edit route manually
 
@@ -886,7 +950,7 @@ to 4.0) using the names agreed on #64, re-exports the PNG and adds one sentence 
 
 ![DFD Level 2 of 2.0 Plan route](images/dfd/level-2-plan-route.png)
 
-**2.1 Check trip request** checks the *trip request* (FR-19) and the traveler's *daily usage* from D3 (FR-29); errors and the daily limit return as a *planning notice*, and a valid request goes on as the *checked trip request*. **2.2 Select candidate places** reads *active places* from D1, filters and ranks candidates per FR-22 and FR-23, and returns a *planning notice* if too few qualify or sends *candidates* and *trip values* to 2.3. **2.4 Store draft route** writes the *checked route* from 4.0 to D2 as a *draft route* and sends the *expired-draft deletion* (FR-27, FR-64).
+**2.1 Check trip request** checks the *trip request* (FR-19) and the traveler's *daily usage* from D3 (FR-29); errors and the daily limit return as a *planning notice*, and a valid request goes on as the *checked trip request*. **2.2 Select candidate places** reads *active places* from D1, filters and ranks candidates per FR-22 and FR-23, and returns a *planning notice* if too few qualify or sends *candidates* and *trip values* to 2.3. **2.3 Generate draft itinerary** adds the request to the *daily usage* in D3, sends the *route prompt* (no personal data) to UT-05, checks the *proposed itinerary* (FR-24, FR-25, BR-12), writes each *LLM call record* to D5 (FR-28) and passes the *draft itinerary* and *candidates* to 4.0. **2.4 Store draft route** writes the *checked route* from 4.0 to D2 as a *draft route* and sends the *expired-draft deletion* (FR-27, FR-64).
 
 ##### Level 2 — 4.0 Validate and repair route
 
