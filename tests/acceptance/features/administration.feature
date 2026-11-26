@@ -15,3 +15,11 @@ Feature: Administration
     Given Caner is logged in as a traveler
     When he tries to deactivate a place
     Then the request is refused (HTTP 403)
+
+  @SC-07 @US-06 @FR-65 @FR-06
+  Scenario: A later data load keeps a deactivated place inactive
+    Given Zeynep deactivated "Museum B" through the API
+    And the place data still lists "Museum B" as open
+    When the data maintainer loads the place data again
+    Then "Museum B" is still inactive
+    And the load report counts one place kept inactive for an administrator
