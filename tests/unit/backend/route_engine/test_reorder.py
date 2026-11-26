@@ -1,0 +1,236 @@
+"""WBS-5.3b: reordering the visits of each day (FR-38; no database).
+
+Nearest neighbor, then 2-opt; for the same visits a day's travel time never gets longer and no
+visit becomes closed. R-04: when the time is up, nearest neighbor without 2-opt.
+"""
+
+import random
+from datetime import date
+from decimal import Decimal
+
+import pytest
+
+from app.route_engine.costs import DayPlanCosts, FeeRow, PlaceFees
+from app.route_engine.distance import TravelEstimate
+from app.route_engine.hours import OpeningInterval, PlaceHours
+from app.route_engine.reorder import day_travel_minutes, reorder_day, reorder_route
+from app.route_engine.timeline import TravelTimes
+from app.route_engine.validate import PlaceData, TripRules, validate_route
+from app.route_engine.warning_codes import PLACE_CLOSED
+
+SATURDAY = date(2026, 12, 26)
+PLAN = DayPlanCosts(Decimal("800.00"), Decimal("1200.00"), Decimal("500.00"))
+OPEN = PlaceHours("osm", "park", tuple(OpeningInterval(d, 0, 1440) for d in range(7)))
+
+
+def leg(minutes: int) -> TravelEstimate:
+    return TravelEstimate(minutes * 60, minutes * 80, "ors")
+
+
+def line(positions: dict[int, int], start: int | None = 0) -> TravelTimes:
+    """Places on a line; a leg takes |a - b| minutes on foot and by car."""
+    legs = {(a, b): leg(abs(x - y)) for a, x in positions.items() for b, y in positions.items()}
+    from_start = {} if start is None else {p: leg(abs(x - start)) for p, x in positions.items()}
+    return TravelTimes(
+        walking=legs, driving=legs, walking_from_start=from_start, driving_from_start=from_start
+    )
+
+
+def data(travel: TravelTimes, hours: dict[int, PlaceHours] | None = None) -> PlaceData:
+    ids = {a for a, _ in travel.walking}
+    return PlaceData(
+        hours={p: (hours or {}).get(p, OPEN) for p in ids},
+        fees={p: PlaceFees((FeeRow("standard", Decimal("0.00"), "TRY"),), None) for p in ids},
+        visit_minutes=dict.fromkeys(ids, 30),
+        travel=travel,
+    )
+
+
+RULES = TripRules(
+    start_date=SATURDAY,
+    visitor_type="foreign",
+    budget_try=Decimal("100000.00"),
+    plan=PLAN,
+    eur_try_rate=Decimal("40.00"),
+    load_limit=1000,
+)
+
+
+def minutes(visits: list[int], d: PlaceData) -> int:
+    return day_travel_minutes(visits, d.travel, RULES)
+
+
+def closed_places(visits_by_day: list[list[int]], d: PlaceData) -> set[tuple[int, int]]:
+    result = validate_route(visits_by_day, d, RULES)
+    assert result.route is not None
+    places = {
+        (day.day_number, stop.position): stop.place_id
+        for day in result.route.days
+        for stop in day.stops
+    }
+    return {
+        (w.day, places[(w.day, w.position)])  # type: ignore[index]
+        for w in result.warnings
+        if w.code == PLACE_CLOSED
+    }
+
+
+# The trap for nearest neighbor: from the accommodation at 0 it goes 1, -2, 5, -10 (26 minutes);
+# 2-opt reverses (-2, 5) to 1, 5, -2, -10 (20 minutes).
+TRAP = {1: 1, 2: -2, 3: 5, 4: -10}
+
+
+def test_day_travel_counts_the_leg_from_the_accommodation_and_each_leg() -> None:
+    d = data(line(TRAP))
+    assert minutes([1, 2, 3, 4], d) == 1 + 3 + 7 + 15
+    assert minutes([4, 3, 2, 1], d) == 10 + 15 + 7 + 3
+
+
+def test_without_an_accommodation_the_first_visit_has_no_leg() -> None:
+    d = data(line(TRAP, start=None))
+    assert minutes([1, 2], d) == 3
+
+
+def test_two_opt_improves_on_nearest_neighbor() -> None:
+    d = data(line(TRAP))
+
+    assert reorder_day([4, 3, 2, 1], SATURDAY, d, RULES) == [1, 3, 2, 4]
+    assert minutes([1, 3, 2, 4], d) == 20
+
+
+def test_when_the_time_is_up_only_nearest_neighbor_is_used() -> None:
+    """R-04: no 2-opt after the deadline; still never longer than the original."""
+    d = data(line(TRAP))
+
+    order = reorder_day([4, 3, 2, 1], SATURDAY, d, RULES, deadline=0.0, clock=lambda: 1.0)
+
+    assert order == [1, 2, 3, 4]
+    assert minutes(order, d) == 26
+
+
+@pytest.mark.parametrize("start", [0, None])
+def test_an_order_that_is_already_best_is_kept(start: int | None) -> None:
+    """Without an accommodation, 3-2-1 is as short as 1-2-3: an equal order is no reason to move."""
+    d = data(line({1: 1, 2: 2, 3: 3}, start=start))
+    assert reorder_day([1, 2, 3], SATURDAY, d, RULES) == [1, 2, 3]
+
+
+@pytest.mark.parametrize("visits", [[], [7]])
+def test_no_or_one_visit_is_unchanged(visits: list[int]) -> None:
+    d = data(line({7: 5}))
+    assert reorder_day(visits, SATURDAY, d, RULES) == visits
+
+
+def test_without_an_accommodation_any_visit_may_come_first() -> None:
+    d = data(line({1: 0, 2: 10, 3: 1}, start=None))
+
+    order = reorder_day([1, 2, 3], SATURDAY, d, RULES)
+
+    assert minutes(order, d) == 10  # 2-3-1 or 1-3-2, not 1-2-3 (19)
+
+
+def test_without_an_accommodation_nearest_neighbor_tries_every_first_visit() -> None:
+    """R-04 fallback: from 1 (at 5) nearest neighbor gives 1-2-3 (15 minutes), from 2 it gives
+    2-1-3 (10 minutes); with the time up there is no 2-opt to find it.
+    """
+    d = data(line({1: 5, 2: 0, 3: 10}, start=None))
+
+    order = reorder_day([1, 2, 3], SATURDAY, d, RULES, deadline=0.0, clock=lambda: 1.0)
+
+    assert order == [2, 1, 3]
+
+
+def test_legs_are_directed() -> None:
+    """An asymmetric matrix: 1 -> 2 is short, 2 -> 1 long (one-way streets, uphill)."""
+    legs = {(1, 1): leg(0), (2, 2): leg(0), (1, 2): leg(2), (2, 1): leg(15)}
+    travel = TravelTimes(walking=legs, driving=legs)
+    d = data(travel)
+
+    assert reorder_day([2, 1], SATURDAY, d, RULES) == [1, 2]
+
+
+def test_reordering_never_makes_a_visit_closed() -> None:
+    """Place 3 (at 9) opens only 09:00-09:45: travel says go there last, its hours say first."""
+    early = PlaceHours("verified", "museum", tuple(OpeningInterval(d, 540, 585) for d in range(7)))
+    d = data(line({1: 1, 2: 2, 3: 9}), hours={3: early})
+
+    order = reorder_day([3, 1, 2], SATURDAY, d, RULES)
+
+    assert closed_places([order], d) == set()
+    assert order[0] == 3
+
+
+def test_a_visit_closed_before_may_stay_closed_but_no_other_closes() -> None:
+    """Place 2 is closed all Saturday whatever the order; the travel time may still improve."""
+    monday = PlaceHours("verified", "museum", (OpeningInterval(0, 540, 1080),))
+    d = data(line({1: 1, 2: 5, 3: 2}), hours={2: monday})
+    before = closed_places([[2, 1, 3]], d)
+
+    order = reorder_day([2, 1, 3], SATURDAY, d, RULES)
+
+    assert closed_places([order], d) <= before
+    assert minutes(order, d) < minutes([2, 1, 3], d)
+
+
+def test_each_day_is_reordered_on_its_own_date() -> None:
+    """Place 3 opens only on Sundays 09:00-09:45, so on day 2 it must stay first."""
+    sunday = PlaceHours("verified", "museum", (OpeningInterval(6, 540, 585),))
+    d = data(line({1: 1, 2: 2, 3: 9, 4: 4, 5: 5}), hours={3: sunday})
+
+    days = reorder_route([[2, 4, 1], [3, 5]], d, RULES)
+
+    assert days[0] == [1, 2, 4]
+    assert days[1][0] == 3
+    assert closed_places(days, d) == set()
+
+
+def test_a_day_that_does_not_fit_gets_an_order_that_fits() -> None:
+    """2-1-3 travels 3001 minutes and ends after 48:00 (DAY_DOES_NOT_FIT); 1-3-2 travels 1500."""
+    d = data(line({1: 0, 2: 1500, 3: 1}))
+    assert validate_route([[2, 1, 3]], d, RULES).route is None
+
+    order = reorder_day([2, 1, 3], SATURDAY, d, RULES)
+
+    assert order == [1, 3, 2]
+    assert validate_route([order], d, RULES).route is not None
+
+
+def test_the_visits_stay_the_same() -> None:
+    d = data(line(TRAP))
+    days = reorder_route([[4, 3], [2, 1]], d, RULES)
+    assert sorted(days[0]) == [3, 4]
+    assert sorted(days[1]) == [1, 2]
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_never_longer_and_never_more_closed_on_random_days(seed: int) -> None:
+    """FR-38 on random asymmetric days with some short opening hours."""
+    rng = random.Random(seed)  # noqa: S311 - seeded test data, not security
+    ids = list(range(1, rng.randint(2, 8) + 1))
+    legs = {(a, b): leg(0 if a == b else rng.randint(1, 40)) for a in ids for b in ids}
+    start = {p: leg(rng.randint(1, 40)) for p in ids}
+    travel = TravelTimes(legs, legs, start, start)
+    hours = {
+        p: PlaceHours("verified", "museum", tuple(OpeningInterval(w, o, o + 90) for w in range(7)))
+        for p in ids
+        if rng.random() < 0.3
+        for o in [rng.choice([540, 600, 720, 900])]
+    }
+    d = data(travel, hours)
+    original = ids[:]
+    rng.shuffle(original)
+
+    order = reorder_day(original, SATURDAY, d, RULES)
+
+    assert sorted(order) == sorted(original)
+    assert minutes(order, d) <= minutes(original, d)
+    assert closed_places([order], d) <= closed_places([original], d)
+
+
+def test_day_travel_follows_the_walking_limit() -> None:
+    """FR-33: a 25-minute walk is a 6-minute drive."""
+    walking = {(1, 2): leg(25), (2, 1): leg(25), (1, 1): leg(0), (2, 2): leg(0)}
+    driving = {(1, 2): leg(6), (2, 1): leg(6), (1, 1): leg(0), (2, 2): leg(0)}
+    d = data(TravelTimes(walking, driving))
+
+    assert minutes([1, 2], d) == 6
