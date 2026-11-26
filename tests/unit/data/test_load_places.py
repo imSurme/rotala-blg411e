@@ -6,6 +6,7 @@ import json
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -389,3 +390,45 @@ def test_missing_coverage_report_skips_deactivation_and_cli_main(
     assert "rejected 1 records" in out_rej
     assert "Incomplete categories (deactivation skipped per FR-06): park." in out_rej
     assert "All categories complete." not in out_rej
+
+
+# --- Places kept inactive for an administrator (#23 PR C; FR-06, FR-65, UC-09 step 7) -------
+
+
+@pytest.mark.parametrize(
+    ("run", "ending"),
+    [
+        ({}, "All categories complete."),
+        (
+            {"skipped_categories": ["market"]},
+            "Incomplete categories (deactivation skipped per FR-06): market.",
+        ),
+        (
+            {"missing_coverage_report": 1},
+            "No coverage report found (deactivation skipped per FR-06).",
+        ),
+    ],
+)
+def test_format_load_report_counts_the_places_kept_inactive_for_an_administrator(
+    run: dict[str, Any], ending: str
+) -> None:
+    """Every report says how many places the run kept inactive for an administrator (FR-06)."""
+    stats = {
+        "places_upserted": 3,
+        "places_deactivated": 1,
+        "places_kept_inactive_by_admin": 2,
+        "places_rejected": 0,
+        **run,
+    }
+
+    report = format_load_report(stats)
+
+    assert "kept 2 places inactive for an administrator" in report
+    assert report.endswith(ending)
+
+
+def test_format_load_report_shows_the_counter_when_no_place_was_kept_inactive() -> None:
+    """Like the other counters, it is shown when it is 0 (FR-06, UC-09 step 7)."""
+    report = format_load_report({"places_upserted": 1, "places_kept_inactive_by_admin": 0})
+
+    assert "kept 0 places inactive for an administrator" in report
