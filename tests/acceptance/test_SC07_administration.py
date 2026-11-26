@@ -1,10 +1,11 @@
 """Acceptance tests: the @SC-07 scenarios of tests/acceptance/features/administration.feature.
 
-Covered here (WBS-2.2, #23 PR C): FR-16, FR-65 and, from CR-01 (#61), FR-06. Completed later:
-- "A deactivated place is no longer planned and is flagged in saved routes": the deactivation
-  and the candidate step are tested here (candidate selection, WBS-4.2). "The place search does
-  not find it" needs the place search (WBS-7.1), and the warning in Elena's saved route needs
-  the saved routes (WBS-9.1); until then her route is inserted directly.
+Covered here (WBS-2.2, #23 PR C; WBS-9.1, #72): FR-16, FR-65, FR-60 and, from CR-01 (#61),
+FR-06. Completed later:
+- "A deactivated place is no longer planned and is flagged in saved routes": "the place search
+  does not find it" needs the place search (WBS-7.1, #70). The sentence "This place is currently
+  not available" is the page's text for the `PLACE_INACTIVE` warning (WBS-8.1, WBS-9.2); the API
+  step is tested here.
 """
 
 from datetime import UTC, datetime
@@ -14,6 +15,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+from tests.integration.backend.saved_routes.route_data import LUNCH, store_route, visit
 
 from app.candidates import select_candidates
 from app.schemas.candidate import CandidateQueryParams
@@ -22,6 +24,7 @@ from data.scripts.load_places import format_load_report, load_places_to_db
 pytestmark = pytest.mark.integration
 
 PLACES = "/api/v1/admin/places"
+ROUTES = "/api/v1/routes"
 
 
 def add_museum(db_session: Session, name: str, osm_id: int) -> int:
@@ -45,7 +48,6 @@ def test_SC07_a_deactivated_place_is_no_longer_planned(
     api_client: TestClient,
     db_session: Session,
     make_user: Any,
-    make_route: Any,
     issue_token: Any,
     set_clock: Any,
 ) -> None:
@@ -55,15 +57,10 @@ def test_SC07_a_deactivated_place_is_no_longer_planned(
 
     # Given Zeynep is logged in as an administrator
     zeynep = make_user("zeynep@example.com", role="admin")
-    # And Elena's saved route contains "Museum B" (inserted directly until WBS-9.1)
+    # And Elena's saved route contains "Museum B" (her second visit of day 1)
     elena = make_user("elena@example.com")
-    route = make_route(elena, title="Old city")
-    db_session.execute(
-        text(
-            "INSERT INTO route_stops (route_id, day_number, position, kind, place_id)"
-            " VALUES (:route, 1, 1, 'visit', :place)"
-        ),
-        {"route": route.id, "place": museum_b},
+    route = store_route(
+        db_session, elena, [[visit(other), visit(museum_b), LUNCH]], title="Old city"
     )
 
     # When Zeynep deactivates "Museum B" through the API
@@ -79,14 +76,20 @@ def test_SC07_a_deactivated_place_is_no_longer_planned(
     candidates = candidate_ids(db_session)
     assert museum_b not in candidates
     assert other in candidates
-    # (The place search, WBS-7.1, and the warning in the saved route, WBS-9.1, come later.)
-    # Elena's route still points to the place: it is deactivated, never deleted.
-    assert (
-        db_session.scalar(
-            text("SELECT count(*) FROM route_stops WHERE place_id = :place"), {"place": museum_b}
-        )
-        == 1
-    )
+    # (The place search, WBS-7.1, comes later.)
+    # And Elena's saved route shows "This place is currently not available" at "Museum B":
+    # the API flags that visit; the page turns the code into the sentence (WBS-9.2).
+    opened = api_client.get(
+        f"{ROUTES}/{route.id}", headers={"Authorization": f"Bearer {issue_token(elena.id)}"}
+    ).json()
+    assert opened["route"]["warnings"] == [{"code": "PLACE_INACTIVE", "day": 1, "position": 2}]
+    assert opened["places"][str(museum_b)]["is_active"] is False
+    # The visit stays in her route: the place is deactivated, never deleted.
+    assert [stop["place_id"] for stop in opened["route"]["days"][0]["stops"]] == [
+        other,
+        museum_b,
+        None,
+    ]
 
 
 def test_SC07_a_traveler_cannot_use_administrator_operations(
