@@ -170,7 +170,7 @@ NFR-01 to NFR-32. Q-29 answered: English UI only, so NFR-31 loses "(Turkish TBD,
 | NFR-09 | Security | The 3,000 commonest passwords **shall** be rejected, any case. | FR-08, FR-10 | API test |
 | NFR-10 | Security | Tokens **shall** use an environment secret; HTTPS; CORS for the frontend only. | FR-11, FR-14 | Tests |
 | NFR-11 | Security | 10 failures per account and IP in 15 min **should** block 15 min. | FR-11, FR-17 | API test |
-| NFR-12 | Security | Input **shall** be validated (BR-09), unknown fields rejected, outside text shown plain. | System | API, E2E tests |
+| NFR-12 | Security | Input **shall** be validated (BR-09), unknown fields rejected, outside text escaped. | System | API, E2E |
 | NFR-13 | Security | Secrets **shall never** be committed; CI scans each PR. | Repository | gitleaks |
 | NFR-14 | Security | Traveler and place text **shall** reach the LLM only as data. | FR-24–FR-26, FR-45 | Injection tests |
 | NFR-15 | Privacy | E-mail, identity and accommodation **shall never** reach LLMs or logs. | System | Unit tests, log scan |
@@ -179,7 +179,7 @@ NFR-01 to NFR-32. Q-29 answered: English UI only, so NFR-31 loses "(Turkish TBD,
 | NFR-18 | Usability | Messages **shall** be plain language, without codes or traces. | UI | Checklist |
 | NFR-19 | Usability | Screens **shall** not scroll sideways from 360 to 1920 px. | UI | Playwright |
 | NFR-20 | Accessibility | The UI **should** meet WCAG 2.2 AA 1.4.3, 2.5.8, 2.1.1. | UI | axe |
-| NFR-21 | Compatibility | The UI **shall** work in current major desktop and mobile browsers. | UI | Playwright |
+| NFR-21 | Compatibility | The UI **shall** work in current desktop and mobile browsers. | UI | Playwright |
 | NFR-22 | Maintainability | Backend coverage **shall** stay ≥ 80%; merges need green CI. | Backend | CI gate |
 | NFR-23 | Maintainability | Every endpoint **shall** be in the OpenAPI description. | API | Contract test |
 | NFR-24 | Maintainability | Code **shall** cite requirement IDs; requirements change only by CR. | Code, tests | Review |
@@ -189,10 +189,10 @@ NFR-01 to NFR-32. Q-29 answered: English UI only, so NFR-31 loses "(Turkish TBD,
 | NFR-28 | Accuracy | Amounts **shall** be exact decimal lira; times Istanbul time. | FR-30, FR-35 | Unit tests |
 | NFR-29 | Legal | The map **shall** credit OpenStreetMap and follow its tile policy. | FR-56, FR-57 | E2E |
 | NFR-30 | Legal | Google Places content **shall not** be stored or shown. | FR-07 | Test |
-| NFR-31 | Localization | The UI **shall** be English (Q-29), with lira and 24-hour times. | UI | E2E |
+| NFR-31 | Localization | The UI **shall** be English, with lira and 24-hour times. | UI | E2E |
 | NFR-32 | Operability | The backend **should** log requests without personal data. | Backend | Log inspection |
 
-**Notes.** NFR-01 to NFR-03 are measured on the deployed system after a warm-up request (EI-08). *External interfaces:* **EI-01** Gemini via LiteLLM; **EI-02** Groq fallback; **EI-03** OpenRouteService Matrix; **EI-04** Overpass; **EI-05** Wikidata; **EI-06** Google Places (check only); **EI-07** OpenStreetMap tiles; **EI-08** Render and Neon; **EI-09** transit or traffic source (optional, not chosen). *Constraints:* **C-01** Charter stack; **C-02** the LLM only selects, orders, explains, parses; **C-03** free tiers; **C-04** Istanbul web app; **C-05** PR reviews, `v1.0.0` on 25 Dec; **C-06** ODbL, CC0, no Google content. *Assumptions:* **A-01** a current browser online; **A-02** one traveler per route; **A-03** free tiers last; **A-04** top-100 rechecked before the demo; **A-05** closures by deactivation; **A-06** one manual euro rate; **A-07** a KVKK-minded prototype.
+**Notes.** NFR-01–NFR-03 are measured on the deployed system after a warm-up (EI-08). *External interfaces:* **EI-01**–**EI-07** and **EI-09** are the secondary actors of §3.1 (UT-05–UT-10); **EI-08** is Render and Neon. *Constraints:* **C-01** Charter stack; **C-02** the LLM only selects, orders, explains, parses; **C-03** free tiers; **C-04** Istanbul web app; **C-05** PR reviews, `v1.0.0` on 25 Dec; **C-06** ODbL, CC0, no Google content. *Assumptions:* **A-01** a current browser online; **A-02** one traveler per route; **A-03** free tiers last; **A-04** top-100 rechecked before the demo; **A-05** closures by deactivation; **A-06** one manual euro rate; **A-07** a KVKK-minded prototype.
 
 ---
 
