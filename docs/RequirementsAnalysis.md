@@ -891,7 +891,7 @@ to 4.0) using the names agreed on #64, re-exports the PNG and adds one sentence 
 ##### Level 2 — 4.0 Validate and repair route
 
 <!-- Owner: Mustafa · Reviewer: Celil. Source: images/dfd/level-2-validate-route.drawio (PNG at 300% zoom, border 10).
-The PNG still has to be exported in draw.io (File > Export as > PNG, zoom 300%, border 10); the .drawio is committed. -->
+Exported and tidied by Celil (orthogonal lines, no label overlaps; same boxes, names and flows). -->
 
 ![DFD Level 2 of 4.0 Validate and repair route](images/dfd/level-2-validate-route.png)
 
