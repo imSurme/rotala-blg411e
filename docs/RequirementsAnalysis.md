@@ -107,7 +107,7 @@ Columns as in the template. Verification: test type or @SC tag. Rationale and so
 | FR-39 | T-05 (WBS-5.3) | D-04 | Failed FR-34–FR-36 checks on generated or text-edited routes **shall** be repaired by reordering, replacing or removing non-required visits, or at most two LLM corrections (BR-12). | Must | `@SC-01`, `@SC-05` |
 | FR-40 | T-05 (WBS-5.3) | D-04 | Unrepairable violations **shall** leave the best route (most required places, then fewest violations, then shortest travel), warned at the affected stop, day or route. | Must | `@SC-05` |
 | FR-41 | T-05 (WBS-5.3) | D-04 | An unschedulable required place (closed on every trip day, inactive) **shall** stay required, off the timeline, with a warning naming it and why. | Must | `@SC-01` |
-| FR-42 | T-05 (WBS-5.2) | D-04 | Warnings **shall** be recorded per stop, day or route for default or unknown hours; unknown, synthetic or default fees (Q-53); prayer times; estimates; closures; budget; overload; meals; inactive or unscheduled places; missing explanations. | Must | `@SC-01` |
+| FR-42 | T-05 (WBS-5.2) | D-04 | Warnings **shall** mark stops, days or routes with uncertain hours or fees (Q-53), prayer times, estimates, closures, overruns, late meals, unavailable places, missing explanations. | Must | `@SC-01` |
 | FR-43 | T-05, T-06, T-07 (WBS-6.2, WBS-7.1) | D-02, D-04 | After every edit, timeline, totals and warnings **shall** be recomputed before the route is shown; staying visits keep their planned cost (BR-01). | Must | `@SC-03` |
 | FR-44 | T-06 (WBS-6.3) | D-05 | The system **shall** let a traveler type an edit request for an open route, draft or saved. | Must | `@SC-02` |
 | FR-45 | T-06 (WBS-6.1) | D-03 | Edit requests **shall** become supported changes: budget; category weight (more, less, none); walking limit per leg; 1–7 days; adding or removing a place (BR-13). | Must | `@SC-02` |
@@ -191,7 +191,7 @@ NFR-01 to NFR-32. Q-29 answered: English UI only, so NFR-31 loses "(Turkish TBD,
 | NFR-31 | Localization | The UI **shall** be English, with lira and 24-hour times. | UI | E2E |
 | NFR-32 | Operability | The backend **should** log requests without personal data. | Backend | Log inspection |
 
-**Notes.** NFR-01–NFR-03 are measured on the deployed system after a warm-up (EI-08). *External interfaces:* **EI-01**–**EI-07** and **EI-09** are the secondary actors of §3.1 (UT-05–UT-10); **EI-08** is Render and Neon. *Constraints:* **C-01** Charter stack; **C-02** the LLM only selects, orders, explains, parses; **C-03** free tiers; **C-04** Istanbul web app; **C-05** PR reviews, `v1.0.0` on 25 Dec; **C-06** ODbL, CC0, no Google content. *Assumptions:* **A-01** a current browser online; **A-02** one traveler per route; **A-03** free tiers last; **A-04** top-100 rechecked before the demo; **A-05** closures by deactivation; **A-06** one manual euro rate; **A-07** a KVKK-minded prototype.
+**Notes.** NFR-01–NFR-03 are measured on the deployed system after a warm-up (EI-08). *External interfaces:* **EI-01**–**EI-07** are the secondary actors of §3.1 (UT-05–UT-09); **EI-08** is Render and Neon. *Constraints:* **C-01** Charter stack; **C-02** the LLM only selects, orders, explains, parses; **C-03** free tiers; **C-04** Istanbul web app; **C-05** PR reviews, `v1.0.0` on 25 Dec; **C-06** ODbL, CC0, no Google content. *Assumptions:* **A-01** a current browser online; **A-02** one traveler per route; **A-03** free tiers last; **A-04** top-100 rechecked before the demo; **A-05** closures by deactivation; **A-06** one manual euro rate; **A-07** a KVKK-minded prototype.
 
 ---
 
@@ -715,10 +715,6 @@ and Hikmet (WBS-3.2), 3, A2 and A3 Deniz (WBS-4.2), 4, A4–A7 İbrahim (WBS-4.3
 
 **Post-condition(s):** The place's state is as chosen, and later data loads keep a deactivation; no personal data is shown.
 
-#### 3.4.14 UC-13 — Use transit or traffic times (optional)
-
-<!-- Mustafa (WBS-13.1) -->
-
 ---
 
 ## 4. User Interface Model
@@ -922,4 +918,4 @@ Exported and tidied by Celil (orthogonal lines, no label overlaps; same boxes, n
 
 ![DFD Level 2 of 4.0 Validate and repair route](images/dfd/level-2-validate-route.png)
 
-**4.1 Get travel times** reads *cached travel times* from D4, sends a *travel time request* to UT-06 for missing pairs and stores *new travel times* (FR-31, FR-32). **4.2 Build timeline** adds modes, meals and times; **4.3 Check route** applies hours, fees and load (FR-30, FR-33–FR-37). A manual edit returns the *checked route* with warnings only; otherwise **4.4 Repair route** uses the *candidates* and a *correction prompt* to UT-05, logs to D5 and loops through 4.1 (FR-38–FR-41).
+**4.1 Get travel times** reuses *cached travel times* (D4), sends UT-06 a *travel time request* for missing pairs and stores *new travel times*. **4.2 Build timeline** adds modes, meals, times; **4.3 Check route** checks hours, fees, load (FR-33–FR-37). After a manual edit 4.3 returns the *checked route*; otherwise **4.4 Repair route** sends UT-05 a *correction prompt*, logs to D5 and loops to 4.1 (FR-38–FR-41).
