@@ -496,9 +496,12 @@ p {
 }
 
 .summary-sub {
+  overflow: hidden;
   color: var(--muted);
   font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-overflow: ellipsis; /* any typed budget stays in the bar (NFR-19, #65) */
 }
 
 .summary-sub + .summary-sub {
@@ -597,6 +600,7 @@ p {
   .summary {
     position: sticky;
     inset: 96px auto auto;
+    min-width: 0; /* a long budget must not widen the grid column (#65) */
     padding: 0;
     background: none;
     box-shadow: none;
@@ -637,6 +641,8 @@ p {
 
   .summary-sub {
     font-size: 0.9375rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .summary-sub + .summary-sub {
