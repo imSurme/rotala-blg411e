@@ -583,7 +583,7 @@ and Hikmet (WBS-3.2), 3, A2 and A3 Deniz (WBS-4.2), 4, A4–A7 İbrahim (WBS-4.3
 - **A1 — Invalid title (step 2):** Asks for 1–200 characters; back to step 1.
 - **A2 — No saved routes (step 4):** Empty list linking to "New trip".
 - **A3 — Rename (step 4; Should):** Checks the title as in step 2, saves it and shows the list again.
-- **A4 — Delete (step 4; Should):** On confirmation, deletes the route and its stops and shows the list again; cancelling changes nothing.
+- **A4 — Delete (step 4; Should):** On confirmation, deletes the saved route and its stops and shows the list again; cancelling changes nothing.
 - **A5 — Saved route open (step 1):** Edits are stored automatically.
 
 **Exception / error flows:**
@@ -836,7 +836,7 @@ The diagram uses **Bachman notation**. Primary keys are `id`, except `categories
 | `place_extra_categories` | Further categories of a place | `place_id`, `category_code` (both FK) |
 | `place_opening_hours` | Weekly opening intervals | `place_id` (FK), `weekday`, `opens_minute`, `closes_minute`, `last_entry_minute`, `valid_from`, `valid_to` |
 | `place_fees` | Fee per visitor type | `place_id` (FK), `visitor_type`, `amount`, `currency`, `is_synthetic`, `source_url` |
-| `users` | Accounts and their daily usage | `email` (unique), `password_hash`, `role`, the day's generation and text-edit counts (FR-29) |
+| `users` | Accounts | `email` (unique), `password_hash`, `role`; daily usage counts added with WBS-4.4 (FR-29) |
 | `routes` | Draft and saved routes with their trip request | `user_id` (FK), `status`, `start_date`, `day_count`, `budget_try`, `constraints`, `warnings`, `version` |
 | `route_interests` | Interests chosen for a route | `route_id`, `category_code` (both FK) |
 | `route_stops` | Visits and meal breaks per day | `route_id` (FK), `place_id` (FK), `day_number`, `position`, `arrival_minute`, `cost_try` |
@@ -875,7 +875,7 @@ The diagrams use **Gane & Sarson** notation. Bullets separate flows that share a
 
 ![DFD Level 0](images/dfd/level-0.png)
 
-Level 0 shows Rotala as one process with the nine actors of §3.1 (the optional UT-10 is not drawn). Guests trade credentials for a token or an error; travelers send trip, edit, route and account-deletion requests and get notices, edit replies and route views; the administrator exchanges admin requests and replies; the data maintainer sends collection commands, verified top-100 hours and fees and verification requests, and gets load summaries and discrepancy lists. The LLM provider answers route, edit and correction prompts with itineraries, parsed changes and corrected itineraries; the routing service, tile server, place data sources and Google Places supply travel times, tiles, raw place data, and live hours and business status. Level 1 has the same boundary flows and defines the grouped ones.
+Level 0 shows Rotala as one process with the nine actors of §3.1 (optional UT-10 not drawn). Guests trade credentials for a token or an error; travelers send trip, edit, route and account-deletion requests and get notices, edit replies and route views; the administrator exchanges admin requests and replies; the data maintainer sends collection commands, verified top-100 hours and fees and verification requests, and gets load summaries and discrepancy lists. The LLM provider answers route, edit and correction prompts with itineraries, parsed changes and corrected itineraries; the routing service, tile server, place data sources and Google Places supply travel times, tiles, raw place data, and live hours and business status. Level 1 has the same boundary flows and defines the grouped ones.
 
 #### 5.3.2 Level 1
 
@@ -885,9 +885,9 @@ its parent process and starts from images/dfd/level-2-template.drawio. -->
 
 ![DFD Level 1](images/dfd/level-1.png)
 
-Level 1 has seven processes: 1.0 loads and verifies places (UC-09, UC-10), 2.0 plans a draft route (UC-03), 3.0 applies text and manual edits (UC-05, UC-06), 4.0 validates and repairs the routes of both (UC-08), 5.0 shows, saves and lists the routes in D2 (UC-04, UC-07), 6.0 handles accounts (UC-01, UC-02), and 7.0 administers places and LLM usage (UC-11). After a manual edit 4.0 only reports warnings (FR-53); otherwise it repairs a route that fails its checks, with at most two LLM corrections (FR-39).
+Level 1 has seven processes: 1.0 loads and verifies places (UC-09, UC-10), 2.0 plans a draft route (UC-03), 3.0 applies text and manual edits (UC-05, UC-06), 4.0 validates and repairs the routes of both (UC-08), 5.0 shows, saves and lists the routes in D2 (UC-04, UC-07), 6.0 handles accounts (UC-01, UC-02), and 7.0 administers places and LLM usage (UC-11). 4.0 repairs a failing route with at most two LLM corrections (FR-39), but after a manual edit only reports warnings (FR-53).
 
-D1 to D5 hold the eleven tables of §5.1 (D1 the five place tables; D2 `routes`, `route_interests` and `route_stops`; D3 `users`; D4 `travel_times`; D5 `llm_calls`). Grouped flows: *credentials* are registration or login details; an *edit request* is a versioned text edit, manual change or place search, answered by an *edit reply*: a clarification question, place matches, a change summary or a conflict or limit notice; a *route request* opens, lists, saves, renames or deletes routes; an *admin request* searches places, lists deactivated ones, changes a status or asks for LLM usage. A *planning notice* is a field error, the daily limit or too few places; an *edited itinerary* carries its edit kind; *daily usage* is the traveler's generations and text edits that Istanbul day, read to refuse a request over the limit and counted when the LLM is first asked (FR-29). Route prompts carry only candidates and trip values, edit prompts the traveler's text with e-mail addresses and phone numbers masked, and none the e-mail address, account identity or accommodation (NFR-15). Checks against D3 that keep each traveler to their own routes (FR-14 to FR-17) are not drawn.
+D1 to D5 hold the eleven tables of §5.1 (D1 the five place tables; D2 `routes`, `route_interests` and `route_stops`; D3 `users`; D4 `travel_times`; D5 `llm_calls`). Grouped flows: *credentials* are registration or login details; an *edit request* is a versioned text edit, manual change or place search, answered by an *edit reply*: a clarification question, place matches, a change summary or a conflict or limit notice; a *route request* opens, lists, saves, renames or deletes routes; an *admin request* searches places, lists deactivated ones, changes a status or asks for LLM usage. A *planning notice* is a field error, the daily limit or too few places; an *edited itinerary* carries its edit kind; *daily usage* counts the traveler's generations and text edits that Istanbul day, checked and updated at the first LLM call (FR-29). Prompts carry no e-mail address, account identity or accommodation, and edit prompts mask e-mail addresses and phone numbers (NFR-15). Ownership checks against D3 (FR-14 to FR-17) are not drawn.
 
 #### 5.3.3 Level 2
 
