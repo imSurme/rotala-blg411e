@@ -9,15 +9,11 @@ checks hours, budget and travel times afterwards.
 import json
 import re
 from datetime import date, timedelta
-from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.llm_route import MAX_DAYS, MAX_EXPLANATION_LENGTH, MAX_VISITS_PER_DAY, LLMRoute
-
-Pace = Literal["relaxed", "normal", "intensive"]
-BudgetLevel = Literal["economy", "mid_range", "high"]
-CategoryCode = Annotated[str, StringConstraints(pattern=r"^[a-z_]+$")]
+from app.schemas.trip import BudgetLevel, CategoryCode, Pace  # defined once there (Q-56)
 
 # BR-11: visits plus travel per day, in minutes (meal breaks are added by the route engine).
 DAILY_LOAD_MINUTES: dict[str, int] = {"relaxed": 300, "normal": 420, "intensive": 480}
