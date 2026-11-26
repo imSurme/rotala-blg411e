@@ -17,7 +17,7 @@ Each code, where it applies (a stop, a day or the route) and what it means:
   `BUDGET_INCOMPLETE` (FR-35)
 - `BUDGET_BELOW_ESTIMATES` (route): The budget is below the meal and transport estimates (FR-40)
 - `PLACE_INACTIVE` (stop): The place was deactivated after the route was stored; added when a
-  stored route is opened, never stored (FR-60, FR-65). Proposed name, to be confirmed (Q-66)
+  stored route is opened, never stored (FR-60, FR-65; Q-66)
 """
 
 PLACE_CLOSED = "PLACE_CLOSED"
