@@ -27,7 +27,12 @@ from app.core.config import Settings
 from app.route_engine.costs import check_costs, day_plan_costs, load_place_fees
 from app.route_engine.distance import get_travel_matrix
 from app.route_engine.hours import check_opening_hours, classify_visit, load_place_hours
-from app.route_engine.timeline import TravelTimes, build_timeline, load_visit_minutes
+from app.route_engine.timeline import (
+    TravelTimes,
+    build_timeline,
+    day_plan_times,
+    load_visit_minutes,
+)
 from app.route_engine.warning_codes import (
     BUDGET_BELOW_ESTIMATES,
     BUDGET_EXCEEDED,
@@ -68,6 +73,7 @@ def plan_route(
         ),
         hours=load_place_hours(db, ids),
         plan=day_plan_costs(settings, "mid_range"),
+        times=day_plan_times(settings),
     )
     assert route is not None
     return route, warnings
@@ -220,3 +226,22 @@ def test_SC01_validating_a_route_again_does_not_add_meal_breaks(
     # Then day 1 still has exactly one lunch break and one dinner break
     assert [label for label, _, _ in meals_of(again, 1)] == ["Lunch", "Dinner"]
     assert again == route
+
+
+def test_SC01_the_helper_follows_the_configured_day_plan_times(
+    db_session: Session,
+    make_place: Callable[..., int],
+    mid_range: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review of #51: the meal length and windows come from the settings (BR-11), here 45 min."""
+    monkeypatch.setenv("MEAL_MINUTES", "45")
+    monkeypatch.setenv("LUNCH_EARLIEST_START", "12:30")
+    settings = Settings(_env_file=None)
+    places = [make_place(f"Place {n}", "museum", visit_minutes=90) for n in range(2)]
+
+    route, _ = plan_route(db_session, [places], TUESDAY, settings)
+
+    meals = [s for s in route.days[0].stops if s.kind == "meal"]
+    assert [s.departure_minute - s.arrival_minute for s in meals] == [45, 45]
+    assert meals[0].arrival_minute >= 12 * 60 + 30

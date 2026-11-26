@@ -685,3 +685,21 @@ def test_a_meal_past_a_given_latest_start_gets_the_warning() -> None:
     )
     assert route is not None
     assert codes(warnings) == [(MEAL_OUTSIDE_WINDOW, 1, 2)]  # lunch at 12:20, after 12:10
+
+
+def test_a_dinner_past_a_given_latest_start_gets_the_warning() -> None:
+    """Review of #51: the dinner boundary follows the setting too (latest start 19:30)."""
+    times = DayPlanTimes(dinner=MealWindow("Dinner", 1080, 1170))
+    route, warnings = build_timeline(
+        [[1, 2]],
+        start_date=SATURDAY,
+        visit_minutes={1: 600, 2: 45},  # 09:00-19:00, then 19:00-19:45 after a 0-minute leg
+        travel=symmetric({(1, 2): 0}, {(1, 2): 0}),
+        hours={1: ALWAYS_OPEN, 2: ALWAYS_OPEN},
+        plan=PLAN,
+        times=times,
+    )
+    assert route is not None
+    dinner = next(s for s in route.days[0].stops if s.label == "Dinner")
+    assert dinner.arrival_minute > 1170
+    assert (MEAL_OUTSIDE_WINDOW, 1, dinner.position) in codes(warnings)

@@ -144,6 +144,12 @@ def test_the_day_plan_times_come_from_the_environment(monkeypatch: pytest.Monkey
         ("DAY_WINDOW_START", "09:00:30", "whole minute"),
         ("MEAL_MINUTES", "0", "meal_minutes"),
         ("WALKING_LIMIT_MINUTES", "0", "walking_limit_minutes"),
+        (
+            "WALKING_LIMIT_MINUTES",
+            "21",
+            "walking_limit_minutes",
+        ),  # BR-13: a traveler only lowers 20
+        ("MEAL_MINUTES", "10000000000", "dinner"),  # far too long: a clear error, not an overflow
     ],
 )
 def test_inconsistent_day_plan_times_are_rejected(
@@ -262,3 +268,23 @@ def test_the_warnings_fit_the_route() -> None:
     warnings = check_day_load(route, 300)
     checked = route.model_copy(update={"warnings": warnings})
     assert Route.model_validate(checked.model_dump()) == checked
+
+
+def test_lunch_at_its_latest_start_must_end_by_dinners_earliest_start(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Review of #51: lunch 12:00 at the latest and dinner from 12:30 cannot both be met."""
+    monkeypatch.setenv("LUNCH_EARLIEST_START", "12:00")
+    monkeypatch.setenv("LUNCH_LATEST_START", "12:00")
+    monkeypatch.setenv("DINNER_EARLIEST_START", "12:30")
+    with pytest.raises(ValueError, match="dinner"):
+        Settings(_env_file=None)
+
+    monkeypatch.setenv("DINNER_EARLIEST_START", "13:00")  # lunch 12:00-13:00, then dinner: fits
+    times = day_plan_times(Settings(_env_file=None))
+    assert (times.lunch.latest_start, times.dinner.earliest_start) == (720, 780)
+
+
+def test_the_walking_limit_setting_may_be_20_at_most(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("WALKING_LIMIT_MINUTES", "20")
+    assert day_plan_times(Settings(_env_file=None)).walking_limit == 20
