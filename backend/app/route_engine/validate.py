@@ -1,0 +1,183 @@
+"""One entry point that builds and checks a route (WBS-5.3a, issue #52).
+
+Implements the checks of UC-08 in one call: the timeline (FR-30, FR-33, FR-37), the opening hours
+(FR-34), the costs (FR-35) and the daily load and day window (FR-36), with their FR-42 warnings.
+Reordering (FR-38) and repair (FR-39 to FR-41) build on it in WBS-5.3b-d.
+
+- `validate_route` needs no database: everything it reads is in `PlaceData` and `TripRules`, so
+  the repair can call it many times for candidate routes. `load_place_data` reads the data once.
+- **Violations** are the failed checks of FR-34 to FR-36, which FR-39 repairs and FR-40 counts:
+  a closed visit, the budget exceeded, a day above its load, past the day window, or one that
+  does not fit at all. Other warnings (unknown hours or fees, estimated legs, a meal outside its
+  window, prayer times) are information for the traveler, not violations.
+- **Warnings** are in route order: by day, the day's own warnings before its stops' warnings,
+  stops by position, and the route's warnings last. The returned route carries them.
+"""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+
+from sqlalchemy.orm import Session
+
+from app.route_engine.costs import (
+    DayPlanCosts,
+    PlaceFees,
+    VisitorType,
+    check_costs,
+    load_place_fees,
+)
+from app.route_engine.distance import (
+    Coordinate,
+    OrsClient,
+    get_travel_from_point,
+    get_travel_matrix,
+)
+from app.route_engine.hours import PlaceHours, check_opening_hours, load_place_hours
+from app.route_engine.load import check_day_load
+from app.route_engine.timeline import (
+    BR_11_TIMES,
+    DayPlanTimes,
+    TravelTimes,
+    build_timeline,
+    load_visit_minutes,
+)
+from app.route_engine.warning_codes import (
+    BUDGET_EXCEEDED,
+    DAY_DOES_NOT_FIT,
+    DAY_OVERLOADED,
+    DAY_WINDOW_EXCEEDED,
+    PLACE_CLOSED,
+)
+from app.schemas.route import Route, RouteWarning
+
+# The failed checks of FR-34 to FR-36 (FR-39, FR-40).
+VIOLATIONS = frozenset(
+    {PLACE_CLOSED, BUDGET_EXCEEDED, DAY_OVERLOADED, DAY_WINDOW_EXCEEDED, DAY_DOES_NOT_FIT}
+)
+
+
+@dataclass(frozen=True)
+class PlaceData:
+    """What the checks need about the places a route may visit (`load_place_data`)."""
+
+    hours: Mapping[int, PlaceHours]
+    fees: Mapping[int, PlaceFees]
+    visit_minutes: Mapping[int, int]
+    travel: TravelTimes
+
+
+@dataclass(frozen=True)
+class TripRules:
+    """What the trip request and the settings fix for every check (BR-11)."""
+
+    start_date: date
+    visitor_type: VisitorType
+    budget_try: Decimal
+    plan: DayPlanCosts  # `day_plan_costs(settings, budget_level)`
+    eur_try_rate: Decimal
+    load_limit: int  # `daily_load_limit(settings, pace)`
+    times: DayPlanTimes = BR_11_TIMES  # `day_plan_times(settings)`
+    max_walking_minutes: int | None = None  # the traveler's lower limit (FR-33)
+
+
+@dataclass(frozen=True)
+class Validation:
+    route: Route | None  # None when a day does not fit (DAY_DOES_NOT_FIT)
+    warnings: list[RouteWarning]
+    total_try: Decimal | None  # known costs; None without a route
+    complete: bool  # False when a fee is unknown (the total is a lower bound)
+
+    @property
+    def violations(self) -> int:
+        """The number of failed checks of FR-34 to FR-36 (FR-39, FR-40)."""
+        return sum(warning.code in VIOLATIONS for warning in self.warnings)
+
+
+def _route_order(warning: RouteWarning) -> tuple[bool, int, bool, int]:
+    return (
+        warning.day is None,
+        warning.day or 0,
+        warning.position is not None,
+        warning.position or 0,
+    )
+
+
+def validate_route(
+    visits_by_day: Sequence[Sequence[int]], data: PlaceData, rules: TripRules
+) -> Validation:
+    """Build the timeline of the visits and run every check. Implements FR-30 to FR-37, FR-42.
+
+    `visits_by_day` are the ordered place ids of each day. Every place must be in `data`; a
+    missing one raises KeyError. When a day does not fit (FR-36), there is no route to price or
+    check further, and only the timeline's warnings are returned.
+    """
+    route, timeline_warnings = build_timeline(
+        visits_by_day,
+        start_date=rules.start_date,
+        visit_minutes=data.visit_minutes,
+        travel=data.travel,
+        hours=data.hours,
+        plan=rules.plan,
+        max_walking_minutes=rules.max_walking_minutes,
+        times=rules.times,
+    )
+    if route is None:
+        return Validation(None, sorted(timeline_warnings, key=_route_order), None, False)
+
+    costs = check_costs(
+        route,
+        places=data.fees,
+        visitor_type=rules.visitor_type,
+        budget_try=rules.budget_try,
+        plan=rules.plan,
+        eur_try_rate=rules.eur_try_rate,
+    )
+    warnings = sorted(
+        timeline_warnings
+        + check_opening_hours(route, rules.start_date, data.hours)
+        + costs.warnings
+        + check_day_load(route, rules.load_limit, rules.times.day_end),
+        key=_route_order,
+    )
+    checked = costs.route.model_copy(update={"warnings": warnings})
+    return Validation(checked, warnings, costs.total_try, costs.complete)
+
+
+def load_place_data(
+    session: Session,
+    place_ids: Sequence[int],
+    *,
+    ors: OrsClient | None,
+    accommodation: Coordinate | None = None,
+) -> PlaceData:
+    """Hours, fees, visit times and travel times of the given places. Implements FR-31, FR-34,
+    FR-35 (the data the checks need).
+
+    Travel times come from the cache or ORS, with straight-line estimates as the fallback (FR-32);
+    new rows are written in the session's transaction, so the caller commits. Legs from the
+    accommodation are asked for when one is given and never cached. Raises LookupError for an
+    unknown place id.
+    """
+    ids = list(dict.fromkeys(place_ids))
+    travel = TravelTimes(
+        walking=get_travel_matrix(session, ids, "walking", ors),
+        driving=get_travel_matrix(session, ids, "driving", ors),
+        walking_from_start=(
+            {}
+            if accommodation is None
+            else get_travel_from_point(session, accommodation, ids, "walking", ors)
+        ),
+        driving_from_start=(
+            {}
+            if accommodation is None
+            else get_travel_from_point(session, accommodation, ids, "driving", ors)
+        ),
+    )
+    return PlaceData(
+        hours=load_place_hours(session, ids),
+        fees=load_place_fees(session, ids),
+        visit_minutes=load_visit_minutes(session, ids),
+        travel=travel,
+    )
