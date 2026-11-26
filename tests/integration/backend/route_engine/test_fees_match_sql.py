@@ -47,16 +47,23 @@ def conn(engine: Engine) -> Iterator[Connection]:
         transaction.rollback()
 
 
+def _fee_status(rows: list[tuple[str, str, str, bool]]) -> str:
+    """The loader's status: synthetic, a status from its own rows, or the category default."""
+    if any(synthetic for *_, synthetic in rows):
+        return "synthetic"
+    return "osm" if rows else "default"
+
+
 @pytest.fixture
 def ids(conn: Connection) -> dict[str, int]:
     result = {}
     for osm_id, (name, category, rows) in enumerate(PLACES, start=1):
         place = conn.execute(
             text(
-                "INSERT INTO places (osm_type, osm_id, name, category_code, location)"
-                " VALUES ('node', :i, :n, :c, 'SRID=4326;POINT(28.98 41.01)') RETURNING id"
+                "INSERT INTO places (osm_type, osm_id, name, category_code, location, fee_status)"
+                " VALUES ('node', :i, :n, :c, 'SRID=4326;POINT(28.98 41.01)', :s) RETURNING id"
             ),
-            {"i": osm_id, "n": name, "c": category},
+            {"i": osm_id, "n": name, "c": category, "s": _fee_status(rows)},
         ).scalar_one()
         for visitor_type, amount, currency, synthetic in rows:
             conn.execute(
@@ -112,3 +119,34 @@ def test_load_place_fees_rejects_an_unknown_place(session: Session, ids: dict[st
 
 def test_no_places_needs_no_query(session: Session) -> None:
     assert load_place_fees(session, []) == {}
+
+
+def test_fee_status_unknown_means_an_unknown_fee_not_the_category_default(
+    conn: Connection, session: Session
+) -> None:
+    """Q-59 (PO, 18 Nov): a paid viewpoint marked `unknown` must not count as the park's 0 TL.
+
+    The SQL of §3.7 (b) still falls back to the category default here; Q-59 updates it in the
+    schema document (Celil), so this case is checked on its own.
+    """
+    place = conn.execute(
+        text(
+            "INSERT INTO places (osm_type, osm_id, name, category_code, location, fee_status)"
+            " VALUES ('node', 99, 'Paid viewpoint', 'viewpoint',"
+            " 'SRID=4326;POINT(28.98 41.01)', 'unknown') RETURNING id"
+        )
+    ).scalar_one()
+
+    fee = lookup_fee(load_place_fees(session, [place])[place], "foreign", Decimal("40"))
+
+    assert fee.amount_try is None
+    assert not fee.assumed_free
+
+
+def test_load_place_fees_reads_the_fee_status(session: Session, ids: dict[str, int]) -> None:
+    places = load_place_fees(session, [ids["Park"], ids["Synthetic"], ids["Topkapı"]])
+    assert [places[ids[n]].fee_status for n in ("Park", "Synthetic", "Topkapı")] == [
+        "default",
+        "synthetic",
+        "osm",
+    ]

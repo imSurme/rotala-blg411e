@@ -4,9 +4,11 @@ Implements FR-35 and the cost warnings of FR-42 (BR-01, BR-05, BR-11; DatabaseSc
 §3.7 b). All amounts are `Decimal` lira with two decimals (NFR-28); a float is never accepted.
 
 - **Fee of a visit (BR-01):** the place's fee for the route's visitor type; if there is none, its
-  `standard` fee; if there is none, its category's default fee; otherwise unknown (`None`, a
-  warning, never 0). Euro amounts are converted with one configured rate and rounded half up to
-  0.01 lira, like `round(numeric, 2)` in the SQL of §3.7 (b), which an integration test compares.
+  `standard` fee; if there is none, its category's default fee, unless the place's `fee_status` is
+  `unknown` (Q-59); otherwise unknown (`None`, a warning, never 0). A fee from the category default
+  is assumed free and gets `FEE_ASSUMED_FREE`, as default hours get `HOURS_UNVERIFIED` (Q-53,
+  BR-03). Euro amounts are converted with one configured rate and rounded half up to 0.01 lira,
+  like `round(numeric, 2)` in the SQL of §3.7 (b), which an integration test compares.
 - **Total (FR-35):** visit fees + the meal breaks' costs + the daily transport estimate * days. The
   meal breaks get their estimate when they are placed (WBS-5.2c), so here they must have a cost.
   With an unknown fee the total is a lower bound and the route gets `BUDGET_INCOMPLETE`; when the
@@ -33,6 +35,7 @@ from app.route_engine.warning_codes import (
     BUDGET_BELOW_ESTIMATES,
     BUDGET_EXCEEDED,
     BUDGET_INCOMPLETE,
+    FEE_ASSUMED_FREE,
     FEE_SYNTHETIC,
     FEE_UNKNOWN,
 )
@@ -60,12 +63,14 @@ class PlaceFees:
 
     rows: tuple[FeeRow, ...]
     default_fee_try: Decimal | None  # the category's default; None = unknown
+    fee_status: str = "default"  # places.fee_status; `unknown` never falls back to the default
 
 
 @dataclass(frozen=True)
 class Fee:
     amount_try: Decimal | None  # None = unknown, 0 = free
     synthetic: bool = False
+    assumed_free: bool = False  # taken from the category default (Q-53)
 
 
 @dataclass(frozen=True)
@@ -94,7 +99,7 @@ def _to_lira(amount: Decimal) -> Decimal:
 
 
 def lookup_fee(place: PlaceFees, visitor_type: VisitorType, eur_try_rate: Decimal) -> Fee:
-    """The fee of a visit in lira by BR-01. Implements FR-35 (BR-01)."""
+    """The fee of a visit in lira by BR-01. Implements FR-35, FR-42 (BR-01, BR-03; Q-53, Q-59)."""
     if not isinstance(eur_try_rate, Decimal):
         raise TypeError("eur_try_rate must be a Decimal, never a float (NFR-28)")
     by_type = {row.visitor_type: row for row in place.rows}
@@ -102,8 +107,8 @@ def lookup_fee(place: PlaceFees, visitor_type: VisitorType, eur_try_rate: Decima
     if row is not None:
         amount = row.amount * eur_try_rate if row.currency == "EUR" else row.amount
         return Fee(_to_lira(amount), row.is_synthetic)
-    if place.default_fee_try is not None:
-        return Fee(_to_lira(place.default_fee_try))
+    if place.fee_status != "unknown" and place.default_fee_try is not None:
+        return Fee(_to_lira(place.default_fee_try), assumed_free=True)
     return Fee(None)
 
 
@@ -159,6 +164,8 @@ def check_costs(
                 total += fee.amount_try
                 if fee.synthetic:
                     stop_warnings.append(RouteWarning(code=FEE_SYNTHETIC, **where))
+                if fee.assumed_free:
+                    stop_warnings.append(RouteWarning(code=FEE_ASSUMED_FREE, **where))
             stops.append(stop.model_copy(update={"cost_try": fee.amount_try}))
         days.append(day.model_copy(update={"stops": stops}))
 
@@ -185,14 +192,15 @@ def load_place_fees(session: Session, place_ids: Sequence[int]) -> dict[int, Pla
     ids = list(dict.fromkeys(place_ids))
     if not ids:
         return {}
-    defaults = dict(
-        session.execute(
-            select(Place.id, Category.default_fee_try)
+    places = {
+        place_id: (default, status)
+        for place_id, default, status in session.execute(
+            select(Place.id, Category.default_fee_try, Place.fee_status)
             .join(Category, Category.code == Place.category_code)
             .where(Place.id.in_(ids))
-        ).all()
-    )
-    missing = sorted(set(ids) - set(defaults))
+        )
+    }
+    missing = sorted(set(ids) - set(places))
     if missing:
         raise LookupError(f"unknown place ids: {missing}")
 
@@ -201,4 +209,4 @@ def load_place_fees(session: Session, place_ids: Sequence[int]) -> dict[int, Pla
         rows[fee.place_id].append(
             FeeRow(fee.visitor_type, fee.amount, fee.currency, fee.is_synthetic)
         )
-    return {place_id: PlaceFees(tuple(rows[place_id]), defaults[place_id]) for place_id in ids}
+    return {place_id: PlaceFees(tuple(rows[place_id]), *places[place_id]) for place_id in ids}
