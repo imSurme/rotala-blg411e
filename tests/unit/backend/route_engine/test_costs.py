@@ -384,6 +384,20 @@ def test_a_visit_with_an_assumed_free_fee_gets_fee_assumed_free() -> None:
     assert codes(result.warnings) == [(FEE_ASSUMED_FREE, 1, 3)]
 
 
+def test_fee_assumed_free_names_the_day_and_position_of_the_visit() -> None:
+    """Review of #79: an assumed-free visit on day 2 is warned on day 2, not day 1."""
+    trip = route(day_of(1, 2), day_of(9, 3))
+    result = check_costs(
+        trip,
+        places={1: TOPKAPI, 2: TOPKAPI, 3: TOPKAPI, 9: FREE_PARK},
+        visitor_type="foreign",
+        budget_try=Decimal("20000"),
+        plan=ECONOMY,
+        eur_try_rate=RATE,
+    )
+    assert codes(result.warnings) == [(FEE_ASSUMED_FREE, 2, 1)]
+
+
 def test_a_place_with_unknown_fee_status_gets_fee_unknown() -> None:
     trip = route(day_of(1, 9))
     result = check_costs(
