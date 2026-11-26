@@ -75,8 +75,12 @@ def store_route(
     updated_at: datetime | None = None,
     total_cost_try: str = "1050.00",
     total_travel_minutes: int = 20,
+    constraints: dict[str, Any] | None = None,
 ) -> Route:
-    """A route of `user` with one list of stops per day, each stop one hour after the last."""
+    """A route of `user` with one list of stops per day, each stop one hour after the last.
+
+    `constraints` is stored with the insert (an update afterwards would change `version`).
+    """
     route = Route(
         user_id=user.id,
         status="saved" if title else "draft",
@@ -89,6 +93,7 @@ def store_route(
         warnings=list(warnings),
         total_cost_try=Decimal(total_cost_try),
         total_travel_minutes=total_travel_minutes,
+        constraints=dict(constraints or {}),
     )
     if accommodation is not None:
         name, lat, lon = accommodation

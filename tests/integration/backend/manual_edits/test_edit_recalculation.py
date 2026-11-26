@@ -1,0 +1,247 @@
+"""What every edit stores (WBS-7.1, #73): planned costs, version and the day's warnings.
+
+- FR-43, BR-01: a visit that stays keeps the cost it was planned with, even after its place's fee
+  changed: a known fee, 0.00, unknown and a synthetic estimate that keeps its warning at its new
+  position. Only an added visit gets the current fee, with Q-59's rule for an unknown one.
+- BR-10, FR-59, FR-63, FR-64: each successful edit, of a draft or a saved route, increases
+  `version` by exactly one and moves `updated_at`, also a swap that leaves the route row's totals
+  and warnings as they were; the answer is what a following GET shows.
+- FR-60, FR-65, Q-66: a visit of a place deactivated meanwhile stays, with its visit time, and
+  `PLACE_INACTIVE` is added to the answer but never stored.
+- FR-53, UC-06 A1: a day too long for the pace or the day window is stored with its warning. A
+  day that would end after 48:00 cannot be stored; what the traveler gets is Q-69 (pending).
+"""
+
+from collections.abc import Callable
+from datetime import datetime
+from decimal import Decimal
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from httpx import Response
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+from tests.integration.backend.manual_edits.edit_data import (
+    OTHER_LEG_MINUTES,
+    PLANNED_COSTS,
+    ROUTE_PLACES,
+    ROUTES,
+    THREE_DAYS_AGO,
+    add_filler,
+    add_visit,
+    assert_day_plan,
+    assert_field_error,
+    assert_totals,
+    day_warnings,
+    move_visit,
+    ok,
+    remove_visit,
+    route_warnings,
+    snapshot,
+    stop_of,
+    store_balanced_route,
+    store_elena_route,
+    visits,
+    warnings_by_place,
+)
+
+from app.models import Route
+
+pytestmark = pytest.mark.integration
+
+EDITS: dict[str, Callable[[TestClient, Route, dict[str, int], dict[str, str]], Response]] = {
+    "remove": lambda c, r, p, h: remove_visit(c, r.id, p["hammam"], 1, h),
+    "move": lambda c, r, p, h: move_visit(c, r.id, p["spice_bazaar"], "up", 1, h),
+    "add": lambda c, r, p, h: add_visit(c, r.id, p["pera"], 2, 1, h),
+}
+
+# Each edit keeps the hammam, the synthetic estimate; moving it up gives it a new position.
+EDITS_KEEPING_THE_HAMMAM: dict[str, tuple[Callable[..., Response], str | None]] = {
+    "move": (lambda c, r, p, h: move_visit(c, r.id, p["hammam"], "up", 1, h), None),
+    "remove": (lambda c, r, p, h: remove_visit(c, r.id, p["spice_bazaar"], 1, h), "spice_bazaar"),
+    "add": (lambda c, r, p, h: add_visit(c, r.id, p["pera"], 2, 1, h), None),
+}
+
+
+@pytest.mark.parametrize("edit", EDITS_KEEPING_THE_HAMMAM)
+def test_visits_that_stay_keep_their_planned_cost_after_the_fees_changed(
+    client: TestClient,
+    db_session: Session,
+    route: Route,
+    places: dict[str, int],
+    as_elena: dict[str, str],
+    edit: str,
+) -> None:
+    p = places
+    for key, amount, synthetic in [
+        ("topkapi", "2000.00", True),  # planned 1500.00, not synthetic
+        ("hagia_sophia", "100.00", False),  # planned 0.00
+        ("hammam", "1200.00", False),  # planned 1000.00, synthetic
+        ("archaeology", "650.00", False),  # planned unknown
+        ("galata", "30.00", False),  # planned 950.00 (25 EUR)
+    ]:
+        db_session.execute(
+            text(
+                "UPDATE place_fees SET amount = :amount, is_synthetic = :synthetic"
+                " WHERE place_id = :id"
+            ),
+            {"amount": Decimal(amount), "synthetic": synthetic, "id": p[key]},
+        )
+    send, removed = EDITS_KEEPING_THE_HAMMAM[edit]
+
+    body = ok(send(client, route, p, as_elena))
+
+    for key in ROUTE_PLACES:
+        if key != removed:
+            assert stop_of(body, p[key])[1]["cost_try"] == PLANNED_COSTS[key], key
+    if edit == "add":
+        assert stop_of(body, p["pera"])[1]["cost_try"] == "600.00"
+    if edit == "move":
+        assert visits(body)[0] == [p["topkapi"], p["hammam"], p["hagia_sophia"]]
+    assert warnings_by_place(body) == {
+        p["hagia_sophia"]: {"PRAYER_TIMES"},
+        p["hammam"]: {"FEE_SYNTHETIC"},
+        p["archaeology"]: {"FEE_UNKNOWN"},
+    }
+    assert route_warnings(body) == {"BUDGET_INCOMPLETE"}
+    assert_totals(body)
+
+
+def test_an_added_place_with_an_unknown_fee_status_has_an_unknown_fee(
+    client: TestClient, route: Route, places: dict[str, int], as_elena: dict[str, str]
+) -> None:
+    """Q-59 (a): no fee rows and `fee_status = 'unknown'` is unknown, not the viewpoint's 0."""
+    body = ok(add_visit(client, route.id, places["camlica"], 3, 1, as_elena))
+
+    assert stop_of(body, places["camlica"])[1]["cost_try"] is None
+    assert warnings_by_place(body)[places["camlica"]] == {"FEE_UNKNOWN"}
+    assert "BUDGET_INCOMPLETE" in route_warnings(body)
+
+
+@pytest.mark.parametrize("edit", EDITS)
+@pytest.mark.parametrize("title", [None, "Cultural Istanbul"], ids=["draft", "saved route"])
+def test_each_edit_increases_the_version_by_one_and_moves_updated_at(
+    client: TestClient,
+    db_session: Session,
+    elena: Any,
+    places: dict[str, int],
+    as_elena: dict[str, str],
+    edit: str,
+    title: str | None,
+) -> None:
+    route = store_elena_route(db_session, elena, places, title=title)
+
+    body = ok(EDITS[edit](client, route, places, as_elena))
+    opened = ok(client.get(f"{ROUTES}/{route.id}", headers=as_elena))
+
+    stored = snapshot(db_session, route.id)["route"]
+    assert (stored["status"], stored["title"], stored["version"]) == (
+        "saved" if title else "draft",
+        title,
+        2,
+    )
+    assert stored["updated_at"] > THREE_DAYS_AGO
+    assert (body["version"], datetime.fromisoformat(body["updated_at"])) == (
+        2,
+        stored["updated_at"],
+    )
+    assert body == opened
+
+
+def test_a_swap_that_leaves_the_totals_and_warnings_equal_still_changes_the_route(
+    client: TestClient,
+    db_session: Session,
+    elena: Any,
+    places: dict[str, int],
+    keys: dict[int, str],
+    minutes: dict[int, int],
+    as_elena: dict[str, str],
+) -> None:
+    """Only the stops change, so the route row must be updated on purpose (BR-10, FR-64)."""
+    route = store_balanced_route(db_session, elena, places)
+    before = snapshot(db_session, route.id)["route"]
+
+    body = ok(move_visit(client, route.id, places["istanbul_modern"], "up", 1, as_elena))
+
+    assert visits(body) == [[places["istanbul_modern"], places["pera"]]]
+    assert_day_plan(body, minutes, keys)
+    after = snapshot(db_session, route.id)["route"]
+    same = ("total_cost_try", "total_travel_minutes", "warnings", "constraints")
+    assert {key: after[key] for key in same} == {key: before[key] for key in same}
+    assert (after["total_travel_minutes"], body["route"]["warnings"]) == (OTHER_LEG_MINUTES, [])
+    assert (after["version"], body["version"]) == (2, 2)
+    assert after["updated_at"] > before["updated_at"]
+
+
+def test_a_visit_of_a_place_deactivated_meanwhile_stays_and_is_flagged_but_not_stored(
+    client: TestClient,
+    db_session: Session,
+    route: Route,
+    places: dict[str, int],
+    keys: dict[int, str],
+    minutes: dict[int, int],
+    as_elena: dict[str, str],
+) -> None:
+    db_session.execute(
+        text("UPDATE places SET is_active = false WHERE id = :id"), {"id": places["topkapi"]}
+    )
+
+    body = ok(move_visit(client, route.id, places["spice_bazaar"], "up", 1, as_elena))
+
+    assert visits(body)[0] == [places["topkapi"], places["hagia_sophia"], places["hammam"]]
+    assert_day_plan(body, minutes, keys)  # with Topkapı's 120 minutes and its hours
+    assert "PLACE_INACTIVE" in warnings_by_place(body)[places["topkapi"]]
+    stored = snapshot(db_session, route.id)["route"]["warnings"]
+    assert "PLACE_INACTIVE" not in {warning["code"] for warning in stored}
+    assert body == ok(client.get(f"{ROUTES}/{route.id}", headers=as_elena))
+
+
+def test_a_day_too_long_for_the_pace_is_stored_with_its_warning(
+    client: TestClient,
+    db_session: Session,
+    route: Route,
+    places: dict[str, int],
+    as_elena: dict[str, str],
+) -> None:
+    """Galata Tower and a five-hour forest walk: more than the 300 minutes of a relaxed day."""
+    body = ok(add_visit(client, route.id, places["belgrad_forest"], 3, 1, as_elena))
+
+    assert places["belgrad_forest"] in visits(body)[2]
+    assert ("DAY_OVERLOADED", 3) in day_warnings(body)
+    assert snapshot(db_session, route.id)["route"]["version"] == 2
+
+
+def test_a_day_that_ends_after_the_day_window_is_stored_with_its_warning(
+    client: TestClient,
+    db_session: Session,
+    route: Route,
+    places: dict[str, int],
+    as_elena: dict[str, str],
+) -> None:
+    """A 12-hour visit after Galata Tower ends day 3 after 22:00 but before 48:00."""
+    long_visit = add_filler(db_session, 1, visit_minutes=720)
+
+    body = ok(add_visit(client, route.id, long_visit, 3, 1, as_elena))
+
+    day_3 = {warning["code"] for warning in body["route"]["warnings"] if warning["day"] == 3}
+    assert {"DAY_WINDOW_EXCEEDED", "DAY_OVERLOADED"} <= day_3
+    assert snapshot(db_session, route.id)["route"]["version"] == 2
+
+
+@pytest.mark.skip(reason="Q-69 open: an edit that makes a day end after 48:00 (proposal: 422)")
+def test_an_edit_that_would_end_a_day_after_48_00_is_refused(
+    client: TestClient,
+    db_session: Session,
+    route: Route,
+    places: dict[str, int],
+    as_elena: dict[str, str],
+) -> None:
+    """A 2300-minute visit after Galata Tower ends day 3 after minute 2880 (MAX_MINUTE)."""
+    endless = add_filler(db_session, 1, visit_minutes=2300)
+    before = snapshot(db_session, route.id)
+
+    response = add_visit(client, route.id, endless, 3, 1, as_elena)
+
+    assert_field_error(response, ["body", "day"], "day_does_not_fit")
+    assert snapshot(db_session, route.id) == before
