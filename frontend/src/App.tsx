@@ -1,14 +1,52 @@
+import { useState } from 'react'
+
+import { logIn, register } from '@/api/auth'
 import { submitTripRequest } from '@/api/trips'
+import { AuthPage, type AuthMode } from '@/auth/AuthPage'
+import { clearSession, getAccessToken, saveSession } from '@/auth/session'
 import { TripForm } from '@/trip/TripForm'
-import type { TripRequest } from '@/trip/types'
+import type { SubmitResult, TripRequest } from '@/trip/types'
 
-// The access token comes from the login page (WBS-2.3); until it is built, the API answers 401
-// and the form asks the traveler to log in.
-const getAccessToken = () => null
+export const SESSION_ENDED = 'Your session has ended. Log in again to continue.'
 
-const planTrip = (request: TripRequest) => submitTripRequest(request, getAccessToken)
+const authenticate = (mode: AuthMode, email: string, password: string) =>
+  mode === 'login' ? logIn(email, password) : register(email, password)
 
+/**
+ * The app shell: the login page until there is a valid token, then the trip form. When the
+ * session ends during use, the login page asks for a new login and the form keeps what was
+ * entered, hidden until then. Implements FR-13, FR-14 and UC-02 A3.
+ */
 export default function App() {
+  const [token, setToken] = useState(() => getAccessToken())
+  // Mounted after the first login; kept (hidden) while a session is renewed, dropped on log out.
+  const [formMounted, setFormMounted] = useState(token !== null)
+  const [notice, setNotice] = useState<string>()
+
+  function handleAuthenticated(newToken: string, expiresIn: number) {
+    saveSession(newToken, expiresIn)
+    setToken(newToken)
+    setFormMounted(true)
+    setNotice(undefined)
+  }
+
+  function logOut() {
+    clearSession()
+    setToken(null)
+    setFormMounted(false)
+    setNotice(undefined)
+  }
+
+  async function planTrip(request: TripRequest): Promise<SubmitResult> {
+    const result = await submitTripRequest(request, () => getAccessToken())
+    if (!result.ok && result.loginNeeded) {
+      clearSession()
+      setToken(null)
+      setNotice(SESSION_ENDED)
+    }
+    return result
+  }
+
   return (
     <>
       <header className="topbar">
@@ -20,17 +58,27 @@ export default function App() {
           </svg>
           rotala
         </a>
+        {token && (
+          <button type="button" className="link-button" onClick={logOut}>
+            Log out
+          </button>
+        )}
       </header>
-      <main className="page">
-        <div className="intro">
-          <h1>Plan your days in Istanbul</h1>
-          <p>
-            Tell us when you are coming, what you can spend and what you enjoy. Rotala builds a
-            day-by-day route from real places, with their opening hours and ticket prices.
-          </p>
-        </div>
-        <TripForm onSubmit={planTrip} />
-      </main>
+      {!token && (
+        <AuthPage submit={authenticate} onAuthenticated={handleAuthenticated} notice={notice} />
+      )}
+      {formMounted && (
+        <main className="page" hidden={!token}>
+          <div className="intro">
+            <h1>Plan your days in Istanbul</h1>
+            <p>
+              Tell us when you are coming, what you can spend and what you enjoy. Rotala builds a
+              day-by-day route from real places, with their opening hours and ticket prices.
+            </p>
+          </div>
+          <TripForm onSubmit={planTrip} />
+        </main>
+      )}
     </>
   )
 }

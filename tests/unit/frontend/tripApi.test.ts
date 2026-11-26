@@ -137,6 +137,7 @@ describe('submitTripRequest', () => {
       ok: false,
       fieldErrors: {},
       message: LOGIN_NEEDED,
+      loginNeeded: true,
     })
     expect(new Headers(fetchMock.mock.calls[0][1]?.headers).get('Authorization')).toBe(
       'Bearer an-expired-token',
@@ -150,6 +151,7 @@ describe('submitTripRequest', () => {
       ok: false,
       fieldErrors: {},
       message: LOGIN_NEEDED,
+      loginNeeded: true,
     })
   })
 

@@ -1,13 +1,13 @@
 import { fieldErrorsFrom422 } from '@/api/fieldErrors'
+import { CONNECTION_FAILED, detailMessage, postJson, readJson } from '@/api/http'
 import { normalizeBudget } from '@/trip/budget'
 import type { SubmitResult, TripRequest } from '@/trip/types'
 
 /** Same origin: Vite forwards /api to the backend in development (vite.config.ts). */
 const ROUTES_URL = '/api/v1/routes'
 
-export const CONNECTION_FAILED = 'Rotala could not be reached. Check your connection and try again.'
+export { CONNECTION_FAILED, SOMETHING_WENT_WRONG } from '@/api/http'
 export const LOGIN_NEEDED = 'Please log in to plan your trip.'
-export const SOMETHING_WENT_WRONG = 'Something went wrong. Please try again.'
 
 /**
  * The request body of `POST /api/v1/routes` (contract in #41). Empty fields are left out, so the
@@ -29,14 +29,6 @@ function requestBody(request: TripRequest): Record<string, unknown> {
   return Object.fromEntries(Object.entries(body).filter(([, value]) => value !== undefined))
 }
 
-async function readJson(response: Response): Promise<unknown> {
-  try {
-    return await response.json()
-  } catch {
-    return null
-  }
-}
-
 /**
  * Sends the trip request and turns the answer into what the form shows: the API's message next
  * to each invalid field (422), the API's own message for other refusals, and a plain message when
@@ -48,28 +40,21 @@ export async function submitTripRequest(
   request: TripRequest,
   getToken: () => string | null,
 ): Promise<SubmitResult> {
-  const headers = new Headers({ 'Content-Type': 'application/json' })
-  const token = getToken()
-  if (token) headers.set('Authorization', `Bearer ${token}`)
-
-  let response: Response
-  try {
-    response = await fetch(ROUTES_URL, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(requestBody(request)),
-    })
-  } catch {
-    return { ok: false, fieldErrors: {}, message: CONNECTION_FAILED }
-  }
+  const response = await postJson(ROUTES_URL, requestBody(request), getToken())
+  if (!response) return { ok: false, fieldErrors: {}, message: CONNECTION_FAILED }
 
   if (response.ok) return { ok: true }
-  if (response.status === 401) return { ok: false, fieldErrors: {}, message: LOGIN_NEEDED }
+  if (response.status === 401) {
+    return {
+      ok: false,
+      fieldErrors: {},
+      message: LOGIN_NEEDED,
+      loginNeeded: true,
+    }
+  }
 
   const body = await readJson(response)
   if (response.status === 422) return { ok: false, fieldErrors: fieldErrorsFrom422(body) }
 
-  const detail = (body as { detail?: unknown } | null)?.detail
-  const message = typeof detail === 'string' && detail.trim() ? detail : SOMETHING_WENT_WRONG
-  return { ok: false, fieldErrors: {}, message }
+  return { ok: false, fieldErrors: {}, message: detailMessage(body) }
 }
