@@ -1,11 +1,12 @@
+import { submitTripRequest } from '@/api/trips'
 import { TripForm } from '@/trip/TripForm'
-import type { SubmitResult } from '@/trip/types'
+import type { TripRequest } from '@/trip/types'
 
-// The trip request endpoint is not built yet (WBS-3.1, issue #41); the form is connected to it
-// once its path and field names are agreed there.
-async function submitTripRequest(): Promise<SubmitResult> {
-  return { ok: false, fieldErrors: {}, message: 'Route planning is not available yet.' }
-}
+// The access token comes from the login page (WBS-2.3); until it is built, the API answers 401
+// and the form asks the traveler to log in.
+const getAccessToken = () => null
+
+const planTrip = (request: TripRequest) => submitTripRequest(request, getAccessToken)
 
 export default function App() {
   return (
@@ -28,7 +29,7 @@ export default function App() {
             day-by-day route from real places, with their opening hours and ticket prices.
           </p>
         </div>
-        <TripForm onSubmit={submitTripRequest} />
+        <TripForm onSubmit={planTrip} />
       </main>
     </>
   )

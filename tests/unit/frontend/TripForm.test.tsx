@@ -2,7 +2,7 @@
  * Trip request form (WBS-3.2). Tests FR-18, FR-20 and FR-21; SC-05 (@FR-20) in
  * tests/acceptance/features/trip_request.feature.
  */
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -113,6 +113,118 @@ describe('TripForm', () => {
     expect(screen.getByLabelText('Museums')).toBeChecked()
   })
 
+  it('shows a plain message and lets the traveler try again when sending fails', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi
+      .fn<(r: TripRequest) => Promise<SubmitResult>>()
+      .mockRejectedValueOnce(new Error('unexpected'))
+      .mockResolvedValueOnce({ ok: true })
+    render(<TripForm onSubmit={onSubmit} />)
+
+    await fillValidForm(user)
+    const button = screen.getByRole('button', { name: 'Plan my trip' })
+    await user.click(button)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Something went wrong. Please try again.',
+    )
+    expect(button).toBeEnabled()
+    expect(screen.getByLabelText('Budget (TL)')).toHaveValue('3000')
+
+    await user.click(button)
+    expect(onSubmit).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows the message of a field without a control above the button (FR-19)', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn<(r: TripRequest) => Promise<SubmitResult>>().mockResolvedValue({
+      ok: false,
+      fieldErrors: { accommodation: 'The accommodation must be in Istanbul' },
+    })
+    render(<TripForm onSubmit={onSubmit} />)
+
+    await fillValidForm(user)
+    await user.click(screen.getByRole('button', { name: 'Plan my trip' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('The accommodation must be in Istanbul')
+  })
+
+  it('shows a plain message when a refusal names nothing it can show', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi
+      .fn<(r: TripRequest) => Promise<SubmitResult>>()
+      .mockResolvedValue({ ok: false, fieldErrors: {} })
+    render(<TripForm onSubmit={onSubmit} />)
+
+    await fillValidForm(user)
+    await user.click(screen.getByRole('button', { name: 'Plan my trip' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong. Please try again.')
+  })
+
+  it('removes the old field messages when a later submit fails (FR-20)', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi
+      .fn<(r: TripRequest) => Promise<SubmitResult>>()
+      .mockResolvedValueOnce({
+        ok: false,
+        fieldErrors: { budget_try: 'Enter a budget greater than 0 TL' },
+      })
+      .mockRejectedValueOnce(new Error('unexpected'))
+    render(<TripForm onSubmit={onSubmit} />)
+
+    await fillValidForm(user)
+    const button = screen.getByRole('button', { name: 'Plan my trip' })
+    await user.click(button)
+    expect(await screen.findByText('Enter a budget greater than 0 TL')).toBeInTheDocument()
+
+    await user.click(button)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong. Please try again.')
+    expect(screen.queryByText('Enter a budget greater than 0 TL')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Budget (TL)')).not.toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it.each(['15,000', '15.000', '1,500.50', '15 000', '3000.505', 'abc'])(
+    'refuses the budget %s before sending, so it is never read as a smaller amount (FR-18)',
+    async (typed) => {
+      const user = userEvent.setup()
+      const onSubmit = vi.fn<(r: TripRequest) => Promise<SubmitResult>>()
+      render(<TripForm onSubmit={onSubmit} />)
+
+      await fillValidForm(user)
+      await user.clear(screen.getByLabelText('Budget (TL)'))
+      await user.type(screen.getByLabelText('Budget (TL)'), typed)
+      await user.click(screen.getByRole('button', { name: 'Plan my trip' }))
+
+      expect(onSubmit).not.toHaveBeenCalled()
+      expect(
+        screen.getByText('Enter the budget without thousands separators, e.g. 15000 or 15000.50'),
+      ).toBeInTheDocument()
+      expect(screen.getByLabelText('Budget (TL)')).toHaveValue(typed)
+      expect(screen.getByLabelText('Budget (TL)')).toHaveFocus()
+      expect(screen.getByRole('complementary', { name: 'Your trip' })).not.toHaveTextContent('₺15')
+    },
+  )
+
+  it.each(['15000', '15000,5', '15000.50', '-5', '0'])(
+    'sends the budget %s, which the API checks (FR-19)',
+    async (typed) => {
+      const user = userEvent.setup()
+      const onSubmit = vi
+        .fn<(r: TripRequest) => Promise<SubmitResult>>()
+        .mockResolvedValue({ ok: true })
+      render(<TripForm onSubmit={onSubmit} />)
+
+      await fillValidForm(user)
+      await user.clear(screen.getByLabelText('Budget (TL)'))
+      await user.type(screen.getByLabelText('Budget (TL)'), typed)
+      await user.click(screen.getByRole('button', { name: 'Plan my trip' }))
+
+      expect(onSubmit).toHaveBeenCalledOnce()
+    },
+  )
+
   it('shows progress and sends the request only once while it is being generated (FR-21)', async () => {
     const user = userEvent.setup()
     let finish: (result: SubmitResult) => void = () => {}
@@ -123,8 +235,11 @@ describe('TripForm', () => {
 
     await fillValidForm(user)
     const button = screen.getByRole('button', { name: 'Plan my trip' })
-    await user.click(button)
-    await user.click(button)
+    // Two submits in the same tick, before React disables the button.
+    const form = button.closest('form')!
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+    await vi.waitFor(() => expect(button).toBeDisabled())
 
     expect(screen.getByRole('status')).toHaveTextContent('Planning your route')
     expect(button).toBeDisabled()
@@ -152,10 +267,11 @@ describe('TripForm', () => {
     render(<TripForm onSubmit={vi.fn()} />)
 
     await fillValidForm(user)
+    await user.type(screen.getByLabelText('Budget (TL)'), '{Backspace}1')
 
     const summary = screen.getByRole('complementary', { name: 'Your trip' })
     expect(summary).toHaveTextContent('Sun 20 Dec – Mon 21 Dec')
-    expect(summary).toHaveTextContent('₺3,000')
-    expect(summary).toHaveTextContent('About ₺1,500 a day')
+    expect(summary).toHaveTextContent('₺3,001')
+    expect(summary).toHaveTextContent('About ₺1,501 a day')
   })
 })
