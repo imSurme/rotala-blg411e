@@ -350,13 +350,9 @@ def load_places_to_db(
             session.execute(insert(PlaceFee), fee_rows)
 
     # Places the data lists as active that stay inactive because an administrator deactivated
-    # them (FR-65, Q-34). Already inactive, so the deactivation below never touches them.
-    marked = session.execute(
-        select(Place.osm_type, Place.osm_id).where(Place.deactivated_by_admin_at.is_not(None))
-    ).all()
-    stats["places_kept_inactive_by_admin"] = sum(
-        1 for row in marked if (row.osm_type, row.osm_id) in active_in_data
-    )
+    # them (FR-65, Q-34). Already inactive, so the deactivation below never touches them. The
+    # loader never writes `deactivated_by_admin_at`, so the set read before the loop is current.
+    stats["places_kept_inactive_by_admin"] = len(admin_deactivated & active_in_data)
 
     stats["skipped_categories"] = sorted(skipped_categories)
     stats["incomplete_categories_count"] = len(skipped_categories)
