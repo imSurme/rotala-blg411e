@@ -5,6 +5,7 @@ Every setting is documented in `.env.example` at the repository root.
 
 import logging
 import secrets
+from datetime import time
 from decimal import Decimal
 from functools import lru_cache
 from typing import Annotated, Literal, Self
@@ -81,6 +82,22 @@ class Settings(BaseSettings):
     lunch_try_high: Money = Decimal("1800.00")
     dinner_try_high: Money = Decimal("3000.00")
     transport_try_high: Money = Decimal("1000.00")
+    # Daily load limit per pace in minutes of visits and travel (BR-11, Q-18; FR-36).
+    daily_load_minutes_relaxed: int = Field(default=300, gt=0)
+    daily_load_minutes_normal: int = Field(default=420, gt=0)
+    daily_load_minutes_intensive: int = Field(default=480, gt=0)
+    # Day plan times (BR-11, Q-18 to Q-21; review of #51): HH:MM, Istanbul time. A meal starts
+    # between its earliest and latest start; a lunch at its latest start ends by dinner's earliest
+    # start, and a dinner at its latest start ends inside the day window.
+    day_window_start: time = time(9, 0)
+    day_window_end: time = time(22, 0)
+    lunch_earliest_start: time = time(12, 0)
+    lunch_latest_start: time = time(14, 0)
+    dinner_earliest_start: time = time(18, 0)
+    dinner_latest_start: time = time(20, 0)
+    meal_minutes: int = Field(default=60, gt=0)
+    # Longest walk of a leg in minutes; a traveler can only lower it (FR-33, BR-13).
+    walking_limit_minutes: int = Field(default=20, gt=0, le=20)
 
     @field_validator("database_url")
     @classmethod
@@ -154,6 +171,48 @@ class Settings(BaseSettings):
                 "CLIENT_IP_HEADER must not be X-Forwarded-For: its first entry is set by the caller"
             )
         return name
+
+    @field_validator(
+        "day_window_start",
+        "day_window_end",
+        "lunch_earliest_start",
+        "lunch_latest_start",
+        "dinner_earliest_start",
+        "dinner_latest_start",
+    )
+    @classmethod
+    def _whole_minute(cls, value: time) -> time:
+        if value.second or value.microsecond or value.tzinfo is not None:
+            raise ValueError("a day plan time is a whole minute, HH:MM, without a time zone")
+        return value
+
+    @model_validator(mode="after")
+    def _check_day_plan_times(self) -> Self:
+        """The day plan times of BR-11 fit together, so a timeline can be built from them.
+
+        Checked in minutes after midnight, so any meal length gives a validation error, never an
+        overflow (review of #51).
+        """
+
+        def minute(value: time) -> int:
+            return value.hour * 60 + value.minute
+
+        start, end = minute(self.day_window_start), minute(self.day_window_end)
+        lunch = minute(self.lunch_earliest_start), minute(self.lunch_latest_start)
+        dinner = minute(self.dinner_earliest_start), minute(self.dinner_latest_start)
+        if start >= end:
+            raise ValueError("the day window must end after it starts")
+        if not (start <= lunch[0] <= lunch[1]):
+            raise ValueError("lunch must start in the day window, earliest before latest")
+        if not (
+            lunch[1] + self.meal_minutes <= dinner[0] <= dinner[1]
+            and dinner[1] + self.meal_minutes <= end
+        ):
+            raise ValueError(
+                "dinner must start after a lunch at its latest start has ended, earliest before "
+                "latest, and end in the day window"
+            )
+        return self
 
     @model_validator(mode="after")
     def _check_jwt_secret(self) -> Self:

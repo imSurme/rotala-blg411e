@@ -13,7 +13,8 @@ from app.route_engine.costs import DayPlanCosts
 from app.route_engine.distance import TravelEstimate
 from app.route_engine.hours import OpeningInterval, PlaceHours, earliest_open_start
 from app.route_engine.timeline import (
-    DAY_START_MINUTE,
+    DayPlanTimes,
+    MealWindow,
     TravelTimes,
     build_timeline,
     choose_leg,
@@ -148,7 +149,7 @@ def test_a_day_starts_at_nine_and_each_visit_follows_the_previous_one() -> None:
         plan=PLAN,
     )
 
-    assert DAY_START_MINUTE == 540
+    assert DayPlanTimes().day_start == 540
     visits = [s for s in stops_of(route) if s[0] == "visit"]
     assert visits == [
         ("visit", 1, 540, 600, None, None),  # no accommodation: the first visit has no leg
@@ -464,6 +465,30 @@ def test_only_the_days_that_do_not_fit_are_named() -> None:
     assert codes(warnings) == [(DAY_DOES_NOT_FIT, 2, None)]
 
 
+def test_the_days_that_fit_keep_their_warnings() -> None:
+    # Review of #46 (point 3): a day that does not fit no longer drops the warnings of the other
+    # days. Every leg is a straight-line estimate; the long day's own warnings point at stops that
+    # are not built, so it gets only DAY_DOES_NOT_FIT. Warnings stay in route order.
+    long_day = list(range(1, 14))
+    ids = [*long_day, 20, 21, 22, 23]
+    walking = {(a, b): walk(100, estimated=True) for a in ids for b in ids if a != b}
+    driving = {(a, b): drive(60, estimated=True) for a in ids for b in ids if a != b}
+    route, warnings = build_timeline(
+        [[20, 22], long_day, [21, 23]],
+        start_date=SATURDAY,
+        visit_minutes=dict.fromkeys(ids, 120),
+        travel=TravelTimes(walking, driving),
+        hours=dict.fromkeys(ids, ALWAYS_OPEN),
+        plan=PLAN,
+    )
+    assert route is None
+    assert codes(warnings) == [
+        (TRAVEL_ESTIMATED, 1, 2),
+        (DAY_DOES_NOT_FIT, 2, None),
+        (TRAVEL_ESTIMATED, 3, 2),
+    ]
+
+
 @pytest.mark.parametrize(("last_minutes", "fits"), [(1740, True), (1741, False)])
 def test_a_day_may_end_exactly_at_the_last_minute(last_minutes: int, fits: bool) -> None:
     # 09:00-12:00, lunch, 13:00-18:00, dinner, then visit 3 from 19:00 ends at 2880 (or 2881).
@@ -613,6 +638,71 @@ def test_the_day_that_ends_earlier_wins_when_both_keep_their_meals_in_their_wind
         ("meal", None, 1170, 1230, None, None),
     ]
     assert warnings == []
+
+
+# --- BR-11 values as settings (review of #51) ----------------------------------------------------
+
+
+def test_the_timeline_uses_the_given_day_plan_times() -> None:
+    # Day from 10:00, lunch 12:30-13:00 for 45 minutes, dinner 19:00-19:30, walking up to 10 min.
+    times = DayPlanTimes(
+        day_start=600,
+        day_end=1320,
+        lunch=MealWindow("Lunch", 750, 780),
+        dinner=MealWindow("Dinner", 1140, 1170),
+        meal_minutes=45,
+        walking_limit=10,
+    )
+    route, warnings = build_timeline(
+        [[1, 2]],
+        start_date=SATURDAY,
+        visit_minutes={1: 120, 2: 60},
+        travel=symmetric({(1, 2): 15}, {(1, 2): 6}),
+        hours={1: ALWAYS_OPEN, 2: ALWAYS_OPEN},
+        plan=PLAN,
+        times=times,
+    )
+    assert route is not None
+    assert stops_of(route) == [
+        ("visit", 1, 600, 720, None, None),
+        ("meal", None, 750, 795, None, None),
+        ("visit", 2, 801, 861, 6, "driving"),  # 15 minutes on foot is over the limit of 10
+        ("meal", None, 1140, 1185, None, None),
+    ]
+    assert warnings == []
+
+
+def test_a_meal_past_a_given_latest_start_gets_the_warning() -> None:
+    times = DayPlanTimes(lunch=MealWindow("Lunch", 720, 730))
+    route, warnings = build_timeline(
+        [[1, 2]],
+        start_date=SATURDAY,
+        visit_minutes={1: 200, 2: 30},
+        travel=symmetric({(1, 2): 10}, {(1, 2): 5}),
+        hours={1: ALWAYS_OPEN, 2: ALWAYS_OPEN},
+        plan=PLAN,
+        times=times,
+    )
+    assert route is not None
+    assert codes(warnings) == [(MEAL_OUTSIDE_WINDOW, 1, 2)]  # lunch at 12:20, after 12:10
+
+
+def test_a_dinner_past_a_given_latest_start_gets_the_warning() -> None:
+    """Review of #51: the dinner boundary follows the setting too (latest start 19:30)."""
+    times = DayPlanTimes(dinner=MealWindow("Dinner", 1080, 1170))
+    route, warnings = build_timeline(
+        [[1, 2]],
+        start_date=SATURDAY,
+        visit_minutes={1: 600, 2: 45},  # 09:00-19:00, then 19:00-19:45 after a 0-minute leg
+        travel=symmetric({(1, 2): 0}, {(1, 2): 0}),
+        hours={1: ALWAYS_OPEN, 2: ALWAYS_OPEN},
+        plan=PLAN,
+        times=times,
+    )
+    assert route is not None
+    dinner = next(s for s in route.days[0].stops if s.label == "Dinner")
+    assert dinner.arrival_minute > 1170
+    assert (MEAL_OUTSIDE_WINDOW, 1, dinner.position) in codes(warnings)
 
 
 # --- Lunch at the accommodation (fourth review of #46) --------------------------------------
