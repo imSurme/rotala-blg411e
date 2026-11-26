@@ -65,12 +65,12 @@ Columns as in the template. Verification: test type or @SC tag. Rationale and so
 
 | Requirement ID | Related task ID(s) | Related deliverable ID(s) | Functional requirement (natural language) | Priority | Verification / acceptance condition |
 |---|---|---|---|---|---|
-| FR-01 | T-01 (WBS-1.2) | D-01 | The system **shall** store each place's local/English name, main and extra categories, coordinates, visit duration, opening hours (seasons, last entry), visitor fees, status and source. | Must | `@SC-06` |
+| FR-01 | T-01 (WBS-1.2) | D-01 | The system **shall** store each place's local and optional English name, main/extra categories, coordinates, visit duration, opening hours (seasons, last entry), visitor fees, status, source. | Must | `@SC-06` |
 | FR-02 | T-01 (WBS-1.1, WBS-1.2) | D-01 | The database **shall** hold at least 300 active Istanbul places covering all eight categories (museum, palace, historic, worship, viewpoint, park, market, other attraction). | Must | `@SC-06` |
 | FR-03 | T-01 (WBS-1.3) | D-01 | For top-100 places (by Wikidata sitelinks and OSM completeness), the system **shall** store official hours and fees with URL/date; unpublished fees **shall** be `synthetic` (FR-05) or `unknown`. | Must | `@SC-06` |
 | FR-04 | T-01 (WBS-1.2) | D-01 | Without place-specific hours or fees, the system **shall** apply its category default (`default`), or mark `unknown` without assuming closed or free. | Must | Integration test |
 | FR-05 | T-01 (WBS-1.3), T-14 | D-01 | Every active place with main or extra category `museum` **shall** have foreign and citizen fees, sourced or `synthetic` without a URL. | Must | `@SC-06` |
-| FR-06 | T-01 (WBS-1.2) | D-01 | Re-runs **shall not** duplicate places; complete runs **shall** deactivate missing places, skip/report failed, cached or rejected categories, and keep/count admin-deactivated places (FR-65). | Must | `@SC-06`, `@SC-07` |
+| FR-06 | T-01 (WBS-1.2) | D-01 | Re-runs **shall not** duplicate places; complete runs **shall** deactivate missing places, skip deactivation for failed/cached/rejected categories (reporting them), and keep/count admin-deactivated places (FR-65). | Must | `@SC-06`, `@SC-07` |
 | FR-07 | T-01 (WBS-1.4) | D-01 | The system **should** check selected places against Google Places for differing hours or closures without storing Google data (NFR-30). | Should | `@SC-06` |
 | FR-08 | T-02 (WBS-2.2, WBS-2.3) | D-02, D-05 | The system **shall** register a guest by e-mail address and password and then log them in. | Must | `@SC-01` |
 | FR-09 | T-02 (WBS-2.2) | D-02 | Registration **shall** always assign `traveler`; a request with a role or another extra field **shall** be rejected, creating no account. | Must | `@SC-01` |
@@ -86,7 +86,7 @@ Columns as in the template. Verification: test type or @SC tag. Rationale and so
 | FR-19 | T-03 (WBS-3.1) | D-02, D-05 | Trip requests **shall** be rejected, naming each invalid field: past date (Istanbul time), days outside 1–7, non-positive budget, no interest, unknown option, accommodation outside Istanbul. | Must | `@SC-05` |
 | FR-20 | T-03 (WBS-3.2) | D-05 | After a rejected trip request, the system **should** keep every entered value, so the traveler corrects only the invalid fields. | Should | `@SC-05` |
 | FR-21 | T-03, T-04 (WBS-3.2) | D-05 | While a route is generated, the system **should** show that it is working and prevent the same request from being sent twice. | Should | E2E with a delayed mock |
-| FR-22 | T-04 (WBS-4.2) | D-01, D-03 | The system **shall** select 30–60 active interest-matched places (or all under 30), ranked by popularity/proximity, excluding mainland Adalar (FR-32, FR-42); fewer than trip days **shall** abort. | Must | `@SC-01` |
+| FR-22 | T-04 (WBS-4.2) | D-01, D-03 | The system **shall** select 30–60 active interest-matched places (all <30) by popularity/proximity, omitting Adalar on mainland trips unless required (FR-23) or island-based; under days aborts. | Must | `@SC-01` |
 | FR-23 | T-04, T-06, T-07 (WBS-4.2) | D-03 | Candidates **shall** include all active required places (even outside interests or beyond 60), exclude removed places, and omit inactive required ones (FR-41). | Must | `@SC-01`, `@SC-02` |
 | FR-30 | T-05 (WBS-5.2) | D-04 | Each day **shall** start at the day window (BR-11), from any accommodation; visits follow departure plus leg, may wait, and last their visit time. | Must | Unit test |
 | FR-31 | T-05 (WBS-5.1) | D-04 | Walking and driving times **shall** come from the routing service, reused per pair, direction and mode; estimates are re-requested, accommodation legs never cached. | Must | Integration test |
