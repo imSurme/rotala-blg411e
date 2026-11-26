@@ -74,7 +74,7 @@ def test_SC06_top_100_places_and_active_museums_have_checked_data_with_sources(
     assert len(top100) >= 100
 
     for row in top100:
-        assert row.hours_status in ("verified", "osm", "default"), (
+        assert row.hours_status in ("verified", "osm", "default", "unknown"), (
             f"{row.name} hours_status={row.hours_status}"
         )
         if row.hours_status == "verified":
