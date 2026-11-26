@@ -31,6 +31,10 @@ ROUTE_MODELS: tuple[str, ...] = (
 # Choosing and ordering candidates needs little reasoning; "low" cut Groq's latency and tokens to
 # about a third in the same measurements. LiteLLM maps it to Gemini 3's thinking level.
 ROUTE_REASONING_EFFORT = "low"
+# BR-12: text edits use Flash Lite and Groq only (the 20 requests per day of 3.8 Flash are kept
+# for route generation); parsing a sentence needs little reasoning as well.
+EDIT_MODELS: tuple[str, ...] = ROUTE_MODELS[:2]
+EDIT_REASONING_EFFORT = "low"
 # BR-12: confirmed by the measurements above; the first two models answer well within it.
 CALL_TIMEOUT_SECONDS = 10.0
 
@@ -230,4 +234,20 @@ def route_client(
         api_keys=_api_keys(settings),
         completion=completion,
         reasoning_effort=ROUTE_REASONING_EFFORT,
+    )
+
+
+def edit_client(
+    settings: Settings,
+    record: CallRecorder,
+    *,
+    completion: Callable[..., Any] = litellm.completion,
+) -> LLMClient:
+    """The client for edit parsing (WBS-6.1), with the API keys from the settings."""
+    return LLMClient(
+        EDIT_MODELS,
+        record,
+        api_keys=_api_keys(settings),
+        completion=completion,
+        reasoning_effort=EDIT_REASONING_EFFORT,
     )

@@ -148,8 +148,11 @@ def parse_route_answer(text: str) -> LLMRoute:
     A Markdown code fence around the JSON is accepted. Whether the places are candidates is
     checked by the caller (FR-25, WBS-4.4).
     """
+    return LLMRoute.model_validate_json(strip_code_fence(text))
+
+
+def strip_code_fence(text: str) -> str:
+    """The JSON inside a Markdown code fence, or the stripped text if there is none."""
     text = text.strip()
     fenced = _CODE_FENCE.match(text)
-    if fenced:
-        text = fenced.group(1)
-    return LLMRoute.model_validate_json(text)
+    return fenced.group(1) if fenced else text
