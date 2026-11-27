@@ -68,7 +68,7 @@ Columns as in the template. Verification: test type or @SC tag. Rationale and so
 |---|---|---|---|---|---|
 | FR-01 | T-01 (WBS-1.2) | D-01 | The system **shall** store each place's local and optional English name, main/extra categories, coordinates, visit duration, opening hours (seasons, last entry), visitor fees, status, source. | Must | `@SC-06` |
 | FR-02 | T-01 (WBS-1.1, WBS-1.2) | D-01 | The database **shall** hold at least 300 active Istanbul places covering all eight categories (museum, palace, historic, worship, viewpoint, park, market, other attraction). | Must | `@SC-06` |
-| FR-03 | T-01 (WBS-1.3) | D-01 | For top-100 places (by Wikidata sitelinks and OSM completeness), the system **shall** store official hours and fees with URL/date; unpublished fees **shall** be `synthetic` (FR-05) or `unknown`. | Must | `@SC-06` |
+| FR-03 | T-01 (WBS-1.3) | D-01 | Top-100 places (by Wikidata sitelinks, OSM completeness) **shall** have officially checked hours and fees with URL and date; unpublished fees are `synthetic` (FR-05) or `unknown`. | Must | `@SC-06` |
 | FR-04 | T-01 (WBS-1.2) | D-01 | Without place-specific hours or fees, the system **shall** apply its category default (`default`), or mark `unknown` without assuming closed or free. | Must | Integration test |
 | FR-05 | T-01 (WBS-1.3), T-14 | D-01 | Every active place with main or extra category `museum` **shall** have foreign and citizen fees, sourced or `synthetic` without a URL. | Must | `@SC-06` |
 | FR-06 | T-01 (WBS-1.2) | D-01 | Re-runs **shall not** duplicate places; complete runs **shall** deactivate missing places, skip deactivation for failed/cached/rejected categories (reporting them), and keep/count admin-deactivated places (FR-65). | Must | `@SC-06`, `@SC-07` |
@@ -87,7 +87,7 @@ Columns as in the template. Verification: test type or @SC tag. Rationale and so
 | FR-19 | T-03 (WBS-3.1) | D-02, D-05 | Trip requests **shall** be rejected per invalid field: past date (Istanbul time), days outside 1–7, non-positive budget, no interest, unknown option, accommodation outside Istanbul. | Must | `@SC-05` |
 | FR-20 | T-03 (WBS-3.2) | D-05 | After a rejected trip request, the system **should** keep every entered value, so the traveler corrects only the invalid fields. | Should | `@SC-05` |
 | FR-21 | T-03, T-04 (WBS-3.2) | D-05 | While a route is generated, the system **should** show that it is working and prevent the same request from being sent twice. | Should | E2E with a delayed mock |
-| FR-22 | T-04 (WBS-4.2) | D-01, D-03 | The system **shall** select 30–60 active interest-matched places (all <30) by popularity/proximity, omitting Adalar on mainland trips unless required (FR-23) or island-based; under days aborts. | Must | `@SC-01` |
+| FR-22 | T-04 (WBS-4.2) | D-01, D-03 | Candidates **shall** be 30–60 active interest-matched places (all if fewer) by popularity/proximity, without Adalar on mainland stays unless required (FR-23); fewer than days: no route. | Must | `@SC-01` |
 | FR-23 | T-04, T-06, T-07 (WBS-4.2) | D-03 | Candidates **shall** include all active required places (even outside interests or beyond 60), exclude removed places, and omit inactive required ones (FR-41). | Must | `@SC-01`, `@SC-02` |
 | FR-24 | T-04 (WBS-4.3, WBS-4.4) | D-03 | The LLM **shall** only choose and order candidates into the trip's days (1–13 visits a day, BR-04), explaining each visit in ≤ 200 characters. | Must | `@SC-01` |
 | FR-25 | T-04 (WBS-4.4) | D-03 | An LLM answer **shall** use the route format, only candidates, each once, and 1–13 visits a day; otherwise it is re-asked at most twice (BR-12). | Must | `@SC-01`, `@SC-08` |
@@ -254,7 +254,7 @@ Elena saves "Cultural Istanbul" and opens it on her phone, logging in again afte
 **Persona:** P-03 — Zeynep Arslan  
 **Related requirements:** FR-01 to FR-07, FR-65
 
-Zeynep runs the collector; timed-out `market` skips deactivation while a complete reload is idempotent, deactivates a vanished viewpoint, and keeps an admin-deactivated museum inactive. She verifies top-100 hours/fees, sets `synthetic` dual museum fees, and checks Google Places discrepancies without storing Google data.
+Zeynep collects the places; Overpass times out for markets, so none is deactivated. A complete run deactivates a vanished viewpoint, keeps an admin-deactivated museum inactive, and repeating it changes nothing. She verifies top-100 hours and fees, adds synthetic museum fees, and checks Google, storing nothing.
 
 **SC-07 — Zeynep handles a temporary closure**  
 **Persona:** P-03 — Zeynep Arslan  
@@ -274,7 +274,7 @@ The main LLM provider rate-limits Elena's request; Rotala asks the fallback and 
 
 | User story ID | Scenario ID | Project Plan WBS activity ID | User story | Related requirement ID(s) |
 |---|---|---|---|---|
-| US-01 | SC-06 | WBS-1.1 | As a data maintainer, I want to collect Istanbul places across eight categories with a coverage report. | FR-01, FR-02 |
+| US-01 | SC-06 | WBS-1.1 | As a data maintainer, I want places in eight categories with a coverage report, so the planner has real places. | FR-01, FR-02 |
 | US-02 | SC-06 | WBS-1.2 | As a data maintainer, I want idempotent cleaning and loading that preserves admin deactivations for database consistency. | FR-01, FR-04, FR-06 |
 | US-03 | SC-01, SC-06 | WBS-1.3 | As a traveler, I want top-place hours and fees verified against official sources so I can trust my plan. | FR-03, FR-05 |
 | US-04 | SC-06 | WBS-1.4 | As a data maintainer, I want a non-persistent Google Places check for differing hours so I can re-verify them. | FR-07 |
@@ -625,14 +625,14 @@ and Hikmet (WBS-3.2), 3, A2 and A3 Deniz (WBS-4.2), 4, A4–A7 İbrahim (WBS-4.3
 
 #### 3.4.10 UC-09 — Collect and load place data
 
-<!-- Deniz. FR-06 and the post-condition change if CR-01 (#61) is approved. -->
+<!-- Deniz -->
 
 | Field | Description |
 |---|---|
 | **Use case ID** | UC-09 |
 | **Use case name** | Collect and load place data |
 | **Goal / Purpose** | Refresh the Istanbul place database idempotently from open sources |
-| **Actor(s)** | UT-04 — Data maintainer (primary); UT-07 — Overpass, Wikidata (secondary) |
+| **Actor(s)** | UT-04 — Data maintainer (primary); UT-07 — Place data sources (secondary) |
 | **Related Project Plan task(s)** | T-01 (WBS-1.1, WBS-1.2) |
 | **Related functional requirement(s)** | FR-01, FR-02, FR-04, FR-06, FR-65 |
 
@@ -646,7 +646,7 @@ and Hikmet (WBS-3.2), 3, A2 and A3 Deniz (WBS-4.2), 4, A4–A7 İbrahim (WBS-4.3
 
 **Alternative flows:**
 - **A1 — Cached fallback (step 2):** Marks categories incomplete and skips deactivation (FR-06).
-- **A2 — Rejected record or missing report (step 4):** Skips deactivation for affected categories or all when report is absent (FR-06).
+- **A2 — Rejected record (step 4):** Skips deactivation for affected categories (FR-06).
 - **A3 — Identical reload (step 4):** No duplicates; counts unchanged (FR-06).
 
 **Exception / error flows:**
@@ -670,13 +670,13 @@ and Hikmet (WBS-3.2), 3, A2 and A3 Deniz (WBS-4.2), 4, A4–A7 İbrahim (WBS-4.3
 **Pre-condition(s):** Places loaded (UC-09); top-100 places and active museums identified.
 
 **Main success flow:**
-1. **Actor:** Enters official hours (seasons, last entry) and fees with URLs/dates into the manual file and reloads (UC-09).
+1. **Actor:** Enters official hours and fees with URLs/dates into the manual file.
 2. **System:** Stores verified data with sources and dual `foreign`/`citizen` museum fees (FR-03, FR-05).
 3. **Actor:** Runs the Google Places check on selected places (FR-07).
 4. **System:** Lists differing hours or closures without storing Google data (NFR-30).
 
 **Alternative flows:**
-- **A1 — Unpublished museum fee (step 1):** Sets positive `synthetic` dual fees without URL (FR-05).
+- **A1 — Unpublished museum fee (step 1):** Sets `synthetic` dual fees without URL (FR-05).
 - **A2 — Google quota reached (step 3):** Stops cleanly and lists unchecked places.
 - **A3 — Permanent closure (step 1 or 4):** Marks inactive in overrides or notifies admin (UC-11).
 
@@ -890,7 +890,6 @@ D1 to D5 hold the eleven tables of §5.1 (D1 the five place tables; D2 `routes`,
 <!-- Route planning: Deniz (candidate selection), İbrahim (LLM), Mustafa (validation, travel times, repair).
 Place data loading: Deniz. Route editing, if the budget allows: İbrahim and Mustafa.
 Reviewers: Deniz ↔ İbrahim, Mustafa → Celil. -->
-<!-- Note: Parent process numbers and store IDs (`P1`, `P2`, `D1 Places`, `D2 Routes`) align with §5.3.2 Level 1 once fixed on Tue 24 Nov. -->
 
 ##### Level 2 — 1.0 Manage place data
 
