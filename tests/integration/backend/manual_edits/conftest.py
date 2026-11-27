@@ -23,6 +23,8 @@ from tests.integration.backend.manual_edits.edit_data import (
 
 from app.models import Route
 
+NO_LOGIN = "not a password hash"
+
 
 @pytest.fixture
 def fake_ors() -> FakeOrs:
@@ -41,7 +43,8 @@ def client(api_app: Any, fake_ors: FakeOrs) -> Iterator[TestClient]:
 
 @pytest.fixture
 def elena(make_user: Callable[..., Any]) -> Any:
-    return make_user("elena@example.com")
+    """Elena; she never logs in here (tokens are issued directly), so no Argon2 hash is needed."""
+    return make_user("elena@example.com", password_hash=NO_LOGIN)
 
 
 @pytest.fixture

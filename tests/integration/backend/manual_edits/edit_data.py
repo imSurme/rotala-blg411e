@@ -193,7 +193,7 @@ PLACES: dict[str, PlaceSpec] = {
         "museum",
         41.1066,
         29.0573,
-        popularity=0.4,
+        popularity=0.65,  # inserted after Pera and İstanbul Modern, but more popular
         fees=(_fee("500.00"),),
     ),
     "rahmi_koc": PlaceSpec(
@@ -685,6 +685,19 @@ def day_warnings(body: Mapping[str, Any]) -> set[tuple[str, int]]:
         for warning in body["route"]["warnings"]
         if warning["day"] is not None and warning["position"] is None
     }
+
+
+def assert_warning_order(body: Mapping[str, Any]) -> None:
+    """Stop warnings in route order, then day warnings, then route warnings."""
+    keys = [
+        (2, 0, 0)
+        if warning["day"] is None
+        else (1, warning["day"], 0)
+        if warning["position"] is None
+        else (0, warning["day"], warning["position"])
+        for warning in body["route"]["warnings"]
+    ]
+    assert keys == sorted(keys), body["route"]["warnings"]
 
 
 def route_warnings(body: Mapping[str, Any]) -> set[str]:

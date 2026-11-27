@@ -148,6 +148,8 @@ def test_an_edit_of_a_route_with_an_accommodation_asks_once_per_mode(
     for call in fake_ors.calls:
         assert call["payload"]["sources"] == [0]
         assert call["payload"]["locations"][0] == [lon, lat]
+        # Only each day's first visit starts at the accommodation: one leg per day.
+        assert len(call["payload"]["destinations"]) == 3
     assert_day_plan(body, minutes, keys, accommodation=True)
     assert body["trip"]["accommodation"] == {"name": name, "lat": lat, "lon": lon}
 
@@ -161,14 +163,18 @@ def test_the_accommodation_never_appears_in_the_logs(
     fake_ors: FakeOrs,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """The routing service fails too, so the fallback's warnings are logged."""
+    """The legs between places are cached, so the request that fails, and is logged, is the one
+    from the accommodation."""
     route = store_elena_route(db_session, elena, places, accommodation=ACCOMMODATION)
+    cache_travel_times(db_session, {key: places[key] for key in ROUTE_PLACES})
     fake_ors.fail_with = OrsUnavailableError("timed out")
     name, lat, lon = ACCOMMODATION
     caplog.set_level(logging.DEBUG)
 
     ok(move_visit(client, route.id, places["spice_bazaar"], "up", 1, as_elena))
 
+    assert fake_ors.calls
+    assert all(call["payload"]["sources"] == [0] for call in fake_ors.calls)  # the accommodation
     assert caplog.records  # the fallback was logged
     for secret in (name, str(lat), str(lon)):
         assert secret not in caplog.text

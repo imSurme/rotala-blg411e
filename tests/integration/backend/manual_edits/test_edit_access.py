@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from httpx import Response
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+from tests.integration.backend.manual_edits.conftest import NO_LOGIN
 from tests.integration.backend.manual_edits.edit_data import (
     NOT_AUTHENTICATED,
     ROUTE_CHANGED,
@@ -33,6 +34,8 @@ from tests.integration.backend.manual_edits.edit_data import (
 from app.models import Route
 
 pytestmark = pytest.mark.integration
+
+BIGINT_MAX = 2**63 - 1  # places.id
 
 OPERATIONS = ["search", "remove", "move", "add"]
 EDITS = ["remove", "move", "add"]
@@ -101,8 +104,11 @@ def test_a_route_of_another_user_gets_the_same_404_as_an_unknown_one(
     version: int,
 ) -> None:
     user, route_id = {
-        "another traveler": (make_user("caner@example.com"), route.id),
-        "an administrator": (make_user("zeynep@example.com", role="admin"), route.id),
+        "another traveler": (make_user("caner@example.com", password_hash=NO_LOGIN), route.id),
+        "an administrator": (
+            make_user("zeynep@example.com", role="admin", password_hash=NO_LOGIN),
+            route.id,
+        ),
         "the owner": (elena, uuid.uuid4()),  # an id that does not exist
     }[asking]
     before = snapshot(db_session, route.id)
@@ -210,6 +216,20 @@ INVALID_REQUESTS: dict[str, tuple[Callable[..., Response], list[Any]]] = {
     "a route id that is not a UUID": (
         lambda c, r, p, h: move_visit(c, "not-a-uuid", p["spice_bazaar"], "up", 1, h),
         ["path", "route_id"],
+    ),
+    # Place ids that cannot exist (places.id is a bigint) are refused before the route is locked,
+    # so even an outdated version (99) gets 422, never 409 or a 500 from the database.
+    "a place id of 0 to remove": (
+        lambda c, r, p, h: remove_visit(c, r.id, 0, 99, h),
+        ["path", "place_id"],
+    ),
+    "a place id above bigint to move": (
+        lambda c, r, p, h: move_visit(c, r.id, BIGINT_MAX + 1, "up", 99, h),
+        ["path", "place_id"],
+    ),
+    "a place id above bigint to add": (
+        lambda c, r, p, h: add_visit(c, r.id, BIGINT_MAX + 1, 2, 99, h),
+        ["body", "place_id"],
     ),
 }
 

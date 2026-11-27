@@ -48,8 +48,8 @@ def test_a_search_without_turkish_letters_finds_the_place(
 @pytest.mark.parametrize(
     ("search", "expected"),
     [
-        ({"q": "muze"}, ["Pera Müzesi", "Sakıp Sabancı Müzesi"]),
-        ({"category": "museum"}, ["Pera Müzesi", "İstanbul Modern"]),
+        ({"q": "muze"}, ["Sakıp Sabancı Müzesi", "Pera Müzesi"]),
+        ({"category": "museum"}, ["Sakıp Sabancı Müzesi", "Pera Müzesi"]),
     ],
 )
 def test_a_place_of_the_route_never_takes_a_results_place(
@@ -77,12 +77,12 @@ def test_a_removed_place_can_be_found_again(
 def test_a_category_search_matches_the_main_category_most_popular_first(
     api_client: TestClient, route: Route, places: dict[str, int], as_elena: dict[str, str]
 ) -> None:
-    """Pera and İstanbul Modern are equally popular, so the lower id comes first. Left out: the
-    Archaeology Museums (in the route), Rahmi M. Koç (inactive) and Dolmabahçe, whose main
-    category is palace."""
+    """Sabancı was inserted last but is the most popular; Pera and İstanbul Modern are equally
+    popular, so the lower id comes first. Left out: the Archaeology Museums (in the route),
+    Rahmi M. Koç (inactive) and Dolmabahçe, whose main category is palace."""
     response = search_places(api_client, as_elena, route_id=str(route.id), category="museum")
 
-    assert names(response) == ["Pera Müzesi", "İstanbul Modern", "Sakıp Sabancı Müzesi"]
+    assert names(response) == ["Sakıp Sabancı Müzesi", "Pera Müzesi", "İstanbul Modern"]
     assert {place["category_code"] for place in ok(response)["places"]} == {"museum"}
 
 
@@ -145,11 +145,15 @@ def test_an_invalid_search_gets_422_on_the_query(
     response = search_places(api_client, as_elena, route_id=str(route.id), **params)
 
     assert response.status_code == 422, response.text
-    locs = [error["loc"] for error in response.json()["detail"]]
+    detail = response.json()["detail"]
+    locs = [error["loc"] for error in detail]
     assert locs, "the 422 names a field"
     assert all(len(loc) == 2 and loc[0] == "query" for loc in locs), locs
+    assert all(set(error) == {"type", "loc", "msg"} for error in detail), detail  # no value echoed
     if field is not None:
         assert ["query", field] in locs
+    else:
+        assert [error["type"] for error in detail] == ["one_search"]
 
 
 @pytest.mark.parametrize("route_id", [None, "not-a-uuid"], ids=["missing", "not a UUID"])

@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.candidates import resolve_district
 from app.llm.edit_parser import PlaceLookup
-from app.places import find_places_by_name
+from app.places import find_places_by_category, find_places_by_name
 from app.schemas.place import PlaceMatch
 
 pytestmark = pytest.mark.integration
@@ -132,3 +132,29 @@ def test_it_serves_as_the_edit_parsers_place_lookup(db_session: Session) -> None
 
     assert (match.id, match.name, match.name_en) == (tower, "Galata Kulesi", "Galata Tower")
     assert match.district
+
+
+def test_excluded_places_are_left_out_before_the_limit(db_session: Session) -> None:
+    """WBS-7.1 (#73): the places of a route never take a result's place."""
+    first = add_place(db_session, "Kariye Müzesi", popularity=0.9)
+    second = add_place(db_session, "Kariye Camii", popularity=0.5)
+
+    found = find_places_by_name(db_session, "kariye", limit=1, exclude_ids={first})
+
+    assert [place.id for place in found] == [second]
+    assert [p.id for p in find_places_by_name(db_session, "kariye", limit=1)] == [first]
+
+
+def test_a_category_search_finds_active_places_of_the_main_category(db_session: Session) -> None:
+    """WBS-7.1 (#73): most popular first, then by id; also with nothing to exclude."""
+    low = add_place(db_session, "Müze Bir", category="museum", popularity=0.2)
+    high = add_place(db_session, "Müze İki", category="museum", popularity=0.8)
+    tie = add_place(db_session, "Müze Üç", category="museum", popularity=0.2)
+    add_place(db_session, "Müze Dört", category="museum", popularity=0.9, active=False)
+    add_place(db_session, "Saray", category="palace", popularity=1.0)
+
+    everything = find_places_by_category(db_session, "museum", limit=10)
+    without_high = find_places_by_category(db_session, "museum", limit=1, exclude_ids=[high])
+
+    assert [place.id for place in everything] == [high, low, tie]
+    assert [place.id for place in without_high] == [low]

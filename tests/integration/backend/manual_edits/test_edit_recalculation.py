@@ -23,6 +23,7 @@ from httpx import Response
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from tests.integration.backend.manual_edits.edit_data import (
+    DINNER,
     OTHER_LEG_MINUTES,
     PLANNED_COSTS,
     ROUTE_PLACES,
@@ -33,6 +34,7 @@ from tests.integration.backend.manual_edits.edit_data import (
     assert_day_plan,
     assert_field_error,
     assert_totals,
+    assert_warning_order,
     day_warnings,
     move_visit,
     ok,
@@ -45,6 +47,7 @@ from tests.integration.backend.manual_edits.edit_data import (
     visits,
     warnings_by_place,
 )
+from tests.integration.backend.saved_routes.route_data import LUNCH, store_route, visit
 
 from app.models import Route
 
@@ -117,6 +120,112 @@ def test_an_added_place_with_an_unknown_fee_status_has_an_unknown_fee(
     assert stop_of(body, places["camlica"])[1]["cost_try"] is None
     assert warnings_by_place(body)[places["camlica"]] == {"FEE_UNKNOWN"}
     assert "BUDGET_INCOMPLETE" in route_warnings(body)
+
+
+def test_an_edit_uses_the_routes_visitor_type_budget_level_and_pace(
+    client: TestClient,
+    db_session: Session,
+    route: Route,
+    places: dict[str, int],
+    as_elena: dict[str, str],
+) -> None:
+    """A citizen's economy route at a normal pace: the citizen fee, the economy meal and
+    transport estimates (Q-17) and the normal daily limit of 420 minutes (Q-18)."""
+    db_session.execute(
+        text(
+            "UPDATE routes SET visitor_type = 'citizen', budget_level = 'economy',"
+            " pace = 'normal' WHERE id = :id"
+        ),
+        {"id": route.id},
+    )
+
+    added = ok(add_visit(client, route.id, places["pera"], 2, 1, as_elena))
+    longer = ok(add_visit(client, route.id, places["belgrad_forest"], 3, 2, as_elena))
+
+    assert stop_of(added, places["pera"])[1]["cost_try"] == "200.00"  # not the 600.00 foreign fee
+    for body in (added, longer):
+        days = body["route"]["days"]
+        for day in days:
+            meals = [Decimal(s["cost_try"]) for s in day["stops"] if s["kind"] == "meal"]
+            assert meals == [Decimal("350.00"), Decimal("500.00")]
+        visit_costs = sum(
+            (
+                Decimal(s["cost_try"])
+                for d in days
+                for s in d["stops"]
+                if s["kind"] == "visit" and s["cost_try"]
+            ),
+            Decimal("0.00"),
+        )
+        per_day = Decimal("350.00") + Decimal("500.00") + Decimal("200.00")
+        assert Decimal(body["route"]["total_cost_try"]) == visit_costs + 3 * per_day
+    # Galata Tower and the forest walk take 368 minutes: above relaxed (300), within normal (420).
+    assert ("DAY_OVERLOADED", 3) not in day_warnings(longer)
+
+
+def test_a_visit_planned_as_assumed_free_keeps_its_cost_and_warning(
+    client: TestClient,
+    db_session: Session,
+    elena: Any,
+    places: dict[str, int],
+    as_elena: dict[str, str],
+) -> None:
+    """Planned at the category default (Q-53), Hagia Sophia stays free with `FEE_ASSUMED_FREE`
+    at its new position, though it has a fee of its own now (FR-43, BR-01)."""
+    p = places
+    route = store_route(
+        db_session,
+        elena,
+        [[visit(p["hagia_sophia"], "0.00"), visit(p["topkapi"], "1500.00"), LUNCH, DINNER]],
+        warnings=[{"code": "FEE_ASSUMED_FREE", "day": 1, "position": 1}],
+        updated_at=THREE_DAYS_AGO,
+    )
+    db_session.execute(
+        text("UPDATE place_fees SET amount = 100 WHERE place_id = :id"), {"id": p["hagia_sophia"]}
+    )
+
+    body = ok(move_visit(client, route.id, p["topkapi"], "up", 1, as_elena))
+
+    assert visits(body) == [[p["topkapi"], p["hagia_sophia"]]]
+    assert stop_of(body, p["hagia_sophia"])[1]["cost_try"] == "0.00"
+    found = warnings_by_place(body)
+    assert "FEE_ASSUMED_FREE" in found[p["hagia_sophia"]]
+    assert "FEE_ASSUMED_FREE" not in found.get(p["topkapi"], set())
+
+
+def test_stored_warnings_of_other_codes_stay_only_without_a_position(
+    client: TestClient,
+    db_session: Session,
+    elena: Any,
+    places: dict[str, int],
+    as_elena: dict[str, str],
+) -> None:
+    """Codes the edit does not compute (e.g. FR-41's, not named yet on #73) are kept for the
+    route or a day; at a stop they are dropped, as the position would point at another stop
+    after the change (Celil, 27 Nov)."""
+    other_route = {"code": "OTHER_ROUTE_WARNING"}
+    other_day = {"code": "OTHER_DAY_WARNING", "day": 2}
+    other_stop = {"code": "OTHER_STOP_WARNING", "day": 2, "position": 1}
+    route = store_route(
+        db_session,
+        elena,
+        [
+            [visit(p, "0.00") for p in (places["topkapi"], places["hagia_sophia"])],
+            [visit(places["galata"], "0.00")],
+        ],
+        warnings=[other_route, other_day, other_stop],
+        updated_at=THREE_DAYS_AGO,
+    )
+
+    body = ok(move_visit(client, route.id, places["hagia_sophia"], "up", 1, as_elena))
+
+    assert_warning_order(body)  # the kept day warning comes before the route warning
+    stored = snapshot(db_session, route.id)["route"]["warnings"]
+    for warnings in (body["route"]["warnings"], stored):
+        codes = [warning["code"] for warning in warnings]
+        assert codes.count("OTHER_ROUTE_WARNING") == 1
+        assert codes.count("OTHER_DAY_WARNING") == 1
+        assert "OTHER_STOP_WARNING" not in codes
 
 
 @pytest.mark.parametrize("edit", EDITS)
