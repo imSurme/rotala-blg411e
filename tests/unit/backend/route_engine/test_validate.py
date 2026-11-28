@@ -13,7 +13,7 @@ import pytest
 from app.route_engine.costs import DayPlanCosts, FeeRow, PlaceFees
 from app.route_engine.distance import TravelEstimate
 from app.route_engine.hours import OpeningInterval, PlaceHours
-from app.route_engine.timeline import DayPlanTimes, TravelTimes
+from app.route_engine.timeline import DayPlanTimes, MealWindow, TravelTimes
 from app.route_engine.validate import (
     VIOLATIONS,
     PlaceData,
@@ -34,7 +34,7 @@ from app.route_engine.warning_codes import (
     PLACE_CLOSED,
     TRAVEL_ESTIMATED,
 )
-from app.schemas.route import RouteWarning
+from app.schemas.route import Route, RouteWarning
 
 SATURDAY = date(2026, 12, 26)
 PLAN = DayPlanCosts(Decimal("800.00"), Decimal("1200.00"), Decimal("500.00"))  # 2500 per day
@@ -85,10 +85,15 @@ def data(
     )
 
 
-def rules(budget: str = "10000.00", load_limit: int = 420, **kwargs: object) -> TripRules:
+def rules(
+    budget: str = "10000.00",
+    load_limit: int = 420,
+    visitor_type: str = "foreign",
+    **kwargs: object,
+) -> TripRules:
     return TripRules(
         start_date=SATURDAY,
-        visitor_type="foreign",
+        visitor_type=visitor_type,  # type: ignore[arg-type]
         budget_try=Decimal(budget),
         plan=PLAN,
         eur_try_rate=Decimal("40.00"),
@@ -182,6 +187,7 @@ def test_a_day_that_does_not_fit_gives_no_route() -> None:
     assert codes(result.warnings) == [(DAY_DOES_NOT_FIT, 1, None)]
     assert result.violations == 1
     assert result.total_try is None
+    assert not result.complete
 
 
 def test_timeline_warnings_are_kept() -> None:
@@ -219,6 +225,52 @@ def test_warnings_are_in_route_order_with_route_warnings_last() -> None:
         found, key=lambda w: (w[1] is None, w[1] or 0, w[2] is not None, w[2] or 0)
     )
     assert found[-1][1] is None
+
+
+def test_a_days_own_warnings_come_before_its_stops_and_days_go_in_order() -> None:
+    """Day 1's DAY_OVERLOADED, then its stop 3, then day 2's stop 1, then the route's warnings."""
+    result = validate_route(
+        [[1, 2, 3], [4]],
+        data([1, 2, 3, 4], hours={3: CLOSED, 4: UNKNOWN_HOURS}, fees={4: UNKNOWN_FEE}),
+        rules(load_limit=100),
+    )
+
+    assert codes(result.warnings) == [
+        (DAY_OVERLOADED, 1, None),
+        (PLACE_CLOSED, 1, 3),
+        (HOURS_UNKNOWN, 2, 1),
+        (FEE_UNKNOWN, 2, 1),
+        (BUDGET_INCOMPLETE, None, None),
+    ]
+
+
+def test_the_visitor_types_fee_is_used() -> None:
+    """FR-35, BR-01: a citizen pays the citizen fee, a foreign visitor the foreign fee."""
+    fees = PlaceFees(
+        (
+            FeeRow("foreign", Decimal("500.00"), "TRY"),
+            FeeRow("citizen", Decimal("50.00"), "TRY"),
+        ),
+        None,
+    )
+    d = data([1], fees={1: fees})
+
+    citizen = validate_route([[1]], d, rules(visitor_type="citizen"))
+    foreign = validate_route([[1]], d, rules(visitor_type="foreign"))
+
+    assert citizen.route is not None
+    assert foreign.route is not None
+    assert citizen.route.days[0].stops[0].cost_try == Decimal("50.00")
+    assert foreign.route.days[0].stops[0].cost_try == Decimal("500.00")
+
+
+def test_the_trips_day_plan_times_are_used() -> None:
+    """BR-11: a day that starts at 10:00 in the settings starts its first visit at 10:00."""
+    times = DayPlanTimes(day_start=10 * 60)
+    result = validate_route([[1, 2]], data([1, 2]), rules(times=times))
+
+    assert result.route is not None
+    assert result.route.days[0].stops[0].arrival_minute == 10 * 60
 
 
 def test_the_travelers_walking_limit_is_used() -> None:
@@ -262,4 +314,35 @@ def test_validating_a_route_again_replaces_its_meal_breaks() -> None:
 
     assert again == first
     assert again.route is not None
+    assert [s.label for s in again.route.days[0].stops if s.kind == "meal"] == ["Lunch", "Dinner"]
+
+
+def test_validating_again_checks_the_route_with_the_new_rules() -> None:
+    """FR-43: a lower budget after an edit gives BUDGET_EXCEEDED (2 fees + 2500 = 2700 > 2600)."""
+    d = data([1, 2])
+    first = validate_route([[1, 2]], d, rules())
+    assert first.route is not None
+    assert first.violations == 0
+
+    again = revalidate_route(first.route, d, rules(budget="2600.00"))
+
+    assert codes(again.warnings) == [(BUDGET_EXCEEDED, None, None)]
+    assert again.violations == 1
+
+
+def test_validating_again_places_the_meals_by_the_new_meal_times() -> None:
+    """FR-37: the old meal breaks are dropped and the new lunch window is used."""
+    d = data([1, 2, 3, 4], minutes=dict.fromkeys([1, 2, 3, 4], 90))
+    first = validate_route([[1, 2, 3, 4]], d, rules())
+    assert first.route is not None
+    late = DayPlanTimes(lunch=MealWindow("Lunch", 15 * 60, 16 * 60))
+
+    again = revalidate_route(first.route, d, rules(times=late))
+
+    assert again.route is not None
+
+    def lunch(route: Route) -> int:
+        return next(s.arrival_minute for s in route.days[0].stops if s.label == "Lunch")
+
+    assert lunch(first.route) < 15 * 60 <= lunch(again.route)
     assert [s.label for s in again.route.days[0].stops if s.kind == "meal"] == ["Lunch", "Dinner"]

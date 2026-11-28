@@ -69,7 +69,7 @@ def test_the_loaded_data_validates_a_route(conn: Connection, session: Session) -
     assert set(data.travel.driving_from_start) == {a, b}
     # each mode from the accommodation is its own estimate (driving is faster on a straight line)
     assert data.travel.driving_from_start[b].minutes < data.travel.walking_from_start[b].minutes
-    assert data.travel.driving[(a, b)] != data.travel.walking[(a, b)]
+    assert data.travel.driving[(a, b)].minutes < data.travel.walking[(a, b)].minutes
     assert data.travel.walking[(a, b)].estimated  # no ORS key: straight line (FR-32)
 
     result = validate_route(
