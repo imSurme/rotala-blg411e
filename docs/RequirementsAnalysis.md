@@ -400,24 +400,24 @@ one line per alternative and error flow. Owners: the owner of each use case's ma
 | **Related Project Plan task(s)** | T-02 (WBS-2.2, WBS-2.3) |
 | **Related functional requirement(s)** | FR-11, FR-12, FR-13, FR-14, FR-17 |
 
-**Pre-condition(s):** The user has an active account.
+**Pre-condition(s):** An active account.
 
 **Main success flow:**
-1. **Actor:** Logs in with e-mail address and password, directly or from a page that needs a login.
-2. **System:** Verifies them, records the login time, issues a 60-minute token and opens that page or "My routes".
+1. **Actor:** Logs in with e-mail and password, directly or from a protected page.
+2. **System:** Verifies them, records the login, issues a 60-minute token and opens that page or "My routes".
 3. **Actor:** Logs out.
-4. **System:** Removes the token from the browser and shows the login page.
+4. **System:** Clears the browser's token.
 
 **Alternative flows:**
-- **A1 — Wrong credentials (step 2):** One message for either mistake; back to step 1.
-- **A2 — Too many failures (step 2; Should):** 10 per account and IP in 15 minutes block that pair for 15 minutes (HTTP 429), stating the wait (NFR-11).
-- **A3 — Token expired (after step 2):** A new login returns to the same page; routes unchanged.
-- **A4 — Delete account (step 3; Should):** After password confirmation, deletes the account and its routes and rejects its tokens (BR-08).
+- **A1 — Wrong credentials (step 2):** One message for either mistake.
+- **A2 — Too many failures (step 2; Should):** 10 per account and IP in 15 minutes block that pair for 15 minutes (NFR-11).
+- **A3 — Token expired (after step 2):** A new login returns to the page.
+- **A4 — Delete account (step 3; Should):** After password confirmation, deletes the account and routes, rejecting its tokens (BR-08).
 
 **Exception / error flows:**
-- **E1 — Service unavailable (step 2):** Says login is not possible now.
+- **E1 — Service unavailable (step 2):** Login unavailable.
 
-**Post-condition(s):** Login gives access to the user's own routes; logout clears the browser's token; A1, A2 and E1 issue none.
+**Post-condition(s):** Only the user's own routes are reachable; A1, A2 and E1 issue no token.
 
 #### 3.4.4 UC-03 — Plan a trip route
 
@@ -539,24 +539,24 @@ and Hikmet (WBS-3.2), 3, A2 and A3 Deniz (WBS-4.2), 4, A4–A7 İbrahim (WBS-4.3
 | **Related Project Plan task(s)** | T-07 (WBS-7.1, WBS-7.2) |
 | **Related functional requirement(s)** | FR-43, FR-50, FR-51, FR-52, FR-53, FR-63 |
 
-**Pre-condition(s):** The route is open at its current version.
+**Pre-condition(s):** Route open at its current version.
 
 **Main success flow:**
-1. **Actor:** Removes a visit, moves one up or down, or adds a place found by name or category to a day.
-2. **System:** Recalculates times, meals, totals and warnings in the traveler's order (UC-08).
-3. **System:** Stores a new version; shows the day and map.
+1. **Actor:** Removes a visit, moves one up or down, or adds a searched place to a day.
+2. **System:** Recalculates times, meals, totals and warnings (UC-08).
+3. **System:** Stores and shows the new version.
 
 **Alternative flows:**
-- **A1 — Closed visit or overloaded day (step 2):** Warns on that stop or day; the change stays.
-- **A2 — No search result (step 1):** Says so; search again or cancel.
-- **A3 — First or last visit (step 1):** The first visit's "Move up" and the last visit's "Move down" are disabled.
-- **A4 — Last visit of a day (step 1):** Removal is disabled and refused by the API; a hint suggests a text edit to change the number of days.
+- **A1 — Closed visit or overloaded day (step 2):** Warns; the change stays.
+- **A2 — No search result (step 1):** Says so.
+- **A3 — First or last visit (step 1):** Cannot move out of its day.
+- **A4 — A day's last visit (step 1):** Removal refused; a hint suggests a text edit.
 
 **Exception / error flows:**
 - **E1 — Route changed elsewhere (step 3):** Nothing stored; asks to reload.
-- **E2 — Routing service down (step 2):** New legs use marked straight-line estimates (FR-32).
+- **E2 — Routing service down (step 2):** Marked straight-line estimates (FR-32).
 
-**Post-condition(s):** A new version in the traveler's order; later regenerations keep added places and omit removed ones.
+**Post-condition(s):** A new version in the traveler's order; regenerations keep added and omit removed places.
 
 #### 3.4.8 UC-07 — Save and manage routes
 
@@ -571,26 +571,26 @@ and Hikmet (WBS-3.2), 3, A2 and A3 Deniz (WBS-4.2), 4, A4–A7 İbrahim (WBS-4.3
 | **Related Project Plan task(s)** | T-09 (WBS-9.1, WBS-9.2) |
 | **Related functional requirement(s)** | FR-15, FR-59, FR-60, FR-61, FR-62, FR-63, FR-64 |
 
-**Pre-condition(s):** The traveler is logged in.
+**Pre-condition(s):** Logged in.
 
 **Main success flow:**
 1. **Actor:** Saves the open draft with a title.
-2. **System:** Checks 1–200 characters and saves it.
+2. **System:** Checks 1–200 characters; saves.
 3. **Actor:** Opens "My routes".
-4. **System:** Lists saved routes (most recently changed first) and drafts separately; a chosen route opens as stored, flagging inactive places (UC-04).
+4. **System:** Lists saved routes, last changed first, and drafts; a chosen one opens as stored, inactive places flagged (UC-04).
 
 **Alternative flows:**
-- **A1 — Invalid title (step 2):** Asks for 1–200 characters; back to step 1.
-- **A2 — No saved routes (step 4):** Empty list linking to "New trip".
-- **A3 — Rename (step 4; Should):** Checks the title as in step 2, saves it and shows the list again.
-- **A4 — Delete (step 4; Should):** On confirmation, deletes the saved route and its stops and shows the list again; cancelling changes nothing.
+- **A1 — Invalid title (step 2):** Asks again.
+- **A2 — No saved routes (step 4):** Links to "New trip".
+- **A3 — Rename (step 4; Should):** Checked as in step 2.
+- **A4 — Delete (step 4; Should):** Deletes the saved route after confirmation.
 - **A5 — Saved route open (step 1):** Edits are stored automatically.
 
 **Exception / error flows:**
 - **E1 — Route changed elsewhere (step 2, A3, A4):** Nothing stored; asks to reload.
 - **E2 — Another user's route (step 4):** "Route not found".
 
-**Post-condition(s):** A1, a cancelled A4 and E1 change nothing; saved routes stay until deleted.
+**Post-condition(s):** Saved routes stay until deleted; A1, a cancelled A4 and E1 change nothing.
 
 #### 3.4.9 UC-08 — Validate and repair route
 
@@ -823,7 +823,7 @@ places.deactivated_by_admin_at comes with #60 (migration 0004), which must be on
 
 ![General data model in Bachman notation](images/er/data-model.png)
 
-The diagram uses **Bachman notation**. Primary keys are `id`, except `categories` (`code`), the two link tables (both foreign keys) and `travel_times` (origin, destination and mode); `DatabaseSchema.md` (v1.4) is the data dictionary.
+The diagram uses **Bachman notation**. Primary keys are `id`, except `categories` (`code`), the two link tables (both foreign keys) and `travel_times` (origin, destination, mode); `DatabaseSchema.md` v1.4 is the data dictionary.
 
 | Entity | Purpose | Significant attributes (FK = foreign key) |
 |---|---|---|
@@ -832,14 +832,14 @@ The diagram uses **Bachman notation**. Primary keys are `id`, except `categories
 | `place_extra_categories` | Further categories of a place | `place_id`, `category_code` (both FK) |
 | `place_opening_hours` | Weekly opening intervals | `place_id` (FK), `weekday`, `opens_minute`, `closes_minute`, `last_entry_minute`, `valid_from`, `valid_to` |
 | `place_fees` | Fee per visitor type | `place_id` (FK), `visitor_type`, `amount`, `currency`, `is_synthetic`, `source_url` |
-| `users` | Accounts | `email` (unique), `password_hash`, `role`; daily usage counts added with WBS-4.4 (FR-29) |
+| `users` | Accounts | `email` (unique), `password_hash`, `role`; daily usage counts planned (WBS-4.4, FR-29) |
 | `routes` | Draft and saved routes with their trip request | `user_id` (FK), `status`, `start_date`, `day_count`, `budget_try`, `constraints`, `warnings`, `version` |
 | `route_interests` | Interests chosen for a route | `route_id`, `category_code` (both FK) |
 | `route_stops` | Visits and meal breaks per day | `route_id` (FK), `place_id` (FK), `day_number`, `position`, `arrival_minute`, `cost_try` |
 | `travel_times` | Cached routing-service results | `origin_place_id`, `destination_place_id` (both FK), `mode`, `duration_seconds`, `source` |
 | `llm_calls` | One row per LLM request | `route_id` (FK), `purpose`, `provider`, `outcome`, token counts |
 
-Every place has exactly one main category, and a category classifies zero or more places; extra categories and route interests are many-to-many links with composite keys (a place has zero or more extra categories, a route zero or more interests, though FR-19 requires one). Opening intervals and fees belong to exactly one place, cached travel times to two (origin and destination); a place has zero or more of each, and missing hours and fees take its main category's defaults or stay unknown (FR-04). A user owns zero or more routes, each with exactly one owner and deleted with the account (FR-17). A route has zero or more stops, each in exactly one route; a stop visits at most one place (none for a meal break), and a place is in zero or more stops. An LLM call belongs to at most one route, none when generation failed or the route was deleted, and stores no prompt or answer (FR-28). The database also enforces these rules: `role` is `traveler` or `admin`, a saved route needs a title, a deactivated place stays referenced by existing routes, and `deactivated_by_admin_at` is set only on an inactive place (FR-65). Each route change increments `version`, and a stale edit gets 409 from the API (FR-63).
+Each place has one main category, and a category has zero or more places. A place has zero or more extra categories and a route zero or more interests (FR-19 requires one), both many-to-many links with composite keys. Opening intervals and fees belong to one place, cached travel times to two; a place has zero or more of each, and missing hours or fees take category defaults or stay unknown (FR-04). A user owns zero or more routes; each route has one owner and is deleted with the account (FR-17). A route has zero or more stops, each in one route; a stop visits at most one place (none for a meal break), and a place is in zero or more stops. An LLM call belongs to at most one route and stores no prompt or answer (FR-28). The database also enforces that `role` is `traveler` or `admin`, a saved route has a title, deactivated places stay in existing routes, and only inactive places carry `deactivated_by_admin_at` (FR-65). Every route change increments `version`; a stale edit gets 409 (FR-63).
 
 ### 5.2 Important Data Considerations
 
@@ -847,15 +847,15 @@ Every place has exactly one main category, and a category classifies zero or mor
 
 | Interface or data exchange | Format or mechanism | Reason for choice | Validation or compatibility constraints |
 |---|---|---|---|
-| Browser ↔ API | REST/JSON over HTTPS; OpenAPI from the Pydantic models; JWT bearer token | One contract for frontend and tests; stateless sessions | 422 names the invalid field (FR-10, FR-19); 60-minute tokens (FR-11); stale `version` gets 409 (FR-63) |
+| Browser ↔ API | REST/JSON over HTTPS; OpenAPI from Pydantic models; JWT bearer token | One contract for frontend and tests; stateless sessions | 422 names each invalid field (FR-10, FR-19); 60-minute tokens (FR-11); stale `version`: 409 (FR-63) |
 | API ↔ LLM (EI-01, EI-02) | LiteLLM: Gemini, Groq as fallback; JSON parsed into Pydantic models | One client with fallback (FR-26) | Candidate IDs only, 1–13 visits a day, at most two retries (FR-25); no account data or accommodation (NFR-15) |
-| API ↔ OpenRouteService (EI-03) | Matrix API v2; cached in `travel_times` | 500 free requests a day | Returned times reused per pair, direction and mode, straight-line estimates asked again (FR-31); failures give marked straight-line estimates (FR-32, NFR-04) |
+| API ↔ OpenRouteService (EI-03) | Matrix API v2; cached in `travel_times` | 500 free requests a day | Times reused per pair, direction and mode, estimates asked again (FR-31); failures give marked straight-line estimates (FR-32, NFR-04) |
 | Place data (EI-04, EI-05) | Overpass and Wikidata JSON, `verified_places.json`; idempotent loader | Repeatable loads from versioned files | Coverage report, Istanbul boundary, unique Wikidata IDs, sourced verified data (FR-01, FR-03, FR-06) |
-| Google Places (EI-06) | On-demand lookups for the maintainer's check (FR-07) | Project policy, stricter than Google's terms | Nothing stored or shown to travelers (NFR-30) |
+| Google Places (EI-06) | Lookups for the maintainer's check (FR-07) | Project policy, stricter than Google's terms | Nothing stored or shown to travelers (NFR-30) |
 | Map tiles (EI-07) | OpenStreetMap tiles via Leaflet | Open data | Attribution, no prefetching, configurable address (FR-57, NFR-29) |
 | Data types | `geography(Point, 4326)` in the database, `lat`/`lon` in JSON; GeoJSON boundary; amounts as decimal strings (`"12.50"`); `YYYY-MM-DD` dates | Exact values end to end | Two-decimal lira, Istanbul time (NFR-28) |
 
-The frontend, route engine and LLM layer share data contracts; an LLM answer that breaks them or names a place outside the candidates is rejected (FR-25).
+All components share these contracts; an LLM answer breaking them or naming a non-candidate is rejected (FR-25).
 
 ### 5.3 Data Flow Diagrams
 
