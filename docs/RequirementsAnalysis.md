@@ -64,13 +64,13 @@ Columns as in the template. Verification: test type or @SC tag. Rationale and so
 
 | Requirement ID | Related task ID(s) | Related deliverable ID(s) | Functional requirement (natural language) | Priority | Verification / acceptance condition |
 |---|---|---|---|---|---|
-| FR-01 | T-01 (WBS-1.2) | D-01 | The system **shall** store each place's local and optional English name, main/extra categories, coordinates, visit duration, opening hours (seasons, last entry), visitor fees, status, source. | Must | `@SC-06` |
-| FR-02 | T-01 (WBS-1.1, WBS-1.2) | D-01 | The database **shall** hold at least 300 active Istanbul places covering all eight categories (museum, palace, historic, worship, viewpoint, park, market, other attraction). | Must | `@SC-06` |
-| FR-03 | T-01 (WBS-1.3) | D-01 | Top-100 places (by Wikidata sitelinks, OSM completeness) **shall** have officially checked hours and fees with URL and date; unpublished fees are `synthetic` (FR-05) or `unknown`. | Must | `@SC-06` |
-| FR-04 | T-01 (WBS-1.2) | D-01 | Without place-specific hours or fees, the system **shall** apply its category default (`default`), or mark `unknown` without assuming closed or free. | Must | Integration test |
-| FR-05 | T-01 (WBS-1.3), T-14 | D-01 | Every active place with main or extra category `museum` **shall** have foreign and citizen fees, sourced or `synthetic` without a URL. | Must | `@SC-06` |
-| FR-06 | T-01 (WBS-1.2) | D-01 | Re-runs **shall not** duplicate places; complete runs **shall** deactivate missing places, skip deactivation for failed/cached/rejected categories (reporting them), and keep/count admin-deactivated places (FR-65). | Must | `@SC-06`, `@SC-07` |
-| FR-07 | T-01 (WBS-1.4) | D-01 | The system **should** check selected places against Google Places for differing hours or closures without storing Google data (NFR-30). | Should | `@SC-06` |
+| FR-01 | T-01 (WBS-1.2) | D-01 | Rotala **shall** store each place's names, main/extra categories, coordinates, visit duration, hours (seasons, last entry), fees, status, source. | Must | `@SC-06` |
+| FR-02 | T-01 (WBS-1.1, WBS-1.2) | D-01 | Rotala **shall** hold ≥300 active Istanbul places across eight categories (museum, palace, historic, worship, viewpoint, park, market, attraction). | Must | `@SC-06` |
+| FR-03 | T-01 (WBS-1.3) | D-01 | Top-100 places (sitelinks, OSM completeness) **shall** have officially checked hours/fees (URL, date); unpublished fees: `synthetic` (FR-05) or `unknown`. | Must | `@SC-06` |
+| FR-04 | T-01 (WBS-1.2) | D-01 | Without place-specific hours or fees, Rotala **shall** apply its category `default`, or mark `unknown` (never closed/free). | Must | Integration test |
+| FR-05 | T-01 (WBS-1.3), T-14 | D-01 | Active `museum` places (main/extra category) **shall** have foreign and citizen fees, sourced or `synthetic` (no URL). | Must | `@SC-06` |
+| FR-06 | T-01 (WBS-1.2) | D-01 | Re-runs **shall not** duplicate places; complete runs **shall** deactivate missing places, skip incomplete/rejected categories (reported), keeping/counting admin-deactivated places (FR-65). | Must | `@SC-06`, `@SC-07` |
+| FR-07 | T-01 (WBS-1.4) | D-01 | Rotala **should** check selected places against Google Places for differing hours or closures without storing Google data (NFR-30). | Should | `@SC-06` |
 | FR-08 | T-02 (WBS-2.2, WBS-2.3) | D-02, D-05 | The system **shall** register a guest by e-mail address and password and log them in. | Must | `@SC-01` |
 | FR-09 | T-02 (WBS-2.2) | D-02 | Registration **shall** assign only `traveler` and reject requests with a role or other extra field. | Must | `@SC-01` |
 | FR-10 | T-02 (WBS-2.2, WBS-2.3) | D-02, D-05 | Registration **shall** reject an invalid or taken (case-insensitive) e-mail address or a password breaking NFR-08/NFR-09, naming the field. | Must | `@SC-01` |
@@ -85,8 +85,8 @@ Columns as in the template. Verification: test type or @SC tag. Rationale and so
 | FR-19 | T-03 (WBS-3.1) | D-02, D-05 | Trip requests **shall** be rejected per invalid field: past date (Istanbul time), days outside 1–7, non-positive budget, no interest, unknown option, accommodation outside Istanbul. | Must | `@SC-05` |
 | FR-20 | T-03 (WBS-3.2) | D-05 | After a rejected trip request, the system **should** keep every entered value, so the traveler corrects only the invalid fields. | Should | `@SC-05` |
 | FR-21 | T-03, T-04 (WBS-3.2) | D-05 | While a route is generated, the system **should** show that it is working and prevent the same request from being sent twice. | Should | E2E with a delayed mock |
-| FR-22 | T-04 (WBS-4.2) | D-01, D-03 | Candidates **shall** be 30–60 active interest-matched places (all if fewer) by popularity/proximity, without Adalar on mainland stays unless required (FR-23); fewer than days: no route. | Must | `@SC-01` |
-| FR-23 | T-04, T-06, T-07 (WBS-4.2) | D-03 | Candidates **shall** include all active required places (even outside interests or beyond 60), exclude removed places, and omit inactive required ones (FR-41). | Must | `@SC-01`, `@SC-02` |
+| FR-22 | T-04 (WBS-4.2) | D-01, D-03 | Candidates **shall** be 30–60 active interest-matched places (popularity/proximity), excluding Adalar on mainland stays (unless FR-23); fewer than days: none. | Must | `@SC-01` |
+| FR-23 | T-04, T-06, T-07 (WBS-4.2) | D-03 | Candidates **shall** include all active required places (even outside interests/>60), exclude removed ones, and omit inactive ones (FR-41). | Must | `@SC-01`, `@SC-02` |
 | FR-24 | T-04 (WBS-4.3, WBS-4.4) | D-03 | The LLM **shall** only choose and order candidates into the trip's days (1–13 visits a day, BR-04), explaining each visit in ≤ 200 characters. | Must | `@SC-01` |
 | FR-25 | T-04 (WBS-4.4) | D-03 | An LLM answer **shall** use the route format, only candidates, each once, and 1–13 visits a day; otherwise it is re-asked at most twice (BR-12). | Must | `@SC-01`, `@SC-08` |
 | FR-26 | T-04 (WBS-4.3) | D-03 | After a provider error, timeout or rate limit, the fallback **shall** be used; without a usable answer, Rotala orders candidates itself, unexplained, and says so. | Must | `@SC-08` |
@@ -251,7 +251,7 @@ Elena saves "Cultural Istanbul" and opens it on her phone, logging in again afte
 **Persona:** P-03 — Zeynep Arslan  
 **Related requirements:** FR-01 to FR-07, FR-65
 
-Zeynep collects the places; Overpass times out for markets, so none is deactivated. A complete run deactivates a vanished viewpoint, keeps an admin-deactivated museum inactive, and repeating it changes nothing. She verifies top-100 hours and fees, adds synthetic museum fees, and checks Google, storing nothing.
+Zeynep refreshes places; markets time out, so none deactivates. Complete runs deactivate vanished places, keep admin-deactivated ones inactive, and repeat idempotently. She verifies top-100 hours/fees, adds synthetic museum fees, and checks Google without storing it.
 
 **SC-07 — Zeynep handles a temporary closure**  
 **Persona:** P-03 — Zeynep Arslan  
@@ -271,17 +271,17 @@ The main LLM provider rate-limits Elena's request; Rotala asks the fallback and 
 
 | User story ID | Scenario ID | Project Plan WBS activity ID | User story |
 |---|---|---|---|
-| US-01 | SC-06 | WBS-1.1 | As a data maintainer, I want places in eight categories with a coverage report, so the planner has real places. |
-| US-02 | SC-06 | WBS-1.2 | As a data maintainer, I want idempotent cleaning and loading that preserves admin deactivations for database consistency. |
-| US-03 | SC-01, SC-06 | WBS-1.3 | As a traveler, I want top-place hours and fees verified against official sources so I can trust my plan. |
-| US-04 | SC-06 | WBS-1.4 | As a data maintainer, I want a non-persistent Google Places check for differing hours so I can re-verify them. |
+| US-01 | SC-06 | WBS-1.1 | As a data maintainer, I want eight categorized place sets with coverage reports for real routes. |
+| US-02 | SC-06 | WBS-1.2 | As a data maintainer, I want idempotent loads preserving admin deactivations for database consistency. |
+| US-03 | SC-01, SC-06 | WBS-1.3 | As a traveler, I want officially verified top-place hours and fees to trust my plan. |
+| US-04 | SC-06 | WBS-1.4 | As a data maintainer, I want a non-persistent Google Places check to spot hours drift. |
 | – | – | WBS-2.1 | No user story: internal schema and migrations. |
 | US-05 | SC-01, SC-04 | WBS-2.2 | As a traveler, I want an account, so only I see and change my routes. |
 | US-06 | SC-07 | WBS-2.2 | As an administrator, I want place deactivation and daily LLM usage, so routes skip closures and quotas last. |
 | US-07 | SC-01, SC-04 | WBS-2.3 | As a mobile guest, I want short login and registration pages returning me where I was, so I start quickly. |
 | US-08 | SC-05 | WBS-3.1 | As a traveler, I want each invalid trip field named, so I can fix it. |
 | US-09 | SC-01, SC-05 | WBS-3.2 | As a traveler, I want dates, budget, pace, visitor type, interests and hotel in one form, so planning is quick. |
-| US-10 | SC-01, SC-02 | WBS-4.2 | As a traveler, I want active interest-matched places near my hotel, honouring required and removed stops, for compact days. |
+| US-10 | SC-01, SC-02 | WBS-4.2 | As a traveler, I want active interest-matched places near my hotel, honouring required/removed stops. |
 | US-11 | SC-08 | WBS-4.3 | As a traveler, I want a plan even when the AI is busy or fails, so I am never blocked. |
 | US-12 | SC-01, SC-05, SC-08 | WBS-4.4 | As a traveler, I want day-by-day plans of real places, each with a short reason, so nothing is invented. |
 | US-13 | SC-01 | WBS-5.1 | As a traveler, I want realistic walking and driving times, marked when estimated, so my day is achievable. |
@@ -864,7 +864,7 @@ Reviewers: Deniz ↔ İbrahim, Mustafa → Celil. -->
 
 ![DFD Level 2 of 1.0 Manage place data](images/dfd/level-2-place-data.png)
 
-Decomposes **1.0** (UC-09, UC-10) in balance with Level 1: **1.1** queries UT-07 and passes *raw places & coverage report* to **1.2**, which overlays verified data and museum fees (FR-03, FR-05) into *cleaned places & completeness flags*. **1.3** reads *category defaults & admin-deactivation flags* from D1, upserts places (FR-04, FR-06, FR-65) and emits *load & coverage summary*. **1.4** checks *stored top-place hours* against UT-08 for *hours discrepancy list* without storing Google data (FR-07, NFR-30).
+Decomposes **1.0** (UC-09, UC-10) in balance with Level 1: **1.1** queries UT-07, sending *raw places & coverage report* to **1.2**, which overlays verified/museum fees (FR-03, FR-05) into *cleaned places & completeness flags*. **1.3** reads *category defaults & admin-deactivation flags* from D1, upserts places (FR-04, FR-06, FR-65), emitting *load & coverage summary*. **1.4** checks *stored top-place hours* against UT-08 for *hours discrepancy list* (FR-07, NFR-30).
 
 ##### Level 2 — 2.0 Plan route
 
@@ -875,7 +875,7 @@ to 4.0) using the names agreed on #64, re-exports the PNG and adds one sentence 
 
 ![DFD Level 2 of 2.0 Plan route](images/dfd/level-2-plan-route.png)
 
-**2.1 Check trip request** checks the *trip request* (FR-19) and the traveler's *daily usage* from D3 (FR-29); errors and the daily limit return as a *planning notice*, and a valid request goes on as the *checked trip request*. **2.2 Select candidate places** reads *active places* from D1, filters and ranks candidates per FR-22 and FR-23, and returns a *planning notice* if too few qualify or sends *candidates* and *trip values* to 2.3. **2.3 Generate draft itinerary** counts the request in D3's *daily usage*, sends the *route prompt* to UT-05, checks the *proposed itinerary* (FR-24, FR-25, BR-12), writes each *LLM call record* to D5 (FR-28) and passes *draft itinerary* and *candidates* to 4.0. **2.4 Store draft route** writes the *checked route* from 4.0 to D2 as a *draft route* and sends the *expired-draft deletion* (FR-27, FR-64).
+**2.1 Check trip request** checks the *trip request* (FR-19) and the traveler's *daily usage* from D3 (FR-29); errors and the daily limit return as a *planning notice*, and a valid request goes on as the *checked trip request*. **2.2 Select candidate places** reads *active places* from D1, filters/ranks candidates (FR-22, FR-23), and returns a *planning notice* or sends *candidates* and *trip values* to 2.3. **2.3 Generate draft itinerary** counts the request in D3's *daily usage*, sends the *route prompt* to UT-05, checks the *proposed itinerary* (FR-24, FR-25, BR-12), writes each *LLM call record* to D5 (FR-28) and passes *draft itinerary* and *candidates* to 4.0. **2.4 Store draft route** writes the *checked route* from 4.0 to D2 as a *draft route* and sends the *expired-draft deletion* (FR-27, FR-64).
 
 ##### Level 2 — 4.0 Validate and repair route
 
