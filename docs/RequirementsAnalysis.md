@@ -36,7 +36,7 @@ answers applied (Q-29, Q-33, Q-34/Q-48 through CR-01 if approved, Q-37, later an
 
 | Version | Date | Author(s) | Section(s) affected | Change type | Description of change |
 |---|---|---|---|---|---|
-| 1.0 | 2026-11-29 | Group enAI | §1–§3 | Updated | Requirements Specification v1.0 condensed (rationale, sources and full verification stay there); CR-01 (#61); answered Q-29, Q-33, Q-52, Q-53, Q-59 to Q-64; optional T-12 to T-14 left out |
+| 1.0 | 2026-11-29 | Group enAI | §1–§3 | Updated | Requirements Specification v1.0 condensed (rationale, sources and full verification stay there); CR-01 (#61); answered Q-29, Q-48, Q-52, Q-53, Q-59 to Q-64; optional T-12 to T-14 left out |
 | 1.0 | 2026-11-29 | Group enAI | §4, §5 | Added | User Interface Model and Flow Diagrams |
 
 ---
@@ -68,7 +68,7 @@ Columns as in the template. Verification: test type or @SC tag. Rationale and so
 | FR-02 | T-01 | D-01 | Rotala **shall** hold ≥300 active Istanbul places across eight categories (museum, palace, historic, worship, viewpoint, park, market, attraction). | Must | `@SC-06` |
 | FR-03 | T-01 | D-01 | Top-100 places (sitelinks, OSM completeness) **shall** have officially checked hours/fees (URL, date); unpublished fees: `synthetic` (FR-05) or `unknown`. | Must | `@SC-06` |
 | FR-04 | T-01 | D-01 | Without place-specific hours or fees, Rotala **shall** apply its category `default`, or mark `unknown` (never closed/free). | Must | Integration test |
-| FR-05 | T-01, T-14 | D-01 | Active `museum` places (main/extra category) **shall** have foreign and citizen fees, sourced or `synthetic` (no URL). | Must | `@SC-06` |
+| FR-05 | T-01 | D-01 | Active `museum` places (main/extra category) **shall** have foreign and citizen fees, sourced or `synthetic` (no URL). | Must | `@SC-06` |
 | FR-06 | T-01 | D-01 | Re-runs **shall not** duplicate places; complete runs **shall** deactivate missing places, skip incomplete/rejected categories (reported), keeping/counting admin-deactivated places (FR-65). | Must | `@SC-06`, `@SC-07` |
 | FR-07 | T-01 | D-01 | Rotala **should** check selected places against Google Places for differing hours or closures without storing Google data (NFR-30). | Should | `@SC-06` |
 | FR-08 | T-02 | D-02, D-05 | Rotala **shall** register a guest by e-mail and password and log them in. | Must | `@SC-01` |
@@ -201,7 +201,7 @@ NFR-01 to NFR-32. Q-29 answered: English UI only, so NFR-31 loses "(Turkish TBD,
 
 | ID | Actor | Role / description | Typical actions | FRs |
 |---|---|---|---|---|
-| UT-01 | Guest | Unauthenticated visitor | Register, log in | FR-08, 10–12 |
+| UT-01 | Guest | Unauthenticated visitor | Register, log in | FR-08–12 |
 | UT-02 | Traveler | Logged-in user (P-01, P-02) | Plan, view, edit, save routes; delete account | FR-13–15, 17–64 |
 | UT-03 | Administrator | Team `admin` (P-03), also traveler | Deactivate places via API; LLM usage (Could) | FR-16, 65–66 |
 | UT-04 | Data maintainer | Team member running pipeline (P-03) | Load/verify places; Google Places check | FR-01–07 |
@@ -227,7 +227,11 @@ NFR-01 to NFR-32. Q-29 answered: English UI only, so NFR-31 loses "(Turkish TBD,
 
 #### Scenario Narratives
 
-<!-- SC-01 to SC-11, two or three sentences each, by the owner of the scenario's main WBS activity. -->
+<!-- SC-01 to SC-08, two or three sentences each, by the owner of the scenario's main WBS activity. -->
+
+**SC-01 — Elena plans three cultural days** (*P-01 · FR-08–11, FR-18, FR-22–27, FR-30–42, FR-54–58*)
+
+Elena registers and requests 3 relaxed mid-range days (15,000 TL, foreign visitor, Sultanahmet accommodation) for museums, palaces, and historic sites. Rotala returns a 3-day draft with meals, verified hours, warnings for prayer times/defaults, and a numbered OSM map.
 
 **SC-02 — Caner trims his weekend in plain words** (*P-02 · FR-23, FR-43–49*)
 
@@ -240,6 +244,10 @@ Elena moves Spice Bazaar above Archaeology Museums: Rotala keeps her order, reca
 **SC-04 — Elena saves her plan and uses it during the trip** (*P-01 · FR-11–15, FR-17, FR-59–64*)
 
 Elena saves "Cultural Istanbul" and reopens it on mobile after session expiry. A stale tab's edit returns 409. Only she can view it, stored until she deletes it or her account.
+
+**SC-05 — Caner plans a tight weekend on his phone** (*P-02 · FR-05, FR-18–21, FR-29, FR-35, FR-39, FR-40*)
+
+Caner's invalid past-date/no-interest request flags both fields while keeping his inputs. With 3,000 TL (economy, citizen), Rotala uses citizen fees, schedules Grand Bazaar Saturday, swaps a paid tower for a free viewpoint, warns if budget falls below estimates, and enforces the daily limit.
 
 **SC-06 — Zeynep refreshes and verifies the place data** (*P-03 · FR-01–07, FR-65*)
 
@@ -336,8 +344,9 @@ one line per alternative and error flow. Owners: the owner of each use case's ma
 | T-05 | FR-30 to FR-43 | UC-08 | SC-01, SC-03, SC-05 |
 | T-06 | FR-44 to FR-49 | UC-05 | SC-02 |
 | T-07 | FR-50 to FR-53 | UC-06 | SC-03 |
-| T-08 | FR-54 to FR-58 | UC-04 | SC-01 |
-| T-09 | FR-59 to FR-64 | UC-07 | SC-04 |
+| T-08 | FR-54 to FR-58 | UC-04 | SC-01, SC-03 |
+| T-09 | FR-59 to FR-64 | UC-07 | SC-04, SC-07 |
+| T-10, T-11 | Process tasks (NFR-01–26; FR-28, FR-66 support T-11) | – | – |
 | T-12–T-14 | optional (Could), not in the baseline; see RequirementsSpec.md | – | – |
 
 #### 3.4.2 UC-01 — Register an account
@@ -534,7 +543,7 @@ one line per alternative and error flow. Owners: the owner of each use case's ma
 <!-- Mustafa (WBS-5.1 to WBS-5.3). -->
 
 - **Goal:** Every route shown is checked and, where possible, repaired · **Actors:** None (included by UC-03, UC-05, UC-06); UT-06 — Routing service, UT-05 — LLM provider (secondary)
-- **Tasks:** T-05 (WBS-5.1 to WBS-5.3) · **FRs:** FR-30 to FR-42
+- **Tasks:** T-05 (WBS-5.1 to WBS-5.3) · **FRs:** FR-30 to FR-43
 
 **Pre:** Ordered route with trip values and stored edits.
 
