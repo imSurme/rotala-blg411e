@@ -48,7 +48,7 @@ import os
 import sys
 import time
 from collections import Counter
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from statistics import median
 from typing import Any
@@ -79,6 +79,7 @@ from app.llm.prompts import (
     build_route_messages,
     parse_route_answer,
 )
+from app.schemas.candidate import WEEKDAY_NAMES
 from app.schemas.llm_route import LLMRoute
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -139,6 +140,22 @@ _PLACES: list[tuple[str, str | None, str, list[str], str, int]] = [
     ("Panorama 1453 Tarih Müzesi", "Panorama 1453 History Museum", "museum", [], "Zeytinburnu", 60),
     ("Eyüp Sultan Camii", "Eyüp Sultan Mosque", "place_of_worship", ["historic"], "Eyüpsultan", 45),
 ]
+# Issue #26: closed weekdays as candidate selection sends them for places with real hours. Made up
+# for this check (roughly the usual closing days, not verified); most fall on the trip's days.
+_CLOSED_WEEKDAYS: dict[str, list[str]] = {
+    "Topkapı Sarayı": ["Tuesday"],
+    "Kapalıçarşı": ["Sunday"],
+    "Dolmabahçe Sarayı": ["Monday"],
+    "Beylerbeyi Sarayı": ["Monday"],
+    "Pera Müzesi": ["Monday"],
+    "İstanbul Modern": ["Monday"],
+    "Masumiyet Müzesi": ["Monday"],
+    "Rahmi M. Koç Müzesi": ["Monday"],
+    "Sakıp Sabancı Müzesi": ["Monday"],
+    "Deniz Müzesi": ["Sunday", "Monday"],
+}
+if not set(_CLOSED_WEEKDAYS) <= {place[0] for place in _PLACES}:
+    raise SystemExit("_CLOSED_WEEKDAYS names a place that is not in _PLACES")
 CANDIDATES = [
     PromptCandidate(
         place_id=100 + n,
@@ -148,6 +165,7 @@ CANDIDATES = [
         extra_categories=extra,
         district=district,
         visit_minutes=minutes,
+        closed_weekdays=_CLOSED_WEEKDAYS.get(name, []),
     )
     for n, (name, name_en, main, extra, district, minutes) in enumerate(_PLACES, start=1)
 ]
@@ -203,12 +221,23 @@ def _matches_interests(candidate: PromptCandidate) -> bool:
     return bool({candidate.main_category, *candidate.extra_categories} & set(TRIP.interests))
 
 
+def _weekday(day_number: int) -> str:
+    return WEEKDAY_NAMES[(TRIP.start_date + timedelta(days=day_number - 1)).weekday()]
+
+
+def _closed_on_a_trip_day(candidate: PromptCandidate) -> bool:
+    trip_weekdays = {_weekday(n) for n in range(1, TRIP.day_count + 1)}
+    return bool(set(candidate.closed_weekdays) & trip_weekdays)
+
+
 def check_route(route: LLMRoute) -> str:
     """Format and quality figures computed from our candidate data, never from the answer text.
 
     districts/day: distinct districts per day (lower = better grouped). interest_match: share of
     the chosen places whose main or extra category is one of the trip's interests. visit_min/day:
     visit minutes per day, to compare with the pace's daily load (travel time not included).
+    closed_day_visits: visits planned on one of the place's closed_weekdays (issue #26; should
+    be 0, the route engine removes them anyway).
     """
     by_id = {c.place_id: c for c in CANDIDATES}
     ids = [stop.place_id for day in route.days for stop in day.stops]
@@ -221,10 +250,16 @@ def check_route(route: LLMRoute) -> str:
     places = [c for day in chosen for c in day]
     match = round(100 * sum(map(_matches_interests, places)) / len(places)) if places else 0
     minutes = "/".join(str(sum(c.visit_minutes for c in day)) for day in chosen)
+    closed = sum(
+        _weekday(day.day_number) in by_id[stop.place_id].closed_weekdays
+        for day in route.days
+        for stop in day.stops
+        if stop.place_id in by_id
+    )
     return (
         f"days={len(route.days)} visits/day={per_day} unknown_ids={unknown} "
         f"repeated={repeated} longest_explanation={longest} districts/day={districts} "
-        f"interest_match={match}% visit_min/day={minutes}"
+        f"interest_match={match}% visit_min/day={minutes} closed_day_visits={closed}"
     )
 
 
@@ -479,7 +514,8 @@ def main() -> int:
         print(
             f"baseline: {matching}/{len(CANDIDATES)} candidates match the interests "
             f"({round(100 * matching / len(CANDIDATES))}%), "
-            f"daily load for {TRIP.pace} pace {DAILY_LOAD_MINUTES[TRIP.pace]} min incl. travel"
+            f"daily load for {TRIP.pace} pace {DAILY_LOAD_MINUTES[TRIP.pace]} min incl. travel, "
+            f"{sum(map(_closed_on_a_trip_day, CANDIDATES))} candidates closed on a trip day"
         )
     print()
 
