@@ -4,16 +4,13 @@ flowchart LR
     Admin["«actor» UT-03 Administrator"]
     Maintainer["«actor» UT-04 Data maintainer"]
 
-    subgraph Rotala["Rotala web application"]
+    subgraph Rotala["Rotala"]
         UC01(["UC-01 Register an account"])
         UC02(["UC-02 Log in and log out"])
-        UC12(["UC-12 Write and read place reviews (optional)"])
         UC03(["UC-03 Plan a trip route"])
         UC05(["UC-05 Edit route in natural language"])
         UC06(["UC-06 Edit route manually"])
-        UC13(["UC-13 Use transit or traffic times (optional)"])
         UC08(["UC-08 Validate and repair route"])
-        UC14(["UC-14 Get a museum card suggestion (optional)"])
         UC04(["UC-04 View route and map"])
         UC07(["UC-07 Save and manage routes"])
         UC11(["UC-11 Administer places and LLM usage"])
@@ -23,20 +20,16 @@ flowchart LR
 
     LLM["«system» UT-05 LLM provider (Gemini, Groq fallback)"]
     ORS["«system» UT-06 Routing service (OpenRouteService)"]
-    Transit["«system» UT-10 Transit or traffic source"]
     Tiles["«system» UT-09 Map tile server"]
     Sources["«system» UT-07 Place data sources (Overpass, Wikidata)"]
     Google["«system» UT-08 Google Places API"]
 
     Guest --- UC01
     Guest --- UC02
-    Guest --- UC12
     Traveler --- UC02
-    Traveler --- UC12
     Traveler --- UC03
     Traveler --- UC05
     Traveler --- UC06
-    Traveler --- UC13
     Traveler --- UC04
     Traveler --- UC07
     Admin --- UC02
@@ -48,11 +41,7 @@ flowchart LR
     UC05 --- LLM
     UC08 --- LLM
     UC08 --- ORS
-    UC13 --- Transit
     UC04 --- Tiles
     UC09 --- Sources
     UC10 --- Google
-    UC14 --- LLM
 
-    classDef optional stroke-dasharray: 6 4
-    class UC12,UC13,UC14 optional
