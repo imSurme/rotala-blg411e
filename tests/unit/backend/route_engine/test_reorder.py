@@ -5,6 +5,7 @@ visit becomes closed. R-04: when the time is up, nearest neighbor without 2-opt.
 """
 
 import random
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
@@ -106,6 +107,70 @@ def test_when_the_time_is_up_only_nearest_neighbor_is_used() -> None:
 
     assert order == [1, 2, 3, 4]
     assert minutes(order, d) == 26
+
+
+def test_at_the_deadline_no_two_opt_step_starts() -> None:
+    """R-04: a clock that reads exactly the deadline is out of time."""
+    d = data(line(TRAP))
+
+    order = reorder_day([4, 3, 2, 1], SATURDAY, d, RULES, deadline=1.0, clock=lambda: 1.0)
+
+    assert order == [1, 2, 3, 4]
+
+
+def test_reorder_route_passes_the_deadline_to_each_day() -> None:
+    d = data(line(TRAP))
+
+    days = reorder_route([[4, 3, 2, 1]], d, RULES, deadline=0.0, clock=lambda: 1.0)
+
+    assert days == [[1, 2, 3, 4]]
+
+
+def test_two_opt_may_reverse_from_the_first_visit() -> None:
+    """From 3-4-2-1 (18 minutes), the best order 2-4-3-1 (14) starts with a reversal at the
+    first visit; without one, 2-opt stops at 3-1-2-4 (16).
+    """
+    d = data(line({1: 6, 2: -1, 3: 2, 4: -4}))
+
+    order = reorder_day([3, 4, 2, 1], SATURDAY, d, RULES)
+
+    assert order == [2, 4, 3, 1]
+    assert minutes(order, d) == 14
+
+
+def test_two_opt_may_reverse_up_to_the_last_visit() -> None:
+    """4-1-2-3 (22 minutes) reversed as a whole is 3-2-1-4 (20); no shorter part helps."""
+    d = data(line({1: -6, 2: -2, 3: 6, 4: -8}))
+
+    order = reorder_day([4, 1, 2, 3], SATURDAY, d, RULES)
+
+    assert order == [3, 2, 1, 4]
+    assert minutes(order, d) == 20
+
+
+def test_the_travelers_walking_limit_changes_the_best_order() -> None:
+    """FR-33: 1 -> 3 and 3 -> 2 are 10-minute walks but 2-minute drives. With BR-11's 20-minute
+    limit they are walked and 1-2-3 is best (13 minutes); with the traveler's 5-minute limit they
+    are driven and 1-3-2 is best (5 minutes).
+    """
+    walking = {
+        (1, 2): leg(10),
+        (2, 1): leg(10),
+        (1, 3): leg(10),
+        (3, 1): leg(10),
+        (2, 3): leg(2),
+        (3, 2): leg(10),
+    }
+    driving = {**walking, (1, 3): leg(2), (3, 2): leg(2)}
+    for p in (1, 2, 3):
+        walking[(p, p)] = driving[(p, p)] = leg(0)
+    start = {1: leg(1), 2: leg(30), 3: leg(30)}
+    d = data(TravelTimes(walking, driving, start, start))
+    lower = replace(RULES, max_walking_minutes=5)
+
+    assert reorder_day([1, 2, 3], SATURDAY, d, RULES) == [1, 2, 3]
+    assert reorder_day([1, 2, 3], SATURDAY, d, lower) == [1, 3, 2]
+    assert day_travel_minutes([1, 3, 2], d.travel, lower) == 5
 
 
 @pytest.mark.parametrize("start", [0, None])

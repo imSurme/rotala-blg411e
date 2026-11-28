@@ -105,10 +105,14 @@ def reorder_day(
 
     def acceptable(order: Sequence[int]) -> bool:
         closed = _closed(order, day, data, rules)
+        # When the original order does not fit the day, there are no closed visits to compare
+        # with: any shorter order that fits is taken, even with a closed visit, and the repair
+        # (FR-39) deals with that visit.
         return closed is not None and (allowed is None or closed <= allowed)
 
     best, best_cost = original, cost(original)
-    has_start = bool(data.travel.walking_from_start)
+    # legs from the accommodation in both modes, as the timeline needs them
+    has_start = bool(data.travel.walking_from_start) and bool(data.travel.driving_from_start)
     # from the accommodation only one start; without, `day_travel_minutes` of [v] is 0 for all
     firsts: list[int | None] = [None] if has_start else list(original)
     for first in firsts:
