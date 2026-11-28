@@ -285,8 +285,29 @@ def _clarify(reason: str, question: str, options: Sequence[str] = ()) -> _NoChan
     return _NoChangeError(clarification)
 
 
-def _label(category: str) -> str:
-    return category.replace("_", " ")
+# One plural label per category, so texts read "No parks", not "No park places" (Celil's review
+# of #85).
+_CATEGORY_LABELS: dict[CategoryCode, str] = {
+    "museum": "museums",
+    "palace": "palaces",
+    "historic": "historic places",
+    "place_of_worship": "places of worship",
+    "viewpoint": "viewpoints",
+    "park": "parks",
+    "market": "markets",
+    "attraction": "attractions",
+}
+
+
+def _label(category: CategoryCode) -> str:
+    return _CATEGORY_LABELS[category]
+
+
+def _amount(amount: Decimal) -> str:
+    """An amount as travelers type it: no thousands separator ("2,600" reads as 2.6 in
+    Turkish) and cents only when there are any (amounts have at most two decimals).
+    """
+    return f"{amount:.0f}" if amount == amount.to_integral_value() else f"{amount:.2f}"
 
 
 # Option labels of the code-built questions (#83). A button sends its label as the answer, so
@@ -298,7 +319,7 @@ def _capitalized(text: str) -> str:
 
 
 def _budget_option(amount: Decimal) -> str:
-    return f"{amount:,} TL"
+    return f"{_amount(amount)} TL"
 
 
 def _days_option(count: int) -> str:
@@ -315,10 +336,10 @@ def _day_option(day: int) -> str:
     return f"Day {day}"
 
 
-def _weight_option(category: str) -> Callable[[int], str]:
+def _weight_option(category: CategoryCode) -> Callable[[int], str]:
     label = _label(category)
-    texts = {0: f"No {label} places", 1: f"{_capitalized(label)} places as usual"}
-    return lambda weight: texts.get(weight, f"More {label} places")
+    texts = {0: f"No {label}", 1: f"{_capitalized(label)} as usual"}
+    return lambda weight: texts.get(weight, f"More {label}")
 
 
 class _Named(Protocol):
@@ -442,7 +463,7 @@ class _Resolver:
         if amount > MAX_BUDGET_TRY:
             raise _clarify(
                 "budget_too_high",
-                f"The budget can be at most {MAX_BUDGET_TRY:,} TL. {_BUDGET_QUESTION}",
+                f"The budget can be at most {_amount(MAX_BUDGET_TRY)} TL. {_BUDGET_QUESTION}",
             )
         self.budgets.append(amount)
 
@@ -461,7 +482,7 @@ class _Resolver:
                 label = _label(change.category)
                 raise _clarify(
                     "category_level",
-                    f"Should I leave out {label} places completely?",
+                    f"Should I leave out {label} completely?",
                     ["Yes", "No"],
                 )
             value = _DEFAULT_WEIGHT
@@ -557,7 +578,7 @@ class _Resolver:
         # above 20 included
         walking = self._single(self.walking, "the walking limit", _walking_option)
         weights = {
-            category: self._single(values, f"{_label(category)} places", _weight_option(category))
+            category: self._single(values, _label(category), _weight_option(category))
             for category, values in self.weights.items()
         }
         additions = self._place_additions()

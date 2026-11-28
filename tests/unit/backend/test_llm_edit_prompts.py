@@ -186,3 +186,14 @@ def test_parse_rejects_a_place_id_that_is_not_in_the_route() -> None:
 def test_parse_rejects_invalid_json() -> None:
     with pytest.raises(ValidationError, match="Invalid JSON"):
         parse_edit_answer("I will lower the budget.", route_place_ids={101})
+
+
+def test_system_message_says_an_answer_replaces_what_the_question_asked_about() -> None:
+    # Celil's review of #85: Flash Lite sent back both budgets of "2600 or 3000 TL" after the
+    # answer "2600 TL", so the same question came again.
+    system = build_edit_messages(EditRequest(text="x"), ROUTE)[0]["content"]
+
+    assert (
+        "If the answer picks one of several values or options, give only the one it picks, "
+        "never the others from the original request."
+    ) in system

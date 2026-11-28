@@ -118,3 +118,18 @@ def test_an_email_address_with_underscores_is_masked_as_an_email() -> None:
     masked = mask_personal_data("Write to caner_0532_123_45_67@example.com")
 
     assert masked == f"Write to {EMAIL_MASK}"
+
+
+@pytest.mark.parametrize(
+    "text", ["19/11/2026-21/11/2026", "2600/3000/4000 TL", "19.11.2026-21.11.2026"]
+)
+def test_joined_dates_and_amount_lists_are_masked_as_a_phone_number(text: str) -> None:
+    # Celil's review of #85: the safe direction; dates are no edit value, and "2600, 3000" or
+    # "19/11/2026 - 21/11/2026" with spaces around the separator are kept.
+    assert PHONE_MASK in mask_personal_data(text)
+    assert not any(c.isdigit() for c in mask_personal_data(text))
+
+
+@pytest.mark.parametrize("text", ["2600, 3000 or 4000 TL", "19/11/2026 - 21/11/2026"])
+def test_separated_dates_and_amounts_are_kept(text: str) -> None:
+    assert mask_personal_data(text) == text

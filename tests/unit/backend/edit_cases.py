@@ -287,6 +287,7 @@ def _case(
 
 _QUESTION = EditClarification(reason="llm", question="(any question)")
 _UNSUPPORTED = EditRejected(reason="unsupported")
+_CONTRADICTION = "Your request gives different values for {what}. Which one do you want?"
 
 REAL_MODEL_CASES: list[EditCase] = [
     *(_case(text, accepted(**edit)) for text, _, edit in EXAMPLES),
@@ -318,6 +319,44 @@ REAL_MODEL_CASES: list[EditCase] = [
             original_request="Add Korugan",
             question="Which place do you mean: Korugan (Beşiktaş), Korugan (Fatih), "
             "Korugan (Üsküdar)? Please name the district.",
+        ),
+    ),
+    # Celil's review of #85: an option label sent back as the answer (Q-62), with the question
+    # exactly as the parser asks it
+    _case(
+        "2600 TL",
+        accepted(budget_try=Decimal("2600")),
+        case_id="option-2600-tl-english",
+        clarification=Clarification(
+            original_request="Lower the budget to 2600 or 3000 TL",
+            question=_CONTRADICTION.format(what="the budget"),
+        ),
+    ),
+    _case(
+        "2600 TL",
+        accepted(budget_try=Decimal("2600")),
+        case_id="option-2600-tl-turkish",
+        clarification=Clarification(
+            original_request="Bütçeyi 2600 ve 3000 yap",
+            question=_CONTRADICTION.format(what="the budget"),
+        ),
+    ),
+    _case(
+        "Remove Galata Tower",
+        accepted(remove_place_ids=[GALATA.id]),
+        case_id="option-remove-galata-tower",
+        clarification=Clarification(
+            original_request="Remove Galata Tower and add it again",
+            question="Your request both adds and removes Galata Tower. Which one do you want?",
+        ),
+    ),
+    _case(
+        "More parks",
+        accepted(category_weights={"park": 2}),
+        case_id="option-more-parks",
+        clarification=Clarification(
+            original_request="More parks and no parks",
+            question=_CONTRADICTION.format(what="parks"),
         ),
     ),
     # BR-13

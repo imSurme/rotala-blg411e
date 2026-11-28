@@ -136,6 +136,11 @@ HAND_WRITTEN: dict[str, object] = {
     "Add Korugan in Fatih": changes(add("Korugan", district="Fatih")),
     "the one in Üsküdar": changes(add("Korugan", district="Üsküdar")),
     "More parks and no parks": changes(weight("park", "more"), weight("park", "none")),
+    # Celil's review of #85: option labels sent back as answers
+    "option-2600-tl-english": changes(budget(2600)),
+    "option-2600-tl-turkish": changes(budget(2600)),
+    "option-remove-galata-tower": changes(remove("Galata Tower")),
+    "option-more-parks": changes(weight("park", "more")),
     "3 days, or 4 days": changes(days(3), days(4)),
     "Up to 30 minutes of walking": changes(walking(30)),
     "Make the trip 10 days": changes(days(10)),
@@ -171,7 +176,8 @@ def _hand_written(case_id: str, text: str) -> object:
 
 def test_hand_written_answers_give_the_expected_results() -> None:
     examples = {text for text, _, _ in EXAMPLES}
-    others = [case for case in REAL_MODEL_CASES if case.text not in examples]
+    # An answer to a clarification is not the example of the same text (Celil's review of #85).
+    others = [c for c in REAL_MODEL_CASES if c.text not in examples or c.clarification]
     keys = {case.id if case.id in HAND_WRITTEN else case.text for case in others}
     assert keys == set(HAND_WRITTEN)
 
@@ -219,7 +225,7 @@ def test_a_question_in_turkish_does_not_count(question: str) -> None:
     [
         "What should the new total budget be?",
         "Which place do you mean: Korugan (Beşiktaş), Korugan (Fatih)? Please name the district.",
-        "Should I leave out museum places completely?",
+        "Should I leave out museums completely?",
         "How many minutes of walking at most?",
     ],
 )
