@@ -46,17 +46,17 @@ This document condenses RequirementsSpec v1.0 and adds §4 and §5: §2 states f
 | FR-06 | T-01 | D-01 | Re-runs **shall not** duplicate places; complete runs **shall** deactivate missing places, skip incomplete or rejected categories (reported), and keep and count admin-deactivated places (FR-65). | Must | `@SC-06`, `@SC-07` |
 | FR-07 | T-01 | D-01 | Rotala **should** check selected places against Google Places for differing hours or closures without storing Google data (NFR-30). | Should | `@SC-06` |
 | FR-08 | T-02 | D-02, D-05 | Rotala **shall** register a guest by e-mail and password and log them in. | Must | `@SC-01` |
-| FR-09 | T-02 | D-02 | Registration **shall** assign only `traveler` and reject role or extra fields. | Must | `@SC-01` |
+| FR-09 | T-02 | D-02 | Registration **shall** assign only `traveler` and reject requests with role or extra fields. | Must | `@SC-01` |
 | FR-10 | T-02 | D-02, D-05 | Registration **shall** reject invalid or taken (case-insensitive) e-mails or passwords breaking NFR-08 or NFR-09, naming the field. | Must | `@SC-01` |
 | FR-11 | T-02 | D-02, D-05 | Valid login (e-mail, password) **shall** issue a 60-minute access token. | Must | `@SC-04` |
 | FR-12 | T-02 | D-02 | Failed login **shall** return one generic message for unknown e-mail or wrong password. | Must | `@SC-04` |
 | FR-13 | T-02 | D-05 | Logout **shall** clear the browser token; copied tokens stay valid until expiry (FR-11). | Must | `@SC-04` |
 | FR-14 | T-02 | D-02 | Route operations without a valid token **shall** return HTTP 401. | Must | `@SC-04` |
-| FR-15 | T-02 | D-02 | Travelers **shall** access only own routes; other users' routes **shall** return HTTP 404. | Must | `@SC-04` |
-| FR-16 | T-02 | D-02 | Admin operations (FR-65, FR-66) **shall** require role `admin`; non-admins **shall** get HTTP 403. | Must | `@SC-07` |
-| FR-17 | T-02 | D-02, D-05 | Password-confirmed account deletion **should** be supported and **shall** remove routes and reject tokens. | Should | `@SC-04` |
-| FR-18 | T-03 | D-02, D-05 | Trip requests **shall** accept: start date, 1–7 days, TL budget, level (economy, mid-range, high), pace (relaxed, normal, intensive), visitor (foreign default or citizen), interests and optional accommodation. | Must | `@SC-01` |
-| FR-19 | T-03 | D-02, D-05 | Rotala **shall** reject invalid fields: past date (Istanbul), days outside 1–7, non-positive budget, no interest, unknown option, or accommodation outside Istanbul. | Must | `@SC-05` |
+| FR-15 | T-02 | D-02 | Travelers **shall** access only own routes; other users' routes **shall** return the same HTTP 404 as missing ones. | Must | `@SC-04` |
+| FR-16 | T-02 | D-02 | Admin operations (FR-65, FR-66) **shall** require role `admin`; other logged-in users **shall** get HTTP 403. | Must | `@SC-07` |
+| FR-17 | T-02 | D-02, D-05 | Rotala **should** let travelers delete their account (password-confirmed); this **shall** remove its routes and reject its tokens. | Should | `@SC-04` |
+| FR-18 | T-03 | D-02, D-05 | Istanbul trip requests **shall** accept: start date, 1–7 days, TL budget, level (economy, mid-range, high), pace (relaxed, normal, intensive), visitor (Turkish citizen, or foreign by default), interests and optional accommodation. | Must | `@SC-01` |
+| FR-19 | T-03 | D-02, D-05 | Rotala **shall** reject invalid trip requests, naming each field: past date (Istanbul time), days outside 1–7, non-positive budget, no interest, unknown option, or accommodation outside Istanbul. | Must | `@SC-05` |
 | FR-20 | T-03 | D-05 | Rejected trip forms **should** retain all entered values so only invalid fields need fixing. | Should | `@SC-05` |
 | FR-21 | T-03, T-04 | D-05 | During generation, Rotala **should** show progress and block duplicate submissions. | Should | Delayed-mock E2E |
 | FR-22 | T-04 | D-01, D-03 | Candidates **shall** be 30–60 active interest-matched places (by popularity and proximity), excluding Adalar on mainland stays unless required (FR-23); fewer than days gives no route. | Must | `@SC-01` |
@@ -87,22 +87,22 @@ This document condenses RequirementsSpec v1.0 and adds §4 and §5: §2 states f
 | FR-47 | T-06 | D-02, D-03, D-04 | Parsed changes **shall** apply and persist across regenerations; affected days replan or adjust, then validate and repair (FR-38–FR-43). | Must | `@SC-02` |
 | FR-48 | T-06 | D-05 | After text edits, Rotala **should** summarize changes (e.g. "Budget set to 3,000 TL; Galata Tower removed"). | Should | `@SC-02` |
 | FR-49 | T-06 | D-03 | Text edit requests **should** work in Turkish and English. | Should | `@SC-02` |
-| FR-50 | T-07 | D-02, D-05 | Travelers **shall** remove any visit except a day's last visit. | Must | `@SC-03` |
-| FR-51 | T-07 | D-02, D-05 | Travelers **shall** move visits up or down one position within a day (meals re-placed, FR-37). | Must | `@SC-03` |
-| FR-52 | T-07 | D-02, D-05 | Travelers **shall** add active unvisited places via name (case- and Turkish-insensitive) or category search. | Must | `@SC-03` |
+| FR-50 | T-07 | D-02, D-05 | Rotala **shall** let travelers remove any visit except a day's last remaining visit. | Must | `@SC-03` |
+| FR-51 | T-07 | D-02, D-05 | Rotala **shall** let travelers move visits up or down one position within a day (meals re-placed, FR-37). | Must | `@SC-03` |
+| FR-52 | T-07 | D-02, D-05 | Rotala **shall** let travelers add active places not in the route via name (case- and Turkish-insensitive) or category search. | Must | `@SC-03` |
 | FR-53 | T-07 | D-02, D-04 | Manual edits **shall** keep chosen visits and order, warning only; regenerations **shall** keep additions and exclude removals. | Must | `@SC-03` |
 | FR-54 | T-08 | D-05 | Days **shall** list stops (name, category, times, leg time and mode, cost, explanation, warnings) and day and route totals (cost, transport, travel, remaining budget). | Must | E2E; component |
 | FR-55 | T-08 | D-05 | Selecting a visit **shall** show address, website, date hours and status, planned cost and current visitor-type fee with source or `synthetic`. | Must | Component; E2E |
 | FR-56 | T-08 | D-05 | Daily visits **shall** appear numbered and connected on a map with accommodation marker; meals have no marker. | Must | `@SC-01` |
 | FR-57 | T-08 | D-05 | Maps and OSM-data pages **shall** show "© OpenStreetMap contributors" linked to copyright page. | Must | `@SC-01` |
 | FR-58 | T-08 | D-05 | Rotala **shall** show every warning as plain-language text beside its stop, day or route — never codes. | Must | `@SC-01` |
-| FR-59 | T-09 | D-02, D-05 | Travelers **shall** save drafts with 1–200-character titles; saved routes **shall** persist until deleted, auto-saving edits. | Must | `@SC-04` |
-| FR-60 | T-09 | D-02, D-05 | Saved routes **shall** list newest-changed first (title, date, days, updated), drafts separately with expiry; routes open as stored, inactive stops flagged. | Must | `@SC-04`, `@SC-07` |
+| FR-59 | T-09 | D-02, D-05 | Rotala **shall** let travelers save drafts with 1–200-character titles; saved routes **shall** persist until deleted, auto-saving edits. | Must | `@SC-04` |
+| FR-60 | T-09 | D-02, D-05 | Saved routes **shall** list newest-changed first (title, start date, days, last-change date), drafts separately with expiry; routes open as stored, inactive places flagged. | Must | `@SC-04`, `@SC-07` |
 | FR-61 | T-09 | D-02, D-05 | Rotala **should** let travelers rename saved routes. | Should | Integration; E2E |
 | FR-62 | T-09 | D-02, D-05 | Rotala **should** let travelers delete saved routes after confirmation. | Should | `@SC-04` |
 | FR-63 | T-06, T-07, T-09 | D-02 | Stale-version edits **shall** return HTTP 409 without modifying data. | Must | `@SC-04` |
 | FR-64 | T-09 | D-02 | Generations **shall** delete drafts unchanged for 7 days (except active edits, BR-07); saved routes **shall never** auto-delete. | Must | `@SC-04` |
-| FR-65 | T-02, T-01 | D-02 | Admins **should** deactivate or reactivate places and list admin-deactivated ones (API-only); these **shall** stay out of candidates and search across loads. | Should | `@SC-07` |
+| FR-65 | T-02, T-01 | D-02 | Rotala **should** let admins deactivate or reactivate places and list admin-deactivated ones (API-only); deactivated places **shall** stay out of candidates and search and stay inactive after data loads. | Should | `@SC-07` |
 | FR-66 | T-02, T-11 | D-02 | Admins **may** view daily LLM counts and token totals by provider and outcome. | Could | Integration test |
 
 **Business rules.**
@@ -112,10 +112,10 @@ This document condenses RequirementsSpec v1.0 and adds §4 and §5: §2 states f
 - **BR-03 Defaults.** Category defaults are never more optimistic than real places; default or unknown hours and fees warn (FR-42, Q-53).
 - **BR-04 Route shape.** 1–7 days; 1–13 visits and 2 meals a day; each place once; meals have no location (next leg starts from prior visit).
 - **BR-05 Budget scope.** Covers one traveler's fees, meals and transport — not accommodation or shopping; unknown fees make total a lower bound (FR-35).
-- **BR-06 Persistent edits.** Budget, category weights, walk limit, days, and required and removed places persist across regenerations; latest edit wins.
-- **BR-07 Drafts.** Unsaved routes are drafts; drafts unchanged for 7 days delete on any next generation.
-- **BR-08 Roles.** Registration creates `traveler` only; `admin` accounts are managed solely via CLI setup command (env credentials).
-- **BR-09 Text.** Max lengths: 200 characters (names, titles, labels, LLM explanations), 1,000 (descriptions, stored explanations), 254 (e-mail); required fields non-empty, empty optional becomes null.
+- **BR-06 Persistent edits.** Budget, category weights, walk limit, days, and required (added) and removed places are stored with the route for regenerations; latest edit wins.
+- **BR-07 Drafts.** Unsaved routes are drafts; drafts unchanged for 7 days are deleted at any traveler's next generation.
+- **BR-08 Roles.** Registration creates `traveler` only; only the CLI setup command adds admins (e-mail and password from environment variables) or removes them.
+- **BR-09 Text.** Max lengths: 200 characters (names, titles, labels, LLM explanations), 1,000 (descriptions, stored explanations), 254 (e-mail); required names, titles and explanations are non-empty; empty optional text becomes null.
 - **BR-10 Versions.** Each route change increments `version`; change requests carry base `version` (FR-63).
 - **BR-11 Day settings** (configurable). Window 09:00–22:00; load 300, 420 or 480 min (relaxed, normal, intensive). Lunch 12:00–14:00 and dinner 18:00–20:00 (60 min). Meals (lunch/dinner) 350/500, 800/1,200 or 1,800/3,000 TL and transport 200/500/1,000 TL a day (economy/mid-range/high). Walk up to 20 min (or the traveler's lower limit), else drive; straight-line estimates use 5/25 km/h (walk/drive) on 1.3 × the distance. Quota: 5 generations and 20 text edits a day (FR-29).
 - **BR-12 LLM budget.** At most 3 attempts per generation or edit: main (Gemini 3.5 Flash Lite) → fallback (Groq `openai/gpt-oss-120b`) → generation-only backup (Gemini 3.8 Flash). 10 s per-call timeout; at most 2 repair calls (FR-39); after 25 s Rotala orders itself, and edit parsing stops at 15 s (Q-63); all calls logged (FR-28).
@@ -178,8 +178,6 @@ This document condenses RequirementsSpec v1.0 and adds §4 and §5: §2 states f
 | UT-08 | Google Places API | External (EI-06) | Live hours and status verification | FR-07 |
 | UT-09 | Map tile server | External: OSM tiles (EI-07) | Map images | FR-56, FR-57 |
 
-**Access:** protected endpoints enforce roles: travelers reach only own routes (FR-15); only admins modify places (FR-16); admins come only from CLI setup (BR-08).
-
 ### 3.2 User Scenarios
 
 #### Personas
@@ -202,11 +200,11 @@ Caner types "Lower budget to 2600 TL, remove Galata Tower" on his 3,400 TL draft
 
 **SC-03 — Elena rearranges a day by hand** (*P-01 · FR-43, FR-50–FR-53, FR-58*)
 
-Elena moves Spice Bazaar above Archaeology Museums: Rotala keeps her order, recalculates legs, redraws the map and warns on last entry. She adds Süleymaniye via "suleymaniye" and removes a stop; later edits keep both.
+Elena moves Spice Bazaar above Archaeology Museums: Rotala keeps her order, recalculates arrivals and legs from her hotel, redraws the map and flags the museum's missed last entry. She adds Süleymaniye Camii via "suleymaniye" and removes a stop; later edits keep both changes.
 
 **SC-04 — Elena saves her plan and uses it during the trip** (*P-01 · FR-11–FR-15, FR-17, FR-59–FR-64*)
 
-Elena saves "Cultural Istanbul" and reopens it on mobile after session expiry. A stale tab's edit returns 409. Only she can view it, stored until she deletes it or her account.
+Elena saves "Cultural Istanbul" and, after her session expires, logs in on her phone and reopens it. A stale tab's edit is refused. Only she can view it, stored until she deletes it or her account.
 
 **SC-05 — Caner plans a tight weekend on his phone** (*P-02 · FR-05, FR-18–FR-21, FR-29, FR-35, FR-39, FR-40*)
 
@@ -218,7 +216,7 @@ Zeynep refreshes places; markets time out, so none deactivates. Complete runs de
 
 **SC-07 — Zeynep handles a temporary closure** (*P-03 · FR-06, FR-16, FR-60, FR-65, FR-66*)
 
-Admin Zeynep deactivates a closed museum via API: new routes and searches skip it, saved routes flag it and reloads keep it inactive. She views daily LLM usage; traveler deactivation gets 403.
+Admin Zeynep deactivates a museum under restoration via API: new routes and searches skip it, Elena's saved route flags it and later data loads keep it inactive. She views daily LLM usage; a traveler's deactivation attempt is refused.
 
 **SC-08 — The LLM is busy while Elena plans** (*P-01 · FR-25, FR-26, FR-28*)
 
@@ -234,7 +232,7 @@ Primary LLM rate-limits Elena; Rotala falls back and returns her route seconds l
 | US-04 | SC-06 | WBS-1.4 | As a data maintainer, I want a non-persistent Google Places check, so I spot hours drift. |
 | – | – | WBS-2.1 | No user story: internal schema and migrations. |
 | US-05 | SC-01, SC-04 | WBS-2.2 | As a traveler, I want an account, so only I access my routes. |
-| US-06 | SC-07 | WBS-2.2 | As an administrator, I want place deactivation and LLM usage views, so routes skip closures and quotas last. |
+| US-06 | SC-07 | WBS-2.2 | As an administrator, I want place deactivation and daily LLM usage, so routes skip closures and quotas last. |
 | US-07 | SC-01, SC-04 | WBS-2.3 | As a mobile guest, I want quick login and register pages returning me where I was, so I start fast. |
 | US-08 | SC-05 | WBS-3.1 | As a traveler, I want each invalid trip field named, so I can fix it. |
 | US-09 | SC-01, SC-05 | WBS-3.2 | As a traveler, I want dates, budget, pace, visitor type, interests and hotel in one form, so planning is quick. |
@@ -251,7 +249,7 @@ Primary LLM rate-limits Elena; Rotala falls back and returns her route seconds l
 | US-20 | SC-03 | WBS-7.2 | As a traveler, I want buttons to remove, reorder or add searched places, so I adjust days quickly. |
 | US-21 | SC-01, SC-03 | WBS-8.1 | As a traveler, I want daily times, costs, reasons and plain-language warnings listed, so I know what is next. |
 | US-22 | SC-01 | WBS-8.2 | As a traveler, I want each day's stops numbered on a map with my hotel, so I picture the walk. |
-| US-23 | SC-04, SC-07 | WBS-9.1 | As a traveler, I want routes saved to my account, so I open them on any device. |
+| US-23 | SC-04, SC-07 | WBS-9.1 | As a traveler, I want routes saved to my account, so I can reopen them on any device. |
 | US-24 | SC-04 | WBS-9.2 | As a traveler, I want one list to open, rename or delete trips, so plans stay organised. |
 | – | – | WBS-4.1, WBS-10.1–WBS-10.5, WBS-11.1–WBS-11.3 | No user story: route format, testing, CI/CD, deployment, release, project management and docs (optional WBS-12.1–WBS-14.1 omitted). |
 
@@ -318,14 +316,14 @@ Each use case gives the main flow and key alternatives not covered by an FR; ful
 #### 3.4.2 UC-01 — Register an account
 
 - **Goal:** Create traveler account · **Actors:** UT-01 · **Tasks:** T-02 · **FRs:** FR-08–FR-10 · **Pre:** Logged out.
-- **Main:** 1. Guest submits e-mail and password ("Register" shows rules and privacy notice). 2. System validates input (FR-10). 3. System saves `traveler` hash, logs guest in and opens "New trip".
+- **Main:** 1. Guest submits e-mail and password ("Register" shows rules and privacy notice). 2. System validates input (FR-10). 3. System saves `traveler` account with password hash only, logs guest in and opens "New trip".
 - **Alt / Err:** **A1 (2):** Taken e-mail (login link) or invalid input (keeps e-mail) returns to step 1 (FR-09, FR-10). **E1 (3):** Unavailable prompts retry. **Post:** Logged-in traveler; errors create none.
 
 #### 3.4.3 UC-02 — Log in and log out
 
 - **Goal:** Manage user sessions · **Actors:** UT-01, UT-02, UT-03 · **Tasks:** T-02 · **FRs:** FR-11–FR-14, FR-17 · **Pre:** Active account.
 - **Main:** 1. Guest submits credentials. 2. System verifies them, logs login time, issues 60-min token and opens target page or "My routes". 3. User logs out. 4. System clears browser token and opens login.
-- **Alt / Err:** **A1 (2):** Wrong credentials return generic error to step 1; 10 failures lock 15 min (Should, NFR-11). **A2 (after 2):** Expired token re-login returns to page. **A3 (3; Should):** Password-confirmed deletion removes routes and tokens (BR-08). **E1 (2):** Service unavailable prompts retry. **Post:** Own routes reachable; errors issue no token.
+- **Alt / Err:** **A1 (2):** Wrong credentials return generic error to step 1; 10 failures per account and IP in 15 min lock that pair 15 min (Should, NFR-11). **A2 (after 2):** Expired token re-login returns to page. **A3 (3; Should):** Password-confirmed deletion removes the account with its routes and rejects its tokens (BR-08). **E1 (2):** Service unavailable prompts retry. **Post:** Own routes reachable; errors issue no token.
 
 #### 3.4.4 UC-03 — Plan a trip route
 
@@ -348,14 +346,14 @@ Each use case gives the main flow and key alternatives not covered by an FR; ful
 #### 3.4.7 UC-06 — Edit route manually
 
 - **Goal:** Edit visits directly · **Actors:** UT-02; UT-06 (via UC-08) · **Tasks:** T-07 · **FRs:** FR-43, FR-50–FR-53, FR-63 · **Pre:** Open route.
-- **Main:** 1. Traveler removes, reorders or adds a searched place. 2. System recalculates times, meals, totals and warnings keeping order (UC-08). 3. System saves new version and updates day and map.
-- **Alt / Err:** **A1 (1):** Edge moves and last-visit removal disabled (hints text edit); empty search retries or cancels. **A2 (2):** Violations warn without reordering (FR-53). **E1 (3):** Stale version prompts reload. **E2 (2):** Routing down marks estimates (FR-32). **Post:** Regenerations keep additions and exclude removals.
+- **Main:** 1. Traveler removes or reorders visits or adds a place found by name or category. 2. System recalculates times, meals, totals and warnings keeping order (UC-08). 3. System saves new version and shows updated day and map.
+- **Alt / Err:** **A1 (1):** Moves past a day's ends are disabled; only-visit removal is disabled and refused (hint: text edit); empty search retries or cancels. **A2 (2):** Violations warn without reordering (FR-53). **E1 (3):** Stale version prompts reload. **E2 (2):** Routing down marks estimates (FR-32). **Post:** Regenerations keep additions and exclude removals.
 
 #### 3.4.8 UC-07 — Save and manage routes
 
 - **Goal:** Save, open, rename or delete routes · **Actors:** UT-02 · **Tasks:** T-09 · **FRs:** FR-15, FR-59–FR-64 · **Pre:** Logged in.
-- **Main:** 1. Traveler saves draft with title. 2. System validates 1–200 characters and saves. 3. Traveler opens "My routes". 4. System lists saved routes (newest first) and drafts; chosen route opens as stored with inactive stops flagged (UC-04).
-- **Alt / Err:** **A1 (2):** Invalid title returns to step 1. **A2 (4):** Empty list links to "New trip". **A3 (4; Should):** Rename or confirmed delete returns to list. **A4 (1):** Saved edits auto-save. **E1 (2, A3):** Stale version prompts reload. **E2 (4):** Unowned shows "Route not found". **Post:** Saved routes persist until deleted.
+- **Main:** 1. Traveler saves draft with title. 2. System validates 1–200 characters and saves. 3. Traveler opens "My routes". 4. System lists saved routes (last changed first) and drafts; chosen route opens as stored with inactive stops flagged (UC-04).
+- **Alt / Err:** **A1 (2):** Invalid title returns to step 1. **A2 (4):** Empty list links to "New trip". **A3 (4; Should):** Rename or confirmed delete returns to list. **A4 (1):** Saved edits auto-save. **E1 (2, A3):** Stale version prompts reload. **E2 (4):** Another user's route shows "Route not found". **Post:** Saved routes persist until deleted.
 
 #### 3.4.9 UC-08 — Validate and repair route
 
@@ -378,8 +376,8 @@ Each use case gives the main flow and key alternatives not covered by an FR; ful
 #### 3.4.12 UC-11 — Administer places and LLM usage
 
 - **Goal:** Deactivate closed places and inspect usage · **Actors:** UT-03 · **Tasks:** T-02 (T-01, T-11) · **FRs:** FR-16, FR-60, FR-65, FR-66 · **Pre:** Logged in as `admin` (BR-08).
-- **Main:** 1. Admin searches via API docs (no admin UI) and deactivates a place. 2. System excludes it from candidates and search; saved routes warn on open. 3. Admin requests LLM usage (Could). 4. System returns daily counts and token totals by provider and outcome.
-- **Alt / Err:** **A1 (1):** Reactivate from admin-deactivated list (Q-48). **A2 (4):** No calls return zeros. **E1 (1, 3):** Non-admin gets HTTP 403. **Post:** State updated across loads; no PII shown.
+- **Main:** 1. Admin finds a place by name via API docs (no admin UI) and deactivates it. 2. System excludes it from candidates and search; routes with it warn on open. 3. Admin requests LLM usage (Could). 4. System returns daily counts and token totals by provider and outcome.
+- **Alt / Err:** **A1 (1):** Reactivate from admin-deactivated list (Q-48). **A2 (4):** No calls return zeros. **E1 (1, 3):** Logged-in non-admin gets HTTP 403. **Post:** State as chosen; data loads keep deactivations; no personal data shown.
 
 ---
 
@@ -496,17 +494,17 @@ The diagram uses **Bachman notation**. Primary keys are `id`, except `categories
 | `travel_times` | Cached routing times | `origin_place_id`, `destination_place_id` (FK), `mode`, `duration_seconds`, `source` |
 | `llm_calls` | Per-request LLM log | `route_id` (FK), `purpose`, `provider`, `outcome`, token counts |
 
-Each place has one main category (0..N places per category); extra categories and route interests (0..N in schema; API enforces at least 1, FR-19) are M:N composite-key links. Intervals and fees belong to one place, cached travel times to origin and destination (0..N per place); missing hours or fees use main-category defaults or `unknown` (FR-04). Users own 0..N routes (1 owner, cascade-deleted, FR-17). Routes hold 0..N stops (0..1 place; meals none) and 0..N LLM calls (0..1 route; null after failure or deletion; no prompt or answer, FR-28). Database constraints enforce `role` ∈ {`traveler`, `admin`}, titled saved routes, deactivated places kept in existing routes and `deactivated_by_admin_at` on inactive places only (FR-65).
+Each place has one main category (0..N places per category); extra categories and route interests (0..N; trip requests need at least one interest, FR-19) are M:N composite-key links. A place has 0..N intervals, fees and cached travel times (as origin or destination); missing hours or fees use main-category defaults or `unknown` (FR-04). Users own 0..N routes (1 owner, cascade-deleted, FR-17). Routes hold 0..N stops (0..1 place per stop, 0..N stops per place; meals none) and 0..N LLM calls (0..1 route; null after failure or deletion; no prompt or answer, FR-28). Database constraints limit `role` to `traveler` or `admin`, and enforce titled saved routes, deactivated places kept in existing routes and `deactivated_by_admin_at` on inactive places only (FR-65).
 
 ### 5.2 Important Data Considerations
 
-| Interface | Format / mechanism | Reason | Validation / constraints |
+| Interface or data exchange | Format or mechanism | Reason for choice | Validation or compatibility constraints |
 |---|---|---|---|
 | Browser ↔ API | REST/JSON over HTTPS; OpenAPI/Pydantic; JWT bearer | Shared contract; stateless | 422 names invalid fields (FR-10, FR-19); 60-min JWT (FR-11); stale `version` → 409 (FR-63) |
-| API ↔ LLM (EI-01, EI-02) | LiteLLM (Gemini + Groq fallback); Pydantic JSON | Single client + fallback (FR-26) | Distinct candidates only, 1–13 visits a day, at most 2 retries (FR-25); no PII or accommodation (NFR-15) |
-| API ↔ ORS (EI-03) | Matrix API v2; cached in `travel_times` | 500 free req/day | Reused per pair, direction and mode (except accommodation legs); estimates retried (FR-31); fallback estimates marked (FR-32, NFR-04) |
-| Place data (EI-04, EI-05) | Overpass/Wikidata JSON, `verified_places.json`; idempotent loader | Repeatable versioned loads | Coverage report, Istanbul boundary, active Wikidata uniqueness, sourced verified data (FR-01, FR-03, FR-06) |
-| Google Places (EI-06) | Live maintainer check (FR-07) | Stricter than Google ToS | Never stored or shown (NFR-30) |
+| API ↔ LLM (EI-01, EI-02) | LiteLLM (Gemini + Groq fallback); Pydantic-validated JSON | Single client + fallback (FR-26) | Distinct candidate IDs only, 1–13 visits a day, at most 2 retries (FR-25); no account data or accommodation (NFR-15) |
+| API ↔ ORS (EI-03) | Matrix API v2; cached in `travel_times` | 500 free req/day | Reused per pair, direction and mode (except accommodation legs); estimates retried (FR-31); failures give marked straight-line estimates (FR-32, NFR-04) |
+| Place data (EI-04, EI-05) | Overpass/Wikidata JSON, `verified_places.json`; idempotent loader | Repeatable loads from versioned files | Coverage report, Istanbul boundary, Wikidata IDs unique among active places, sourced verified data (FR-01, FR-03, FR-06) |
+| Google Places (EI-06) | Live maintainer check (FR-07) | Project rule stricter than Google's terms | Never stored or shown to travelers (NFR-30) |
 | Map tiles (EI-07) | OSM tiles via Leaflet | Open data | Attribution, no prefetch, configurable URL (FR-57, NFR-29) |
 | Data types | PostGIS `geography(Point, 4326)` / JSON `lat`,`lon`; GeoJSON; decimal strings (`"12.50"`); `YYYY-MM-DD` | Exact end-to-end values | 2-decimal TL, Istanbul time (NFR-28) |
 
@@ -520,15 +518,15 @@ The diagrams use **Gane & Sarson** notation. Bullets separate flows that share a
 
 ![DFD Level 0](images/dfd/level-0.png)
 
-Level 0 shows Rotala with §3.1's nine actors: guests exchange credentials for tokens or errors; travelers send trip, edit, route and deletion requests for notices, replies and views; admins send admin requests; maintainers send collection and verification commands and top-100 data for summaries and discrepancy lists. External actors supply itineraries and repairs (LLM), travel times (ORS), tiles (OSM), raw places (Overpass, Wikidata) and live hours (Google Places). Level 1 keeps these boundary flows and defines grouped ones.
+Level 0 shows Rotala with §3.1's nine actors: guests exchange credentials for tokens or errors; travelers send trip, edit, route and deletion requests for notices, replies and views; admins send admin requests; maintainers send collection commands, verified top-100 hours and fees and verification requests for summaries and discrepancy lists. External actors supply itineraries, parsed changes and corrections (LLM), travel times (ORS), tiles (OSM), raw places (Overpass, Wikidata) and live hours and business status (Google Places). Level 1 keeps these boundary flows and defines grouped ones.
 
 #### 5.3.2 Level 1
 
 ![DFD Level 1](images/dfd/level-1.png)
 
-Level 1 has seven processes: 1.0 loads and verifies places (UC-09, UC-10), 2.0 plans drafts (UC-03), 3.0 applies text and manual edits (UC-05, UC-06), 4.0 validates and repairs both (UC-08; LLM correction on failing generated or text-edited routes, FR-39; warns only on manual edits, FR-53), 5.0 shows, saves and lists routes in D2 (UC-04, UC-07), 6.0 manages accounts (UC-01, UC-02) and 7.0 administers places and LLM usage (UC-11).
+Level 1 has seven processes: 1.0 loads and verifies places (UC-09, UC-10), 2.0 plans drafts (UC-03), 3.0 applies text and manual edits (UC-05, UC-06), 4.0 validates and repairs planned and edited routes (UC-08; LLM correction on failing generated or text-edited routes, FR-39; warns only on manual edits, FR-53), 5.0 shows, saves and lists routes in D2 (UC-04, UC-07), 6.0 manages accounts (UC-01, UC-02) and 7.0 administers places and LLM usage (UC-11).
 
-D1–D5 map to §5.1's 11 tables (D1: 5 place tables; D2: `routes`, `route_interests`, `route_stops`; D3: `users`; D4: `travel_times`; D5: `llm_calls`). Grouped flows: *credentials* = register or login; *edit request* = versioned edit or search returning *edit reply* (question, matches, summary, 409 or limit); *route request* = open, list, save, rename or delete; *admin request* = search, list, toggle or LLM usage; *planning notice* = field error, limit or too few places; *edited itinerary* carries edit kind; *daily usage* tracks daily generations and text edits at first LLM call (FR-29). Prompts omit PII and accommodation and mask e-mail and phone (NFR-15); D3 ownership checks (FR-14–FR-17) are omitted.
+D1–D5 map to §5.1's 11 tables (D1: 5 place tables; D2: `routes`, `route_interests`, `route_stops`; D3: `users`; D4: `travel_times`; D5: `llm_calls`). Grouped flows: *credentials* = register or login; *edit request* = versioned edit or search returning *edit reply* (question, matches, summary, conflict or limit); *route request* = open, list, save, rename or delete; *admin request* = search, list deactivated, toggle or LLM usage; *planning notice* = field error, limit or too few places; *edited itinerary* carries edit kind; *daily usage* = a traveler's generations and text edits per Istanbul day, updated at the first LLM call (FR-29). Prompts omit account data and accommodation; edit prompts mask e-mails and phone numbers (NFR-15); D3 ownership checks (FR-14–FR-17) are omitted.
 
 #### 5.3.3 Level 2
 
@@ -542,7 +540,7 @@ Balances **1.0** (UC-09, UC-10) with Level 1: **1.1** queries UT-07, passing *ra
 
 ![DFD Level 2 of 2.0 Plan route](images/dfd/level-2-plan-route.png)
 
-Balances **2.0** with Level 1 (UT-02, UT-05, 4.0 and D1–D3, D5): **2.1** validates *trip request* (FR-19) and D3 *daily usage* (FR-29), returning *planning notice* or passing *checked trip request*. **2.2** reads D1 *active places*, filters and ranks (FR-22, FR-23), returning *planning notice* or sending *candidates* and *trip values* to 2.3. **2.3** updates D3 *daily usage*, calls UT-05 (*route prompt* / *proposed itinerary*, FR-24, FR-25, BR-12), logs *LLM call record* to D5 (FR-28) and sends *draft itinerary* and *candidates* to 4.0. **2.4** writes 4.0's *checked route* to D2 (*draft route*, *expired-draft deletion*, FR-27, FR-64).
+Balances **2.0** with Level 1 (UT-02, UT-05, 4.0 and D1–D3, D5): **2.1** validates *trip request* (FR-19) and checks the traveler's limit in D3 *daily usage* (FR-29), returning *planning notice* or passing *checked trip request*. **2.2** reads D1 *active places*, filters and ranks (FR-22, FR-23), returning *planning notice* or sending *candidates* and *trip values* to 2.3. **2.3** updates D3 *daily usage*, calls UT-05 (*route prompt* / *proposed itinerary*, FR-24, FR-25, BR-12), logs *LLM call record* to D5 (FR-28) and sends *draft itinerary* and *candidates* to 4.0. **2.4** writes 4.0's *checked route* to D2 (*draft route*, *expired-draft deletion*, FR-27, FR-64).
 
 ##### Level 2 — 4.0 Validate and repair route
 
