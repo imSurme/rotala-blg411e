@@ -39,6 +39,10 @@ def test_email_addresses_are_masked(email: str) -> None:
         "0532\u2011123\u201145\u201167",  # non-breaking hyphen
         "0532\u202f123\u202f45\u202f67",  # narrow no-break space
         "0532\u2013123\u201345\u201367",  # en dash
+        # slashes and underscores (#57 review, Mustafa; #83)
+        "0532/123 45 67",
+        "0532_123_45_67",
+        "0532/123/45/67",
     ],
 )
 def test_phone_numbers_are_masked(phone: str) -> None:
@@ -92,3 +96,25 @@ def test_numbers_on_different_lines_are_not_joined() -> None:
     text = "Budget 2600\n3000 4000"
 
     assert mask_personal_data(text) == text
+
+
+def test_a_date_next_to_a_phone_number_with_slashes_is_kept() -> None:
+    # #83: "/" separates phone digits, but a valid date stays a date.
+    assert mask_personal_data("19/11/2026 0532/123 45 67") == f"19/11/2026 {PHONE_MASK}"
+    assert mask_personal_data("0532/123 45 67 on 19/11/2026") == f"{PHONE_MASK} on 19/11/2026"
+
+
+def test_an_invalid_date_does_not_hide_a_phone_number() -> None:
+    # #83: "45/11/2026" is no date, so its digits may join the number; nothing of it is kept.
+    masked = mask_personal_data("45/11/2026 0532 123 45 67")
+
+    assert PHONE_MASK in masked
+    assert "0532" not in masked
+    assert "123 45 67" not in masked
+
+
+def test_an_email_address_with_underscores_is_masked_as_an_email() -> None:
+    # #83: e-mail addresses are masked before "_" counts as a phone separator.
+    masked = mask_personal_data("Write to caner_0532_123_45_67@example.com")
+
+    assert masked == f"Write to {EMAIL_MASK}"

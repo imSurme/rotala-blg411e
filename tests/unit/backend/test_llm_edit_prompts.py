@@ -118,6 +118,23 @@ def test_system_message_accepts_only_english_and_turkish() -> None:
     )
 
 
+def test_system_message_asks_every_question_in_english() -> None:
+    # FR-49, NFR-31, #83: Turkish requests are accepted, but questions are English like the UI.
+    system = build_edit_messages(EditRequest(text="x"), ROUTE)[0]["content"]
+
+    assert "always in English, even if the request is in Turkish" in system
+    assert "language of the request" not in system
+
+
+def test_system_message_has_the_options_rule() -> None:
+    # #83, FR-46, UI-05: choice buttons, never for numbers.
+    system = build_edit_messages(EditRequest(text="x"), ROUTE)[0]["content"]
+
+    assert "Offer options only when the answer is one of a few choices; never for numbers" in system
+    assert '"options": [' in system
+    assert "at most 5 options of at most 40 characters each" in system
+
+
 def test_route_without_places_is_allowed() -> None:
     route = ROUTE.model_copy(update={"places": []})
 

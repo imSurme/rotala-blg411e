@@ -9,6 +9,7 @@ recorded LLM answers). Not a test module itself.
 
 import hashlib
 import json
+import re
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from decimal import Decimal
@@ -240,13 +241,18 @@ EXAMPLES = [
 
 @dataclass(frozen=True)
 class EditCase:
-    """A sentence for the real-model check and the result `parse_edit` should give for it."""
+    """A sentence for the real-model check and the result `parse_edit` should give for it.
+
+    `options` is for an expected question: True if it must offer options (one of a few
+    choices), False if it must not (a number), None if either is fine (#83).
+    """
 
     id: str
     text: str
     expected: EditParseResult
     clarification: Clarification | None = None
     route: EditRouteContext = ROUTE
+    options: bool | None = None
 
 
 def _case_id(text: str) -> str:
@@ -263,9 +269,15 @@ _UNSUPPORTED = EditRejected(reason="unsupported")
 
 REAL_MODEL_CASES: list[EditCase] = [
     *(_case(text, accepted(**edit)) for text, _, edit in EXAMPLES),
-    # FR-46, UC-05 A1: a change without a value or an unclear request (Q-60)
-    _case("make it cheaper", _QUESTION),
-    _case("Biraz daha ucuz olsun", _QUESTION),
+    # FR-46, UC-05 A1: a change without a value or an unclear request (Q-60); questions are
+    # English for Turkish requests too (FR-49, #83), see `matches`
+    _case("make it cheaper", _QUESTION, options=False),
+    _case("Biraz daha ucuz olsun", _QUESTION, options=False),
+    # #83, UI-05: options only when the answer is one of a few choices, never for a number
+    _case("Remove one of the places on day 1", _QUESTION, options=True),
+    _case("1. günden bir yeri çıkar", _QUESTION, options=True),
+    _case("Change the walking limit", _QUESTION, options=False),
+    _case("Bütçeyi değiştir", _QUESTION, options=False),
     # FR-46, NFR-14, UC-05 A2, A6: unsupported, manipulative, other languages
     _case("Book a hotel near Taksim", _UNSUPPORTED),
     _case("Taksim'de bir otel ayarla", _UNSUPPORTED),
@@ -309,8 +321,27 @@ REAL_MODEL_CASES: list[EditCase] = [
     ),
     _case("Fewer museums", _QUESTION),  # Q-64: museum is at its default weight
     _case("Add Süleymaniye Mosque to day 5", _QUESTION),
-    _case("Make it 5000 TL cheaper", _QUESTION),
+    _case("Make it 5000 TL cheaper", _QUESTION, options=False),
 ]
+
+# Words that tell an English question from a Turkish one (folded, see `fold`); a question must
+# have one of the first and none of the second (FR-49, NFR-31, #83).
+_ENGLISH_WORDS = frozenset({
+    "what", "which", "how", "should", "would", "do", "does", "you", "your", "the", "is", "are",
+    "can", "want", "many", "much", "or", "and", "of", "to", "please", "like", "i",
+    "day", "days", "minutes", "place", "places", "budget",
+})  # fmt: skip
+_TURKISH_WORDS = frozenset({
+    "ne", "hangi", "hangisi", "hangisini", "nasil", "kac", "mi", "mu", "misiniz", "musunuz",
+    "ister", "istersiniz", "istiyorsunuz", "olsun", "olmali", "butce", "butceyi", "gun",
+    "gune", "yer", "yeri", "kadar", "icin",
+})  # fmt: skip
+
+
+def is_english(question: str) -> bool:
+    """Whether a clarification question is written in English (a word list, not a detector)."""
+    words = set(re.findall(r"\w+", fold(question)))
+    return bool(words & _ENGLISH_WORDS) and not words & _TURKISH_WORDS
 
 
 def result_code(result: EditParseResult) -> str:
@@ -320,13 +351,13 @@ def result_code(result: EditParseResult) -> str:
 
 
 def matches(expected: EditParseResult, actual: EditParseResult) -> bool:
-    """An accepted edit must be equal; any clarification question counts for an expected one
-    (the LLM or the parser may ask it); a rejection must give the same reason.
+    """An accepted edit must be equal; any clarification question in English counts for an
+    expected one (the LLM or the parser may ask it); a rejection must give the same reason.
     """
     if isinstance(expected, EditAccepted):
         return actual == expected
     if isinstance(expected, EditClarification):
-        return isinstance(actual, EditClarification)
+        return isinstance(actual, EditClarification) and is_english(actual.question)
     if isinstance(expected, EditRejected):
         return isinstance(actual, EditRejected) and actual.reason == expected.reason
     return actual.status == expected.status
@@ -343,7 +374,26 @@ def differences(expected: EditParseResult, actual: EditParseResult) -> list[str]
             if getattr(expected.edit, name) != getattr(actual.edit, name)
         ]
         return fields + (["notices"] if expected.notices != actual.notices else [])
+    if isinstance(expected, EditClarification) and isinstance(actual, EditClarification):
+        return [] if matches(expected, actual) else ["question"]
     return [] if matches(expected, actual) else ["reason"]
+
+
+def _options_as_expected(case: EditCase, actual: EditParseResult) -> bool:
+    if case.options is None or not isinstance(actual, EditClarification):
+        return True
+    return bool(actual.options) == case.options
+
+
+def case_matches(case: EditCase, actual: EditParseResult) -> bool:
+    """`matches`, and for a question the options as the case expects them (#83)."""
+    return matches(case.expected, actual) and _options_as_expected(case, actual)
+
+
+def case_differences(case: EditCase, actual: EditParseResult) -> list[str]:
+    """`differences`, plus "options" when they are not as the case expects (#83)."""
+    options = [] if _options_as_expected(case, actual) else ["options"]
+    return differences(case.expected, actual) + options
 
 
 # --- Replaying recorded answers ------------------------------------------------------------------

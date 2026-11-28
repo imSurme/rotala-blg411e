@@ -13,8 +13,9 @@ PHONE_MASK = "[phone]"
 # \w covers letters such as "ç" in internationalized addresses.
 _EMAIL = re.compile(r"[\w.%+-]+@[\w-]+(?:\.[\w-]+)+")
 # Separators people type or paste in phone numbers: spaces of any kind except a line break (tab,
-# no-break and narrow spaces from web pages), hyphens and dashes, dots and brackets.
-_SEPARATORS = r" \t\u00a0\u2000-\u200a\u202f\u205f\u3000().\-\u2010-\u2015\u2212"
+# no-break and narrow spaces from web pages), hyphens and dashes, dots, brackets, slashes and
+# underscores (#83). E-mail addresses are masked first, so an "_" in one does not matter here.
+_SEPARATORS = r" \t\u00a0\u2000-\u200a\u202f\u205f\u3000()./_\-\u2010-\u2015\u2212"
 # A run of digits with those separators; it counts as a phone number only with at least 10 digits
 # (a Turkish mobile number without the leading 0), so amounts such as "2600 TL" and place IDs are
 # kept.

@@ -11,7 +11,7 @@ value, Q-61 which BR-13 cases stop the whole request, Q-62 the original request 
 answer, Q-63 the time limit, Q-64 "less" of a category.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from functools import partial
@@ -155,6 +155,9 @@ class EditAccepted(_Model):
 class EditClarification(_Model):
     """The route stays unchanged; the frontend shows the question and sends it back with the
     traveler's answer and the original request (FR-46, UC-05 A1, BR-13).
+
+    `options` are the answers the traveler can pick, one button each (UI-05); a button sends its
+    label as the answer, like typed text (Q-62). Questions that ask for a number have none (#83).
     """
 
     status: Literal["clarification"] = "clarification"
@@ -169,6 +172,7 @@ class EditClarification(_Model):
         "budget_too_high",
     ]
     question: str
+    options: list[str] = Field(default_factory=list)
 
 
 class EditRejected(_Model):
@@ -261,7 +265,7 @@ def _interpret(
     if answer.kind == "unsupported":
         return EditRejected(reason="unsupported")
     if answer.kind == "clarify" and answer.question is not None:
-        return EditClarification(reason="llm", question=answer.question)
+        return EditClarification(reason="llm", question=answer.question, options=answer.options)
     try:
         return _Resolver(route, find_places).resolve(answer.changes)
     except _NoChangeError as stop:
@@ -276,12 +280,45 @@ class _NoChangeError(Exception):
         self.result = result
 
 
-def _clarify(reason: str, question: str) -> _NoChangeError:
-    return _NoChangeError(EditClarification(reason=reason, question=question))  # type: ignore[arg-type]
+def _clarify(reason: str, question: str, options: Sequence[str] = ()) -> _NoChangeError:
+    clarification = EditClarification(reason=reason, question=question, options=list(options))  # type: ignore[arg-type]
+    return _NoChangeError(clarification)
 
 
 def _label(category: str) -> str:
     return category.replace("_", " ")
+
+
+# Option labels of the code-built questions (#83). A button sends its label as the answer, so
+# each label must name the value on its own.
+
+
+def _capitalized(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
+def _budget_option(amount: Decimal) -> str:
+    return f"{amount:,} TL"
+
+
+def _days_option(count: int) -> str:
+    return f"{count} day" if count == 1 else f"{count} days"
+
+
+def _walking_option(minutes: int) -> str:
+    if minutes == 0:
+        return "No walking"
+    return f"{minutes} minute" if minutes == 1 else f"{minutes} minutes"
+
+
+def _day_option(day: int) -> str:
+    return f"Day {day}"
+
+
+def _weight_option(category: str) -> Callable[[int], str]:
+    label = _label(category)
+    texts = {0: f"No {label} places", 1: f"{_capitalized(label)} places as usual"}
+    return lambda weight: texts.get(weight, f"More {label} places")
 
 
 class _Named(Protocol):
@@ -400,7 +437,7 @@ class _Resolver:
             amount = change.amount_try
         else:
             amount = self.route.budget_try + (change.change_try or Decimal(0))
-        if amount <= 0:
+        if amount <= 0:  # no options: the answer is a number (#83)
             raise _clarify("budget_not_positive", _BUDGET_QUESTION)
         if amount > MAX_BUDGET_TRY:
             raise _clarify(
@@ -422,7 +459,11 @@ class _Resolver:
             current = self.route.constraints.category_weights.get(change.category, _DEFAULT_WEIGHT)
             if current <= _DEFAULT_WEIGHT:
                 label = _label(change.category)
-                raise _clarify("category_level", f"Should I leave out {label} places completely?")
+                raise _clarify(
+                    "category_level",
+                    f"Should I leave out {label} places completely?",
+                    ["Yes", "No"],
+                )
             value = _DEFAULT_WEIGHT
         else:
             value = _WEIGHTS[change.level]
@@ -485,32 +526,38 @@ class _Resolver:
         labels = _distinct_labels(matches)
         if len(labels) < 2:
             return _NoChangeError(EditRejected(reason="ambiguous_place", place_name=place_name))
-        shown = ", ".join(labels[:PLACES_IN_QUESTION])
+        shown = labels[:PLACES_IN_QUESTION]
         more = ", …" if len(labels) > PLACES_IN_QUESTION else ""
         return _clarify(
             "ambiguous_place",
-            f"Which place do you mean: {shown}{more}? Please name the district.",
+            f"Which place do you mean: {', '.join(shown)}{more}? Please name the district.",
+            shown,
         )
 
     # The changes together ---------------------------------------------------------------------
 
     @staticmethod
-    def _single[T](values: Sequence[T], what: str) -> T | None:
+    def _single[T](values: Sequence[T], what: str, option: Callable[[T], str]) -> T | None:
+        """The one value given for something; different values are a contradiction, and its
+        question offers each of them (#83).
+        """
         distinct = list(dict.fromkeys(values))
         if len(distinct) > 1:
             raise _clarify(
                 "contradiction",
                 f"Your request gives different values for {what}. Which one do you want?",
+                [option(value) for value in distinct],
             )
         return distinct[0] if distinct else None
 
     def _build(self) -> EditAccepted:
         # 1. What stops the whole request (Q-61), contradictions first.
-        budget = self._single(self.budgets, "the budget")
-        day_count = self._single(self.day_counts, "the number of days")
-        walking = self._single(self.walking, "the walking limit")  # above 20 included
+        budget = self._single(self.budgets, "the budget", _budget_option)
+        day_count = self._single(self.day_counts, "the number of days", _days_option)
+        # above 20 included
+        walking = self._single(self.walking, "the walking limit", _walking_option)
         weights = {
-            category: self._single(values, f"{_label(category)} places")
+            category: self._single(values, f"{_label(category)} places", _weight_option(category))
             for category, values in self.weights.items()
         }
         additions = self._place_additions()
@@ -534,6 +581,7 @@ class _Resolver:
                     "day_out_of_range",
                     f"The trip has {last_day} days. Which day should {names[place_id]} be "
                     "added to?",
+                    [_day_option(d) for d in range(1, last_day + 1)],
                 )
 
         saved = self.route.constraints.category_weights
@@ -544,6 +592,7 @@ class _Resolver:
                 "all_interests_excluded",
                 f"This leaves out all your interests ({interests}). Which kinds of places "
                 "should the route include?",
+                [_capitalized(_label(i)) for i in self.route.interests],
             )
 
         # 2. The skip rules: the change does nothing and the reply says so (BR-13).
@@ -578,6 +627,7 @@ class _Resolver:
         return _clarify(
             "contradiction",
             f"Your request both adds and removes {place_name}. Which one do you want?",
+            [f"Add {place_name}", f"Remove {place_name}"],
         )
 
     def _place_additions(self) -> dict[int, int | None]:
@@ -589,6 +639,6 @@ class _Resolver:
                 days[addition.place_id].append(addition.day)
         names = {a.place_id: a.place_name for a in self.additions}
         return {
-            place_id: self._single(values, f"the day of {names[place_id]}")
+            place_id: self._single(values, f"the day of {names[place_id]}", _day_option)
             for place_id, values in days.items()
         }
