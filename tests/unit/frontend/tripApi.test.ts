@@ -4,7 +4,12 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { CONNECTION_FAILED, LOGIN_NEEDED, SOMETHING_WENT_WRONG, submitTripRequest } from '@/api/trips'
+import {
+  CONNECTION_FAILED,
+  LOGIN_NEEDED,
+  SOMETHING_WENT_WRONG,
+  submitTripRequest,
+} from '@/api/trips'
 import type { TripRequest } from '@/trip/types'
 
 const FILLED: TripRequest = {
@@ -50,7 +55,7 @@ describe('submitTripRequest', () => {
   it('posts the trip request as JSON with the access token (FR-18)', async () => {
     const fetchMock = stubFetch(json(201, {}))
 
-    await submitTripRequest(FILLED, () => 'the-token')
+    await submitTripRequest(FILLED, 'the-token')
 
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('/api/v1/routes')
@@ -71,7 +76,7 @@ describe('submitTripRequest', () => {
   it('leaves empty fields out so the API names them as missing (#41 Q3)', async () => {
     const fetchMock = stubFetch(json(422, { detail: [] }))
 
-    await submitTripRequest(EMPTY, () => 'the-token')
+    await submitTripRequest(EMPTY, 'the-token')
 
     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
       visitor_type: 'foreign',
@@ -82,7 +87,7 @@ describe('submitTripRequest', () => {
   it('sends a budget typed with a decimal comma with a decimal point', async () => {
     const fetchMock = stubFetch(json(201, {}))
 
-    await submitTripRequest({ ...FILLED, budget_try: ' 3000,50 ' }, () => 'the-token')
+    await submitTripRequest({ ...FILLED, budget_try: ' 3000,50 ' }, 'the-token')
 
     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).budget_try).toBe('3000.50')
   })
@@ -90,7 +95,7 @@ describe('submitTripRequest', () => {
   it('sends no Authorization header without a token', async () => {
     const fetchMock = stubFetch(json(401, { detail: 'Not authenticated' }))
 
-    await submitTripRequest(FILLED, () => null)
+    await submitTripRequest(FILLED, null)
 
     expect(new Headers(fetchMock.mock.calls[0][1]?.headers).has('Authorization')).toBe(false)
   })
@@ -98,20 +103,28 @@ describe('submitTripRequest', () => {
   it('accepts a created route', async () => {
     stubFetch(json(201, {}))
 
-    expect(await submitTripRequest(FILLED, () => 'the-token')).toEqual({ ok: true })
+    expect(await submitTripRequest(FILLED, 'the-token')).toEqual({ ok: true })
   })
 
   it("shows the API's message next to each invalid field (FR-20, SC-05)", async () => {
     stubFetch(
       json(422, {
         detail: [
-          { type: 'start_date_in_past', loc: ['body', 'start_date'], msg: 'The start date cannot be in the past' },
-          { type: 'interests_empty', loc: ['body', 'interests'], msg: 'Choose at least one interest' },
+          {
+            type: 'start_date_in_past',
+            loc: ['body', 'start_date'],
+            msg: 'The start date cannot be in the past',
+          },
+          {
+            type: 'interests_empty',
+            loc: ['body', 'interests'],
+            msg: 'Choose at least one interest',
+          },
         ],
       }),
     )
 
-    expect(await submitTripRequest(FILLED, () => 'the-token')).toEqual({
+    expect(await submitTripRequest(FILLED, 'the-token')).toEqual({
       ok: false,
       fieldErrors: {
         start_date: 'The start date cannot be in the past',
@@ -123,7 +136,7 @@ describe('submitTripRequest', () => {
   it("shows the API's message when it cannot plan the route (501 until WBS-4.4)", async () => {
     stubFetch(json(501, { detail: 'Route planning is not available yet.' }))
 
-    expect(await submitTripRequest(FILLED, () => 'the-token')).toEqual({
+    expect(await submitTripRequest(FILLED, 'the-token')).toEqual({
       ok: false,
       fieldErrors: {},
       message: 'Route planning is not available yet.',
@@ -133,7 +146,7 @@ describe('submitTripRequest', () => {
   it('asks the traveler to log in again when the token has expired (FR-14, UC-02 A3)', async () => {
     const fetchMock = stubFetch(json(401, { detail: 'Not authenticated' }))
 
-    expect(await submitTripRequest(FILLED, () => 'an-expired-token')).toEqual({
+    expect(await submitTripRequest(FILLED, 'an-expired-token')).toEqual({
       ok: false,
       fieldErrors: {},
       message: LOGIN_NEEDED,
@@ -147,7 +160,7 @@ describe('submitTripRequest', () => {
   it('asks the traveler to log in when there is no token (FR-14)', async () => {
     stubFetch(json(401, { detail: 'Not authenticated' }))
 
-    expect(await submitTripRequest(FILLED, () => null)).toEqual({
+    expect(await submitTripRequest(FILLED, null)).toEqual({
       ok: false,
       fieldErrors: {},
       message: LOGIN_NEEDED,
@@ -158,7 +171,7 @@ describe('submitTripRequest', () => {
   it('shows a plain message for a refusal with an empty detail', async () => {
     stubFetch(json(500, { detail: '  ' }))
 
-    expect(await submitTripRequest(FILLED, () => 'the-token')).toEqual({
+    expect(await submitTripRequest(FILLED, 'the-token')).toEqual({
       ok: false,
       fieldErrors: {},
       message: SOMETHING_WENT_WRONG,
@@ -168,7 +181,7 @@ describe('submitTripRequest', () => {
   it('shows a plain message for an answer without a readable message', async () => {
     stubFetch(new Response('<html>Bad gateway</html>', { status: 502 }))
 
-    expect(await submitTripRequest(FILLED, () => 'the-token')).toEqual({
+    expect(await submitTripRequest(FILLED, 'the-token')).toEqual({
       ok: false,
       fieldErrors: {},
       message: SOMETHING_WENT_WRONG,
@@ -178,7 +191,7 @@ describe('submitTripRequest', () => {
   it('shows a plain message when the API cannot be reached', async () => {
     stubFetch(new TypeError('Failed to fetch'))
 
-    expect(await submitTripRequest(FILLED, () => 'the-token')).toEqual({
+    expect(await submitTripRequest(FILLED, 'the-token')).toEqual({
       ok: false,
       fieldErrors: {},
       message: CONNECTION_FAILED,

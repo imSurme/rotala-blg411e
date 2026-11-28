@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { logIn, register } from '@/api/auth'
 import { submitTripRequest } from '@/api/trips'
 import { AuthPage, type AuthMode } from '@/auth/AuthPage'
-import { clearSession, getAccessToken, saveSession } from '@/auth/session'
+import { clearSession, currentSession, endSessionOf, saveSession, useSession } from '@/auth/session'
 import { TripForm } from '@/trip/TripForm'
 import type { SubmitResult, TripRequest } from '@/trip/types'
 
@@ -13,37 +13,29 @@ const authenticate = (mode: AuthMode, email: string, password: string) =>
   mode === 'login' ? logIn(email, password) : register(email, password)
 
 /**
- * The app shell: the login page until there is a valid token, then the trip form. When the
- * session ends during use, the login page asks for a new login and the form keeps what was
- * entered, hidden until then. Implements FR-13, FR-14 and UC-02 A3.
+ * The app shell: the login page while there is no session, then the trip form.
+ *
+ * The page follows the browser's one session (`useSession`), so a login or log out in another
+ * tab shows here at once. The trip form belongs to the account that opened it: when the session
+ * ends, the form waits hidden and comes back only if the same account logs in again; any other
+ * account gets a fresh form, so a traveler never sees another one's trip (NFR-15). A request is
+ * answered for the session that sent it: its 401 ends that session only, never a newer login.
+ * Implements FR-13, FR-14 and UC-02 A3.
  */
 export default function App() {
-  const [token, setToken] = useState(() => getAccessToken())
-  // Mounted after the first login; kept (hidden) while a session is renewed, dropped on log out.
-  const [formMounted, setFormMounted] = useState(token !== null)
-  const [notice, setNotice] = useState<string>()
-
-  function handleAuthenticated(newToken: string, expiresIn: number) {
-    saveSession(newToken, expiresIn)
-    setToken(newToken)
-    setFormMounted(true)
-    setNotice(undefined)
-  }
+  const session = useSession()
+  const [formOwner, setFormOwner] = useState<string | null>(session?.userId ?? null)
+  if (session && session.userId !== formOwner) setFormOwner(session.userId)
 
   function logOut() {
     clearSession()
-    setToken(null)
-    setFormMounted(false)
-    setNotice(undefined)
+    setFormOwner(null)
   }
 
   async function planTrip(request: TripRequest): Promise<SubmitResult> {
-    const result = await submitTripRequest(request, () => getAccessToken())
-    if (!result.ok && result.loginNeeded) {
-      clearSession()
-      setToken(null)
-      setNotice(SESSION_ENDED)
-    }
+    const sender = currentSession()
+    const result = await submitTripRequest(request, sender?.token ?? null)
+    if (!result.ok && result.loginNeeded && sender) endSessionOf(sender)
     return result
   }
 
@@ -58,17 +50,21 @@ export default function App() {
           </svg>
           rotala
         </a>
-        {token && (
+        {session && (
           <button type="button" className="link-button" onClick={logOut}>
             Log out
           </button>
         )}
       </header>
-      {!token && (
-        <AuthPage submit={authenticate} onAuthenticated={handleAuthenticated} notice={notice} />
+      {!session && (
+        <AuthPage
+          submit={authenticate}
+          onAuthenticated={(token, expiresIn) => saveSession(token, expiresIn)}
+          notice={formOwner ? SESSION_ENDED : undefined}
+        />
       )}
-      {formMounted && (
-        <main className="page" hidden={!token}>
+      {formOwner && (
+        <main className="page" hidden={!session}>
           <div className="intro">
             <h1>Plan your days in Istanbul</h1>
             <p>
@@ -76,7 +72,7 @@ export default function App() {
               day-by-day route from real places, with their opening hours and ticket prices.
             </p>
           </div>
-          <TripForm onSubmit={planTrip} />
+          <TripForm key={formOwner} onSubmit={planTrip} />
         </main>
       )}
     </>
