@@ -98,6 +98,11 @@ class Settings(BaseSettings):
     meal_minutes: int = Field(default=60, gt=0)
     # Longest walk of a leg in minutes; a traveler can only lower it (FR-33, BR-13).
     walking_limit_minutes: int = Field(default=20, gt=0, le=20)
+    # Straight-line fallback (BR-11, Q-22; FR-32): the straight-line distance times the detour
+    # factor, at these speeds in km/h.
+    straight_line_detour: float = Field(default=1.3, ge=1)
+    straight_line_walking_kmh: float = Field(default=5.0, gt=0)
+    straight_line_driving_kmh: float = Field(default=25.0, gt=0)
 
     @field_validator("database_url")
     @classmethod
