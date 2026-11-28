@@ -157,9 +157,10 @@ def visits_of(route: Route) -> list[list[int]]:
 def revalidate_route(route: Route, data: PlaceData, rules: TripRules) -> Validation:
     """Validate a route that already has its timeline and meals, e.g. a stored route after an edit.
 
-    Implements FR-37 (meal breaks are placed again, never added) and the checks of FR-43. Keeping
-    the planned cost of visits that stay in the route (BR-01) is the edit flow's job (WBS-6.2,
-    WBS-7.1).
+    Implements FR-37 (meal breaks are placed again, never added) and the checks of FR-43. The
+    visits are built again from their place ids, so their planned costs, explanations and labels
+    are not kept; re-attaching them to the visits that stay in the route (BR-01) is the edit
+    flow's job (WBS-6.2, WBS-7.1).
     """
     return validate_route(visits_of(route), data, rules)
 
