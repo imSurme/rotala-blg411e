@@ -52,7 +52,6 @@ select = [
 "tests/**" = ["S101"]                # assert is how pytest works
 "tests/acceptance/**" = ["N802"]      # names follow the scenario IDs, test_SC<nn>_... (AGENTS.md)
 "backend/migrations/versions/**" = ["E501"]
-"docs/images/ui/src/gen.py" = ["E501", "RUF001"]  # mock-up HTML in strings; typographic dashes are content
 
 [tool.ruff.lint.isort]
 known-first-party = ["app", "data"]
