@@ -120,7 +120,7 @@ def test_verified_entries_and_top100_places_have_honest_hours_and_fees() -> None
             assert fees == [], f"{label} {fee_status} fee_status must have no fee rows"
 
     assert verified_hours_count >= 35
-    assert verified_fees_count >= 30
+    assert verified_fees_count >= 25
 
     # PO spot-check regressions on PR #59
     by_osm = {(p["osm_type"], int(p["osm_id"])): p for p in active}
@@ -128,6 +128,31 @@ def test_verified_entries_and_top100_places_have_honest_hours_and_fees() -> None
     assert saray_kol["fee_status"] == "verified"
     saray_fees = {f["visitor_type"]: f["amount"] for f in saray_kol["fees"]}
     assert saray_fees == {"foreign": 280.0, "citizen": 80.0}
+
+    # DÖSİMM Müzekart-only citizen venues: verified foreign fee + synthetic citizen fee (FR-03/05)
+    galata = by_osm[("way", 23236783)]
+    assert galata["category_code"] == "museum"
+    assert galata["extra_categories"] == ["attraction", "historic"]
+
+    for osm_key, expected_citizen_try in (
+        (("way", 23236783), 100.0),
+        (("way", 335374188), 100.0),
+        (("way", 103339339), 120.0),
+        (("way", 103339340), 100.0),
+        (("node", 5113500256), 100.0),
+        (("relation", 7318154), 100.0),
+        (("node", 5113620695), 100.0),
+        (("way", 165718178), 100.0),
+    ):
+        dosim_place = by_osm[osm_key]
+        assert dosim_place["fee_status"] == "synthetic"
+        dosim_fees = {f["visitor_type"]: f for f in dosim_place["fees"]}
+        assert dosim_fees["foreign"]["is_synthetic"] is False
+        assert dosim_fees["foreign"]["source_url"] is not None
+        assert dosim_fees["citizen"]["is_synthetic"] is True
+        assert dosim_fees["citizen"]["amount"] == expected_citizen_try
+        assert dosim_fees["citizen"]["source_url"] is None
+        assert dosim_fees["citizen"]["checked_at"] is None
 
     trump_avm = by_osm[("way", 163629174)]
     assert trump_avm["hours_status"] == "osm"

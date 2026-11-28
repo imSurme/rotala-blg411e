@@ -10,10 +10,10 @@
       "opening_hours": "Mo-Su 08:30-22:00",
       "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=GLT04&DistId=MRK",
       "hours_checked_at": "2026-11-24",
-      "fee_status": "verified",
+      "fee_status": "synthetic",
       "fees": [
         {"visitor_type": "foreign", "amount": 30.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html", "checked_at": "2026-11-24"},
-        {"visitor_type": "citizen", "amount": 100.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/TR-321279/sss.html", "checked_at": "2026-11-24"}
+        {"visitor_type": "citizen", "amount": 100.0, "currency": "TRY", "is_synthetic": true}
       ]
     },
     "way/335415778": {
@@ -22,6 +22,7 @@
       "hours_source_url": "https://www.millisaraylar.gov.tr/Lokasyon/2/Topkapi-Sarayi",
       "hours_checked_at": "2026-11-24",
       "fee_status": "verified",
+      "notes": "Combined ticket (Topkapı Palace + Harem + Aya İrini); official page publishes no palace-only ticket.",
       "fees": [
         {"visitor_type": "foreign", "amount": 2750.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/2/Topkapi-Sarayi", "checked_at": "2026-11-24"},
         {"visitor_type": "citizen", "amount": 500.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/2/Topkapi-Sarayi", "checked_at": "2026-11-24"}
@@ -67,10 +68,10 @@
       "last_entry_minute": 1050,
       "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=IAR01&DistId=IAR",
       "hours_checked_at": "2026-11-24",
-      "fee_status": "verified",
+      "fee_status": "synthetic",
       "fees": [
         {"visitor_type": "foreign", "amount": 15.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html", "checked_at": "2026-11-24"},
-        {"visitor_type": "citizen", "amount": 100.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/TR-321279/sss.html", "checked_at": "2026-11-24"}
+        {"visitor_type": "citizen", "amount": 100.0, "currency": "TRY", "is_synthetic": true}
       ]
     },
     "relation/4742554": {
@@ -90,10 +91,10 @@
       "last_entry_minute": 1020,
       "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=HIS01&DistId=MRK",
       "hours_checked_at": "2026-11-24",
-      "fee_status": "verified",
+      "fee_status": "synthetic",
       "fees": [
         {"visitor_type": "foreign", "amount": 6.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html", "checked_at": "2026-11-24"},
-        {"visitor_type": "citizen", "amount": 100.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/TR-321279/sss.html", "checked_at": "2026-11-24"}
+        {"visitor_type": "citizen", "amount": 100.0, "currency": "TRY", "is_synthetic": true}
       ]
     },
     "node/5113500256": {
@@ -102,10 +103,10 @@
       "last_entry_minute": 1050,
       "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=TIE01&DistId=TIE",
       "hours_checked_at": "2026-11-24",
-      "fee_status": "verified",
+      "fee_status": "synthetic",
       "fees": [
         {"visitor_type": "foreign", "amount": 17.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html", "checked_at": "2026-11-24"},
-        {"visitor_type": "citizen", "amount": 100.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/TR-321279/sss.html", "checked_at": "2026-11-24"}
+        {"visitor_type": "citizen", "amount": 100.0, "currency": "TRY", "is_synthetic": true}
       ]
     },
     "node/5640069827": {
@@ -183,10 +184,10 @@
       "last_entry_minute": 1050,
       "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=IAR01&DistId=IAR",
       "hours_checked_at": "2026-11-24",
-      "fee_status": "verified",
+      "fee_status": "synthetic",
       "fees": [
         {"visitor_type": "foreign", "amount": 15.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html", "checked_at": "2026-11-24"},
-        {"visitor_type": "citizen", "amount": 100.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/TR-321279/sss.html", "checked_at": "2026-11-24"}
+        {"visitor_type": "citizen", "amount": 120.0, "currency": "TRY", "is_synthetic": true}
       ]
     },
     "way/1041976901": {
@@ -264,10 +265,10 @@
       "last_entry_minute": 1050,
       "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=IAR01&DistId=IAR",
       "hours_checked_at": "2026-11-24",
-      "fee_status": "verified",
+      "fee_status": "synthetic",
       "fees": [
         {"visitor_type": "foreign", "amount": 15.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html", "checked_at": "2026-11-24"},
-        {"visitor_type": "citizen", "amount": 100.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/TR-321279/sss.html", "checked_at": "2026-11-24"}
+        {"visitor_type": "citizen", "amount": 100.0, "currency": "TRY", "is_synthetic": true}
       ]
     },
     "way/1112132469": {
@@ -287,10 +288,10 @@
       "last_entry_minute": 1050,
       "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=IBT01&DistId=MRK",
       "hours_checked_at": "2026-11-24",
-      "fee_status": "verified",
+      "fee_status": "synthetic",
       "fees": [
         {"visitor_type": "foreign", "amount": 10.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html", "checked_at": "2026-11-24"},
-        {"visitor_type": "citizen", "amount": 100.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/TR-321279/sss.html", "checked_at": "2026-11-24"}
+        {"visitor_type": "citizen", "amount": 100.0, "currency": "TRY", "is_synthetic": true}
       ]
     },
     "way/175523076": {
@@ -316,10 +317,10 @@
       "last_entry_minute": 1050,
       "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=GLT01&DistId=MRK",
       "hours_checked_at": "2026-11-24",
-      "fee_status": "verified",
+      "fee_status": "synthetic",
       "fees": [
         {"visitor_type": "foreign", "amount": 7.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html", "checked_at": "2026-11-24"},
-        {"visitor_type": "citizen", "amount": 100.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/TR-321279/sss.html", "checked_at": "2026-11-24"}
+        {"visitor_type": "citizen", "amount": 100.0, "currency": "TRY", "is_synthetic": true}
       ]
     },
     "node/9967219116": {

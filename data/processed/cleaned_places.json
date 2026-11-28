@@ -7618,7 +7618,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "verified",
+    "fee_status": "synthetic",
     "fees": [
       {
         "visitor_type": "foreign",
@@ -7632,9 +7632,9 @@
         "visitor_type": "citizen",
         "amount": 100.0,
         "currency": "TRY",
-        "is_synthetic": false,
-        "source_url": "https://dosim.ktb.gov.tr/TR-321279/sss.html",
-        "checked_at": "2026-11-24"
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
       }
     ],
     "hours_checked_at": "2026-11-24"
@@ -7718,7 +7718,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "verified",
+    "fee_status": "synthetic",
     "fees": [
       {
         "visitor_type": "foreign",
@@ -7732,9 +7732,9 @@
         "visitor_type": "citizen",
         "amount": 100.0,
         "currency": "TRY",
-        "is_synthetic": false,
-        "source_url": "https://dosim.ktb.gov.tr/TR-321279/sss.html",
-        "checked_at": "2026-11-24"
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
       }
     ],
     "hours_checked_at": "2026-11-24"
@@ -23238,7 +23238,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "verified",
+    "fee_status": "synthetic",
     "fees": [
       {
         "visitor_type": "foreign",
@@ -23252,9 +23252,9 @@
         "visitor_type": "citizen",
         "amount": 100.0,
         "currency": "TRY",
-        "is_synthetic": false,
-        "source_url": "https://dosim.ktb.gov.tr/TR-321279/sss.html",
-        "checked_at": "2026-11-24"
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
       }
     ],
     "hours_checked_at": "2026-11-24"
@@ -25555,9 +25555,10 @@
     "name": "Galata Kulesi",
     "name_en": "Galata Tower",
     "description": "historical tower in İstanbul",
-    "category_code": "historic",
+    "category_code": "museum",
     "extra_categories": [
-      "attraction"
+      "attraction",
+      "historic"
     ],
     "lat": 41.0256344,
     "lon": 28.974213,
@@ -25629,7 +25630,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "verified",
+    "fee_status": "synthetic",
     "fees": [
       {
         "visitor_type": "foreign",
@@ -25643,9 +25644,9 @@
         "visitor_type": "citizen",
         "amount": 100.0,
         "currency": "TRY",
-        "is_synthetic": false,
-        "source_url": "https://dosim.ktb.gov.tr/TR-321279/sss.html",
-        "checked_at": "2026-11-24"
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
       }
     ],
     "hours_checked_at": "2026-11-24"
@@ -29320,7 +29321,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "verified",
+    "fee_status": "synthetic",
     "fees": [
       {
         "visitor_type": "foreign",
@@ -29332,11 +29333,11 @@
       },
       {
         "visitor_type": "citizen",
-        "amount": 100.0,
+        "amount": 120.0,
         "currency": "TRY",
-        "is_synthetic": false,
-        "source_url": "https://dosim.ktb.gov.tr/TR-321279/sss.html",
-        "checked_at": "2026-11-24"
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
       }
     ],
     "hours_checked_at": "2026-11-24"
@@ -29420,7 +29421,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "verified",
+    "fee_status": "synthetic",
     "fees": [
       {
         "visitor_type": "foreign",
@@ -29434,9 +29435,9 @@
         "visitor_type": "citizen",
         "amount": 100.0,
         "currency": "TRY",
-        "is_synthetic": false,
-        "source_url": "https://dosim.ktb.gov.tr/TR-321279/sss.html",
-        "checked_at": "2026-11-24"
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
       }
     ],
     "hours_checked_at": "2026-11-24"
@@ -33880,7 +33881,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "verified",
+    "fee_status": "synthetic",
     "fees": [
       {
         "visitor_type": "foreign",
@@ -33894,9 +33895,9 @@
         "visitor_type": "citizen",
         "amount": 100.0,
         "currency": "TRY",
-        "is_synthetic": false,
-        "source_url": "https://dosim.ktb.gov.tr/TR-321279/sss.html",
-        "checked_at": "2026-11-24"
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
       }
     ],
     "hours_checked_at": "2026-11-24"
@@ -59454,7 +59455,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "verified",
+    "fee_status": "synthetic",
     "fees": [
       {
         "visitor_type": "foreign",
@@ -59468,9 +59469,9 @@
         "visitor_type": "citizen",
         "amount": 100.0,
         "currency": "TRY",
-        "is_synthetic": false,
-        "source_url": "https://dosim.ktb.gov.tr/TR-321279/sss.html",
-        "checked_at": "2026-11-24"
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
       }
     ],
     "hours_checked_at": "2026-11-24"

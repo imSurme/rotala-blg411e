@@ -140,7 +140,12 @@ _WIKIDATA_OVERRIDES: dict[tuple[str, int], dict[str, Any]] = {
 # - node/4477143891 ("Yıldız Sarayı") is tagged only `tourism=attraction` in OSM.
 # - relation/21597522 ("Tekfur Sarayı Müzesi") is a Byzantine palace museum missing `palace`.
 # - relation/4742554 ("Aya İrini Kilisesi") is a ticketed museum in Topkapı's courtyard, not free.
+# - way/23236783 ("Galata Kulesi") is operated as a DÖSİMM museum (`muze.gov.tr`), missing `museum`.
 _CATEGORY_OVERRIDES: dict[tuple[str, int], dict[str, Any]] = {
+    ("way", 23236783): {
+        "category_code": "museum",
+        "extra_categories": ["attraction", "historic"],
+    },
     ("way", 24826707): {
         "category_code": "palace",
         "extra_categories": ["museum", "park"],
