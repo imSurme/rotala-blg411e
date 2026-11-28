@@ -1,9 +1,9 @@
-"""Users: only what login needs (DatabaseSchema.md §3.2, WBS-2.1; KVKK data minimization)."""
+"""Users: only what login and the daily limit need (DatabaseSchema.md §3.2, WBS-2.1; KVKK)."""
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
-from sqlalchemy import CheckConstraint, DateTime, FetchedValue, Text, func, text
+from sqlalchemy import CheckConstraint, Date, DateTime, FetchedValue, Integer, Text, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -20,6 +20,12 @@ class User(Base):
     role: Mapped[str] = mapped_column(Text, server_default=text("'traveler'"))
     is_active: Mapped[bool] = mapped_column(server_default=text("true"))
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # FR-29 (#92): the traveler's route generations and text edits on the Istanbul day
+    # `usage_day` (null before the first). Route generation (WBS-4.4) resets the counts when the
+    # day has changed, checks the limit and adds one, in one UPDATE.
+    usage_day: Mapped[date | None] = mapped_column(Date)
+    generations: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    text_edits: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), server_onupdate=FetchedValue()
@@ -31,4 +37,9 @@ class User(Base):
             "email ~ '^[^@\\s]+@[^@\\s]+$' AND char_length(email) <= 254", name="email_format"
         ),
         CheckConstraint("role IN ('traveler', 'admin')", name="role"),
+        CheckConstraint("generations >= 0", name="generations_not_negative"),
+        CheckConstraint("text_edits >= 0", name="text_edits_not_negative"),
+        CheckConstraint(
+            "usage_day IS NOT NULL OR (generations = 0 AND text_edits = 0)", name="counts_need_day"
+        ),
     )
