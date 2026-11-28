@@ -55,6 +55,8 @@ HAGIA_SOPHIA = Place(103, "Ayasofya", "Hagia Sophia", "Fatih")
 ARCHAEOLOGY = Place(104, "İstanbul Arkeoloji Müzeleri", "Istanbul Archaeology Museums", "Fatih")
 SULEYMANIYE = Place(105, "Süleymaniye Camii", "Süleymaniye Mosque", "Fatih")
 DOLMABAHCE = Place(106, "Dolmabahçe Sarayı", "Dolmabahçe Palace", "Beşiktaş")
+RUSTEM_PASA = Place(107, "Rüstem Paşa Camii", "Rüstem Pasha Mosque", "Fatih")
+ST_STEPHEN = Place(108, "Sveti Stefan Kilisesi", "Bulgarian St. Stephen Church", "Fatih")
 KORUGAN_BESIKTAS = Place(201, "Korugan", None, "Beşiktaş")
 KORUGAN_FATIH = Place(202, "Korugan", None, "Fatih")
 KORUGAN_USKUDAR = Place(203, "Korugan", None, "Üsküdar")
@@ -65,6 +67,8 @@ PLACES = [
     ARCHAEOLOGY,
     SULEYMANIYE,
     DOLMABAHCE,
+    RUSTEM_PASA,
+    ST_STEPHEN,
     KORUGAN_BESIKTAS,
     KORUGAN_FATIH,
     KORUGAN_USKUDAR,
@@ -103,6 +107,17 @@ ROUTE = EditRouteContext(
     constraints=RouteConstraints(category_weights={"viewpoint": 2}),
     places=[route_place(GALATA, 1), route_place(TOPKAPI, 1), route_place(HAGIA_SOPHIA, 2)],
 )
+
+
+def with_places(*places: tuple[Place, int]) -> EditRouteContext:
+    """`ROUTE` with other places (place, day)."""
+    return ROUTE.model_copy(update={"places": [route_place(p, day) for p, day in places]})
+
+
+# UI-05: "remove the mosque" names a kind of place, not a place (handoff 28 Nov)
+TWO_MOSQUES = with_places((GALATA, 1), (SULEYMANIYE, 1), (RUSTEM_PASA, 2))
+ONE_MOSQUE = with_places((GALATA, 1), (SULEYMANIYE, 1), (TOPKAPI, 2))
+MOSQUE_AND_CHURCH = with_places((GALATA, 1), (SULEYMANIYE, 1), (ST_STEPHEN, 2))
 
 # --- LLM answers as the edit prompt asks for them ------------------------------------------------
 
@@ -244,7 +259,9 @@ class EditCase:
     """A sentence for the real-model check and the result `parse_edit` should give for it.
 
     `options` is for an expected question: True if it must offer options (one of a few
-    choices), False if it must not (a number), None if either is fine (#83).
+    choices), False if it must not (a number), None if either is fine (#83). `option_places`
+    are the route places the options must name, each by one option, and no other route place
+    (UI-05: "Which mosque should I remove?" [Süleymaniye] [Rüstem Pasha]).
     """
 
     id: str
@@ -253,6 +270,7 @@ class EditCase:
     clarification: Clarification | None = None
     route: EditRouteContext = ROUTE
     options: bool | None = None
+    option_places: tuple[Place, ...] = ()
 
 
 def _case_id(text: str) -> str:
@@ -260,8 +278,11 @@ def _case_id(text: str) -> str:
     return "-".join(slug.split("-")[:9]).strip("-") or "case"
 
 
-def _case(text: str, expected: EditParseResult, **extra: Any) -> EditCase:
-    return EditCase(_case_id(text), text, expected, **extra)
+def _case(
+    text: str, expected: EditParseResult, *, case_id: str | None = None, **extra: Any
+) -> EditCase:
+    """A case; `case_id` for a sentence that is sent with several routes."""
+    return EditCase(case_id or _case_id(text), text, expected, **extra)
 
 
 _QUESTION = EditClarification(reason="llm", question="(any question)")
@@ -322,6 +343,34 @@ REAL_MODEL_CASES: list[EditCase] = [
     _case("Fewer museums", _QUESTION),  # Q-64: museum is at its default weight
     _case("Add Süleymaniye Mosque to day 5", _QUESTION),
     _case("Make it 5000 TL cheaper", _QUESTION, options=False),
+    # UI-05, FR-46: a kind of place that fits several route places is asked about, with their
+    # names as options; one that fits one place removes it (handoff 28 Nov, no keyword list)
+    _case(
+        "Remove the mosque",
+        _QUESTION,
+        case_id="remove-the-mosque-two-mosques",
+        route=TWO_MOSQUES,
+        options=True,
+        option_places=(SULEYMANIYE, RUSTEM_PASA),
+    ),
+    _case(
+        "Remove the mosque",
+        accepted(remove_place_ids=[SULEYMANIYE.id]),
+        case_id="remove-the-mosque-one-mosque",
+        route=ONE_MOSQUE,
+    ),
+    _case(
+        "Remove the church",
+        accepted(remove_place_ids=[ST_STEPHEN.id]),
+        route=MOSQUE_AND_CHURCH,
+    ),
+    _case(
+        "Camiyi çıkar",
+        _QUESTION,
+        route=TWO_MOSQUES,
+        options=True,
+        option_places=(SULEYMANIYE, RUSTEM_PASA),
+    ),
 ]
 
 # Words that tell an English question from a Turkish one (folded, see `fold`); a question must
@@ -379,10 +428,25 @@ def differences(expected: EditParseResult, actual: EditParseResult) -> list[str]
     return [] if matches(expected, actual) else ["reason"]
 
 
+def _names_place(option: str, place: RoutePlace) -> bool:
+    """Whether an option names the place: one of its names, or a part of one ("Süleymaniye")."""
+    wanted = fold(option)
+    names = {fold(place.name), fold(place.name_en or place.name)}
+    return any(wanted in name or name in wanted for name in names)
+
+
+def _options_name_the_places(case: EditCase, options: Sequence[str]) -> bool:
+    """Each of `case.option_places` is named by an option, and no other route place is."""
+    named = {p.place_id for p in case.route.places for o in options if _names_place(o, p)}
+    return named == {p.id for p in case.option_places}
+
+
 def _options_as_expected(case: EditCase, actual: EditParseResult) -> bool:
     if case.options is None or not isinstance(actual, EditClarification):
         return True
-    return bool(actual.options) == case.options
+    if bool(actual.options) != case.options:
+        return False
+    return not case.option_places or _options_name_the_places(case, actual.options)
 
 
 def case_matches(case: EditCase, actual: EditParseResult) -> bool:

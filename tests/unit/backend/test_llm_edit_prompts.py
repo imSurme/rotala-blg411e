@@ -135,6 +135,20 @@ def test_system_message_has_the_options_rule() -> None:
     assert "at most 5 options of at most 40 characters each" in system
 
 
+def test_system_message_asks_which_place_when_a_kind_of_place_fits_several() -> None:
+    # UI-05, FR-46 (handoff 28 Nov): "the mosque" with two mosques in the route is asked about
+    # with their names as options; the model never picks one itself.
+    system = build_edit_messages(EditRequest(text="x"), ROUTE)[0]["content"]
+
+    assert (
+        'If the traveler names a place to remove by a kind or a general word ("the mosque", '
+        '"camiyi", "the museum") and it fits more than one of the route'
+        "'s places, ask which one, with those places' names as options; never choose one "
+        "yourself. If it fits exactly one, "
+        'remove that one: its route "name" as "place_name" and its "id" as "place_id".'
+    ) in system
+
+
 def test_route_without_places_is_allowed() -> None:
     route = ROUTE.model_copy(update={"places": []})
 

@@ -86,6 +86,23 @@ def test_the_cases_cover_english_questions_and_their_options() -> None:
     assert sum(c.options is True for c in questions) >= 2
     assert sum(c.options is False for c in questions) >= 2
     assert all(c.options is None for c in REAL_MODEL_CASES if c not in questions)
+    assert all(c.options is True for c in REAL_MODEL_CASES if c.option_places)
+
+
+def test_the_cases_cover_a_kind_of_place_to_remove() -> None:
+    # UI-05 (handoff 28 Nov): "the mosque" with two mosques, one mosque, a mosque and a church,
+    # and the Turkish sentence with two mosques.
+    two = CASES["remove-the-mosque-two-mosques"]
+    one = CASES["remove-the-mosque-one-mosque"]
+    church = CASES["remove-the-church"]
+    turkish = CASES["camiyi-cikar"]
+
+    assert two.text == one.text == "Remove the mosque"
+    assert [p.id for p in two.option_places] == [105, 107] == [p.id for p in turkish.option_places]
+    assert isinstance(turkish.expected, EditClarification)
+    assert one.expected == EditAccepted(edit=RouteEdit(remove_place_ids=[105]))
+    assert church.expected == EditAccepted(edit=RouteEdit(remove_place_ids=[108]))
+    assert {105, 108} <= {p.place_id for p in church.route.places}
 
 
 _QUESTION = {"kind": "clarify", "question": "Which one?"}
@@ -132,17 +149,35 @@ HAND_WRITTEN: dict[str, object] = {
     "Fewer museums": changes(weight("museum", "less")),
     "Add Süleymaniye Mosque to day 5": changes(add("Süleymaniye Mosque", day=5)),
     "Make it 5000 TL cheaper": changes(budget(change=-5000)),
+    # keyed by case ID: the sentence is sent with two routes
+    "remove-the-mosque-two-mosques": {
+        "kind": "clarify",
+        "question": "Which mosque should I remove?",
+        "options": ["Süleymaniye Mosque", "Rüstem Pasha Mosque"],
+    },
+    "remove-the-mosque-one-mosque": changes(remove("Süleymaniye Mosque", place_id=105)),
+    "Remove the church": changes(remove("Bulgarian St. Stephen Church", place_id=108)),
+    "Camiyi çıkar": {
+        "kind": "clarify",
+        "question": "Which mosque should I remove?",
+        "options": ["Süleymaniye Camii", "Rüstem Paşa Camii"],
+    },
 }
+
+
+def _hand_written(case_id: str, text: str) -> object:
+    return HAND_WRITTEN[case_id] if case_id in HAND_WRITTEN else HAND_WRITTEN[text]
 
 
 def test_hand_written_answers_give_the_expected_results() -> None:
     examples = {text for text, _, _ in EXAMPLES}
     others = [case for case in REAL_MODEL_CASES if case.text not in examples]
-    assert {case.text for case in others} == set(HAND_WRITTEN)
+    keys = {case.id if case.id in HAND_WRITTEN else case.text for case in others}
+    assert keys == set(HAND_WRITTEN)
 
     for case in others:
-        result = replay(case, [json.dumps(HAND_WRITTEN[case.text])])
-        assert case_matches(case, result), case.text
+        result = replay(case, [json.dumps(_hand_written(case.id, case.text))])
+        assert case_matches(case, result), case.id
 
 
 # --- Matching a real answer with the expected result ---------------------------------------------
@@ -208,6 +243,47 @@ def test_options_must_be_as_the_case_expects() -> None:
 
 
 _EXPECTED_QUESTION = EditClarification(reason="llm", question="(any question)")
+
+
+def _which_mosque(*options: str) -> EditClarification:
+    return EditClarification(reason="llm", question="Which mosque?", options=list(options))
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        ["Süleymaniye Mosque", "Rüstem Pasha Mosque"],
+        ["Süleymaniye", "Rüstem Pasha"],  # UI-05's buttons: a part of the name
+        ["Rüstem Paşa Camii", "Süleymaniye Camii"],
+    ],
+)
+def test_options_naming_both_mosques_count(options: list[str]) -> None:
+    case = CASES["remove-the-mosque-two-mosques"]
+
+    assert case_matches(case, _which_mosque(*options))
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        ["Süleymaniye Mosque"],  # one mosque missing
+        ["Süleymaniye Mosque", "Galata Tower"],  # a place that is not a mosque
+        ["Süleymaniye Mosque", "Rüstem Pasha Mosque", "Galata Tower"],
+        ["Yes", "No"],
+    ],
+)
+def test_options_that_do_not_name_exactly_the_mosques_do_not_count(options: list[str]) -> None:
+    case = CASES["remove-the-mosque-two-mosques"]
+
+    assert not case_matches(case, _which_mosque(*options))
+    assert case_differences(case, _which_mosque(*options)) == ["options"]
+
+
+def test_removing_one_mosque_without_asking_does_not_count() -> None:
+    # The worst case for the traveler: the model picks one of the two mosques itself.
+    case = CASES["remove-the-mosque-two-mosques"]
+
+    assert not case_matches(case, EditAccepted(edit=RouteEdit(remove_place_ids=[105])))
 
 
 def test_a_rejection_must_have_the_same_reason() -> None:
