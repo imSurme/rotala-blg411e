@@ -11,11 +11,21 @@ Each code, where it applies (a stop, a day or the route) and what it means:
 - `PRAYER_TIMES` (stop): A place of worship; visits may be restricted at prayer times (FR-42)
 - `FEE_UNKNOWN` (stop): No fee is known for this visit; it is not counted as free (BR-01, FR-35)
 - `FEE_SYNTHETIC` (stop): The fee is an estimate, not a published price (R3, FR-42)
+- `FEE_ASSUMED_FREE` (stop): The fee is the category default, so the visit is assumed free; check
+  before going (Q-53, BR-03)
 - `BUDGET_INCOMPLETE` (route): A fee is unknown and the known costs are within the budget, so the
   total is only a lower bound (FR-35)
 - `BUDGET_EXCEEDED` (route): The known costs alone are above the budget; given instead of
   `BUDGET_INCOMPLETE` (FR-35)
 - `BUDGET_BELOW_ESTIMATES` (route): The budget is below the meal and transport estimates (FR-40)
+- `TRAVEL_ESTIMATED` (stop): The leg to this stop is a straight-line estimate (FR-32, Q-09b)
+- `MEAL_OUTSIDE_WINDOW` (stop): The meal break cannot start inside its window (FR-37)
+- `DAY_OVERLOADED` (day): The visits and travel of the day take longer than the daily load
+  limit of the pace (FR-36)
+- `DAY_WINDOW_EXCEEDED` (stop): The first stop of the day that ends after the configured end of
+  the day window, 22:00 by default (FR-36, BR-11)
+- `DAY_DOES_NOT_FIT` (day): The day's visits, legs and meals end after the last minute a route can
+  hold (48:00), so no timeline is built and the day must be repaired (FR-36, FR-39)
 - `PLACE_INACTIVE` (stop): The place was deactivated after the route was stored; added when a
   stored route is opened, never stored (FR-60, FR-65; Q-66)
 """
@@ -26,7 +36,13 @@ HOURS_UNVERIFIED = "HOURS_UNVERIFIED"
 PRAYER_TIMES = "PRAYER_TIMES"
 FEE_UNKNOWN = "FEE_UNKNOWN"
 FEE_SYNTHETIC = "FEE_SYNTHETIC"
+FEE_ASSUMED_FREE = "FEE_ASSUMED_FREE"
 BUDGET_INCOMPLETE = "BUDGET_INCOMPLETE"
 BUDGET_EXCEEDED = "BUDGET_EXCEEDED"
 BUDGET_BELOW_ESTIMATES = "BUDGET_BELOW_ESTIMATES"
+TRAVEL_ESTIMATED = "TRAVEL_ESTIMATED"
+MEAL_OUTSIDE_WINDOW = "MEAL_OUTSIDE_WINDOW"
+DAY_OVERLOADED = "DAY_OVERLOADED"
+DAY_WINDOW_EXCEEDED = "DAY_WINDOW_EXCEEDED"
+DAY_DOES_NOT_FIT = "DAY_DOES_NOT_FIT"
 PLACE_INACTIVE = "PLACE_INACTIVE"
