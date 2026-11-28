@@ -4,20 +4,22 @@ import { useRef, useState, type FormEvent } from 'react'
 import { SOMETHING_WENT_WRONG } from '@/api/http'
 import type { FieldErrors, SubmitResult } from '@/trip/types'
 
+/** Deletes the account of the current session; the app ends the session when it succeeds. */
 export type DeleteSubmit = (password: string) => Promise<SubmitResult>
 
 interface AccountPageProps {
-  email: string | null
+  /** The address of the current session. The app remounts the page when the account changes. */
+  email: string
   submitDeletion: DeleteSubmit
   onLogOut: () => void
-  onDeleted: () => void
 }
 
 /**
  * UI-08: who is logged in, "Log out", and deleting the account after the password is confirmed.
- * Implements FR-13 and FR-17; an administrator gets the API's message (BR-08).
+ * A wrong password is named next to the field and deletes nothing; an administrator account
+ * (BR-08) and too many attempts (NFR-11) get the API's message. Implements FR-13 and FR-17.
  */
-export function AccountPage({ email, submitDeletion, onLogOut, onDeleted }: AccountPageProps) {
+export function AccountPage({ email, submitDeletion, onLogOut }: AccountPageProps) {
   const [password, setPassword] = useState('')
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [message, setMessage] = useState<string>()
@@ -32,11 +34,8 @@ export function AccountPage({ email, submitDeletion, onLogOut, onDeleted }: Acco
     setMessage(undefined)
     try {
       const result = await submitDeletion(password)
-      if (result.ok) {
-        onDeleted()
-        return
-      }
-      if (result.loginNeeded) return // the app asks for a new login
+      // A deletion or an ended session takes the app to the login page.
+      if (result.ok || result.loginNeeded) return
       setFieldErrors(result.fieldErrors)
       setMessage(result.message ?? (result.fieldErrors.password ? undefined : SOMETHING_WENT_WRONG))
     } catch {
@@ -54,7 +53,7 @@ export function AccountPage({ email, submitDeletion, onLogOut, onDeleted }: Acco
         <h1>Account</h1>
         <div className="account-who">
           <span className="hint">Logged in as</span>
-          <strong>{email ?? 'this browser'}</strong>
+          <strong>{email}</strong>
         </div>
         <button type="button" className="secondary" onClick={onLogOut}>
           Log out

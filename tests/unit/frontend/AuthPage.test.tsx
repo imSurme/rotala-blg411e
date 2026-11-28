@@ -1,8 +1,8 @@
 /**
  * Log in and register page, UI-01 (WBS-2.3). Tests FR-08, FR-10 to FR-12, NFR-08, NFR-11 and
- * NFR-16; US-05 and US-07.
+ * NFR-16; UC-01 A1 and E1, UC-02 E1; US-05 and US-07.
  */
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -16,11 +16,17 @@ function setup(submit = vi.fn<AuthSubmit>().mockResolvedValue(ok), notice?: stri
   return { submit, onAuthenticated, user: userEvent.setup() }
 }
 
+async function fillIn(user: ReturnType<typeof userEvent.setup>, email: string, password: string) {
+  await user.type(screen.getByLabelText('E-mail address'), email)
+  await user.type(screen.getByLabelText('Password'), password)
+}
+
 describe('AuthPage', () => {
   it('opens on "Log in" with fields the browser can fill in (FR-11)', () => {
     setup()
 
     expect(screen.getByRole('tab', { name: 'Log in' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByText('Log in to plan and keep your Istanbul trips.')).toBeInTheDocument()
     expect(screen.getByLabelText('E-mail address')).toHaveAttribute('autocomplete', 'email')
     expect(screen.getByLabelText('Password')).toHaveAttribute('autocomplete', 'current-password')
     expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password')
@@ -29,8 +35,7 @@ describe('AuthPage', () => {
   it('logs in and hands over the token (FR-11)', async () => {
     const { submit, onAuthenticated, user } = setup()
 
-    await user.type(screen.getByLabelText('E-mail address'), 'elena@example.com')
-    await user.type(screen.getByLabelText('Password'), 'correct horse battery')
+    await fillIn(user, 'elena@example.com', 'correct horse battery')
     await user.click(screen.getByRole('button', { name: 'Log in' }))
 
     expect(submit).toHaveBeenCalledExactlyOnceWith(
@@ -50,23 +55,36 @@ describe('AuthPage', () => {
     expect(screen.getByLabelText('Password')).toHaveValue('a pasted password')
   })
 
-  it('shows the password rules and the privacy notice on "Register" (UC-01, NFR-16)', async () => {
+  it('registers with the password rules in view (FR-08, UC-01)', async () => {
     const { submit, onAuthenticated, user } = setup()
 
     await user.click(screen.getByRole('tab', { name: 'Register' }))
 
+    expect(
+      screen.getByText('Create an account to plan and keep your Istanbul trips.'),
+    ).toBeInTheDocument()
     expect(screen.getByLabelText('Password')).toHaveAttribute('autocomplete', 'new-password')
     expect(screen.getByLabelText('Password')).toHaveAccessibleDescription(
       '8 to 128 characters. Common passwords are not accepted.',
     )
-    expect(screen.getByRole('region', { name: 'Privacy notice' })).toBeInTheDocument()
-
-    await user.type(screen.getByLabelText('E-mail address'), 'elena@example.com')
-    await user.type(screen.getByLabelText('Password'), 'correct horse battery')
+    await fillIn(user, 'elena@example.com', 'correct horse battery')
     await user.click(screen.getByRole('button', { name: 'Create account' }))
 
     expect(submit).toHaveBeenCalledWith('register', 'elena@example.com', 'correct horse battery')
     expect(onAuthenticated).toHaveBeenCalledWith('t', 3600, 'elena@example.com')
+  })
+
+  it("shows a privacy notice that says what is stored, where, and the traveler's rights (NFR-16)", async () => {
+    const { user } = setup()
+    await user.click(screen.getByRole('tab', { name: 'Register' }))
+
+    const notice = within(screen.getByRole('region', { name: 'Privacy notice' }))
+    expect(notice.getByText(/is the data controller/)).toBeInTheDocument()
+    expect(notice.getByText(/a hash of your password/)).toBeInTheDocument()
+    expect(notice.getByText(/servers in Germany/)).toBeInTheDocument()
+    expect(notice.getByText(/never sent to the AI providers/)).toBeInTheDocument()
+    expect(notice.getByText(/KVKK Article 11/)).toBeInTheDocument()
+    expect(notice.getByText(/under Account, with your password/)).toBeInTheDocument()
   })
 
   it('shows one message for a wrong address or password and keeps the address (FR-12)', async () => {
@@ -78,8 +96,7 @@ describe('AuthPage', () => {
       }),
     )
 
-    await user.type(screen.getByLabelText('E-mail address'), 'elena@example.com')
-    await user.type(screen.getByLabelText('Password'), 'wrong password 123')
+    await fillIn(user, 'elena@example.com', 'wrong password 123')
     await user.click(screen.getByRole('button', { name: 'Log in' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -89,53 +106,91 @@ describe('AuthPage', () => {
     expect(onAuthenticated).not.toHaveBeenCalled()
   })
 
-  it('names each invalid field of a registration (FR-10)', async () => {
+  it('names each invalid field and moves the focus to the first one (FR-10)', async () => {
     const { user } = setup(
       vi.fn<AuthSubmit>().mockResolvedValue({
         ok: false,
-        fieldErrors: {
-          email: 'An account with this e-mail address already exists',
-          password: 'This password is too common',
-        },
+        fieldErrors: { password: 'This password is too common' },
       }),
     )
 
     await user.click(screen.getByRole('tab', { name: 'Register' }))
-    await user.type(screen.getByLabelText('E-mail address'), 'ELENA@example.com')
-    await user.type(screen.getByLabelText('Password'), 'password123')
+    await fillIn(user, 'elena@example.com', 'password123')
     await user.click(screen.getByRole('button', { name: 'Create account' }))
 
-    expect(
-      await screen.findByText('An account with this e-mail address already exists'),
-    ).toBeInTheDocument()
-    expect(screen.getByLabelText('E-mail address')).toHaveAttribute('aria-invalid', 'true')
+    expect(await screen.findByText('This password is too common')).toBeInTheDocument()
+    expect(screen.getByLabelText('Password')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText('Password')).toHaveFocus()
     expect(screen.getByLabelText('Password')).toHaveAccessibleDescription(
       '8 to 128 characters. Common passwords are not accepted. This password is too common',
     )
   })
 
-  it('shows a plain message when sending fails and sends once at a time', async () => {
+  it('offers to log in with an address that already has an account, keeping it (UC-01 A1)', async () => {
+    const { user } = setup(
+      vi.fn<AuthSubmit>().mockResolvedValue({
+        ok: false,
+        fieldErrors: { email: 'An account with this e-mail address already exists' },
+        emailTaken: true,
+      }),
+    )
+    await user.click(screen.getByRole('tab', { name: 'Register' }))
+    await fillIn(user, 'elena@example.com', 'correct horse battery')
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+
+    await user.click(await screen.findByRole('button', { name: 'Log in with this address' }))
+
+    expect(screen.getByRole('tab', { name: 'Log in' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByLabelText('E-mail address')).toHaveValue('elena@example.com')
+    expect(
+      screen.queryByText('An account with this e-mail address already exists'),
+    ).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['Log in', 'Log in', 'Logging in is not possible right now. Please try again later.'],
+    [
+      'Register',
+      'Create account',
+      'Registration is not possible right now. Please try again later.',
+    ],
+  ])(
+    'on "%s", says that the service is unavailable (UC-01 E1, UC-02 E1)',
+    async (tab, button, text) => {
+      const { user } = setup(
+        vi.fn<AuthSubmit>().mockResolvedValue({ ok: false, fieldErrors: {}, unavailable: true }),
+      )
+
+      await user.click(screen.getByRole('tab', { name: tab }))
+      await fillIn(user, 'elena@example.com', 'x')
+      await user.click(screen.getByRole('button', { name: button }))
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(text)
+    },
+  )
+
+  it('sends once at a time, keeps the tabs still meanwhile, and recovers from a failure', async () => {
     let fail: (error: Error) => void = () => {}
     const submit = vi
       .fn<AuthSubmit>()
       .mockImplementation(() => new Promise((_, reject) => (fail = reject)))
     const { user } = setup(submit)
 
-    await user.type(screen.getByLabelText('E-mail address'), 'elena@example.com')
-    await user.type(screen.getByLabelText('Password'), 'x')
+    await fillIn(user, 'elena@example.com', 'x')
     const button = screen.getByRole('button', { name: 'Log in' })
-    // Two submits in the same tick, before React disables the button.
     const form = button.closest('form')!
     fireEvent.submit(form)
     fireEvent.submit(form)
     await vi.waitFor(() => expect(button).toBeDisabled())
 
     expect(submit).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('tab', { name: 'Register' })).toBeDisabled()
     fail(new Error('unexpected'))
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'Something went wrong. Please try again.',
     )
     expect(button).toBeEnabled()
+    expect(screen.getByRole('tab', { name: 'Register' })).toBeEnabled()
   })
 
   it('explains why a login is needed when a session has ended (UC-02 A3)', () => {

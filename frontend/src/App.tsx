@@ -5,7 +5,7 @@ import { logIn, register } from '@/api/auth'
 import { submitTripRequest } from '@/api/trips'
 import { AccountPage } from '@/auth/AccountPage'
 import { AuthPage, type AuthMode } from '@/auth/AuthPage'
-import { clearSession, getAccessToken, getSessionEmail, saveSession } from '@/auth/session'
+import { clearSession, currentSession, endSessionOf, saveSession, useSession } from '@/auth/session'
 import { TripForm } from '@/trip/TripForm'
 import type { SubmitResult, TripRequest } from '@/trip/types'
 
@@ -16,48 +16,55 @@ const authenticate = (mode: AuthMode, email: string, password: string) =>
   mode === 'login' ? logIn(email, password) : register(email, password)
 
 /**
- * The app shell: the login page until there is a valid token, then the trip form. When the
- * session ends during use, the login page asks for a new login and the form keeps what was
- * entered, hidden until then. "Account" opens the account page (UI-08). Implements FR-13, FR-14,
- * FR-17 and UC-02 A3.
+ * The app shell: the login page while there is no session, then the trip form or the account
+ * page (UI-08).
+ *
+ * The page follows the browser's one session (`useSession`), so a login or log out in another
+ * tab shows here at once. The trip form belongs to the account that opened it: when the session
+ * ends, the form waits hidden and comes back only if the same account logs in again; any other
+ * account gets a fresh form, so a traveler never sees another one's trip (NFR-15). The account
+ * page is remounted for each account, so it never shows one address while it deletes another.
+ * A request is answered for the session that sent it: its 401 or its deletion ends that session
+ * only, never a newer login. Implements FR-13, FR-14, FR-17 and UC-02 A3.
  */
 export default function App() {
-  const [token, setToken] = useState(() => getAccessToken())
-  // Mounted after the first login; kept (hidden) while a session is renewed, dropped on log out.
-  const [formMounted, setFormMounted] = useState(token !== null)
-  const [notice, setNotice] = useState<string>()
+  const session = useSession()
   const [view, setView] = useState<'trip' | 'account'>('trip')
+  const [formOwner, setFormOwner] = useState<string | null>(session?.userId ?? null)
+  const [accountDeleted, setAccountDeleted] = useState(false)
+  if (session && session.userId !== formOwner) setFormOwner(session.userId)
+  if (session && accountDeleted) setAccountDeleted(false)
 
-  function handleAuthenticated(newToken: string, expiresIn: number, email: string) {
-    saveSession(newToken, expiresIn, Date.now(), email)
-    setToken(newToken)
-    setFormMounted(true)
-    setNotice(undefined)
-  }
-
-  function endSession(nextNotice?: string) {
+  function logOut() {
     clearSession()
-    setToken(null)
-    setFormMounted(false)
+    setFormOwner(null)
     setView('trip')
-    setNotice(nextNotice)
   }
 
-  const logOut = () => endSession()
+  async function planTrip(request: TripRequest): Promise<SubmitResult> {
+    const sender = currentSession()
+    const result = await submitTripRequest(request, sender?.token ?? null)
+    if (!result.ok && result.loginNeeded && sender) endSessionOf(sender)
+    return result
+  }
 
-  /** After a 401 the login page asks for a new login; the open page keeps its values. */
-  function sessionEnded(result: SubmitResult): SubmitResult {
-    if (!result.ok && result.loginNeeded) {
-      clearSession()
-      setToken(null)
-      setNotice(SESSION_ENDED)
+  async function deleteMyAccount(password: string): Promise<SubmitResult> {
+    const sender = currentSession()
+    const result = await deleteAccount(password, sender?.token ?? null)
+    // Another login took over meanwhile: this answer is not about the session on the page.
+    if (!sender || currentSession()?.token !== sender.token) return result
+    if (result.ok) {
+      setFormOwner(null)
+      setView('trip')
+      setAccountDeleted(true)
+      endSessionOf(sender)
+    } else if (result.loginNeeded) {
+      endSessionOf(sender)
     }
     return result
   }
 
-  async function planTrip(request: TripRequest): Promise<SubmitResult> {
-    return sessionEnded(await submitTripRequest(request, () => getAccessToken()))
-  }
+  const notice = accountDeleted ? ACCOUNT_DELETED : formOwner ? SESSION_ENDED : undefined
 
   return (
     <>
@@ -70,7 +77,7 @@ export default function App() {
           </svg>
           rotala
         </a>
-        {token && (
+        {session && (
           <nav className="topnav" aria-label="Account">
             {view === 'trip' ? (
               <>
@@ -89,21 +96,23 @@ export default function App() {
           </nav>
         )}
       </header>
-      {!token && (
-        <AuthPage submit={authenticate} onAuthenticated={handleAuthenticated} notice={notice} />
-      )}
-      {token && view === 'account' && (
-        <AccountPage
-          email={getSessionEmail()}
-          submitDeletion={async (password) =>
-            sessionEnded(await deleteAccount(password, getAccessToken()))
-          }
-          onLogOut={logOut}
-          onDeleted={() => endSession(ACCOUNT_DELETED)}
+      {!session && (
+        <AuthPage
+          submit={authenticate}
+          onAuthenticated={(token, expiresIn, email) => saveSession(token, expiresIn, email)}
+          notice={notice}
         />
       )}
-      {formMounted && (
-        <main className="page" hidden={!token || view !== 'trip'}>
+      {session && view === 'account' && (
+        <AccountPage
+          key={session.userId}
+          email={session.email}
+          submitDeletion={deleteMyAccount}
+          onLogOut={logOut}
+        />
+      )}
+      {formOwner && (
+        <main className="page" hidden={!session || view !== 'trip'}>
           <div className="intro">
             <h1>Plan your days in Istanbul</h1>
             <p>
@@ -111,7 +120,7 @@ export default function App() {
               day-by-day route from real places, with their opening hours and ticket prices.
             </p>
           </div>
-          <TripForm onSubmit={planTrip} />
+          <TripForm key={formOwner} onSubmit={planTrip} />
         </main>
       )}
     </>

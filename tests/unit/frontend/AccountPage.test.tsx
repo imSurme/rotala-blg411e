@@ -7,16 +7,8 @@ import { AccountPage, type DeleteSubmit } from '@/auth/AccountPage'
 
 function setup(submit = vi.fn<DeleteSubmit>().mockResolvedValue({ ok: true })) {
   const onLogOut = vi.fn()
-  const onDeleted = vi.fn()
-  render(
-    <AccountPage
-      email="elena@example.com"
-      submitDeletion={submit}
-      onLogOut={onLogOut}
-      onDeleted={onDeleted}
-    />,
-  )
-  return { submit, onLogOut, onDeleted, user: userEvent.setup() }
+  render(<AccountPage email="elena@example.com" submitDeletion={submit} onLogOut={onLogOut} />)
+  return { submit, onLogOut, user: userEvent.setup() }
 }
 
 describe('AccountPage', () => {
@@ -38,18 +30,18 @@ describe('AccountPage', () => {
     expect(screen.getByLabelText('Password')).toHaveAttribute('autocomplete', 'current-password')
   })
 
-  it('deletes the account after the password is confirmed (FR-17)', async () => {
-    const { submit, onDeleted, user } = setup()
+  it('sends the deletion with the confirming password (FR-17)', async () => {
+    const { submit, user } = setup()
 
     await user.type(screen.getByLabelText('Password'), 'correct horse battery')
     await user.click(screen.getByRole('button', { name: 'Delete my account' }))
 
     expect(submit).toHaveBeenCalledExactlyOnceWith('correct horse battery')
-    expect(onDeleted).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('keeps the account and names a wrong password', async () => {
-    const { onDeleted, user } = setup(
+    const { user } = setup(
       vi.fn<DeleteSubmit>().mockResolvedValue({
         ok: false,
         fieldErrors: { password: 'Password is incorrect' },
@@ -61,7 +53,6 @@ describe('AccountPage', () => {
 
     expect(await screen.findByText('Password is incorrect')).toBeInTheDocument()
     expect(screen.getByLabelText('Password')).toHaveAttribute('aria-invalid', 'true')
-    expect(onDeleted).not.toHaveBeenCalled()
   })
 
   it("shows the API's message, e.g. for an administrator (BR-08)", async () => {

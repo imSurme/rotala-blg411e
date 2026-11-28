@@ -1,11 +1,13 @@
 /**
  * Register and log in through the API (WBS-2.3, contract in #22). Tests FR-08, FR-10, FR-11,
- * FR-12 and NFR-11; the messages are the API's (tests/acceptance/features/accounts.feature).
+ * FR-12 and NFR-11; UC-01 A1 and E1, UC-02 E1. Messages are the API's (accounts.feature).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { logIn, register } from '@/api/auth'
-import { CONNECTION_FAILED, SOMETHING_WENT_WRONG } from '@/api/trips'
+import { SOMETHING_WENT_WRONG } from '@/api/http'
+
+import { fakeToken } from './fakeToken'
 
 function stubFetch(response: Response | Error) {
   const fetchMock = vi.fn<typeof fetch>()
@@ -16,16 +18,10 @@ function stubFetch(response: Response | Error) {
 }
 
 const json = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { 'Content-Type': 'application/json' },
-  })
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
-const TOKEN = {
-  access_token: 'the-token',
-  token_type: 'bearer',
-  expires_in: 3600,
-}
+const ELENA = fakeToken('elena-id')
+const TOKEN = { access_token: ELENA, token_type: 'bearer', expires_in: 3600 }
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -35,7 +31,7 @@ describe('logIn', () => {
 
     expect(await logIn('elena@example.com', 'correct horse battery')).toEqual({
       ok: true,
-      token: 'the-token',
+      token: ELENA,
       expiresIn: 3600,
     })
     const [url, init] = fetchMock.mock.calls[0]
@@ -67,18 +63,28 @@ describe('logIn', () => {
     })
   })
 
-  it('shows a plain message when the API cannot be reached (UC-02 E1)', async () => {
+  it('reports the service as unavailable when the API cannot be reached (UC-02 E1)', async () => {
     stubFetch(new TypeError('Failed to fetch'))
 
     expect(await logIn('elena@example.com', 'x')).toEqual({
       ok: false,
       fieldErrors: {},
-      message: CONNECTION_FAILED,
+      unavailable: true,
     })
   })
 
-  it('shows a plain message for an answer without a token', async () => {
-    stubFetch(json(200, {}))
+  it('reports the service as unavailable on a server error (UC-02 E1)', async () => {
+    stubFetch(new Response('Bad gateway', { status: 502 }))
+
+    expect(await logIn('elena@example.com', 'x')).toEqual({
+      ok: false,
+      fieldErrors: {},
+      unavailable: true,
+    })
+  })
+
+  it('accepts no answer without a token that names an account', async () => {
+    stubFetch(json(200, { ...TOKEN, access_token: 'not-a-jwt' }))
 
     expect(await logIn('elena@example.com', 'x')).toEqual({
       ok: false,
@@ -94,7 +100,7 @@ describe('register', () => {
 
     expect(await register('elena@example.com', 'correct horse battery')).toEqual({
       ok: true,
-      token: 'the-token',
+      token: ELENA,
       expiresIn: 3600,
     })
     expect(fetchMock.mock.calls[0][0]).toBe('/api/v1/auth/register')
@@ -105,11 +111,6 @@ describe('register', () => {
       json(422, {
         detail: [
           {
-            type: 'email_taken',
-            loc: ['body', 'email'],
-            msg: 'An account with this e-mail address already exists',
-          },
-          {
             type: 'password_too_common',
             loc: ['body', 'password'],
             msg: 'This password is too common',
@@ -118,12 +119,29 @@ describe('register', () => {
       }),
     )
 
-    expect(await register('ELENA@example.com', 'password123')).toEqual({
+    expect(await register('elena@example.com', 'password123')).toEqual({
       ok: false,
-      fieldErrors: {
-        email: 'An account with this e-mail address already exists',
-        password: 'This password is too common',
-      },
+      fieldErrors: { password: 'This password is too common' },
+    })
+  })
+
+  it('says when the address already has an account, so the page can offer a login (UC-01 A1)', async () => {
+    stubFetch(
+      json(422, {
+        detail: [
+          {
+            type: 'email_taken',
+            loc: ['body', 'email'],
+            msg: 'An account with this e-mail address already exists',
+          },
+        ],
+      }),
+    )
+
+    expect(await register('ELENA@example.com', 'correct horse battery')).toEqual({
+      ok: false,
+      fieldErrors: { email: 'An account with this e-mail address already exists' },
+      emailTaken: true,
     })
   })
 })

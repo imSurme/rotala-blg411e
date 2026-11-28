@@ -1,64 +1,157 @@
-/**
- * The access token in the browser. It is kept in `localStorage`, so every tab of the browser
- * shares one login (a route can be open in two tabs, FR-63), with the time it expires (60 minutes,
- * FR-11). Logging out removes it (FR-13). A browser that blocks storage simply has no session.
- */
-const KEY = 'rotala.session'
+import { useSyncExternalStore } from 'react'
 
-interface StoredSession {
+/**
+ * The login of this browser (WBS-2.3).
+ *
+ * One session is shared by all tabs: it lives in `localStorage`, and every tab follows a login or
+ * log out made in another one (the `storage` event), so a page never shows one account while it
+ * sends another account's token. A session names its account (the token's `sub`), which lets the
+ * app tell a renewed login of the same traveler from a different traveler, and the address of the
+ * login, which the account page shows (the API has no endpoint that returns it). It expires with the
+ * token (60 minutes, FR-11); an expired session is removed from the browser. Logging out removes
+ * it (FR-13). A browser that blocks storage simply has no session.
+ */
+export interface Session {
   token: string
+  /** The account the token belongs to: the JWT's `sub`, the user's id. */
+  userId: string
+  /** The address of the login, in lower case as the API stores it. */
+  email: string
+  /** Milliseconds since the epoch. */
   expiresAt: number
-  /** The address of the login, shown on the account page; the API has no endpoint for it. */
-  email?: string
+}
+
+const KEY = 'rotala.session'
+const listeners = new Set<() => void>()
+
+/** The account named by an access token, or null for anything that is not one of ours. */
+export function userIdFromToken(token: string): string | null {
+  const payload = token.split('.')[1]
+  if (!payload) return null
+  try {
+    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/')
+    const claims: unknown = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')))
+    const sub = (claims as { sub?: unknown } | null)?.sub
+    return typeof sub === 'string' && sub !== '' ? sub : null
+  } catch {
+    return null
+  }
+}
+
+function readRaw(): string | null {
+  try {
+    return localStorage.getItem(KEY)
+  } catch {
+    return null
+  }
+}
+
+function parse(raw: string | null): Session | null {
+  if (raw === null) return null
+  try {
+    const value = JSON.parse(raw) as Partial<Session> | null
+    if (
+      typeof value?.token === 'string' &&
+      typeof value.userId === 'string' &&
+      typeof value.email === 'string' &&
+      typeof value.expiresAt === 'number'
+    ) {
+      const { token, userId, email, expiresAt } = value
+      return { token, userId, email, expiresAt }
+    }
+  } catch {
+    // A damaged entry is no session.
+  }
+  return null
+}
+
+function write(raw: string | null): void {
+  try {
+    if (raw === null) localStorage.removeItem(KEY)
+    else localStorage.setItem(KEY, raw)
+  } catch {
+    // Storage blocked: there is no session to keep.
+  }
+  listeners.forEach((listener) => listener())
+}
+
+let cache: { raw: string | null; session: Session | null } = { raw: null, session: null }
+
+/**
+ * The current session, or null when there is none or it has expired. The same object comes back
+ * until the session changes, as `useSyncExternalStore` requires.
+ */
+export function currentSession(now = Date.now()): Session | null {
+  const raw = readRaw()
+  if (raw !== cache.raw) cache = { raw, session: parse(raw) }
+  const session = cache.session
+  return session && now < session.expiresAt ? session : null
 }
 
 /** Keeps the token of a login or registration. Implements FR-11. */
 export function saveSession(
   token: string,
   expiresInSeconds: number,
+  email: string,
   now = Date.now(),
-  email?: string,
-): void {
-  const session: StoredSession = {
-    token,
-    expiresAt: now + expiresInSeconds * 1000,
-    email,
-  }
-  try {
-    localStorage.setItem(KEY, JSON.stringify(session))
-  } catch {
-    // Storage blocked: the traveler logs in again on the next page load.
-  }
+): Session | null {
+  const userId = userIdFromToken(token)
+  if (!userId) return null
+  const session: Session = { token, userId, email, expiresAt: now + expiresInSeconds * 1000 }
+  write(JSON.stringify(session))
+  return currentSession(now)
 }
 
-function readSession(now: number): StoredSession | null {
-  try {
-    const session = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<StoredSession> | null
-    if (typeof session?.token === 'string' && typeof session.expiresAt === 'number') {
-      return now < session.expiresAt ? (session as StoredSession) : null
-    }
-  } catch {
-    // A damaged entry or blocked storage counts as no session.
-  }
-  return null
-}
-
-/** The stored token while it is valid, otherwise null. */
-export function getAccessToken(now = Date.now()): string | null {
-  return readSession(now)?.token ?? null
-}
-
-/** The e-mail address of the current login, or null. */
-export function getSessionEmail(now = Date.now()): string | null {
-  const email = readSession(now)?.email
-  return typeof email === 'string' ? email : null
-}
-
-/** Removes the token from the browser. Implements FR-13. */
+/** Logs out: the browser keeps no token. Implements FR-13. */
 export function clearSession(): void {
-  try {
-    localStorage.removeItem(KEY)
-  } catch {
-    // Nothing stored.
+  write(null)
+}
+
+/**
+ * Ends `session` if it is still the current one. A late answer to a request sent by an older
+ * login (a 401, a deletion) must never end a newer login.
+ */
+export function endSessionOf(session: Session): void {
+  if (parse(readRaw())?.token === session.token) clearSession()
+}
+
+/** Removes a stored session that has expired or cannot be read, so no old token stays behind. */
+function removeExpired(now = Date.now()): void {
+  const raw = readRaw()
+  if (raw !== null && currentSession(now) === null) write(null)
+}
+
+/**
+ * Calls `listener` when the session changes: a login or log out in this tab or another one, or
+ * the expiry of the token. Returns the function that stops listening.
+ */
+export function subscribe(listener: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const watchExpiry = () => {
+    clearTimeout(timer)
+    const session = currentSession()
+    if (session) timer = setTimeout(removeExpired, Math.max(0, session.expiresAt - Date.now()))
   }
+  const onChange = () => {
+    listener()
+    watchExpiry()
+  }
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === KEY || event.key === null) onChange()
+  }
+
+  listeners.add(onChange)
+  window.addEventListener('storage', onStorage)
+  removeExpired()
+  watchExpiry()
+  return () => {
+    listeners.delete(onChange)
+    window.removeEventListener('storage', onStorage)
+    clearTimeout(timer)
+  }
+}
+
+/** The current session, re-rendering the component whenever it changes. */
+export function useSession(): Session | null {
+  return useSyncExternalStore(subscribe, () => currentSession())
 }

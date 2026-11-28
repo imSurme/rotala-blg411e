@@ -462,6 +462,22 @@ p {
   text-underline-offset: 3px;
 }
 
+.inline-link {
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.tab:disabled {
+  cursor: progress;
+}
+
 .auth-card {
   display: grid;
   gap: 20px;

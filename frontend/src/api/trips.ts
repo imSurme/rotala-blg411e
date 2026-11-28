@@ -34,13 +34,13 @@ function requestBody(request: TripRequest): Record<string, unknown> {
  * to each invalid field (422), the API's own message for other refusals, and a plain message when
  * the API cannot be reached or gives no readable answer. Implements FR-18 and FR-20.
  *
- * `getToken` returns the access token of the logged-in traveler, or null (FR-14).
+ * `token` is the access token of the session that sends the request, or null (FR-14).
  */
 export async function submitTripRequest(
   request: TripRequest,
-  getToken: () => string | null,
+  token: string | null,
 ): Promise<SubmitResult> {
-  const response = await postJson(ROUTES_URL, requestBody(request), getToken())
+  const response = await postJson(ROUTES_URL, requestBody(request), token)
   if (!response) return { ok: false, fieldErrors: {}, message: CONNECTION_FAILED }
 
   if (response.ok) return { ok: true }

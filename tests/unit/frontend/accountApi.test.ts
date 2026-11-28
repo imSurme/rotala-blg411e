@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { deleteAccount } from '@/api/account'
-import { CONNECTION_FAILED } from '@/api/http'
+import { CONNECTION_FAILED, SOMETHING_WENT_WRONG } from '@/api/http'
 
 function stubFetch(response: Response | Error) {
   const fetchMock = vi.fn<typeof fetch>()
@@ -74,6 +74,16 @@ describe('deleteAccount', () => {
       ok: false,
       fieldErrors: {},
       message: CONNECTION_FAILED,
+    })
+  })
+
+  it('treats only 204 as a deletion', async () => {
+    stubFetch(json(200, {}))
+
+    expect(await deleteAccount('x', 'the-token')).toEqual({
+      ok: false,
+      fieldErrors: {},
+      message: SOMETHING_WENT_WRONG,
     })
   })
 })
