@@ -67,19 +67,19 @@ This document condenses RequirementsSpec v1.0 and adds §4 and §5: §2 states f
 | FR-27 | T-04, T-09 | D-02 | Generated routes **shall** be stored immediately as drafts and shown. | Must | `@SC-01` |
 | FR-28 | T-04, T-11 | D-03 | LLM calls **shall** log purpose, provider, model, tokens, duration and outcome — never prompt or answer. | Must | Unit test |
 | FR-29 | T-04 | D-02 | Travelers **should** get at most 5 generations and 20 text edits per Istanbul day (configurable, BR-11) and be told when the limit resets. | Should | `@SC-05` |
-| FR-30 | T-05 | D-04 | Days **shall** start at day window (BR-11) from accommodation; visits follow legs, may wait and last visit duration. | Must | Unit test |
+| FR-30 | T-05 | D-04 | Days **shall** start at day window (BR-11) from accommodation; visits follow legs, may wait and last their visit time. | Must | Unit test |
 | FR-31 | T-05 | D-04 | Walk/drive times **shall** come from routing service, cached per pair, direction and mode; estimates re-fetched, accommodation legs uncached. | Must | Integration test |
 | FR-32 | T-05 | D-04 | On routing failure or unroutable pair, Rotala **shall** use marked straight-line estimates (BR-11). | Must | `@SC-01` |
 | FR-33 | T-05 | D-04 | Legs **shall** walk when at most 20 min (or traveler's lower limit, FR-45), else drive; legs cost 0 (BR-05). | Must | Unit test |
-| FR-34 | T-05 | D-04 | Visits **shall** be open, closed or unknown (BR-02): open fits one interval by last entry; unknown never means closed. | Must | `@SC-01` |
+| FR-34 | T-05 | D-04 | Visits **shall** be open, closed or unknown (BR-02): open fits one date-valid interval by last entry; unknown never means closed. | Must | `@SC-01` |
 | FR-35 | T-05 | D-04 | Total cost **shall** sum visitor fees (BR-01), meals and transport (BR-11) vs. budget; unknown fees form lower bound (BR-05). | Must | `@SC-01`, `@SC-05` |
 | FR-36 | T-05 | D-04 | Days **shall** check pace load (visit and travel minutes, BR-11) and day window; meals and waiting excluded. | Must | `@SC-01` |
-| FR-37 | T-05 | D-04 | Days **shall** place lunch and dinner in windows at tier estimate (BR-11); revalidation replaces them and warns on late meals. | Must | `@SC-01` |
+| FR-37 | T-05 | D-04 | Days **shall** place lunch and dinner in windows at level estimate (BR-11); revalidation replaces them and warns on late meals. | Must | `@SC-01` |
 | FR-38 | T-05 | D-04 | For generated or text-edited routes, Rotala **shall** reorder daily visits to cut travel without increasing it or closing visits. | Must | `@SC-01` |
 | FR-39 | T-05 | D-04 | Failed FR-34–FR-36 checks on generated or text-edited routes **shall** repair via reorder, replace, remove (non-required) or at most two LLM fixes (BR-12). | Must | `@SC-01`, `@SC-05` |
-| FR-40 | T-05 | D-04 | Unrepairable violations **shall** keep best route (most required, fewest violations, shortest travel), warned at stop, day or route. | Must | `@SC-05` |
-| FR-41 | T-05 | D-04 | Unschedulable required places (closed all days or inactive) **shall** stay required, off timeline, warned with reason. | Must | `@SC-01` |
-| FR-42 | T-05 | D-04 | Warnings **shall** flag uncertain hours or fees (Q-53), prayer times, estimates, closures, overruns, late meals, unavailable stops and missing explanations. | Must | `@SC-01` |
+| FR-40 | T-05 | D-04 | Unrepairable violations **shall** keep best route (most required, then fewest violations, then shortest travel), warned at stop, day or route. | Must | `@SC-05` |
+| FR-41 | T-05 | D-04 | Unschedulable required places (closed all days or inactive) **shall** stay required, off timeline, warned by name with reason. | Must | `@SC-01` |
+| FR-42 | T-05 | D-04 | Warnings **shall** flag uncertain hours or fees (Q-53), prayer times, estimates, closures, overruns, late meals, unavailable places and missing explanations. | Must | `@SC-01` |
 | FR-43 | T-05, T-06, T-07 | D-02, D-04 | After edits, timeline, totals and warnings **shall** recompute before display; staying visits keep planned cost (BR-01). | Must | `@SC-03` |
 | FR-44 | T-06 | D-05 | Rotala **shall** let travelers type edit requests for open routes (draft or saved). | Must | `@SC-02` |
 | FR-45 | T-06 | D-03 | Edit requests **shall** parse into: budget, category weight (more, less, none), leg walk limit, 1–7 days, or adding and removing places (BR-13). | Must | `@SC-02` |
@@ -107,7 +107,7 @@ This document condenses RequirementsSpec v1.0 and adds §4 and §5: §2 states f
 
 **Business rules.**
 
-- **BR-01 Fee lookup.** Uses visitor-type fee, else standard, else category default unless `unknown` (Q-59; never free). EUR converts via one rate (0.01 TL); edits keep planned costs.
+- **BR-01 Fee lookup.** Uses visitor-type fee, else standard, else category default unless status `unknown` (Q-59); otherwise unknown, never free. EUR converts via one rate (0.01 TL); edits keep planned costs.
 - **BR-02 Opening hours.** Only date-valid intervals count (none: unknown; none that weekday: closed); visits fit one interval by last entry; past-midnight belongs to start day.
 - **BR-03 Defaults.** Category defaults are never more optimistic than real places; default or unknown hours and fees warn (FR-42, Q-53).
 - **BR-04 Route shape.** 1–7 days; 1–13 visits and 2 meals a day; each place once; meals have no location (next leg starts from prior visit).
@@ -125,12 +125,12 @@ This document condenses RequirementsSpec v1.0 and adds §4 and §5: §2 states f
 
 | Requirement ID | Quality | Non-functional requirement | Scope | Verification |
 |---|---|---|---|---|
-| NFR-01 | Perf. | 3-day generation **shall** take at most 30 s (18/20 samples). | FR-22–FR-43 | Load test |
-| NFR-02 | Perf. | Text edit **should** take at most 30 s (18/20 samples). | FR-44–FR-49 | Load test |
-| NFR-03 | Perf. | Other API requests and manual edits **shall** take at most 2 s (p95). | API | Load test |
-| NFR-04 | Reliab. | External failures **shall** degrade with notice, never crash. | FR-26, FR-32 | Fault inj. |
-| NFR-05 | Reliab. | Route updates **shall** be atomic. | FR-27, FR-47, FR-50–FR-63 | Integ. test |
-| NFR-06 | Avail. | One release **shall** run cloud and local with health checks. | System | Rehearsal |
+| NFR-01 | Performance | 3-day generation **shall** take at most 30 s (18/20 samples). | FR-22–FR-43 | Load test |
+| NFR-02 | Performance | Text edit **should** take at most 30 s (18/20 samples). | FR-44–FR-49 | Load test |
+| NFR-03 | Performance | Other API requests and manual edits **shall** take at most 2 s (p95). | API | Load test |
+| NFR-04 | Reliability | External failures **shall** degrade with notice, never crash. | FR-26, FR-32 | Fault injection |
+| NFR-05 | Reliability | Route updates **shall** be atomic. | FR-27, FR-47, FR-50–FR-63 | Integration test |
+| NFR-06 | Availability | One release **shall** run cloud and local with health checks. | System | Rehearsal |
 | NFR-07 | Security | Passwords **shall** be stored as Argon2id hashes only, never logged or returned. | FR-08, FR-17 | Unit test |
 | NFR-08 | Security | Passwords **shall** be 8–128 characters, no composition rules. | FR-08, FR-10 | API test |
 | NFR-09 | Security | Top 3,000 common passwords **shall** be rejected (case-insensitive). | FR-08, FR-10 | API test |
@@ -138,27 +138,27 @@ This document condenses RequirementsSpec v1.0 and adds §4 and §5: §2 states f
 | NFR-11 | Security | 10 failures per account and IP in 15 min **should** block 15 min. | FR-11, FR-17 | API test |
 | NFR-12 | Security | Inputs **shall** be validated (BR-09), unknown fields rejected, external text escaped. | System | API, E2E |
 | NFR-13 | Security | Secrets **shall never** be committed; CI scans each PR. | Repo | gitleaks |
-| NFR-14 | Security | Traveler and place text **shall** pass to LLMs as data only. | FR-24–FR-26, FR-45 | Inj. tests |
+| NFR-14 | Security | Traveler and place text **shall** pass to LLMs as data only. | FR-24–FR-26, FR-45 | Injection tests |
 | NFR-15 | Privacy | E-mail, identity and accommodation **shall never** reach LLMs or logs. | System | Tests, logs |
 | NFR-16 | Privacy | Registration **should** show KVKK Art. 10 notice. | FR-08 | E2E |
 | NFR-17 | Usability | 5 non-team users **shall** finish main flow unaided. | UT-02 | User test |
 | NFR-18 | Usability | Messages **shall** be plain language, no codes or traces. | UI | Checklist |
 | NFR-19 | Usability | Screens **shall** avoid horizontal scroll (360–1920 px). | UI | Playwright |
-| NFR-20 | Access. | UI **should** meet WCAG 2.2 AA 1.4.3, 2.5.8, 2.1.1. | UI | axe |
-| NFR-21 | Compat. | UI **shall** work in current desktop and mobile browsers. | UI | Playwright |
-| NFR-22 | Maint. | Backend coverage **shall** stay at least 80%; merges need green CI. | Backend | CI gate |
-| NFR-23 | Maint. | Every endpoint **shall** appear in OpenAPI. | API | Contract |
-| NFR-24 | Maint. | Code **shall** cite requirement IDs; changes via CR only. | Code, tests | Review |
-| NFR-25 | Portab. | System **shall** run via Docker Compose and Render with Neon. | System | Deploy |
-| NFR-26 | Cost | Services **shall** stay on free tiers; LLM usage tracked. | System | Sprint rev. |
+| NFR-20 | Accessibility | UI **should** meet WCAG 2.2 AA 1.4.3, 2.5.8, 2.1.1. | UI | axe |
+| NFR-21 | Compatibility | UI **shall** work in current desktop and mobile browsers. | UI | Playwright |
+| NFR-22 | Maintainability | Backend coverage **shall** stay at least 80%; merges need green CI. | Backend | CI gate |
+| NFR-23 | Maintainability | Every endpoint **shall** appear in OpenAPI. | API | Contract |
+| NFR-24 | Maintainability | Code **shall** cite requirement IDs; changes via CR only. | Code, tests | Review |
+| NFR-25 | Portability | System **shall** run via Docker Compose and Render with Neon. | System | Deploy |
+| NFR-26 | Cost | Services **shall** stay on free tiers; LLM usage tracked. | System | Sprint review |
 | NFR-27 | Data | Places, hours and fees **shall** come from database, never LLM. | FR-24–FR-43 | Tests |
 | NFR-28 | Accuracy | Amounts **shall** be exact decimal TL; times Istanbul time. | FR-30, FR-35 | Unit tests |
 | NFR-29 | Legal | Map **shall** credit OSM and follow tile policy. | FR-56, FR-57 | E2E |
 | NFR-30 | Legal | Google Places data **shall not** be stored or shown. | FR-07 | Test |
-| NFR-31 | Localiz. | UI **shall** use English, TL and 24-hour times. | UI | E2E |
-| NFR-32 | Operab. | Backend **should** log requests without personal data. | Backend | Log check |
+| NFR-31 | Localization | UI **shall** use English, TL and 24-hour times. | UI | E2E |
+| NFR-32 | Operability | Backend **should** log requests without personal data. | Backend | Log check |
 
-**Notes.** NFR-01–NFR-03 measured post-warm-up (EI-08). *Interfaces:* **EI-01–EI-07** = §3.1 UT-05–UT-09; **EI-08** = Render and Neon. *Constraints:* **C-01** Charter stack; **C-02** LLM only selects, orders, explains and parses; **C-03** free tiers; **C-04** Istanbul web app; **C-05** PR reviews, `v1.0.0` 25 Dec; **C-06** ODbL, CC0, no Google storage. *Assumptions:* **A-01** online browser; **A-02** single traveler per route; **A-03** free tiers hold; **A-04** top-100 rechecked pre-demo; **A-05** closures deactivated; **A-06** manual EUR rate; **A-07** KVKK-minded prototype.
+**Notes.** NFR-01–NFR-03 measured post-warm-up (EI-08). *Interfaces:* **EI-01–EI-07** = §3.1 UT-05–UT-09; **EI-08** = Render and Neon. *Constraints:* **C-01** Charter stack; **C-02** LLM only selects, orders, explains and parses; **C-03** free tiers; **C-04** Istanbul web app; **C-05** PR reviews, `v1.0.0` 25 Dec; **C-06** ODbL, CC0, no Google content. *Assumptions:* **A-01** online browser; **A-02** single traveler per route; **A-03** free tiers hold; **A-04** top-100 rechecked pre-demo; **A-05** closures deactivated; **A-06** manual EUR rate; **A-07** KVKK-minded prototype.
 
 ---
 
@@ -361,7 +361,7 @@ Each use case gives the main flow and key alternatives not covered by an FR; ful
 
 - **Goal:** Check and repair routes · **Actors:** Included by UC-03, UC-05, UC-06; UT-06, UT-05 · **Tasks:** T-05 · **FRs:** FR-30–FR-43 · **Pre:** Ordered route and constraints.
 - **Main:** 1. System gets cached or ORS leg times and walk/drive mode (FR-31, FR-33). 2. System places meals and builds timeline (FR-30, FR-37). 3. System checks hours, cost, load and window (FR-34–FR-36). 4. System reorders and repairs generated or text-edited routes within BR-12 time and records warnings (FR-38–FR-42).
-- **Alt / Err:** **A1 (1):** Routing down marks straight-line estimates (FR-32). **A2 (4):** Manual edit or unrepairable keeps order or best route with warnings (FR-40, FR-53). **E1 (1–3):** Database error leaves route unchanged (NFR-05). **Post:** Times, meals, totals and warnings agree.
+- **Alt / Err:** **A1 (1):** Routing down marks straight-line estimates (FR-32). **A2 (4):** Manual edit or unrepairable keeps order or best route with warnings (FR-40, FR-41, FR-53). **E1 (1–3):** Database error leaves route unchanged (NFR-05). **Post:** Times, meals, totals and warnings agree.
 
 #### 3.4.10 UC-09 — Collect and load place data
 
