@@ -19,7 +19,7 @@
 
 | Version | Date | Author(s) | Section(s) affected | Change type | Description of change |
 |---|---|---|---|---|---|
-| 1.0 | 2026-11-29 | Group enAI | §1–§3 | Updated | Condensed RequirementsSpec v1.0 (rationale and full verification stay there); CR-01 (#61); Q-29, Q-48, Q-52, Q-53, Q-59–Q-66; optional T-12–T-14 omitted |
+| 1.0 | 2026-11-29 | Group enAI | §1–§3 | Updated | Condensed RequirementsSpec v1.0 (rationale and full verification stay there); CR-01 (#61); Q-29, Q-48, Q-52, Q-53, Q-59–Q-64, Q-66; optional T-12–T-14 omitted |
 | 1.0 | 2026-11-29 | Group enAI | §4, §5 | Added | User Interface Model and Flow Diagrams |
 
 ---
@@ -253,7 +253,7 @@ Primary LLM rate-limits Elena; Rotala falls back and returns her route seconds l
 | US-22 | SC-01 | WBS-8.2 | As a traveler, I want each day's stops numbered on a map with my hotel, so I picture the walk. |
 | US-23 | SC-04, SC-07 | WBS-9.1 | As a traveler, I want routes saved to my account, so I open them on any device. |
 | US-24 | SC-04 | WBS-9.2 | As a traveler, I want one list to open, rename or delete trips, so plans stay organised. |
-| – | – | WBS-4.1, WBS-10.1–WBS-10.5, WBS-11.1–WBS-11.3 | No user story: internal schema, testing, CI/CD, deployment, release and docs (optional WBS-12.1–WBS-14.1 omitted). |
+| – | – | WBS-4.1, WBS-10.1–WBS-10.5, WBS-11.1–WBS-11.3 | No user story: route format, testing, CI/CD, deployment, release, project management and docs (optional WBS-12.1–WBS-14.1 omitted). |
 
 ### 3.3 Use Case Diagrams
 
@@ -325,13 +325,13 @@ Each use case gives the main flow and key alternatives not covered by an FR; ful
 
 - **Goal:** Manage user sessions · **Actors:** UT-01, UT-02, UT-03 · **Tasks:** T-02 · **FRs:** FR-11–FR-14, FR-17 · **Pre:** Active account.
 - **Main:** 1. Guest submits credentials. 2. System verifies them, logs login time, issues 60-min token and opens target page or "My routes". 3. User logs out. 4. System clears browser token and opens login.
-- **Alt / Err:** **A1 (2):** Wrong credentials return generic error to step 1; 10 failures lock 15 min (NFR-11). **A2 (after 2):** Expired token re-login returns to page. **A3 (3; Should):** Password-confirmed deletion removes routes and tokens (BR-08). **E1 (2):** Unavailable. **Post:** Own routes reachable; errors issue no token.
+- **Alt / Err:** **A1 (2):** Wrong credentials return generic error to step 1; 10 failures lock 15 min (Should, NFR-11). **A2 (after 2):** Expired token re-login returns to page. **A3 (3; Should):** Password-confirmed deletion removes routes and tokens (BR-08). **E1 (2):** Service unavailable prompts retry. **Post:** Own routes reachable; errors issue no token.
 
 #### 3.4.4 UC-03 — Plan a trip route
 
-- **Goal:** Generate feasible explained route · **Actors:** UT-02; UT-05, UT-06 (via UC-08) · **Tasks:** T-03–T-05 · **FRs:** FR-18–FR-43, FR-64 · **Pre:** Logged in; active places exist.
+- **Goal:** Generate feasible explained route · **Actors:** UT-02; UT-05, UT-06 (via UC-08) · **Tasks:** T-03, T-04; T-05 (via UC-08) · **FRs:** FR-18–FR-29, FR-64; FR-30–FR-43 (via UC-08) · **Pre:** Logged in; active places exist.
 - **Main:** 1. Traveler submits "New trip". 2. System validates input, shows progress, blocks duplicate submit and picks candidates. 3. System requests LLM ordering and explanations (no PII) and checks format. 4. System validates and repairs (UC-08), saves draft, purges 7-day drafts and opens UC-04.
-- **Alt / Err:** **A1 (2):** Invalid input (values kept) or too few places returns to step 1 (FR-19, FR-20, FR-22). **A2 (3):** LLM failure retries, falls back or orders unexplained (FR-25, FR-26). **A3 (2):** Daily limit states reset time. **E1 (2–4):** Plain error, no draft (NFR-05). **E2 (2):** Expired token runs UC-02 A2. **Post:** Candidate-only draft saved; LLM calls logged (FR-28).
+- **Alt / Err:** **A1 (2):** Invalid input (values kept) or fewer matches than days returns to step 1; under 30 matches uses all (FR-19, FR-20, FR-22). **A2 (3):** LLM failure retries, falls back or orders unexplained (FR-25, FR-26). **A3 (2; Should):** Daily limit states reset time. **E1 (2–4):** Plain error, no draft (NFR-05). **E2 (2):** Expired token runs UC-02 A2. **Post:** Candidate-only draft saved; LLM calls logged (FR-28).
 
 #### 3.4.5 UC-04 — View route and map
 
@@ -385,7 +385,7 @@ Each use case gives the main flow and key alternatives not covered by an FR; ful
 
 ## 4. User Interface Model
 
-Mobile-first responsive web app (clean light theme; actors: UT-01 guest, UT-02 traveler; admin operations are API-only, FR-65, FR-66). Eight mobile screens (US-07, US-18) plus desktop UI-03; UI-01, UI-02 and UI-08 are built screenshots, others are mock-ups.
+Mobile-first responsive web app (clean light theme; actors: UT-01 guest, UT-02 traveler, UT-03 admin on account and traveler pages; admin operations are API-only, FR-65, FR-66). Eight mobile screens (US-07, US-18) plus desktop UI-03; UI-01, UI-02 and UI-08 are built screenshots, others are mock-ups.
 
 | ID | Screen | Stories | WBS (D-05) | FRs and UCs |
 |---|---|---|---|---|
@@ -460,7 +460,7 @@ Mobile-first responsive web app (clean light theme; actors: UT-01 guest, UT-02 t
 
 - **Purpose and layout:** "Save route" sheet and saved and drafts list for traveler (UT-02).
 - **Components and actions:** Title input; per route: start date, days, updated time, "Open", "Rename", "Delete"; 7-day draft note.
-- **Navigation and flow:** "Save" from UI-03 or header "My routes" → save, rename, delete or tap "Open" → UI-03.
+- **Navigation and flow:** "Save" from UI-03 or "My routes" → save, rename, delete or tap "Open" → UI-03.
 - **States:** Delete confirmation; empty state links to trip form; stale-version reload (FR-63).
 
 ### 4.8 UI-08 — Account
@@ -548,4 +548,4 @@ Balances **2.0** with Level 1 (UT-02, UT-05, 4.0 and D1–D3, D5): **2.1** valid
 
 ![DFD Level 2 of 4.0 Validate and repair route](images/dfd/level-2-validate-route.png)
 
-Balances **4.0** with Level 1 (inputs from 2.0/3.0, D1 *hours, fees & visit times*, D4, UT-06, UT-05; outputs *checked route* and D5 *LLM call record*): **4.1** reuses D4 *cached travel times*, queries UT-06 (*travel time request* / *travel times*) for missing pairs, stores *new travel times* and passes *itinerary with leg times* to **4.2**, which computes *timed route*. **4.3** checks hours, fees and load (FR-33–FR-37), returning *checked route* on manual edits or passing *violations* and *candidates* to **4.4**, which sends UT-05 a *correction prompt*, logs to D5 and loops *repaired itinerary* to 4.1 (FR-38–FR-41).
+Balances **4.0** with Level 1 (inputs from 2.0, 3.0, D1 *hours, fees & visit times*, D4, UT-06, UT-05; outputs to 2.0, 3.0, D4, D5, UT-05, UT-06): **4.1** reuses D4 *cached travel times*, queries UT-06 (*travel time request* / *walking and driving times*) for missing pairs, stores *new travel times* and passes *itinerary with leg times* to **4.2**, which computes *timed route*. **4.3** checks hours, fees and load (FR-33–FR-37), returning *checked route* on manual edits or passing *violations* and *candidates* to **4.4**, which calls UT-05 (*correction prompt* / *corrected itinerary*), logs to D5 and loops *repaired itinerary* to 4.1 (FR-38–FR-41).
