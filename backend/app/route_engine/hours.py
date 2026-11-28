@@ -99,6 +99,36 @@ def classify_visit(place: PlaceHours, day: date, arrive: int, leave: int) -> Hou
     return "closed"
 
 
+def earliest_open_start(place: PlaceHours, day: date, arrive: int, minutes: int) -> int:
+    """The earliest start, not before `arrive`, at which the visit is open. Implements FR-30.
+
+    Waiting is allowed (FR-30): a visit that arrives before the place opens starts at the opening
+    of the first interval that can hold it. If no start works (closed that day, after the last
+    entry, too long) or the hours are unknown, `arrive` is returned and the hours check warns.
+    """
+    if classify_visit(place, day, arrive, arrive + minutes) != "closed":
+        return arrive
+    previous = day - timedelta(days=1)
+    starts = sorted(
+        {
+            row.opens_minute
+            for row in place.intervals
+            if row.weekday == day.weekday() and row.valid_on(day)
+        }
+        | {
+            row.opens_minute - MINUTES_PER_DAY
+            for row in place.intervals
+            if row.weekday == previous.weekday()
+            and row.closes_minute > MINUTES_PER_DAY
+            and row.valid_on(previous)
+        }
+    )
+    for start in starts:
+        if start > arrive and classify_visit(place, day, start, start + minutes) == "open":
+            return start
+    return arrive
+
+
 def visit_hours_warnings(
     place: PlaceHours, day: date, arrive: int, leave: int, day_number: int, position: int
 ) -> list[RouteWarning]:
