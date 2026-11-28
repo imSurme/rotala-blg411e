@@ -1,0 +1,373 @@
+"""Repairing a generated or text-edited route (WBS-5.3c, issue #52).
+
+Implements FR-39 and FR-40 (BR-04, BR-12, R-04) for UC-08 step 4. Manual edits are never
+repaired (FR-53); the caller does not call this module for them.
+
+- **Order of goals (FR-40):** a route is better when it schedules more required places, then has
+  fewer violations (`Validation.violations`), then a shorter total travel time. A list of visits
+  that gives no route at all (`DAY_DOES_NOT_FIT`) is worse than any route with the same required
+  places. The best route found is kept, with its warnings.
+- **Repair steps (FR-39),** tried in this order, only where they can help the violation:
+  1. move a visit: a closed visit to any position of any day; a visit of an overloaded or too
+     long day to another day, where it adds the least travel;
+  2. replace a visit that is not required with an unused candidate: any candidate for a closed
+     visit; the first five cheaper ones for a paid visit when over budget, the first five shorter
+     ones on a long day (candidates are best first);
+  3. remove a visit that is not required (a paid one when over budget).
+  A step is taken when it gives fewer violations; of the steps of the first kind that does, the
+  best by FR-40 is taken, and the days are reordered again (FR-38). A budget, load or day-window
+  violation that no single step removes is made smaller step by step, and those steps are kept
+  only if the violation is gone at the end, so a budget that no fee can meet does not cost the
+  traveler visits. Replacing, also step by step, comes before removing: move, replace, replace
+  step by step, remove, then replace or remove step by step. Every step removes a violation, so
+  the search ends after at most as many steps as there are violations (and LLM answers).
+- **BR-04:** a day keeps at least one visit and gets at most 13; a place appears once.
+- **LLM corrections (BR-12):** when violations remain, `correct` may be asked, at most twice, for
+  new visits per day; an answer with an unknown or repeated place, or the wrong number of days or
+  visits, is ignored. A usable answer is reordered and repaired like the route, and kept only if
+  it is better by FR-40. Building the prompt and calling the LLM is the caller's job (WBS-4.4).
+- **Time (BR-12, R-04):** after `deadline` (a `clock()` value; by default 25 s after the start)
+  no further route is tried and the LLM is not asked; the best route so far is returned. A route
+  of 3 to 7 days of 6 visits is repaired in 1 to 2 s on a laptop (28 Nov). A day is built once
+  per repair (`DayCache`), however many tried routes share it.
+
+Required places that cannot be scheduled at all (FR-41) are reported in WBS-5.3d, once the route
+format has a place reference in warnings (Q-37).
+"""
+
+import time
+from collections.abc import Callable, Iterator, Sequence
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Literal
+
+from app.route_engine.costs import lookup_fee
+from app.route_engine.load import day_load_minutes
+from app.route_engine.reorder import day_travel_minutes, reorder_route
+from app.route_engine.timeline import DayCache
+from app.route_engine.validate import VIOLATIONS, PlaceData, TripRules, Validation, validate_route
+from app.route_engine.warning_codes import (
+    BUDGET_EXCEEDED,
+    DAY_OVERLOADED,
+    DAY_WINDOW_EXCEEDED,
+    PLACE_CLOSED,
+)
+from app.schemas.route import RouteWarning
+
+MAX_LLM_CORRECTIONS = 2  # BR-12
+DEADLINE_SECONDS = 25.0  # BR-12: then Rotala keeps its own ordering
+MAX_VISITS_PER_DAY = 13  # BR-04
+# Candidates tried per visit for a budget or day violation, best first (FR-22's order), so that a
+# full 7-day route stays within BR-12's time; a closed visit may get any candidate.
+REPLACEMENTS_PER_VISIT = 5
+
+Days = list[list[int]]
+# (visits per day, warnings) -> new visits per day, or None when the LLM gives no answer.
+Correct = Callable[[Days, list[RouteWarning]], Sequence[Sequence[int]] | None]
+Kind = Literal["move", "replace", "remove"]
+
+
+@dataclass(frozen=True)
+class Repair:
+    visits_by_day: Days
+    validation: Validation
+    llm_calls: int
+
+
+@dataclass(frozen=True)
+class _State:
+    visits: Days
+    validation: Validation
+    key: tuple[int, bool, int, int]  # FR-40: -required, no route, violations, travel
+
+
+def repair_route(
+    visits_by_day: Sequence[Sequence[int]],
+    data: PlaceData,
+    rules: TripRules,
+    *,
+    required: set[int],
+    candidates: Sequence[int],
+    correct: Correct | None = None,
+    deadline: float | None = None,
+    clock: Callable[[], float] = time.monotonic,
+) -> Repair:
+    """Reorder and repair a route; keep the best one found. Implements FR-38 to FR-40 (BR-12).
+
+    `required` are the traveler's required places; `candidates` are the places that may replace a
+    visit, best first (FR-22). `data` must cover the visits and the candidates. Without a
+    `deadline`, the repair stops `DEADLINE_SECONDS` after it starts (BR-12), so it never runs
+    unbounded; the caller passes the deadline of the whole generation or edit.
+    """
+    if deadline is None:
+        deadline = clock() + DEADLINE_SECONDS
+    search = _Search(data, rules, required, candidates, deadline, clock)
+    best = search.repair(search.evaluate(visits_by_day))
+    calls = 0
+    allowed = {p for day in visits_by_day for p in day} | set(candidates)
+    while (
+        correct is not None
+        and calls < MAX_LLM_CORRECTIONS
+        and best.validation.violations > 0
+        and search.time_left()
+    ):
+        answer = correct([day[:] for day in best.visits], list(best.validation.warnings))
+        calls += 1
+        if _usable(answer, len(visits_by_day), allowed):
+            found = search.repair(search.evaluate(answer))  # type: ignore[arg-type]
+            if found.key < best.key:
+                best = found
+    return Repair(best.visits, best.validation, calls)
+
+
+def _usable(answer: Sequence[Sequence[int]] | None, days: int, allowed: set[int]) -> bool:
+    if answer is None or len(answer) != days:
+        return False
+    places = [p for day in answer for p in day]
+    return (
+        all(1 <= len(day) <= MAX_VISITS_PER_DAY for day in answer)
+        and len(places) == len(set(places))
+        and set(places) <= allowed
+    )
+
+
+class _Search:
+    def __init__(
+        self,
+        data: PlaceData,
+        rules: TripRules,
+        required: set[int],
+        candidates: Sequence[int],
+        deadline: float,
+        clock: Callable[[], float],
+    ) -> None:
+        self.data = data
+        self.rules = rules
+        self.required = required
+        self.candidates = list(dict.fromkeys(candidates))
+        self.fee = {
+            c: lookup_fee(data.fees[c], rules.visitor_type, rules.eur_try_rate).amount_try
+            for c in self.candidates
+        }
+        self.deadline = deadline
+        self.clock = clock
+        self.cache: DayCache = {}
+
+    def time_left(self) -> bool:
+        return self.clock() < self.deadline
+
+    # --- evaluating a route -------------------------------------------------------------------
+
+    def state(self, visits: Sequence[Sequence[int]]) -> _State:
+        days = [list(day) for day in visits]
+        validation = validate_route(days, self.data, self.rules, cache=self.cache)
+        if validation.route is not None:
+            travel = validation.route.total_travel_minutes
+        else:
+            travel = sum(day_travel_minutes(day, self.data.travel, self.rules) for day in days)
+        scheduled = sum(p in self.required for day in days for p in day)
+        key = (-scheduled, validation.route is None, validation.violations, travel)
+        return _State(days, validation, key)
+
+    def evaluate(self, visits: Sequence[Sequence[int]]) -> _State:
+        """The state of the visits after reordering each day (FR-38), unless that is worse."""
+        plain = self.state(visits)
+        reordered = self.state(
+            reorder_route(
+                plain.visits,
+                self.data,
+                self.rules,
+                deadline=self.deadline,
+                clock=self.clock,
+                cache=self.cache,
+            )
+        )
+        return reordered if reordered.key <= plain.key else plain
+
+    # --- the repair loop ----------------------------------------------------------------------
+
+    def repair(self, start: _State) -> _State:
+        state = best = start
+        while state.validation.violations > 0 and self.time_left():
+            found = (
+                self._step(state, "move")
+                or self._step(state, "replace")
+                or self._shrink(state, ("replace",))
+                or self._step(state, "remove")
+                or self._shrink(state, ("replace", "remove"))
+            )
+            if found is None:
+                break
+            state = self.evaluate(found.visits)
+            if state.key < best.key:
+                best = state
+        return best
+
+    def _step(self, state: _State, kind: Kind) -> _State | None:
+        """The best single step of one kind that gives fewer violations (FR-40 among them)."""
+        visits = (
+            days
+            for warning in state.validation.warnings
+            if warning.code in VIOLATIONS
+            for days in self._neighbors(state, warning, kind)
+        )
+        better = [n for n in self._states(visits) if n.key[:3] < state.key[:3]]
+        return min(better, key=lambda n: n.key) if better else None
+
+    def _shrink(self, state: _State, kinds: Sequence[Kind]) -> _State | None:
+        """Make one budget, load or day-window violation smaller until it is gone."""
+        for warning in state.validation.warnings:
+            if _size(warning, state, self.rules) is None:
+                continue
+            current = state
+            while self.time_left():
+                size = _size(warning, current, self.rules)
+                if size is None:  # the violation is gone
+                    return current if current.key[:3] < state.key[:3] else None
+                step = self._smaller(current, warning, size, kinds)
+                if step is None:
+                    break
+                current = step
+        return None
+
+    def _smaller(
+        self, state: _State, warning: RouteWarning, size: Decimal, kinds: Sequence[Kind]
+    ) -> _State | None:
+        for kind in kinds:
+            # no other violation may come in: while the violation is there, no more violations
+            # than now; once it is gone, fewer
+            smaller = [
+                (after, n.key, i, n)
+                for i, n in enumerate(self._states(self._neighbors(state, warning, kind)))
+                if n.validation.route is not None
+                and ((after := _size(warning, n, self.rules)) is None or after < size)
+                and (n.key[:3] < state.key[:3] if after is None else n.key[:3] <= state.key[:3])
+            ]
+            if smaller:
+                # gone first, then the smallest violation, then FR-40, then the first found
+                return min(smaller, key=lambda s: (s[0] is not None, s[0] or 0, s[1], s[2]))[3]
+        return None
+
+    def _states(self, visits: Iterator[Days]) -> Iterator[_State]:
+        seen: set[tuple[tuple[int, ...], ...]] = set()
+        for days in visits:
+            if not self.time_left():
+                return
+            frozen = tuple(tuple(day) for day in days)
+            if frozen not in seen:
+                seen.add(frozen)
+                yield self.state(days)
+
+    # --- the steps that can help a violation (FR-39, BR-04) -----------------------------------
+
+    def _neighbors(self, state: _State, warning: RouteWarning, kind: Kind) -> Iterator[Days]:
+        route = state.validation.route
+        if warning.code == PLACE_CLOSED and route is not None and warning.day and warning.position:
+            place = route.days[warning.day - 1].stops[warning.position - 1].place_id
+            if place is None:  # pragma: no cover - a closed stop is always a visit
+                return
+            if kind == "move":
+                yield from self._move_anywhere(state, place)
+            elif kind == "replace":
+                yield from self._replace(state, place, self._unused(state))
+            else:
+                yield from self._remove(state, place)
+        elif warning.code == BUDGET_EXCEEDED and route is not None:
+            cost = {
+                stop.place_id: stop.cost_try
+                for day in route.days
+                for stop in day.stops
+                if stop.place_id is not None and stop.cost_try
+            }
+            paid = sorted(cost, key=lambda p: -cost[p])  # type: ignore[operator]
+            for place in paid:
+                if kind == "replace":
+                    cheaper = [
+                        c
+                        for c in self._unused(state)
+                        if (fee := self.fee[c]) is not None and fee < cost[place]  # type: ignore[operator]
+                    ]
+                    yield from self._replace(state, place, cheaper[:REPLACEMENTS_PER_VISIT])
+                elif kind == "remove":
+                    yield from self._remove(state, place)
+        elif warning.code in VIOLATIONS and warning.day is not None:  # a day too long or too full
+            day = state.visits[warning.day - 1]
+            for place in list(day):
+                if kind == "move":
+                    yield from self._move_to_other_days(state, place)
+                elif kind == "replace":
+                    minutes = self.data.visit_minutes[place]
+                    shorter = [
+                        c for c in self._unused(state) if self.data.visit_minutes[c] < minutes
+                    ]
+                    yield from self._replace(state, place, shorter[:REPLACEMENTS_PER_VISIT])
+                else:
+                    yield from self._remove(state, place)
+
+    def _unused(self, state: _State) -> list[int]:
+        used = {p for day in state.visits for p in day}
+        return [c for c in self.candidates if c not in used]
+
+    def _without(self, state: _State, place: int) -> tuple[int, Days] | None:
+        """The day of the place and the visits without it; None if its day would be empty."""
+        origin = next(i for i, day in enumerate(state.visits) if place in day)
+        days = [list(day) for day in state.visits]
+        days[origin].remove(place)
+        return (origin, days) if days[origin] else None
+
+    def _move_anywhere(self, state: _State, place: int) -> Iterator[Days]:
+        origin = next(i for i, day in enumerate(state.visits) if place in day)
+        days = [list(day) for day in state.visits]
+        days[origin].remove(place)
+        for target, day in enumerate(days):
+            if target != origin and (not days[origin] or len(day) >= MAX_VISITS_PER_DAY):
+                continue
+            for index in range(len(day) + 1):
+                moved = [list(d) for d in days]
+                moved[target].insert(index, place)
+                if moved != state.visits:
+                    yield moved
+
+    def _move_to_other_days(self, state: _State, place: int) -> Iterator[Days]:
+        """To each other day, where the visit adds the least travel (ties: the earliest)."""
+        found = self._without(state, place)
+        if found is None:
+            return
+        origin, days = found
+        for target, day in enumerate(days):
+            if target == origin or len(day) >= MAX_VISITS_PER_DAY:
+                continue
+            options = [[*day[:index], place, *day[index:]] for index in range(len(day) + 1)]
+            best = min(options, key=lambda o: day_travel_minutes(o, self.data.travel, self.rules))
+            yield [best if i == target else d for i, d in enumerate(days)]
+
+    def _replace(self, state: _State, place: int, candidates: list[int]) -> Iterator[Days]:
+        if place in self.required:
+            return
+        for candidate in candidates:
+            yield [[candidate if p == place else p for p in day] for day in state.visits]
+
+    def _remove(self, state: _State, place: int) -> Iterator[Days]:
+        if place in self.required:
+            return
+        found = self._without(state, place)
+        if found is not None:
+            yield found[1]
+
+
+def _size(warning: RouteWarning, state: _State, rules: TripRules) -> Decimal | None:
+    """How far a budget, load or day-window violation is over its limit; None when it is not
+    there (or is of another kind)."""
+    validation = state.validation
+    route = validation.route
+    if route is None or warning.code not in (BUDGET_EXCEEDED, DAY_OVERLOADED, DAY_WINDOW_EXCEEDED):
+        return None
+    present = any(w.code == warning.code and w.day == warning.day for w in validation.warnings)
+    if not present:
+        return None
+    if warning.code == BUDGET_EXCEEDED:
+        return route.total_cost_try - rules.budget_try
+    day = next(d for d in route.days if d.day_number == warning.day)
+    if warning.code == DAY_OVERLOADED:
+        return Decimal(day_load_minutes(day) - rules.load_limit)
+    return Decimal(max(stop.departure_minute for stop in day.stops) - rules.times.day_end)

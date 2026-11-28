@@ -1,0 +1,517 @@
+"""WBS-5.3c: repairing a generated or text-edited route (FR-39, FR-40; no database).
+
+The repair moves visits (within or between days), replaces a visit that is not required with an
+unused candidate, or removes such a visit; it may ask the LLM for a correction, at most twice
+(BR-12). Required places are never replaced or removed. The route kept is the best one found by
+FR-40's order of goals.
+"""
+
+from collections.abc import Sequence
+from datetime import date
+from decimal import Decimal
+from itertools import count
+
+import pytest
+
+from app.route_engine.costs import DayPlanCosts, FeeRow, PlaceFees
+from app.route_engine.distance import TravelEstimate
+from app.route_engine.hours import OpeningInterval, PlaceHours
+from app.route_engine.repair import Repair, repair_route
+from app.route_engine.timeline import TravelTimes
+from app.route_engine.validate import PlaceData, TripRules
+from app.route_engine.warning_codes import (
+    BUDGET_BELOW_ESTIMATES,
+    BUDGET_EXCEEDED,
+    DAY_OVERLOADED,
+    DAY_WINDOW_EXCEEDED,
+    PLACE_CLOSED,
+)
+from app.schemas.route import RouteWarning
+
+SATURDAY = date(2026, 12, 26)  # day 1; day 2 is a Sunday
+PLAN = DayPlanCosts(Decimal("800.00"), Decimal("1200.00"), Decimal("500.00"))  # 2500 per day
+
+OPEN = PlaceHours("osm", "park", tuple(OpeningInterval(d, 0, 1440) for d in range(7)))
+SUNDAY_ONLY = PlaceHours("verified", "museum", (OpeningInterval(6, 0, 1440),))
+MONDAY_ONLY = PlaceHours("verified", "museum", (OpeningInterval(0, 0, 1440),))
+
+
+def leg(minutes: int) -> TravelEstimate:
+    return TravelEstimate(minutes * 60, minutes * 80, "ors")
+
+
+def fee(amount: str) -> PlaceFees:
+    return PlaceFees((FeeRow("standard", Decimal(amount), "TRY"),), None)
+
+
+def data(
+    ids: Sequence[int],
+    *,
+    hours: dict[int, PlaceHours] | None = None,
+    fees: dict[int, PlaceFees] | None = None,
+    minutes: dict[int, int] | None = None,
+    leg_minutes: int = 10,
+) -> PlaceData:
+    legs = {(a, b): leg(0 if a == b else leg_minutes) for a in ids for b in ids}
+    return PlaceData(
+        hours={p: (hours or {}).get(p, OPEN) for p in ids},
+        fees={p: (fees or {}).get(p, fee("0.00")) for p in ids},
+        visit_minutes={p: (minutes or {}).get(p, 60) for p in ids},
+        travel=TravelTimes(walking=legs, driving=legs),
+    )
+
+
+def rules(budget: str = "100000.00", load_limit: int = 420) -> TripRules:
+    return TripRules(
+        start_date=SATURDAY,
+        visitor_type="foreign",
+        budget_try=Decimal(budget),
+        plan=PLAN,
+        eur_try_rate=Decimal("40.00"),
+        load_limit=load_limit,
+    )
+
+
+def codes(result: Repair) -> set[str]:
+    return {w.code for w in result.validation.warnings}
+
+
+def places(result: Repair) -> list[int]:
+    return sorted(p for day in result.visits_by_day for p in day)
+
+
+# --- no violation ------------------------------------------------------------------------------
+
+
+def test_a_route_without_violations_is_only_reordered() -> None:
+    def never(visits: list[list[int]], warnings: list[RouteWarning]) -> None:
+        raise AssertionError("the LLM is asked only when a violation remains")
+
+    result = repair_route(
+        [[1, 2, 3]], data([1, 2, 3, 4]), rules(), required=set(), candidates=[4], correct=never
+    )
+
+    assert result.validation.violations == 0
+    assert places(result) == [1, 2, 3]
+    assert result.llm_calls == 0
+
+
+def test_the_days_are_reordered_to_shorten_travel() -> None:
+    """FR-38 comes first: places at 0, 10 and 1 minutes on a line; 1-3-2 travels 10, 1-2-3 19."""
+    at = {1: 0, 2: 10, 3: 1}
+    legs = {(a, b): leg(abs(x - y)) for a, x in at.items() for b, y in at.items()}
+    d = PlaceData(
+        hours=dict.fromkeys(at, OPEN),
+        fees=dict.fromkeys(at, fee("0.00")),
+        visit_minutes=dict.fromkeys(at, 60),
+        travel=TravelTimes(walking=legs, driving=legs),
+    )
+
+    result = repair_route([[1, 2, 3]], d, rules(), required=set(), candidates=[])
+
+    assert result.validation.route is not None
+    assert result.validation.route.total_travel_minutes == 10
+
+
+# --- FR-34: closed visits ----------------------------------------------------------------------
+
+
+def test_a_visit_closed_on_its_day_moves_to_a_day_it_is_open() -> None:
+    """@SC-01 "No place is planned on a day it is closed": place 9 opens on Sundays only."""
+    d = data([1, 2, 9], hours={9: SUNDAY_ONLY})
+
+    result = repair_route([[1, 9], [2]], d, rules(), required=set(), candidates=[])
+
+    assert PLACE_CLOSED not in codes(result)
+    assert 9 in result.visits_by_day[1]
+    assert places(result) == [1, 2, 9]
+
+
+def test_a_required_place_is_moved_but_never_replaced_or_removed() -> None:
+    d = data([1, 2, 9, 5], hours={9: SUNDAY_ONLY})
+
+    result = repair_route([[1, 9], [2]], d, rules(), required={9}, candidates=[5])
+
+    assert 9 in result.visits_by_day[1]
+    assert result.validation.violations == 0
+
+
+def test_a_visit_closed_on_every_trip_day_is_replaced_by_a_candidate() -> None:
+    """FR-39: replacing comes before removing."""
+    d = data([1, 9, 5], hours={9: MONDAY_ONLY})
+
+    result = repair_route([[1, 9]], d, rules(), required=set(), candidates=[5])
+
+    assert places(result) == [1, 5]
+    assert result.validation.violations == 0
+
+
+def test_a_candidate_that_does_not_pass_the_checks_is_not_used() -> None:
+    d = data([1, 9, 5, 6], hours={9: MONDAY_ONLY, 5: MONDAY_ONLY})
+
+    result = repair_route([[1, 9]], d, rules(), required=set(), candidates=[5, 6])
+
+    assert places(result) == [1, 6]
+
+
+def test_without_a_candidate_the_closed_visit_is_removed() -> None:
+    d = data([1, 9], hours={9: MONDAY_ONLY})
+
+    result = repair_route([[1, 9]], d, rules(), required=set(), candidates=[])
+
+    assert places(result) == [1]
+    assert result.validation.violations == 0
+
+
+def test_a_day_keeps_at_least_one_visit() -> None:
+    """BR-04: a lone closed visit is replaced if it can be, never removed."""
+    d = data([9], hours={9: MONDAY_ONLY})
+
+    result = repair_route([[9]], d, rules(), required=set(), candidates=[])
+
+    assert result.visits_by_day == [[9]]
+    assert PLACE_CLOSED in codes(result)
+
+
+def test_a_required_place_closed_on_every_trip_day_keeps_its_warning() -> None:
+    """FR-40: the violation cannot be repaired, so the route keeps it with its warning."""
+    d = data([1, 9, 5], hours={9: MONDAY_ONLY})
+
+    result = repair_route([[1, 9]], d, rules(), required={9}, candidates=[5])
+
+    assert 9 in result.visits_by_day[0]
+    assert PLACE_CLOSED in codes(result)
+
+
+def test_a_visit_is_moved_inside_its_day_to_an_open_time() -> None:
+    """Place 9 is open 09:00-10:00 only; after place 1 it would arrive at 10:10."""
+    early = PlaceHours("verified", "museum", tuple(OpeningInterval(w, 540, 600) for w in range(7)))
+    d = data([1, 9], hours={9: early})
+
+    result = repair_route([[1, 9]], d, rules(), required={9}, candidates=[])
+
+    assert result.visits_by_day == [[9, 1]]
+    assert result.validation.violations == 0
+
+
+# --- FR-35: budget ----------------------------------------------------------------------------
+
+
+def test_a_paid_visit_over_budget_is_replaced_by_a_free_candidate() -> None:
+    """@SC-05 "A route over budget is repaired with free places": 2500 + 300 > 2600."""
+    d = data([1, 2, 3], fees={2: fee("300.00")})
+
+    result = repair_route([[1, 2]], d, rules(budget="2600.00"), required=set(), candidates=[3])
+
+    assert places(result) == [1, 3]
+    assert BUDGET_EXCEEDED not in codes(result)
+    assert result.validation.total_try is not None
+    assert result.validation.total_try <= Decimal("2600.00")
+
+
+def test_several_paid_visits_are_replaced_when_one_is_not_enough() -> None:
+    """2500 + 300 + 300 = 3100 > 2700: both paid visits must go."""
+    d = data([1, 2, 3, 4, 5], fees={1: fee("300.00"), 2: fee("300.00")})
+
+    result = repair_route(
+        [[1, 2, 3]], d, rules(budget="2700.00"), required=set(), candidates=[4, 5]
+    )
+
+    assert places(result) == [3, 4, 5]
+    assert BUDGET_EXCEEDED not in codes(result)
+
+
+def test_a_required_paid_place_is_kept_over_budget() -> None:
+    d = data([1, 2, 3], fees={2: fee("300.00")})
+
+    result = repair_route([[1, 2]], d, rules(budget="2600.00"), required={2}, candidates=[3])
+
+    assert places(result) == [1, 2]
+    assert BUDGET_EXCEEDED in codes(result)
+
+
+def test_a_budget_below_the_estimates_keeps_the_visits_and_warns() -> None:
+    """@SC-05 "A budget that cannot be met gives a warning" (FR-40): no fee change helps, so the
+    paid visits are not swapped for nothing.
+    """
+    d = data([1, 2, 3, 4], fees={1: fee("300.00"), 2: fee("300.00")})
+
+    result = repair_route([[1, 2]], d, rules(budget="2000.00"), required=set(), candidates=[3, 4])
+
+    assert places(result) == [1, 2]
+    assert {BUDGET_BELOW_ESTIMATES, BUDGET_EXCEEDED} <= codes(result)
+    assert result.validation.route is not None
+    assert [s.label for s in result.validation.route.days[0].stops if s.kind == "meal"] == [
+        "Lunch",
+        "Dinner",
+    ]
+
+
+# --- FR-36: daily load and day window ----------------------------------------------------------
+
+
+def test_an_overloaded_day_gives_a_visit_to_another_day() -> None:
+    """Day 1: 4 visits of 90 minutes and 3 legs of 10 = 390 > 300; day 2 has room."""
+    ids = [1, 2, 3, 4, 5]
+    d = data(ids, minutes={1: 90, 2: 90, 3: 90, 4: 90})
+
+    result = repair_route(
+        [[1, 2, 3, 4], [5]], d, rules(load_limit=300), required=set(), candidates=[]
+    )
+
+    assert DAY_OVERLOADED not in codes(result)
+    assert places(result) == ids
+
+
+def test_no_visit_is_moved_to_a_day_that_has_13() -> None:
+    """BR-04: day 2 is full (13 short visits), so day 1's overload is repaired on day 1."""
+    full = list(range(10, 23))
+    ids = [1, 2, 3, 4, *full]
+    d = data(ids, minutes={1: 90, 2: 90, 3: 90, 4: 90, **dict.fromkeys(full, 5)}, leg_minutes=1)
+
+    result = repair_route(
+        [[1, 2, 3, 4], full], d, rules(load_limit=300), required=set(full), candidates=[]
+    )
+
+    assert result.visits_by_day[1] == full
+    assert DAY_OVERLOADED not in codes(result)
+
+
+def test_an_overloaded_day_gets_a_shorter_candidate() -> None:
+    """@SC-01 "No day is planned beyond the daily load of the pace": 3 x 100 + 2 x 10 = 320 > 300;
+    with the 60-minute candidate it is 280.
+    """
+    d = data([1, 2, 3, 4], minutes={1: 100, 2: 100, 3: 100, 4: 60})
+
+    result = repair_route([[1, 2, 3]], d, rules(load_limit=300), required=set(), candidates=[4])
+
+    assert DAY_OVERLOADED not in codes(result)
+    assert len(places(result)) == 3
+    assert 4 in places(result)
+
+
+def test_a_day_past_the_day_window_gets_shorter_candidates_step_by_step() -> None:
+    """09:00 + 5 visits of 140 minutes, 4 legs and 2 meals ends at 23:20, 80 minutes late. One
+    100-minute candidate saves 40, so two are needed; replacing comes before removing a visit,
+    which would also do it in one step.
+    """
+    ids = [1, 2, 3, 4, 5, 6, 7]
+    d = data(ids, minutes={**dict.fromkeys([1, 2, 3, 4, 5], 140), 6: 100, 7: 100})
+
+    result = repair_route(
+        [[1, 2, 3, 4, 5]], d, rules(load_limit=2000), required=set(), candidates=[6, 7]
+    )
+
+    assert DAY_WINDOW_EXCEEDED not in codes(result)
+    assert len(places(result)) == 5
+    assert {6, 7} <= set(places(result))
+
+
+def test_a_shorter_candidate_that_breaks_the_budget_is_not_used() -> None:
+    """3 x 100 + 2 x 10 = 320 > 300; the 60-minute candidate 4 costs 500 and the budget is 2600,
+    so it would trade the overload for BUDGET_EXCEEDED. Removing a visit is taken instead.
+    """
+    d = data([1, 2, 3, 4], minutes={1: 100, 2: 100, 3: 100, 4: 60}, fees={4: fee("500.00")})
+
+    result = repair_route(
+        [[1, 2, 3]], d, rules(budget="2600.00", load_limit=300), required=set(), candidates=[4]
+    )
+
+    assert 4 not in places(result)
+    assert len(places(result)) == 2
+    assert result.validation.violations == 0
+
+
+def test_step_by_step_a_candidate_that_breaks_the_budget_is_not_used() -> None:
+    """3 x 100 + 2 x 10 = 320 > 300. Candidate 4 (60 minutes) would end the overload at once but
+    costs 500 and breaks the 2600 budget; the free 90-minute candidates 5 and 6 end it in two
+    steps (310, then 300), so all three visits stay.
+    """
+    d = data(
+        [1, 2, 3, 4, 5, 6],
+        minutes={1: 100, 2: 100, 3: 100, 4: 60, 5: 90, 6: 90},
+        fees={4: fee("500.00")},
+    )
+
+    result = repair_route(
+        [[1, 2, 3]],
+        d,
+        rules(budget="2600.00", load_limit=300),
+        required=set(),
+        candidates=[4, 5, 6],
+    )
+
+    assert len(places(result)) == 3
+    assert {5, 6} <= set(places(result))
+    assert result.validation.violations == 0
+
+
+def test_a_day_that_does_not_fit_becomes_a_route() -> None:
+    """Day 1 of four 600-minute visits ends after 48:00; a route with warnings is better."""
+    ids = [1, 2, 3, 4, 5]
+    d = data(ids, minutes={1: 600, 2: 600, 3: 600, 4: 600})
+
+    result = repair_route([[1, 2, 3, 4], [5]], d, rules(), required=set(), candidates=[])
+
+    assert result.validation.route is not None
+
+
+# --- LLM corrections (FR-39, BR-12) and FR-40's order of goals ----------------------------------
+
+# Two full days of 13 required visits (BR-04): place 1 on Saturday opens on Sundays only, place 14
+# on Sunday on Saturdays only. Neither can move to the other day, which is full, and required
+# places are never replaced or removed, so the repair alone keeps two closed visits; swapping the
+# two places fixes both.
+SATURDAY_ONLY = PlaceHours("verified", "museum", (OpeningInterval(5, 0, 1440),))
+FULL = [list(range(1, 14)), list(range(14, 27))]
+ALL = set(range(1, 27))
+SWAPPED = [[14, *range(2, 14)], [1, *range(15, 27)]]
+
+
+def stuck() -> PlaceData:
+    return data(
+        sorted(ALL),
+        hours={1: SUNDAY_ONLY, 14: SATURDAY_ONLY},
+        minutes=dict.fromkeys(ALL, 10),
+        leg_minutes=0,
+    )
+
+
+def test_without_the_llm_the_stuck_route_keeps_its_violations() -> None:
+    result = repair_route(FULL, stuck(), rules(), required=ALL, candidates=[])
+
+    assert result.validation.violations == 2
+    assert result.llm_calls == 0
+
+
+def test_a_better_llm_correction_is_kept() -> None:
+    asked: list[tuple[list[list[int]], set[str]]] = []
+
+    def correct(visits: list[list[int]], warnings: list[RouteWarning]) -> list[list[int]]:
+        asked.append((visits, {w.code for w in warnings}))
+        return SWAPPED
+
+    result = repair_route(FULL, stuck(), rules(), required=ALL, candidates=[], correct=correct)
+
+    assert result.validation.violations == 0
+    assert 14 in result.visits_by_day[0]
+    assert 1 in result.visits_by_day[1]
+    assert result.llm_calls == 1
+    assert asked[0][1] == {PLACE_CLOSED}
+
+
+def test_the_llm_is_asked_at_most_twice_and_bad_answers_are_ignored() -> None:
+    """BR-12: an unknown place and a repeated place are not usable; no third call."""
+    answers = iter([[[99, *range(2, 14)], SWAPPED[1]], [[14, 14, *range(3, 14)], SWAPPED[1]]])
+
+    def correct(visits: list[list[int]], warnings: list[RouteWarning]) -> list[list[int]]:
+        return next(answers)
+
+    result = repair_route(FULL, stuck(), rules(), required=ALL, candidates=[], correct=correct)
+
+    assert result.llm_calls == 2
+    assert result.validation.violations == 2
+    assert places(result) == sorted(ALL)
+
+
+def test_an_answer_with_the_wrong_number_of_days_or_no_answer_is_ignored() -> None:
+    answers = iter([[sorted(ALL)], None])
+
+    def correct(visits: list[list[int]], warnings: list[RouteWarning]) -> list[list[int]] | None:
+        return next(answers)
+
+    result = repair_route(FULL, stuck(), rules(), required=ALL, candidates=[], correct=correct)
+
+    assert result.llm_calls == 2
+    assert result.validation.violations == 2
+
+
+def test_a_route_with_more_required_places_beats_one_with_fewer_violations() -> None:
+    """FR-40: most required places first, then fewest violations."""
+
+    def correct(visits: list[list[int]], warnings: list[RouteWarning]) -> list[list[int]]:
+        return [list(range(2, 14)), list(range(15, 27))]  # no violation, 1 and 14 gone
+
+    result = repair_route(FULL, stuck(), rules(), required=ALL, candidates=[], correct=correct)
+
+    assert places(result) == sorted(ALL)
+    assert result.validation.violations == 2
+
+
+def test_after_the_deadline_nothing_is_repaired_and_the_llm_is_not_asked() -> None:
+    """BR-12: after 25 s Rotala keeps its own ordering."""
+
+    def correct(visits: list[list[int]], warnings: list[RouteWarning]) -> list[list[int]]:
+        raise AssertionError("no LLM call after the deadline")
+
+    d = data([1, 9, 5], hours={9: MONDAY_ONLY})
+
+    result = repair_route(
+        [[1, 9]],
+        d,
+        rules(),
+        required=set(),
+        candidates=[5],
+        correct=correct,
+        deadline=0.0,
+        clock=lambda: 1.0,
+    )
+
+    assert places(result) == [1, 9]
+    assert result.llm_calls == 0
+
+
+@pytest.mark.parametrize("checks", range(1, 16))
+def test_the_search_stops_whenever_the_time_runs_out_and_keeps_the_best_so_far(
+    checks: int,
+) -> None:
+    """R-04: the clock passes the deadline after `checks` readings, at any point of the search."""
+    ticks = count()
+
+    def correct(visits: list[list[int]], warnings: list[RouteWarning]) -> list[list[int]]:
+        raise AssertionError("no LLM call after the deadline")
+
+    d = data([1, 2, 9, 5], hours={9: MONDAY_ONLY})
+
+    result = repair_route(
+        [[1, 9, 2]],
+        d,
+        rules(),
+        required=set(),
+        candidates=[5],
+        correct=correct,
+        deadline=float(checks),
+        clock=lambda: float(next(ticks)),
+    )
+
+    assert places(result) in ([1, 2, 9], [1, 2, 5])
+    assert result.llm_calls == 0
+
+
+def test_without_a_deadline_the_repair_stops_after_br_12s_25_seconds() -> None:
+    """BR-12: the repair never runs unbounded; a clock 25 s on stops it before the first step."""
+    readings = iter([100.0])
+
+    def clock() -> float:
+        return next(readings, 125.0)
+
+    d = data([1, 9, 5], hours={9: MONDAY_ONLY})
+
+    result = repair_route([[1, 9]], d, rules(), required=set(), candidates=[5], clock=clock)
+
+    assert places(result) == [1, 9]
+
+
+def test_the_repaired_route_uses_each_place_once_and_only_known_places() -> None:
+    """BR-04: candidates replace visits; a place never appears twice."""
+    ids = [1, 2, 3, 4, 5, 6]
+    d = data(ids, hours={2: MONDAY_ONLY, 3: MONDAY_ONLY}, fees={4: fee("900.00")})
+
+    result = repair_route(
+        [[1, 2], [3, 4]], d, rules(budget="5300.00"), required=set(), candidates=[5, 6]
+    )
+
+    found = places(result)
+    assert len(found) == len(set(found))
+    assert set(found) <= set(ids)
+    assert all(day for day in result.visits_by_day)
