@@ -1,6 +1,6 @@
 /**
- * The app shell: login page, trip form and the session shared by the browser's tabs (WBS-2.3).
- * Tests FR-13, FR-14, NFR-15 and US-07; UC-02 A3.
+ * The app shell: login page, trip form, account page and the session shared by the browser's tabs
+ * (WBS-2.3). Tests FR-13, FR-14, FR-17, NFR-15 and US-07; UC-02 A3.
  */
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -32,11 +32,15 @@ afterEach(() => {
 const routeRequests = () => fetchMock.mock.calls.filter(([url]) => url === '/api/v1/routes')
 const tripForm = () => screen.getByLabelText('Budget (TL)').closest('main')!
 
-async function logInAs(user: ReturnType<typeof userEvent.setup>, token: string) {
+async function logInAs(
+  user: ReturnType<typeof userEvent.setup>,
+  token: string,
+  email = 'someone@example.com',
+) {
   fetchMock.mockResolvedValueOnce(
     json(200, { access_token: token, token_type: 'bearer', expires_in: 3600 }),
   )
-  await user.type(screen.getByLabelText('E-mail address'), 'someone@example.com')
+  await user.type(screen.getByLabelText('E-mail address'), email)
   await user.type(screen.getByLabelText('Password'), 'correct horse battery')
   await user.click(screen.getByRole('button', { name: 'Log in' }))
 }
@@ -48,7 +52,12 @@ function otherTab(token: string | null) {
       const userId = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub
       localStorage.setItem(
         'rotala.session',
-        JSON.stringify({ token, userId, expiresAt: Date.now() + 3_600_000 }),
+        JSON.stringify({
+          token,
+          userId,
+          email: `${userId}@example.com`,
+          expiresAt: Date.now() + 3_600_000,
+        }),
       )
     } else localStorage.removeItem('rotala.session')
     window.dispatchEvent(new StorageEvent('storage', { key: 'rotala.session' }))
@@ -67,7 +76,7 @@ describe('App', () => {
   })
 
   it('sends the trip request with the token of the login (FR-14)', async () => {
-    saveSession(ELENA, 3600)
+    saveSession(ELENA, 3600, 'elena@example.com')
     const user = userEvent.setup()
     render(<App />)
     fetchMock.mockResolvedValueOnce(json(501, { detail: 'Route planning is not available yet.' }))
@@ -81,7 +90,7 @@ describe('App', () => {
   })
 
   it('logs out: the token is gone, the form too, and the login page shows (FR-13)', async () => {
-    saveSession(ELENA, 3600)
+    saveSession(ELENA, 3600, 'elena@example.com')
     const user = userEvent.setup()
     render(<App />)
 
@@ -93,7 +102,7 @@ describe('App', () => {
   })
 
   it('keeps the entered trip, hidden, until the same traveler logs in again (UC-02 A3)', async () => {
-    saveSession(ELENA, 3600)
+    saveSession(ELENA, 3600, 'elena@example.com')
     const user = userEvent.setup()
     render(<App />)
     await user.type(screen.getByLabelText('Budget (TL)'), '3000')
@@ -115,7 +124,7 @@ describe('App', () => {
   })
 
   it("never shows one traveler's trip to another account after a session ends (NFR-15)", async () => {
-    saveSession(ELENA, 3600)
+    saveSession(ELENA, 3600, 'elena@example.com')
     const user = userEvent.setup()
     render(<App />)
     await user.type(screen.getByLabelText('Budget (TL)'), '3000')
@@ -128,7 +137,7 @@ describe('App', () => {
   })
 
   it('follows a login of another account in another tab with a fresh form', async () => {
-    saveSession(ELENA, 3600)
+    saveSession(ELENA, 3600, 'elena@example.com')
     const user = userEvent.setup()
     render(<App />)
     await user.type(screen.getByLabelText('Budget (TL)'), '3000')
@@ -142,7 +151,7 @@ describe('App', () => {
   })
 
   it('follows a log out in another tab', () => {
-    saveSession(ELENA, 3600)
+    saveSession(ELENA, 3600, 'elena@example.com')
     render(<App />)
 
     otherTab(null)
@@ -151,7 +160,7 @@ describe('App', () => {
   })
 
   it('lets a late 401 end only the session that sent the request', async () => {
-    saveSession(ELENA, 3600)
+    saveSession(ELENA, 3600, 'elena@example.com')
     const user = userEvent.setup()
     render(<App />)
     let answer: (response: Response) => void = () => {}
@@ -163,5 +172,106 @@ describe('App', () => {
 
     expect(currentSession()?.userId).toBe('caner-id')
     expect(screen.queryByRole('tab', { name: 'Log in' })).not.toBeInTheDocument()
+  })
+
+  describe('account page (UI-08)', () => {
+    const deleteRequests = () =>
+      fetchMock.mock.calls.filter(([url]) => url === '/api/v1/account/delete')
+
+    it('shows the address of the login and goes back to the trip form', async () => {
+      saveSession(ELENA, 3600, 'elena@example.com')
+      const user = userEvent.setup()
+      render(<App />)
+
+      await user.click(screen.getByRole('button', { name: 'Account' }))
+      expect(screen.getByText('elena@example.com')).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Plan a trip' }))
+
+      expect(screen.getByLabelText('Start date')).toBeVisible()
+    })
+
+    it('logs out from the account page (FR-13)', async () => {
+      saveSession(ELENA, 3600, 'elena@example.com')
+      const user = userEvent.setup()
+      render(<App />)
+      await user.click(screen.getByRole('button', { name: 'Account' }))
+
+      await user.click(screen.getByRole('button', { name: 'Log out' }))
+
+      expect(screen.getByRole('tab', { name: 'Log in' })).toBeInTheDocument()
+      expect(screen.queryByRole('status')).not.toBeInTheDocument()
+      expect(localStorage.length).toBe(0)
+    })
+
+    it('deletes the account with its own token and says so on the login page (FR-17)', async () => {
+      saveSession(ELENA, 3600, 'elena@example.com')
+      const user = userEvent.setup()
+      render(<App />)
+      await user.type(screen.getByLabelText('Budget (TL)'), '3000')
+      await user.click(screen.getByRole('button', { name: 'Account' }))
+      fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
+
+      await user.type(screen.getByLabelText('Password'), 'correct horse battery')
+      await user.click(screen.getByRole('button', { name: 'Delete my account' }))
+
+      expect(new Headers(deleteRequests()[0][1]?.headers).get('Authorization')).toBe(
+        `Bearer ${ELENA}`,
+      )
+      expect(await screen.findByRole('status')).toHaveTextContent(
+        'Your account and all your routes have been deleted.',
+      )
+      expect(localStorage.length).toBe(0)
+      expect(screen.queryByLabelText('Budget (TL)')).not.toBeInTheDocument()
+    })
+
+    it('asks for a new login when the session has ended and returns to the account page (UC-02 A3)', async () => {
+      saveSession(ELENA, 3600, 'elena@example.com')
+      const user = userEvent.setup()
+      render(<App />)
+      await user.click(screen.getByRole('button', { name: 'Account' }))
+      fetchMock.mockResolvedValueOnce(json(401, { detail: 'Not authenticated' }))
+      await user.type(screen.getByLabelText('Password'), 'correct horse battery')
+      await user.click(screen.getByRole('button', { name: 'Delete my account' }))
+
+      expect(await screen.findByRole('status')).toHaveTextContent('Your session has ended.')
+      await logInAs(user, ELENA, 'elena@example.com')
+
+      expect(await screen.findByRole('heading', { name: 'Account' })).toBeInTheDocument()
+      expect(screen.getByText('elena@example.com')).toBeInTheDocument()
+    })
+
+    it('shows the new account and forgets the typed password when another tab logs in', async () => {
+      saveSession(ELENA, 3600, 'elena@example.com')
+      const user = userEvent.setup()
+      render(<App />)
+      await user.click(screen.getByRole('button', { name: 'Account' }))
+      await user.type(screen.getByLabelText('Password'), 'correct horse battery')
+
+      otherTab(CANER)
+
+      expect(screen.getByText('caner-id@example.com')).toBeInTheDocument()
+      expect(screen.getByLabelText('Password')).toHaveValue('')
+    })
+
+    it('lets a late deletion answer change nothing for a newer login', async () => {
+      saveSession(ELENA, 3600, 'elena@example.com')
+      const user = userEvent.setup()
+      render(<App />)
+      await user.click(screen.getByRole('button', { name: 'Account' }))
+      let answer: (response: Response) => void = () => {}
+      fetchMock.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+      await user.type(screen.getByLabelText('Password'), 'correct horse battery')
+      await user.click(screen.getByRole('button', { name: 'Delete my account' }))
+
+      otherTab(CANER)
+      await act(async () => answer(new Response(null, { status: 204 })))
+
+      expect(currentSession()?.userId).toBe('caner-id')
+      expect(
+        screen.queryByText('Your account and all your routes have been deleted.'),
+      ).not.toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Account' })).toBeInTheDocument()
+      expect(screen.getByText('caner-id@example.com')).toBeInTheDocument()
+    })
   })
 })

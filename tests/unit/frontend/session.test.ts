@@ -34,7 +34,7 @@ describe('userIdFromToken', () => {
 
 describe('session', () => {
   it('keeps the login until it expires (FR-11)', () => {
-    saveSession(ELENA, 3600, 1_000_000)
+    saveSession(ELENA, 3600, 'someone@example.com', 1_000_000)
 
     expect(currentSession(1_000_000 + 3_599_000)).toMatchObject({
       token: ELENA,
@@ -43,19 +43,34 @@ describe('session', () => {
     expect(currentSession(1_000_000 + 3_600_000)).toBeNull()
   })
 
+  it('remembers the address of the login for the account page', () => {
+    saveSession(ELENA, 3600, 'elena@example.com')
+
+    expect(currentSession()?.email).toBe('elena@example.com')
+  })
+
+  it('treats a stored session without an address as no session, so the traveler logs in again', () => {
+    localStorage.setItem(
+      'rotala.session',
+      JSON.stringify({ token: ELENA, userId: 'elena-id', expiresAt: Date.now() + 3_600_000 }),
+    )
+
+    expect(currentSession()).toBeNull()
+  })
+
   it('returns the same object until the session changes, as React needs', () => {
-    saveSession(ELENA, 3600)
+    saveSession(ELENA, 3600, 'someone@example.com')
 
     expect(currentSession()).toBe(currentSession())
   })
 
   it('does not keep a token that names no account', () => {
-    expect(saveSession('not-a-token', 3600)).toBeNull()
+    expect(saveSession('not-a-token', 3600, 'someone@example.com')).toBeNull()
     expect(localStorage.length).toBe(0)
   })
 
   it('leaves nothing in the browser after logging out (FR-13)', () => {
-    saveSession(ELENA, 3600)
+    saveSession(ELENA, 3600, 'someone@example.com')
 
     clearSession()
 
@@ -64,8 +79,8 @@ describe('session', () => {
   })
 
   it('ends only the session that sent a request, never a newer login', () => {
-    const old = saveSession(ELENA, 3600)!
-    saveSession(CANER, 3600)
+    const old = saveSession(ELENA, 3600, 'someone@example.com')!
+    saveSession(CANER, 3600, 'someone@example.com')
 
     endSessionOf(old)
 
@@ -88,7 +103,7 @@ describe('session', () => {
       throw new Error('blocked')
     })
 
-    expect(() => saveSession(ELENA, 3600)).not.toThrow()
+    expect(() => saveSession(ELENA, 3600, 'someone@example.com')).not.toThrow()
     expect(currentSession()).toBeNull()
     expect(() => clearSession()).not.toThrow()
   })
@@ -99,10 +114,10 @@ describe('subscribe', () => {
     const listener = vi.fn()
     const stop = subscribe(listener)
 
-    saveSession(ELENA, 3600)
+    saveSession(ELENA, 3600, 'someone@example.com')
     clearSession()
     stop()
-    saveSession(ELENA, 3600)
+    saveSession(ELENA, 3600, 'someone@example.com')
 
     expect(listener).toHaveBeenCalledTimes(2)
   })
@@ -113,7 +128,12 @@ describe('subscribe', () => {
 
     localStorage.setItem(
       'rotala.session',
-      JSON.stringify({ token: CANER, userId: 'caner-id', expiresAt: Date.now() + 3_600_000 }),
+      JSON.stringify({
+        token: CANER,
+        userId: 'caner-id',
+        email: 'caner@example.com',
+        expiresAt: Date.now() + 3_600_000,
+      }),
     )
     window.dispatchEvent(new StorageEvent('storage', { key: 'rotala.session' }))
     stop()
@@ -124,7 +144,7 @@ describe('subscribe', () => {
 
   it('removes an expired session from the browser and says so', () => {
     vi.useFakeTimers()
-    saveSession(ELENA, 60)
+    saveSession(ELENA, 60, 'someone@example.com')
     const listener = vi.fn()
     const stop = subscribe(listener)
 

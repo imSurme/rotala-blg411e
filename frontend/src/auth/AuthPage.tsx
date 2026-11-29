@@ -10,7 +10,8 @@ export type AuthSubmit = (mode: AuthMode, email: string, password: string) => Pr
 
 interface AuthPageProps {
   submit: AuthSubmit
-  onAuthenticated: (token: string, expiresIn: number) => void
+  /** The e-mail address is passed as the API stores it, in lower case. */
+  onAuthenticated: (token: string, expiresIn: number, email: string) => void
   /** Why the login is needed, e.g. after the session ended (UC-02 A3). */
   notice?: string
 }
@@ -65,7 +66,7 @@ export function AuthPage({ submit, onAuthenticated, notice }: AuthPageProps) {
     try {
       const result = await submit(mode, email, password)
       if (result.ok) {
-        onAuthenticated(result.token, result.expiresIn)
+        onAuthenticated(result.token, result.expiresIn, email.trim().toLowerCase())
         return
       }
       const next = failureOf(result, copy.unavailable)
@@ -243,7 +244,8 @@ function PrivacyNotice() {
       </p>
       <p>
         Under KVKK Article 11 you can ask what we store about you and have it corrected or deleted.
-        You can delete your account and all your routes at any time.
+        You can delete your account and all your routes at any time under Account, with your
+        password.
       </p>
     </section>
   )

@@ -6,7 +6,8 @@ import { useSyncExternalStore } from 'react'
  * One session is shared by all tabs: it lives in `localStorage`, and every tab follows a login or
  * log out made in another one (the `storage` event), so a page never shows one account while it
  * sends another account's token. A session names its account (the token's `sub`), which lets the
- * app tell a renewed login of the same traveler from a different traveler. It expires with the
+ * app tell a renewed login of the same traveler from a different traveler, and the address of the
+ * login, which the account page shows (the API has no endpoint that returns it). It expires with the
  * token (60 minutes, FR-11); an expired session is removed from the browser. Logging out removes
  * it (FR-13). A browser that blocks storage simply has no session.
  */
@@ -14,6 +15,8 @@ export interface Session {
   token: string
   /** The account the token belongs to: the JWT's `sub`, the user's id. */
   userId: string
+  /** The address of the login, in lower case as the API stores it. */
+  email: string
   /** Milliseconds since the epoch. */
   expiresAt: number
 }
@@ -50,9 +53,11 @@ function parse(raw: string | null): Session | null {
     if (
       typeof value?.token === 'string' &&
       typeof value.userId === 'string' &&
+      typeof value.email === 'string' &&
       typeof value.expiresAt === 'number'
     ) {
-      return { token: value.token, userId: value.userId, expiresAt: value.expiresAt }
+      const { token, userId, email, expiresAt } = value
+      return { token, userId, email, expiresAt }
     }
   } catch {
     // A damaged entry is no session.
@@ -87,11 +92,12 @@ export function currentSession(now = Date.now()): Session | null {
 export function saveSession(
   token: string,
   expiresInSeconds: number,
+  email: string,
   now = Date.now(),
 ): Session | null {
   const userId = userIdFromToken(token)
   if (!userId) return null
-  const session: Session = { token, userId, expiresAt: now + expiresInSeconds * 1000 }
+  const session: Session = { token, userId, email, expiresAt: now + expiresInSeconds * 1000 }
   write(JSON.stringify(session))
   return currentSession(now)
 }

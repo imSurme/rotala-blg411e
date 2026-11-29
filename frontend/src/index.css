@@ -443,8 +443,13 @@ p {
 
 /* ---------- Log in and register (UI-01) ---------- */
 
-.link-button {
+.topnav {
+  display: flex;
+  gap: 16px;
   margin-left: auto;
+}
+
+.link-button {
   padding: 8px 4px;
   font: inherit;
   font-size: 0.9375rem;
@@ -547,6 +552,59 @@ p {
   color: var(--ink);
   font-size: 0.9375rem;
   font-weight: 650;
+}
+
+.account-who {
+  display: grid;
+  gap: 2px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+}
+
+.account-who strong {
+  overflow-wrap: anywhere;
+}
+
+.secondary,
+.danger {
+  min-height: 52px;
+  padding: 0 24px;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 650;
+  background: var(--paper);
+  border-radius: var(--radius-m);
+  cursor: pointer;
+}
+
+.secondary {
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+}
+
+.danger {
+  width: 100%;
+  color: var(--error);
+  border: 1px solid var(--error);
+}
+
+.danger:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.danger-zone {
+  display: grid;
+  gap: 12px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+
+.danger-zone h2 {
+  font-size: 1.25rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
 }
 
 /* ---------- Trip summary: bottom bar on phones, sticky card on wide screens ---------- */

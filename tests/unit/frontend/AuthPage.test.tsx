@@ -43,7 +43,7 @@ describe('AuthPage', () => {
       'elena@example.com',
       'correct horse battery',
     )
-    expect(onAuthenticated).toHaveBeenCalledExactlyOnceWith('t', 3600)
+    expect(onAuthenticated).toHaveBeenCalledExactlyOnceWith('t', 3600, 'elena@example.com')
   })
 
   it('allows pasting the password (NFR-08)', async () => {
@@ -71,7 +71,7 @@ describe('AuthPage', () => {
     await user.click(screen.getByRole('button', { name: 'Create account' }))
 
     expect(submit).toHaveBeenCalledWith('register', 'elena@example.com', 'correct horse battery')
-    expect(onAuthenticated).toHaveBeenCalledWith('t', 3600)
+    expect(onAuthenticated).toHaveBeenCalledWith('t', 3600, 'elena@example.com')
   })
 
   it("shows a privacy notice that says what is stored, where, and the traveler's rights (NFR-16)", async () => {
@@ -84,6 +84,7 @@ describe('AuthPage', () => {
     expect(notice.getByText(/servers in Germany/)).toBeInTheDocument()
     expect(notice.getByText(/never sent to the AI providers/)).toBeInTheDocument()
     expect(notice.getByText(/KVKK Article 11/)).toBeInTheDocument()
+    expect(notice.getByText(/under Account, with your password/)).toBeInTheDocument()
   })
 
   it('shows one message for a wrong address or password and keeps the address (FR-12)', async () => {
