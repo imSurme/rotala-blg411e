@@ -52,4 +52,12 @@ export interface TripRequest {
 /** Message per invalid field, keyed by the API's field name. */
 export type FieldErrors = Partial<Record<string, string>>
 
-export type SubmitResult = { ok: true } | { ok: false; fieldErrors: FieldErrors; message?: string }
+export type SubmitResult =
+  | { ok: true }
+  | {
+      ok: false
+      fieldErrors: FieldErrors
+      message?: string
+      /** The access token is missing or expired (HTTP 401); the app asks for a login (FR-14). */
+      loginNeeded?: boolean
+    }

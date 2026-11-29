@@ -96,6 +96,8 @@ export function TripForm({ onSubmit }: TripFormProps) {
     setSubmitting(true)
     try {
       const result = await onSubmit(request)
+      // After a 401 the app shows the login page; the form keeps its values and messages.
+      if (!result.ok && result.loginNeeded) return
       setFieldErrors(result.ok ? {} : result.fieldErrors)
       if (!result.ok) setMessage(formMessage(result))
     } catch {
