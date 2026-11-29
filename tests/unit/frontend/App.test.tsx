@@ -2,7 +2,7 @@
  * The app shell: login page, trip form, account page and the session shared by the browser's tabs
  * (WBS-2.3). Tests FR-13, FR-14, FR-17, NFR-15 and US-07; UC-02 A3.
  */
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -29,7 +29,8 @@ afterEach(() => {
   localStorage.clear()
 })
 
-const routeRequests = () => fetchMock.mock.calls.filter(([url]) => url === '/api/v1/routes')
+const routeRequests = () =>
+  fetchMock.mock.calls.filter(([url, init]) => url === '/api/v1/routes' && init?.method === 'POST')
 const tripForm = () => screen.getByLabelText('Budget (TL)').closest('main')!
 
 async function logInAs(
@@ -65,14 +66,73 @@ function otherTab(token: string | null) {
 }
 
 describe('App', () => {
-  it('asks a guest to log in first and then shows the trip form (FR-14, US-07)', async () => {
+  it('asks a guest to log in first and then opens "My routes" (FR-14, UC-02)', async () => {
     const user = userEvent.setup()
     render(<App />)
 
     expect(screen.queryByLabelText('Start date')).not.toBeInTheDocument()
-    await logInAs(user, ELENA)
+    fetchMock
+      .mockResolvedValueOnce(
+        json(200, { access_token: ELENA, token_type: 'bearer', expires_in: 3600 }),
+      )
+      .mockResolvedValueOnce(json(200, { saved: [], drafts: [] }))
+    await user.type(screen.getByLabelText('E-mail address'), 'elena@example.com')
+    await user.type(screen.getByLabelText('Password'), 'correct horse battery')
+    await user.click(screen.getByRole('button', { name: 'Log in' }))
+
+    expect(await screen.findByRole('heading', { name: 'My routes' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'My routes' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    const list = fetchMock.mock.calls.find(
+      ([url, init]) => url === '/api/v1/routes' && init?.method === 'GET',
+    )
+    expect(new Headers(list?.[1]?.headers).get('Authorization')).toBe(`Bearer ${ELENA}`)
+  })
+
+  it('opens the trip form after registering (UC-01)', async () => {
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole('tab', { name: 'Register' }))
+    fetchMock.mockResolvedValueOnce(
+      json(201, { access_token: ELENA, token_type: 'bearer', expires_in: 3600 }),
+    )
+
+    await user.type(screen.getByLabelText('E-mail address'), 'elena@example.com')
+    await user.type(screen.getByLabelText('Password'), 'correct horse battery')
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
 
     expect(await screen.findByLabelText('Start date')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Plan a trip' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+  })
+
+  it('moves between the pages from the header, and an empty list leads to the trip form', async () => {
+    saveSession(ELENA, 3600, 'elena@example.com')
+    const user = userEvent.setup()
+    render(<App />)
+    fetchMock.mockResolvedValueOnce(json(200, { saved: [], drafts: [] }))
+
+    await user.click(screen.getByRole('button', { name: 'My routes' }))
+    expect(await screen.findByText('No saved routes yet.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Budget (TL)')).not.toBeVisible()
+    await user.click(within(screen.getByRole('main')).getByRole('button', { name: 'Plan a trip' }))
+
+    expect(screen.getByLabelText('Budget (TL)')).toBeVisible()
+  })
+
+  it('asks for a new login when the list is answered with 401', async () => {
+    saveSession(ELENA, 3600, 'elena@example.com')
+    const user = userEvent.setup()
+    render(<App />)
+    fetchMock.mockResolvedValueOnce(json(401, { detail: 'Not authenticated' }))
+
+    await user.click(screen.getByRole('button', { name: 'My routes' }))
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Your session has ended.')
   })
 
   it('sends the trip request with the token of the login (FR-14)', async () => {
@@ -93,7 +153,9 @@ describe('App', () => {
     saveSession(ELENA, 3600, 'elena@example.com')
     const user = userEvent.setup()
     render(<App />)
+    await user.type(screen.getByLabelText('Budget (TL)'), '3000')
 
+    await user.click(screen.getByRole('button', { name: 'Account' }))
     await user.click(screen.getByRole('button', { name: 'Log out' }))
 
     expect(screen.getByRole('tab', { name: 'Log in' })).toBeInTheDocument()
@@ -178,7 +240,7 @@ describe('App', () => {
     const deleteRequests = () =>
       fetchMock.mock.calls.filter(([url]) => url === '/api/v1/account/delete')
 
-    it('shows the address of the login and goes back to the trip form', async () => {
+    it('shows the address of the login and goes back to the trip form from the header', async () => {
       saveSession(ELENA, 3600, 'elena@example.com')
       const user = userEvent.setup()
       render(<App />)

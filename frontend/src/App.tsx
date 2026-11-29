@@ -2,38 +2,63 @@ import { useState } from 'react'
 
 import { deleteAccount } from '@/api/account'
 import { logIn, register } from '@/api/auth'
+import { deleteRoute, listRoutes, renameRoute, type RouteSummary } from '@/api/savedRoutes'
 import { submitTripRequest } from '@/api/trips'
 import { AccountPage } from '@/auth/AccountPage'
 import { AuthPage, type AuthMode } from '@/auth/AuthPage'
-import { clearSession, currentSession, endSessionOf, saveSession, useSession } from '@/auth/session'
+import { clearSession, saveSession, useSession, withSession } from '@/auth/session'
+import { MyRoutesPage } from '@/routes/MyRoutesPage'
 import { TripForm } from '@/trip/TripForm'
 import type { SubmitResult, TripRequest } from '@/trip/types'
 
 export const SESSION_ENDED = 'Your session has ended. Log in again to continue.'
 export const ACCOUNT_DELETED = 'Your account and all your routes have been deleted.'
 
+type View = 'trip' | 'routes' | 'account'
+
+const PAGES: { view: View; label: string }[] = [
+  { view: 'trip', label: 'Plan a trip' },
+  { view: 'routes', label: 'My routes' },
+  { view: 'account', label: 'Account' },
+]
+
 const authenticate = (mode: AuthMode, email: string, password: string) =>
   mode === 'login' ? logIn(email, password) : register(email, password)
 
+// Requests sent as the current session; a 401 ends that session only (withSession).
+const planTrip = async (request: TripRequest) =>
+  (await withSession((token) => submitTripRequest(request, token))).result
+const loadRoutes = async () => (await withSession(listRoutes)).result
+const renameSaved = async (route: RouteSummary, title: string) =>
+  (await withSession((token) => renameRoute(route, title, token))).result
+const deleteSaved = async (route: RouteSummary) =>
+  (await withSession((token) => deleteRoute(route, token))).result
+
 /**
- * The app shell: the login page while there is no session, then the trip form or the account
- * page (UI-08).
+ * The app shell: the login page while there is no session, then the trip form, "My routes"
+ * (UI-07) or the account page (UI-08), chosen in the header.
  *
  * The page follows the browser's one session (`useSession`), so a login or log out in another
- * tab shows here at once. The trip form belongs to the account that opened it: when the session
- * ends, the form waits hidden and comes back only if the same account logs in again; any other
- * account gets a fresh form, so a traveler never sees another one's trip (NFR-15). The account
- * page is remounted for each account, so it never shows one address while it deletes another.
- * A request is answered for the session that sent it: its 401 or its deletion ends that session
- * only, never a newer login. Implements FR-13, FR-14, FR-17 and UC-02 A3.
+ * tab shows here at once. A login opens "My routes" and a registration the trip form (UC-02,
+ * UC-01); a new login after an ended session returns to the page that was open (UC-02 A3). The
+ * trip form belongs to the account that opened it: it comes back only if the same account logs
+ * in again; any other account gets a fresh form, so a traveler never sees another one's trip
+ * (NFR-15). "My routes" and the account page are remounted for each account. A request is
+ * answered for the session that sent it (`withSession`). Implements FR-13, FR-14, FR-17 and
+ * UC-02 A3.
  */
 export default function App() {
   const session = useSession()
-  const [view, setView] = useState<'trip' | 'account'>('trip')
+  const [view, setView] = useState<View>('trip')
   const [formOwner, setFormOwner] = useState<string | null>(session?.userId ?? null)
   const [accountDeleted, setAccountDeleted] = useState(false)
   if (session && session.userId !== formOwner) setFormOwner(session.userId)
   if (session && accountDeleted) setAccountDeleted(false)
+
+  function handleAuthenticated(token: string, expiresIn: number, email: string, mode: AuthMode) {
+    if (!formOwner) setView(mode === 'login' ? 'routes' : 'trip')
+    saveSession(token, expiresIn, email)
+  }
 
   function logOut() {
     clearSession()
@@ -41,25 +66,13 @@ export default function App() {
     setView('trip')
   }
 
-  async function planTrip(request: TripRequest): Promise<SubmitResult> {
-    const sender = currentSession()
-    const result = await submitTripRequest(request, sender?.token ?? null)
-    if (!result.ok && result.loginNeeded && sender) endSessionOf(sender)
-    return result
-  }
-
   async function deleteMyAccount(password: string): Promise<SubmitResult> {
-    const sender = currentSession()
-    const result = await deleteAccount(password, sender?.token ?? null)
-    // Another login took over meanwhile: this answer is not about the session on the page.
-    if (!sender || currentSession()?.token !== sender.token) return result
-    if (result.ok) {
+    const { result, current } = await withSession((token) => deleteAccount(password, token))
+    if (current && result.ok) {
       setFormOwner(null)
       setView('trip')
       setAccountDeleted(true)
-      endSessionOf(sender)
-    } else if (result.loginNeeded) {
-      endSessionOf(sender)
+      clearSession()
     }
     return result
   }
@@ -78,29 +91,31 @@ export default function App() {
           rotala
         </a>
         {session && (
-          <nav className="topnav" aria-label="Account">
-            {view === 'trip' ? (
-              <>
-                <button type="button" className="link-button" onClick={() => setView('account')}>
-                  Account
-                </button>
-                <button type="button" className="link-button" onClick={logOut}>
-                  Log out
-                </button>
-              </>
-            ) : (
-              <button type="button" className="link-button" onClick={() => setView('trip')}>
-                Plan a trip
+          <nav className="topnav" aria-label="Pages">
+            {PAGES.map((page) => (
+              <button
+                key={page.view}
+                type="button"
+                className="link-button"
+                aria-current={view === page.view ? 'page' : undefined}
+                onClick={() => setView(page.view)}
+              >
+                {page.label}
               </button>
-            )}
+            ))}
           </nav>
         )}
       </header>
       {!session && (
-        <AuthPage
-          submit={authenticate}
-          onAuthenticated={(token, expiresIn, email) => saveSession(token, expiresIn, email)}
-          notice={notice}
+        <AuthPage submit={authenticate} onAuthenticated={handleAuthenticated} notice={notice} />
+      )}
+      {session && view === 'routes' && (
+        <MyRoutesPage
+          key={session.userId}
+          load={loadRoutes}
+          rename={renameSaved}
+          remove={deleteSaved}
+          onPlanTrip={() => setView('trip')}
         />
       )}
       {session && view === 'account' && (

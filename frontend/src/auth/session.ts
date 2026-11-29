@@ -155,3 +155,18 @@ export function subscribe(listener: () => void): () => void {
 export function useSession(): Session | null {
   return useSyncExternalStore(subscribe, () => currentSession())
 }
+
+/**
+ * Sends a request as the current session and reports whether that session is still the current
+ * one when the answer arrives. A 401 ends the session that sent the request, never a newer login
+ * (UC-02 A3); callers apply other effects only while `current` is true.
+ */
+export async function withSession<T>(
+  send: (token: string | null) => Promise<T>,
+): Promise<{ result: T; current: boolean }> {
+  const sender = currentSession()
+  const result = await send(sender?.token ?? null)
+  const current = sender !== null && currentSession()?.token === sender.token
+  if (current && (result as { loginNeeded?: boolean }).loginNeeded) endSessionOf(sender)
+  return { result, current }
+}
