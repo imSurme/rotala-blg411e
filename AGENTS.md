@@ -43,6 +43,12 @@ runs an agent reviews its output and is accountable for it.
   `uv run pytest --cov`. Integration tests need `docker compose up -d db`; without the
   database they are skipped locally, not failed. Report skipped tests or checks you could
   not run; do not describe them as passing.
+- If the change touches `frontend/`, also run the frontend checks CI runs, in `frontend/`:
+  `npm ci`, `npm run typecheck`, `npm run lint`, `npm test` and `npm run build`.
+- When several test runs can overlap (parallel agents, worktrees), give each its own test
+  database with `TEST_DATABASE_URL`, a name ending in `_test` (for example
+  `postgresql+psycopg://rotala:rotala@localhost:5432/rotala_<name>_test`). The suite drops
+  and recreates its database, so two runs on one database break each other.
 - End each task with a ready-to-paste row for the AI-usage log of the member who ran you
   (`docs/ai-usage/<name>.md`, columns in `docs/ai-usage/README.md`), including every error you
   made and how it was caught.
