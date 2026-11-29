@@ -317,7 +317,8 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
 
 #### 3.4.2 UC-01 — Register an account
 
-- **Goal:** Create traveler account · **Actors:** UT-01 · **Tasks:** T-02 · **FRs:** FR-08–FR-10 · **Pre-condition:** Logged out.
+- **Goal:** Create traveler account · **Actors:** UT-01 · **Tasks:** T-02 · **FRs:** FR-08–FR-10
+- **Pre-condition:** Logged out.
 - **Main:** 1. Guest submits e-mail and password. 2. System validates input (FR-10). 3. System saves `traveler` account with password hash only, logs guest in and opens "New trip".
 - **Alternative flows:** **A1 (2→1 or UC-02):** Taken e-mail (login link) or invalid input (keeps e-mail) (FR-09, FR-10).
 - **Exception flows:** **E1 (3→end):** Service unavailable prompts retry.
@@ -325,7 +326,8 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
 
 #### 3.4.3 UC-02 — Log in and log out
 
-- **Goal:** Manage user sessions · **Actors:** UT-01, UT-02, UT-03 · **Tasks:** T-02 · **FRs:** FR-11–FR-14, FR-17 · **Pre-condition:** Active account.
+- **Goal:** Manage user sessions · **Actors:** UT-01, UT-02, UT-03 · **Tasks:** T-02 · **FRs:** FR-11–FR-14, FR-17
+- **Pre-condition:** Active account.
 - **Main:** 1. Guest submits credentials. 2. System verifies them, logs login time, issues 60-min token and opens target page or "My routes". 3. User logs out. 4. System clears browser token and opens login.
 - **Alternative flows:** **A1 (2→1 or end):** Wrong credentials return generic error (→1); repeated failures lock the account–IP pair (→end; NFR-11). **A2 (after 2→1):** Expired token re-login returns to page. **A3 (3→4):** Password-confirmed deletion removes the account with its routes and rejects its tokens (FR-17, BR-08).
 - **Exception flows:** **E1 (2→end):** Service unavailable prompts retry.
@@ -333,7 +335,8 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
 
 #### 3.4.4 UC-03 — Plan a trip route
 
-- **Goal:** Generate feasible explained route · **Actors:** UT-02; UT-05; UT-06 (via UC-08) · **Tasks:** T-03, T-04; T-05 (via UC-08) · **FRs:** FR-18–FR-29, FR-64; FR-30–FR-43 (via UC-08) · **Pre-condition:** Logged in; active places exist.
+- **Goal:** Generate feasible explained route · **Actors:** UT-02; UT-05; UT-06 (via UC-08) · **Tasks:** T-03, T-04; T-05 (via UC-08) · **FRs:** FR-18–FR-29, FR-64; FR-30–FR-43 (via UC-08)
+- **Pre-condition:** Logged in; active places exist.
 - **Main:** 1. Traveler submits "New trip". 2. System validates input, shows progress, blocks duplicate submissions and picks candidates. 3. System requests LLM ordering and explanations (no personal data) and checks format. 4. System validates and repairs (UC-08), saves draft, purges drafts unchanged for 7 days and opens UC-04.
 - **Alternative flows:** **A1 (2→1 or 3):** Invalid input (values kept) or fewer matches than days (→1); otherwise under 30, all are used (→3) (FR-19, FR-20, FR-22). **A2 (3→4):** LLM failure retries, falls back or orders unexplained (FR-25, FR-26). **A3 (2→end):** Daily limit states reset time.
 - **Exception flows:** **E1 (2–4→end):** Plain error, no draft (NFR-05). **E2 (1 or 2→1):** Expired token runs UC-02 A2, then resubmits.
@@ -341,7 +344,8 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
 
 #### 3.4.5 UC-04 — View route and map
 
-- **Goal:** Inspect daily stops, costs and map · **Actors:** UT-02; UT-09 · **Tasks:** T-08 · **FRs:** FR-54–FR-58, FR-60 · **Pre-condition:** Traveler opens own route.
+- **Goal:** Inspect daily stops, costs and map · **Actors:** UT-02; UT-09 · **Tasks:** T-08 · **FRs:** FR-54–FR-58, FR-60
+- **Pre-condition:** Traveler opens own route.
 - **Main:** 1. System shows day 1 totals, budget and stops with text warnings. 2. System maps numbered visits, accommodation and OSM credit. 3. Traveler picks a day or stop. 4. System shows that day or stop details.
 - **Alternative flows:** **A1 (1→2):** Inactive stop flagged. **A2 (2→3):** Missing tiles keep list usable. **A3 (1→2):** Phone stacks views (NFR-19).
 - **Exception flows:** **E1 (1→end):** Missing or unowned shows "Route not found". **E2 (1→1):** Logged out opens UC-02.
@@ -349,7 +353,8 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
 
 #### 3.4.6 UC-05 — Edit route in natural language
 
-- **Goal:** Edit route by sentence · **Actors:** UT-02; UT-05; UT-06 (via UC-08) · **Tasks:** T-06 · **FRs:** FR-23, FR-43–FR-49, FR-63 · **Pre-condition:** Open route.
+- **Goal:** Edit route by sentence · **Actors:** UT-02; UT-05; UT-06 (via UC-08) · **Tasks:** T-06 · **FRs:** FR-23, FR-43–FR-49, FR-63
+- **Pre-condition:** Open route.
 - **Main:** 1. Traveler types English or Turkish change. 2. System masks e-mails and phone numbers and parses supported edits. 3. System persists edits, replans and validates (UC-08). 4. System saves new version and summarizes changes.
 - **Alternative flows:** **A1 (2→2 or end):** Unclear asks clarification (→2); unsupported lists edits or unknown place offers search (→end) (FR-46, BR-13). **A2 (3→4):** Low budget warns.
 - **Exception flows:** **E1 (4→end):** Stale version prompts reload. **E2 (2→end):** LLM outage suggests manual edit.
@@ -357,7 +362,8 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
 
 #### 3.4.7 UC-06 — Edit route manually
 
-- **Goal:** Edit visits directly · **Actors:** UT-02; UT-06 (via UC-08) · **Tasks:** T-07 · **FRs:** FR-43, FR-50–FR-53, FR-63 · **Pre-condition:** Open route.
+- **Goal:** Edit visits directly · **Actors:** UT-02; UT-06 (via UC-08) · **Tasks:** T-07 · **FRs:** FR-43, FR-50–FR-53, FR-63
+- **Pre-condition:** Open route.
 - **Main:** 1. Traveler removes or reorders visits or adds a place found by name or category. 2. System recalculates times, meals, totals and warnings keeping order (UC-08). 3. System saves new version and shows updated day and map.
 - **Alternative flows:** **A1 (1→1 or end):** Moves past a day's ends are disabled; only-visit removal is disabled and refused (hint: text edit); empty search retries (→1) or cancels (→end). **A2 (2→3):** Violations warn without reordering (FR-53).
 - **Exception flows:** **E1 (3→end):** Stale version prompts reload. **E2 (2→3):** Routing down marks estimates (FR-32).
@@ -365,7 +371,8 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
 
 #### 3.4.8 UC-07 — Save and manage routes
 
-- **Goal:** Save, open, rename or delete routes · **Actors:** UT-02 · **Tasks:** T-09 · **FRs:** FR-15, FR-59–FR-64 · **Pre-condition:** Logged in.
+- **Goal:** Save, open, rename or delete routes · **Actors:** UT-02 · **Tasks:** T-09 · **FRs:** FR-15, FR-59–FR-64
+- **Pre-condition:** Logged in.
 - **Main:** 1. Traveler saves draft with title. 2. System validates 1–200 characters and saves. 3. Traveler opens "My routes". 4. System lists saved routes (last changed first) and drafts; chosen route opens as stored with inactive places flagged (UC-04).
 - **Alternative flows:** **A1 (2→1):** Invalid title. **A2 (4→end):** Empty list links to "New trip". **A3 (4→4):** Rename or confirmed delete. **A4 (1→3 or end):** Saved-route edits auto-save.
 - **Exception flows:** **E1 (2, A3→end):** Stale version prompts reload. **E2 (4→end):** Another user's route shows "Route not found".
@@ -373,7 +380,8 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
 
 #### 3.4.9 UC-08 — Validate and repair route
 
-- **Goal:** Check and repair routes · **Actors:** Included by UC-03, UC-05, UC-06; UT-06, UT-05 · **Tasks:** T-05 · **FRs:** FR-30–FR-43 · **Pre-condition:** Ordered route and constraints.
+- **Goal:** Check and repair routes · **Actors:** Included by UC-03, UC-05, UC-06; UT-06, UT-05 · **Tasks:** T-05 · **FRs:** FR-30–FR-43
+- **Pre-condition:** Ordered route and constraints.
 - **Main:** 1. System gets cached or ORS leg times and walk/drive mode (FR-31, FR-33). 2. System places meals and builds timeline (FR-30, FR-37). 3. System checks hours, cost, load and window (FR-34–FR-36). 4. System reorders and repairs generated or text-edited routes within BR-12 time and records warnings (FR-38–FR-42).
 - **Alternative flows:** **A1 (1→2):** Routing down marks straight-line estimates (FR-32). **A2 (4→end):** Manual edit or unrepairable keeps order or best route with warnings (FR-40, FR-41, FR-53).
 - **Exception flows:** **E1 (1 or 3→end):** Database error leaves route unchanged (NFR-05).
@@ -381,7 +389,8 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
 
 #### 3.4.10 UC-09 — Collect and load place data
 
-- **Goal:** Refresh place database idempotently · **Actors:** UT-04; UT-07 · **Tasks:** T-01 · **FRs:** FR-01, FR-02, FR-04, FR-06, FR-65 · **Pre-condition:** Migrations applied; network and credentials ready.
+- **Goal:** Refresh place database idempotently · **Actors:** UT-04; UT-07 · **Tasks:** T-01 · **FRs:** FR-01, FR-02, FR-04, FR-06, FR-65
+- **Pre-condition:** Migrations applied; network and credentials ready.
 - **Main:** 1. Maintainer runs collect, clean and load. 2. System fetches Overpass and Wikidata snapshots with completeness report. 3. System filters to Istanbul, deduplicates Wikidata IDs and normalizes fields. 4. System upserts places, applies defaults (FR-04), deactivates missing places in complete categories (FR-06), keeps admin deactivations (FR-65) and prints counts.
 - **Alternative flows:** **A1 (2→3, 4→4):** Cached fallback or rejected record skips deactivation for affected categories (FR-06). **A2 (4→end):** Identical reload changes nothing.
 - **Exception flows:** **E1 (4→end):** Database error rolls back.
@@ -389,7 +398,8 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
 
 #### 3.4.11 UC-10 — Verify place hours and fees
 
-- **Goal:** Verify top-100 data and flag drift · **Actors:** UT-04; UT-08 · **Tasks:** T-01 · **FRs:** FR-03, FR-05, FR-07 · **Pre-condition:** Places loaded (UC-09).
+- **Goal:** Verify top-100 data and flag drift · **Actors:** UT-04; UT-08 · **Tasks:** T-01 · **FRs:** FR-03, FR-05, FR-07
+- **Pre-condition:** Places loaded (UC-09).
 - **Main:** 1. Maintainer enters official hours and fees with URLs and dates. 2. System stores verified data and dual `foreign` and `citizen` museum fees (FR-03, FR-05). 3. Maintainer runs Google Places check (FR-07). 4. System lists differing hours or closures without storing Google data (NFR-30).
 - **Alternative flows:** **A1 (1→2):** Unpublished museum fee uses `synthetic` dual fees without URL (FR-05). **A2 (3→end):** Quota hit lists unchecked places. **A3 (1, 4→2 or UC-11):** Closure marked inactive in the manual file or sent to UC-11.
 - **Exception flows:** **E1 (2→1):** Verified data without URL or date rejected.
@@ -397,7 +407,8 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
 
 #### 3.4.12 UC-11 — Administer places and LLM usage
 
-- **Goal:** Deactivate closed places and inspect usage · **Actors:** UT-03 · **Tasks:** T-02 (T-01, T-11) · **FRs:** FR-16, FR-60, FR-65, FR-66 · **Pre-condition:** Logged in as `admin` (BR-08).
+- **Goal:** Deactivate closed places and inspect usage · **Actors:** UT-03 · **Tasks:** T-02 (T-01, T-11) · **FRs:** FR-16, FR-60, FR-65, FR-66
+- **Pre-condition:** Logged in as `admin` (BR-08).
 - **Main:** 1. Admin finds a place by name via API docs (no admin UI) and deactivates it. 2. System excludes it from candidates and search; routes with it warn on open. 3. Admin requests LLM usage. 4. System returns daily counts and token totals by provider and outcome.
 - **Alternative flows:** **A1 (1→3 or end):** Reactivate from admin-deactivated list (Q-48). **A2 (4→end):** Empty days return zeros.
 - **Exception flows:** **E1 (1, 3→end):** Logged-in non-admin gets HTTP 403.
