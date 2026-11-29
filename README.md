@@ -32,6 +32,13 @@ checks at `/health` and `/health/ready`. Open the [staging trip planner](https:/
 
 - Render deploys a commit of `main` only after its CI checks pass. The services are defined in
   [render.yaml](render.yaml); secrets are set in Render, never in the repository.
+- A frontend pull request can get its own preview: add the `render-preview` label and Render
+  builds that branch's frontend at `https://rotala-web-pr-<number>.onrender.com` within a few
+  minutes (link on the PR under "Deployments"). The preview uses the staging API and database
+  through the same `/api` rewrite, so test accounts and data are shared with staging. The API
+  has no previews: a preview would run its migrations on the staging database. Render deletes
+  the preview when the pull request is merged or closed. Each preview build uses Render's free
+  build minutes (500 a month), so add the label only when a reviewer wants to try the change.
 - The API sleeps after 15 minutes without requests; the first request then takes about a minute.
 - Staging is for testing: use test accounts with made-up e-mail addresses, never real personal
   data, until the registration page shows the privacy notice (NFR-16).
