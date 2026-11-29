@@ -25,5 +25,8 @@
     "rankSpacing": 30,
     "nodeSpacing": 18
   },
-  "themeCSS": ".node rect, .node polygon, .node path { filter: none !important; stroke-width: 1.3px; } .cluster rect { fill: #FFFFFF !important; stroke: #6A5ACD !important; stroke-width: 1.3px; }"
+  "themeCSS": ".node rect, .node polygon, .node path { filter: none !important; stroke-width: 1.3px; } .cluster rect { fill: #FFFFFF !important; stroke: #6A5ACD !important; stroke-width: 1.3px; }",
+  "elk": {
+    "nodePlacementStrategy": "NETWORK_SIMPLEX"
+  }
 }
