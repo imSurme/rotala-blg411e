@@ -441,6 +441,172 @@ p {
   border-radius: var(--radius-s);
 }
 
+/* ---------- Log in and register (UI-01) ---------- */
+
+.topnav {
+  display: flex;
+  gap: 16px;
+  margin-left: auto;
+}
+
+.link-button {
+  padding: 8px 4px;
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.inline-link {
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.tab:disabled {
+  cursor: progress;
+}
+
+.auth-card {
+  display: grid;
+  gap: 20px;
+  max-width: 420px;
+  margin: 0 auto;
+}
+
+.auth-card h1 {
+  font-size: clamp(1.75rem, 1.4rem + 1.4vw, 2.25rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+
+.auth-lead {
+  margin-top: -12px;
+  color: var(--muted);
+}
+
+.auth-notice {
+  padding: 12px 14px;
+  font-size: 0.9375rem;
+  background: var(--surface);
+  border-radius: var(--radius-s);
+}
+
+.tabs {
+  display: flex;
+  padding: 4px;
+  background: var(--surface);
+  border-radius: var(--radius-m);
+}
+
+.tab {
+  flex: 1;
+  min-height: 44px;
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+
+.tab[aria-selected='true'] {
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.12);
+}
+
+.auth-form {
+  display: grid;
+  gap: 20px;
+}
+
+.auth-form .primary {
+  width: 100%;
+}
+
+.privacy {
+  display: grid;
+  gap: 8px;
+  padding-top: 20px;
+  color: var(--muted);
+  font-size: 0.875rem;
+  border-top: 1px solid var(--line);
+}
+
+.privacy h2 {
+  color: var(--ink);
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+.account-who {
+  display: grid;
+  gap: 2px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+}
+
+.account-who strong {
+  overflow-wrap: anywhere;
+}
+
+.secondary,
+.danger {
+  min-height: 52px;
+  padding: 0 24px;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 650;
+  background: var(--paper);
+  border-radius: var(--radius-m);
+  cursor: pointer;
+}
+
+.secondary {
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+}
+
+.danger {
+  width: 100%;
+  color: var(--error);
+  border: 1px solid var(--error);
+}
+
+.danger:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.danger-zone {
+  display: grid;
+  gap: 12px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+
+.danger-zone h2 {
+  font-size: 1.25rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
 /* ---------- Trip summary: bottom bar on phones, sticky card on wide screens ---------- */
 
 .summary {
