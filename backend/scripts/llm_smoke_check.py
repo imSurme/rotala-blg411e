@@ -294,7 +294,10 @@ def _load_edit_cases() -> Any:
 
 def _expected(cases_module: Any, case: Any) -> str:
     code = cases_module.result_code(case.expected)
-    return "clarification (any)" if code.startswith("clarification") else code
+    if not code.startswith("clarification"):
+        return code
+    options = {True: ", options", False: ", no options", None: ""}[case.options]
+    return f"clarification (any, English{options})"
 
 
 def _short(model: str) -> str:
@@ -363,13 +366,13 @@ def run_edit(args: argparse.Namespace) -> int:
                 client=client,
                 find_places=cases_module.FakeSearch(),
             )
-            ok = cases_module.matches(case.expected, result)
+            ok = cases_module.case_matches(case, result)
             code = cases_module.result_code(result)
             latency = sum(r.latency_ms for r in records)
             calls[model].extend(records)
             results[(case.id, model)] = (ok, code, len(records), latency)
             outcomes = ",".join(r.outcome for r in records)
-            fields = [] if ok else cases_module.differences(case.expected, result)
+            fields = [] if ok else cases_module.case_differences(case, result)
             detail = f" differs in {','.join(fields)}" if fields else ""
             errors = f" {'; '.join(probe.errors)}" if probe.errors else ""
             print(
