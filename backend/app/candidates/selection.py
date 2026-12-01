@@ -1,7 +1,7 @@
 """Candidate place selection and scoring subsystem.
 
-Implements T-04 (WBS-4.2, FR-15, FR-22, FR-23, FR-24, BR-01, BR-06, NFR-28), Issue #26, Q-38,
-and DatabaseSchema.md §3.3, §3.7(b)-(c), §4.2:
+Implements T-04 (WBS-4.2, FR-04, FR-15, FR-22, FR-23, FR-24, FR-35, BR-01, BR-06, NFR-28),
+Issue #26, Q-38, Q-59, and DatabaseSchema.md §3.3, §3.7(b)-(c), §4.2:
 - Selects up to 60 active places (all of them when fewer than 30 qualify) matching the traveler's
   chosen interests with a weight above zero across `places.category_code` and
   `place_extra_categories.category_code` (Q-13, FR-22).
@@ -19,9 +19,10 @@ and DatabaseSchema.md §3.3, §3.7(b)-(c), §4.2:
   and filters generic bunker ruins ("Korugan").
 - Preserves every active `required_place_ids` entry (including outside interests and beyond 60)
   and never returns `removed_place_ids` (FR-23, BR-06).
-- Enforces mandatory `user_id` route ownership on route queries (FR-15, DatabaseSchema.md §4.2)
-  and converts EUR fees to TRY in SQL using `Settings.eur_try_rate` read at call time (BR-01,
-  NFR-28).
+- Enforces mandatory `user_id` route ownership on route queries (FR-15, DatabaseSchema.md §4.2),
+  converts EUR fees to TRY in SQL using `Settings.eur_try_rate` read at call time (BR-01, NFR-28),
+  and suppresses `categories.default_fee_try` when `places.fee_status = 'unknown'` and no matching
+  `place_fees` row exists (FR-04, FR-35, BR-01, Q-59).
 """
 
 from __future__ import annotations
@@ -304,7 +305,7 @@ SELECT
      WHERE f.place_id = p.id AND f.visitor_type IN (:visitor_type, 'standard')
      ORDER BY f.visitor_type = 'standard'
      LIMIT 1),
-    c.default_fee_try
+    CASE WHEN p.fee_status <> 'unknown' THEN c.default_fee_try END  -- Q-59
   ) AS estimated_fee_try,
   p.fee_status,
   p.hours_status,
@@ -687,7 +688,12 @@ def select_candidates(
     session: Session,
     params: CandidateQueryParams,
 ) -> list[CandidatePlace]:
-    """Query PostgreSQL/PostGIS and return ranked candidates (FR-22, FR-23, BR-01, WBS-4.2)."""
+    """Query PostgreSQL/PostGIS and return ranked candidates (FR-04, FR-22, FR-23, FR-35, BR-01,
+    Q-59, WBS-4.2).
+
+    Own `place_fees` rows take precedence; otherwise `categories.default_fee_try` is applied only
+    when `places.fee_status <> 'unknown'` (Q-59).
+    """
     eur_try_rate = (
         params.eur_try_rate if params.eur_try_rate is not None else get_settings().eur_try_rate
     )
