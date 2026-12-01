@@ -1,9 +1,10 @@
-"""Unit and @SC-06 tests for WBS-1.4 Google Places verification (FR-07, NFR-30, US-04, UC-10)."""
+"""Unit tests for WBS-1.4 Google Places verification (FR-07, NFR-30, US-04, UC-10)."""
 
 from __future__ import annotations
 
 import io
 import json
+from datetime import date
 from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -82,7 +83,9 @@ def test_google_periods_to_intervals_maps_weekdays_overnight_and_24_7() -> None:
         {"weekday": d, "opens_minute": 0, "closes_minute": 1440} for d in range(7)
     ]
 
-    # Malformed periods missing "day" are skipped safely without crashing
+    # Malformed periods missing "day" or partial single period without close are NOT 24/7
+    assert google_periods_to_intervals([{}]) == []
+    assert google_periods_to_intervals([{"open": {"day": 1, "hour": 9, "minute": 0}}]) == []
     assert google_periods_to_intervals([{"open": {"hour": 9}, "close": {"hour": 17}}]) == []
     assert google_periods_to_intervals([]) == []
 
@@ -144,7 +147,61 @@ def test_compare_place_with_google_covers_all_statuses() -> None:
     assert compare_place_with_google(place, {"businessStatus": "OPERATIONAL"}).status == (
         "no_google_hours"
     )
+    # Malformed periods that yield zero intervals must report no_google_hours (never false match
+    # or false hours_differ) for both stored-hours and empty-stored-hours places
+    malformed_google = {
+        "businessStatus": "OPERATIONAL",
+        "regularOpeningHours": {"periods": [{}]},
+    }
+    assert compare_place_with_google(place, malformed_google).status == "no_google_hours"
+    unknown_hours_place = {
+        **_sample_place(weekdays=()),
+        "hours_status": "unknown",
+        "opening_hours_intervals": [],
+    }
+    assert (
+        compare_place_with_google(unknown_hours_place, malformed_google).status == "no_google_hours"
+    )
     assert compare_place_with_google(place, None).status == "not_found"
+
+
+def test_compare_place_with_google_filters_seasonal_intervals_by_check_date() -> None:
+    """UC-10 / BR-02: only stored intervals valid on check_date are compared against Google."""
+    seasonal_place = {
+        **_sample_place(osm_id=50, name="Topkapı Sarayı", weekdays=()),
+        "opening_hours_intervals": [
+            {
+                "weekday": 0,
+                "opens_minute": 540,
+                "closes_minute": 1080,
+                "valid_from": "2026-04-01",
+                "valid_to": "2026-10-31",
+            },
+            {
+                "weekday": 0,
+                "opens_minute": 540,
+                "closes_minute": 1020,
+                "valid_from": "2026-11-01",
+                "valid_to": "2027-03-31",
+            },
+        ],
+    }
+    google_winter = {
+        "businessStatus": "OPERATIONAL",
+        "regularOpeningHours": {"periods": [_google_period(1, 9, 0, 1, 17, 0)]},
+    }
+    assert (
+        compare_place_with_google(
+            seasonal_place, google_winter, check_date=date(2026, 12, 1)
+        ).status
+        == "match"
+    )
+    assert (
+        compare_place_with_google(
+            seasonal_place, google_winter, check_date=date(2026, 7, 15)
+        ).status
+        == "hours_differ"
+    )
 
 
 def test_check_places_stops_cleanly_on_quota_error_and_lists_unchecked() -> None:
@@ -211,7 +268,7 @@ def test_google_places_client_request_and_error_handling() -> None:
 
     fake_resp = MagicMock()
     fake_resp.read.return_value = json.dumps(
-        {"places": [{"displayName": {"text": "Topkapı"}, "businessStatus": "OPERATIONAL"}]}
+        {"places": [{"businessStatus": "OPERATIONAL"}]}
     ).encode("utf-8")
     fake_resp.__enter__.return_value = fake_resp
 
@@ -225,6 +282,25 @@ def test_google_places_client_request_and_error_handling() -> None:
         field_mask = req.get_header("X-goog-fieldmask")
         assert "places.businessStatus" in field_mask
         assert "places.regularOpeningHours.periods" in field_mask
+        assert "places.displayName" not in field_mask
+
+    # Empty places list -> None
+    empty_resp = MagicMock()
+    empty_resp.read.return_value = json.dumps({"places": []}).encode("utf-8")
+    empty_resp.__enter__.return_value = empty_resp
+    with patch("data.scripts.check_google_places.urlopen", return_value=empty_resp):
+        assert client.lookup_place(place) is None
+
+    # Invalid JSON body -> GooglePlacesError (never leaking API key)
+    bad_json_resp = MagicMock()
+    bad_json_resp.read.return_value = b"not-json"
+    bad_json_resp.__enter__.return_value = bad_json_resp
+    with (
+        patch("data.scripts.check_google_places.urlopen", return_value=bad_json_resp),
+        pytest.raises(GooglePlacesError) as exc_info,
+    ):
+        client.lookup_place(place)
+    assert "test-key" not in str(exc_info.value)
 
     # HTTP 429 -> GoogleQuotaError
     err_429 = HTTPError(
@@ -296,10 +372,26 @@ def test_select_places_for_check_and_cli_main(
     original_json = json.dumps([p1, p2, p3])
     data_file.write_text(original_json, encoding="utf-8")
 
-    # Missing GOOGLE_PLACES_API_KEY fails cleanly
+    # Missing GOOGLE_PLACES_API_KEY (in env and .env) fails cleanly
+    monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("GOOGLE_PLACES_API_KEY", raising=False)
     assert main(["--input", str(data_file), "--limit", "1"]) == 2
     assert "GOOGLE_PLACES_API_KEY" in capsys.readouterr().err
+
+    # Key set in .env works when environment variable is unset, and key is never printed
+    (tmp_path / ".env").write_text('GOOGLE_PLACES_API_KEY="secret-dotenv-key"\n', encoding="utf-8")
+    with patch("data.scripts.check_google_places.GooglePlacesClient.lookup_place") as mock_lookup:
+        mock_lookup.return_value = {"businessStatus": "CLOSED_TEMPORARILY"}
+        assert main(["--input", str(data_file), "--limit", "1"]) == 0
+    dotenv_captured = capsys.readouterr()
+    assert "secret-dotenv-key" not in dotenv_captured.out
+    assert "secret-dotenv-key" not in dotenv_captured.err
+
+    # Invalid JSON --input fails cleanly with exit code 2
+    bad_input = tmp_path / "broken.json"
+    bad_input.write_text("{not valid json", encoding="utf-8")
+    assert main(["--input", str(bad_input)]) == 2
+    assert "invalid json" in capsys.readouterr().err.lower()
 
     # Missing input file fails cleanly with exit code 2
     monkeypatch.setenv("GOOGLE_PLACES_API_KEY", "fake-key")

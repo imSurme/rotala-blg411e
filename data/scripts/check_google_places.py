@@ -13,6 +13,7 @@ import os
 import sys
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta, timezone
 from http.client import HTTPException
 from pathlib import Path
 from typing import Any, Protocol
@@ -21,8 +22,50 @@ from urllib.request import Request, urlopen
 
 DEFAULT_PLACES_PATH = Path("data/processed/cleaned_places.json")
 GOOGLE_SEARCH_TEXT_URL = "https://places.googleapis.com/v1/places:searchText"
-GOOGLE_FIELD_MASK = "places.displayName,places.businessStatus,places.regularOpeningHours.periods"
+GOOGLE_FIELD_MASK = "places.businessStatus,places.regularOpeningHours.periods"
 _MINUTES_PER_DAY = 1440
+_ISTANBUL_TZ = timezone(timedelta(hours=3))
+
+
+def _today_in_istanbul() -> date:
+    """Return today's date in Istanbul time (UTC+3 all year, NFR-28, BR-02)."""
+    return datetime.now(_ISTANBUL_TZ).date()
+
+
+def _parse_iso_date(value: Any) -> date | None:
+    """Parse an optional ISO YYYY-MM-DD string or date object."""
+    if value is None or value == "":
+        return None
+    if isinstance(value, date) and not isinstance(value, datetime):
+        return value
+    if isinstance(value, str):
+        return date.fromisoformat(value)
+    return None
+
+
+def _resolve_api_key(env_path: Path = Path(".env")) -> str:
+    """Read GOOGLE_PLACES_API_KEY from the environment, falling back to a local .env file."""
+    env_key = os.environ.get("GOOGLE_PLACES_API_KEY", "").strip()
+    if env_key:
+        return env_key
+    if not env_path.is_file():
+        return ""
+    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export ") :].strip()
+        if "=" not in line:
+            continue
+        key, _, val = line.partition("=")
+        if key.strip() != "GOOGLE_PLACES_API_KEY":
+            continue
+        val = val.strip()
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+            return val[1:-1].strip()
+        return val.split("#", 1)[0].strip()
+    return ""
 
 
 class GooglePlacesError(RuntimeError):
@@ -67,10 +110,21 @@ def google_periods_to_intervals(periods: Sequence[Mapping[str, Any]]) -> list[di
         return []
 
     # Google represents 24/7 venues as one period with open.day=0, 00:00 and no close key
-    if len(periods) == 1 and "close" not in periods[0]:
-        return [
-            {"weekday": d, "opens_minute": 0, "closes_minute": _MINUTES_PER_DAY} for d in range(7)
-        ]
+    if len(periods) == 1 and periods[0].get("close") is None:
+        open_info = periods[0].get("open")
+        open_day = open_info.get("day") if isinstance(open_info, Mapping) else None
+        if (
+            isinstance(open_info, Mapping)
+            and not isinstance(open_day, bool)
+            and open_day == 0
+            and int(open_info.get("hour") or 0) == 0
+            and int(open_info.get("minute") or 0) == 0
+        ):
+            return [
+                {"weekday": d, "opens_minute": 0, "closes_minute": _MINUTES_PER_DAY}
+                for d in range(7)
+            ]
+        return []
 
     intervals: list[dict[str, int]] = []
     for period in periods:
@@ -105,10 +159,23 @@ def google_periods_to_intervals(periods: Sequence[Mapping[str, Any]]) -> list[di
 
 def normalize_intervals_for_compare(
     intervals: Sequence[Mapping[str, Any]],
+    *,
+    check_date: date | None = None,
 ) -> list[tuple[int, int, int]]:
-    """Return sorted, merged `(weekday, opens_minute, closes_minute)` tuples for comparison."""
+    """Return sorted, merged `(weekday, opens_minute, closes_minute)` tuples for comparison.
+
+    When `check_date` is provided, seasonal intervals with `valid_from`/`valid_to` bounds are
+    filtered to those active on `check_date` (BR-02, UC-10).
+    """
     by_day: dict[int, list[tuple[int, int]]] = {}
     for iv in intervals:
+        if check_date is not None:
+            valid_from = _parse_iso_date(iv.get("valid_from"))
+            valid_to = _parse_iso_date(iv.get("valid_to"))
+            if valid_from is not None and check_date < valid_from:
+                continue
+            if valid_to is not None and check_date > valid_to:
+                continue
         day = int(iv["weekday"])
         by_day.setdefault(day, []).append((int(iv["opens_minute"]), int(iv["closes_minute"])))
 
@@ -128,6 +195,8 @@ def normalize_intervals_for_compare(
 def compare_place_with_google(
     place: Mapping[str, Any],
     google_place: Mapping[str, Any] | None,
+    *,
+    check_date: date | None = None,
 ) -> PlaceCheckResult:
     """Compare one stored place against a transient Google Places lookup (FR-07, NFR-30)."""
     osm_key = f"{place['osm_type']}/{int(place['osm_id'])}"
@@ -154,11 +223,18 @@ def compare_place_with_google(
 
     reg_hours = google_place.get("regularOpeningHours")
     periods = reg_hours.get("periods") if isinstance(reg_hours, Mapping) else None
-    if not periods:
+    if not isinstance(periods, Sequence) or isinstance(periods, (str, bytes)) or not periods:
         return PlaceCheckResult(osm_key=osm_key, place_name=name, status="no_google_hours")
 
-    stored_norm = normalize_intervals_for_compare(place.get("opening_hours_intervals") or [])
     google_norm = normalize_intervals_for_compare(google_periods_to_intervals(periods))
+    if not google_norm:
+        return PlaceCheckResult(osm_key=osm_key, place_name=name, status="no_google_hours")
+
+    effective_date = check_date if check_date is not None else _today_in_istanbul()
+    stored_norm = normalize_intervals_for_compare(
+        place.get("opening_hours_intervals") or [],
+        check_date=effective_date,
+    )
     if stored_norm != google_norm:
         if len(stored_norm) == len(google_norm):
             detail = f"opening/closing times differ across {len(stored_norm)} intervals"
@@ -271,6 +347,8 @@ def select_places_for_check(
 def check_places(
     places: Sequence[Mapping[str, Any]],
     client: GooglePlacesLookup,
+    *,
+    check_date: date | None = None,
 ) -> VerificationReport:
     """Run read-only Google Places checks and stop cleanly on quota exhaustion (FR-07, UC-10 A2)."""
     report = VerificationReport()
@@ -293,7 +371,7 @@ def check_places(
             )
             continue
 
-        report.results.append(compare_place_with_google(place, google_place))
+        report.results.append(compare_place_with_google(place, google_place, check_date=check_date))
     return report
 
 
@@ -354,7 +432,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     args = parser.parse_args(list(argv) if argv is not None else None)
 
-    api_key = os.environ.get("GOOGLE_PLACES_API_KEY", "").strip()
+    api_key = _resolve_api_key()
     if not api_key:
         print(
             "Error: GOOGLE_PLACES_API_KEY is not set. Set it in your environment or .env.",
@@ -366,7 +444,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"Error: input file not found: {args.input}", file=sys.stderr)
         return 2
 
-    places = json.loads(args.input.read_text(encoding="utf-8"))
+    try:
+        places = json.loads(args.input.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        print(f"Error: invalid JSON in {args.input}: {exc}", file=sys.stderr)
+        return 2
+    if not isinstance(places, list):
+        print(f"Error: invalid JSON in {args.input}: expected a list of places", file=sys.stderr)
+        return 2
     selected = select_places_for_check(places, limit=args.limit, osm_keys=args.osm_keys)
     if args.osm_keys:
         found_keys = {f"{p['osm_type']}/{int(p['osm_id'])}" for p in selected}
