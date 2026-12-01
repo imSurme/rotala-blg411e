@@ -9,7 +9,15 @@ Checking that every place ID is in the candidate list is not done here (WBS-4.4)
 
 from typing import Annotated, Self
 
-from pydantic import BaseModel, Field, StrictInt, StringConstraints, model_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    Field,
+    StrictInt,
+    StringConstraints,
+    model_validator,
+)
+from pydantic_core import PydanticCustomError
 
 MAX_DAYS = 7  # Q-07b in the database schema
 # BR-04 (Q-37): a validated day (route.py) has at most 15 stops, two of them meal breaks added by
@@ -17,10 +25,22 @@ MAX_DAYS = 7  # Q-07b in the database schema
 MAX_VISITS_PER_DAY = 13
 MAX_EXPLANATION_LENGTH = 200  # route_stops.explanation allows 1000; LLM text stays short
 
+
+def _no_nul(text: str) -> str:
+    # PostgreSQL text cannot hold U+0000: storing the draft would fail (Celil's note on #93).
+    if "\x00" in text:
+        raise PydanticCustomError(
+            "string_contains_nul", "The explanation cannot contain a NUL character"
+        )
+    return text
+
+
 # Strict: "12", 12.5 and true are rejected instead of being turned into place IDs.
 PlaceId = Annotated[StrictInt, Field(gt=0)]
 Explanation = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_EXPLANATION_LENGTH)
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_EXPLANATION_LENGTH),
+    AfterValidator(_no_nul),
 ]
 
 
