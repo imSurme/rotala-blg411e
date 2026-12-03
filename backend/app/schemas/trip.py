@@ -80,6 +80,13 @@ def _at_least_one(interests: list[str]) -> list[str]:
     return list(dict.fromkeys(interests))  # a code sent twice is kept once, in order
 
 
+def _no_nul(name: str) -> str:
+    # PostgreSQL text cannot hold U+0000: storing the trip as a draft would fail with a 500 (#92).
+    if "\x00" in name:
+        raise PydanticCustomError("string_contains_nul", "The name cannot contain a NUL character")
+    return name
+
+
 StartDate = Annotated[
     IsoDate,  # only YYYY-MM-DD
     AfterValidator(_not_in_past),
@@ -113,6 +120,7 @@ AccommodationName = Annotated[
     StringConstraints(
         strip_whitespace=True, min_length=1, max_length=MAX_ACCOMMODATION_NAME_LENGTH
     ),
+    AfterValidator(_no_nul),
 ]
 
 
