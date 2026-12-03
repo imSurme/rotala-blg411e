@@ -32,6 +32,7 @@ from app.schemas.stored_route import (
     StoredRoute,
     StoredTrip,
 )
+from app.schemas.trip import TripRequest
 
 DRAFT_LIFETIME = timedelta(days=7)  # BR-07
 
@@ -216,6 +217,55 @@ def delete_expired_drafts(db: Session, now: datetime) -> int:
         raise ValueError("now must be timezone-aware")
     result = db.execute(_DELETE_EXPIRED_DRAFTS, {"cutoff": now - DRAFT_LIFETIME})
     return typing.cast("CursorResult[Any]", result).rowcount  # a DELETE gives a CursorResult
+
+
+def create_draft(
+    db: Session, user: User, trip: TripRequest, plan: route_format.Route, *, now: datetime
+) -> StoredRoute:
+    """Store a generated route as a new draft of `user` and return it. Implements FR-27, FR-64.
+
+    Step 2.4 of route generation (WBS-4.4, #92). Every traveler's drafts unchanged for 7 days
+    are deleted first (BR-07); then the trip request, its interests and the checked route's
+    stops, totals and warnings become one new draft at `version` 1. The traveler's other drafts
+    stay. Flushed, not committed: the caller commits once, so a failure in any step leaves
+    nothing (NFR-05). The answer is the route as `GET /api/v1/routes/{id}` returns it, for the
+    201.
+    """
+    if len(plan.days) != trip.day_count:
+        raise ValueError(f"the trip has {trip.day_count} days, the route {len(plan.days)}")
+    for day in plan.days:  # BR-04: 1 to 13 visits a day; the route format allows a meal alone
+        if not any(stop.kind == "visit" for stop in day.stops):
+            raise ValueError(f"day {day.day_number} of the route has no visit")
+    delete_expired_drafts(db, now)
+    route = Route(
+        user_id=user.id,
+        status="draft",
+        start_date=trip.start_date,
+        day_count=trip.day_count,
+        budget_try=trip.budget_try,
+        budget_level=trip.budget_level,
+        pace=trip.pace,
+        visitor_type=trip.visitor_type,
+        total_cost_try=plan.total_cost_try,
+        total_travel_minutes=plan.total_travel_minutes,
+        warnings=[warning.model_dump(exclude_none=True) for warning in plan.warnings],
+    )
+    if trip.accommodation is not None:
+        route.accommodation_name = trip.accommodation.name
+        route.accommodation_location = (
+            f"SRID=4326;POINT({trip.accommodation.lon} {trip.accommodation.lat})"
+        )
+    db.add(route)
+    db.flush()
+    db.add_all(RouteInterest(route_id=route.id, category_code=code) for code in trip.interests)
+    db.add_all(
+        RouteStop(route_id=route.id, day_number=day.day_number, **stop.model_dump())
+        for day in plan.days
+        for stop in day.stops
+    )
+    db.flush()
+    db.refresh(route)  # the defaults the database set: version, created_at, updated_at
+    return stored_route(db, route)
 
 
 def _stop(stop: RouteStop) -> route_format.RouteStop:
