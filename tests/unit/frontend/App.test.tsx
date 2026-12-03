@@ -10,6 +10,16 @@ import App from '@/App'
 import { currentSession, saveSession } from '@/auth/session'
 
 import { fakeToken } from './fakeToken'
+import { STORED } from './storedRoute'
+
+const SUMMARY = {
+  id: STORED.id,
+  title: STORED.title,
+  start_date: STORED.trip.start_date,
+  day_count: STORED.trip.day_count,
+  updated_at: STORED.updated_at,
+  version: STORED.version,
+}
 
 const ELENA = fakeToken('elena-id')
 const CANER = fakeToken('caner-id')
@@ -335,5 +345,31 @@ describe('App', () => {
       expect(screen.getByRole('heading', { name: 'Account' })).toBeInTheDocument()
       expect(screen.getByText('caner-id@example.com')).toBeInTheDocument()
     })
+  })
+
+  it('opens a route from My routes and goes back (UC-07 step 5, UC-04)', async () => {
+    saveSession(ELENA, 3600, 'elena@example.com')
+    const user = userEvent.setup()
+    render(<App />)
+    fetchMock
+      .mockResolvedValueOnce(json(200, { saved: [{ ...SUMMARY }], drafts: [] }))
+      .mockResolvedValueOnce(json(200, STORED))
+      .mockResolvedValueOnce(json(200, { saved: [{ ...SUMMARY }], drafts: [] }))
+
+    await user.click(screen.getByRole('button', { name: 'My routes' }))
+    await user.click(await screen.findByRole('button', { name: 'Open' }))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Cultural Istanbul', level: 1 }),
+    ).toBeInTheDocument()
+    const opened = fetchMock.mock.calls.find(([url]) => url === `/api/v1/routes/${STORED.id}`)
+    expect(new Headers(opened?.[1]?.headers).get('Authorization')).toBe(`Bearer ${ELENA}`)
+    expect(screen.getByRole('button', { name: 'My routes' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Back to My routes' }))
+    expect(await screen.findByRole('heading', { name: 'My routes' })).toBeInTheDocument()
   })
 })

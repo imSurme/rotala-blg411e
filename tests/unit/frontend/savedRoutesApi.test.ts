@@ -5,7 +5,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { CONNECTION_FAILED, SOMETHING_WENT_WRONG } from '@/api/http'
-import { deleteRoute, listRoutes, renameRoute, type RouteSummary } from '@/api/savedRoutes'
+import {
+  deleteRoute,
+  listRoutes,
+  openRoute,
+  renameRoute,
+  saveDraft,
+  type RouteSummary,
+} from '@/api/savedRoutes'
 
 function stubFetch(response: Response | Error) {
   const fetchMock = vi.fn<typeof fetch>()
@@ -139,5 +146,42 @@ describe('deleteRoute', () => {
       fieldErrors: {},
       message: 'Route not found',
     })
+  })
+})
+
+describe('openRoute', () => {
+  it('gets one stored route with the token (FR-60)', async () => {
+    const stored = { id: CULTURAL.id, status: 'saved', title: 'Cultural Istanbul', version: 4 }
+    const fetchMock = stubFetch(json(200, stored))
+
+    expect(await openRoute(CULTURAL.id, 'the-token')).toEqual({ ok: true, route: stored })
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe(`/api/v1/routes/${CULTURAL.id}`)
+    expect(init?.method).toBe('GET')
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer the-token')
+  })
+
+  it('says "Route not found" for a route that is not the traveler\'s (FR-15)', async () => {
+    stubFetch(json(404, { detail: 'Route not found' }))
+
+    expect(await openRoute(CULTURAL.id, 't')).toEqual({
+      ok: false,
+      fieldErrors: {},
+      message: 'Route not found',
+    })
+  })
+})
+
+describe('saveDraft', () => {
+  it('saves a draft under a title with its version (FR-59)', async () => {
+    const fetchMock = stubFetch(json(200, {}))
+
+    expect(await saveDraft({ id: CULTURAL.id, version: 1 }, 'Cultural Istanbul', 't')).toEqual({
+      ok: true,
+    })
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe(`/api/v1/routes/${CULTURAL.id}`)
+    expect(init?.method).toBe('PATCH')
+    expect(JSON.parse(String(init?.body))).toEqual({ version: 1, title: 'Cultural Istanbul' })
   })
 })

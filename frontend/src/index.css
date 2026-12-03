@@ -748,6 +748,198 @@ p {
   align-items: baseline;
 }
 
+/* ---------- Route view (UI-03) ---------- */
+
+.route-page {
+  display: grid;
+  gap: 20px;
+  max-width: 760px;
+}
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.route-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px 16px;
+}
+
+.route-header h1 {
+  font-size: clamp(1.75rem, 1.4rem + 1.4vw, 2.25rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+
+.save-draft {
+  flex: 1 1 260px;
+  max-width: 360px;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.stats-day {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.stat {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 12px;
+  background: var(--surface);
+  border-radius: var(--radius-m);
+}
+
+.stat-value {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.stat-label {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.day-tabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.chip {
+  flex: none;
+  min-height: 40px;
+  padding: 0 16px;
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.chip[aria-selected='true'] {
+  color: #ffffff;
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
+#day-panel {
+  display: grid;
+  gap: 12px;
+}
+
+.warnings {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  color: #7a4b00;
+  font-size: 0.875rem;
+  background: #fff7e6;
+  border-radius: var(--radius-s);
+}
+
+.warn svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.stop-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stop {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.stop-number {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: #ffffff;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  background: var(--ink);
+  border-radius: 50%;
+}
+
+.stop-number.meal {
+  color: var(--muted);
+  background: var(--surface);
+}
+
+.stop-body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.stop-leg {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.stop-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.stop-title h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.stop-cost {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.stop-why {
+  color: #444444;
+  font-size: 0.9375rem;
+}
+
 /* ---------- Trip summary: bottom bar on phones, sticky card on wide screens ---------- */
 
 .summary {
