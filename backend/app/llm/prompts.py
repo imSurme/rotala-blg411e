@@ -1,7 +1,8 @@
 """Route-generation prompt and parsing of the LLM's answer (WBS-4.3, issue #20).
 
 The prompt carries only what the LLM needs to choose and order places: the trip preferences
-(with the weekday of each day instead of the start date) and the candidate places. Opening hours,
+(with the weekday of each day instead of the start date) and the candidate places. Each day lists
+the candidates closed on it when the database knows their real hours (issue #26). Opening times,
 fees, locations, the accommodation and anything about the user stay out of it; the route engine
 checks hours, budget and travel times afterwards.
 """
@@ -12,6 +13,7 @@ from datetime import date, timedelta
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.schemas.candidate import WEEKDAY_NAMES, WeekdayName
 from app.schemas.llm_route import MAX_DAYS, MAX_EXPLANATION_LENGTH, MAX_VISITS_PER_DAY, LLMRoute
 from app.schemas.trip import BudgetLevel, CategoryCode, Pace  # defined once there (Q-56)
 
@@ -20,8 +22,9 @@ DAILY_LOAD_MINUTES: dict[str, int] = {"relaxed": 300, "normal": 420, "intensive"
 # Keeps the prompt within the Groq free tier (8K tokens per minute); some descriptions are long.
 MAX_DESCRIPTION_CHARS = 150
 
-# Fixed English names: calendar.day_name depends on the server's locale.
-_WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+# Fixed English names (calendar.day_name depends on the server's locale), the same ones as the
+# candidates' closed_weekdays, which are matched with the days here (issue #26).
+_WEEKDAYS = WEEKDAY_NAMES
 _CODE_FENCE = re.compile(r"^```[a-zA-Z]*\s*(.*?)\s*```$", re.DOTALL)
 
 
@@ -45,8 +48,9 @@ class TripPreferences(BaseModel):
 class PromptCandidate(BaseModel):
     """A candidate place as the prompt needs it (filled from WBS-4.2's candidate selection).
 
-    Proposed to Deniz on 6 Nov, not confirmed yet. `district` is required because many places
-    share a name (30 places are called "Korugan").
+    Built from WBS-4.2's `to_prompt_candidate_dict` (Deniz). `district` is required because many
+    places share a name (30 places are called "Korugan"). `closed_weekdays` is filled only for
+    places with real opening hours (`verified`/`osm`), never from category defaults (issue #26).
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -59,6 +63,7 @@ class PromptCandidate(BaseModel):
     district: str = Field(min_length=1)
     visit_minutes: int = Field(gt=0)
     description: str | None = None
+    closed_weekdays: list[WeekdayName] = Field(default_factory=list)
 
 
 def _system_message(trip: TripPreferences) -> str:
@@ -71,6 +76,7 @@ Rules:
 - Every day has 1 to {MAX_VISITS_PER_DAY} visits, listed in visiting order. Put places in the \
 same or nearby districts on the same day.
 - Prefer places that match the traveler's interests.
+- Never plan a place on a day whose "closed_ids" contain it.
 - The visits of a day and the travel between them should take about {load} minutes per day \
 ({trip.pace} pace); "visit_minutes" is the time spent at a place. Meal breaks are added later.
 - For every visit, write an explanation in English of at most {MAX_EXPLANATION_LENGTH} \
@@ -103,14 +109,22 @@ def _candidate_data(candidate: PromptCandidate) -> dict[str, object]:
     return data
 
 
-def _trip_data(trip: TripPreferences) -> dict[str, object]:
-    days = [
-        {
-            "day_number": n,
-            "weekday": _WEEKDAYS[(trip.start_date + timedelta(days=n - 1)).weekday()],
-        }
-        for n in range(1, trip.day_count + 1)
-    ]
+def _day_data(
+    day_number: int, trip: TripPreferences, candidates: list[PromptCandidate]
+) -> dict[str, object]:
+    weekday = _WEEKDAYS[(trip.start_date + timedelta(days=day_number - 1)).weekday()]
+    data: dict[str, object] = {"day_number": day_number, "weekday": weekday}
+    # Issue #26: the code matches closed_weekdays with the days, not the LLM (measured 28 Nov:
+    # Flash Lite planned 1-2 places per route on a closed weekday when it had to). Left out when
+    # empty to keep the prompt small.
+    closed = [c.place_id for c in candidates if weekday in c.closed_weekdays]
+    if closed:
+        data["closed_ids"] = closed
+    return data
+
+
+def _trip_data(trip: TripPreferences, candidates: list[PromptCandidate]) -> dict[str, object]:
+    days = [_day_data(n, trip, candidates) for n in range(1, trip.day_count + 1)]
     return {
         "days": days,
         "interests": trip.interests,
@@ -125,12 +139,15 @@ def build_route_messages(
     """Chat messages that ask the LLM for an `LLMRoute`.
 
     Implements FR-24 (only candidates, 1 to 13 visits per day, explanations of at most 200
-    characters), NFR-14 (place text only as JSON data in the user message) and NFR-15 (no start
-    date, accommodation or user data).
+    characters, no visit on a closed weekday from the database), NFR-14 (place text only as JSON
+    data in the user message) and NFR-15 (no start date, accommodation or user data).
     """
     if not candidates:
         raise ValueError("the prompt needs at least one candidate")
-    data = {"trip": _trip_data(trip), "candidates": [_candidate_data(c) for c in candidates]}
+    data = {
+        "trip": _trip_data(trip, candidates),
+        "candidates": [_candidate_data(c) for c in candidates],
+    }
     return [
         {"role": "system", "content": _system_message(trip)},
         # Compact JSON keeps the prompt small; non-ASCII as is costs fewer tokens than \u escapes.
