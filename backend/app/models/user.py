@@ -21,8 +21,9 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(server_default=text("true"))
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # FR-29 (#92): the traveler's route generations and text edits on the Istanbul day
-    # `usage_day` (null before the first). Route generation (WBS-4.4) resets the counts when the
-    # day has changed, checks the limit and adds one, in one UPDATE.
+    # `usage_day` (null before the first). Route generation (WBS-4.4) and the first parser call
+    # of a text edit (WBS-6.2) each reset the counts when the day has changed, check their limit
+    # and add one, in one UPDATE.
     usage_day: Mapped[date | None] = mapped_column(Date)
     generations: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     text_edits: Mapped[int] = mapped_column(Integer, server_default=text("0"))
