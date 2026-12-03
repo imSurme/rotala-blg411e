@@ -11,8 +11,7 @@ A top-level field sent as `null` counts as left out: a required field gets `miss
 `visitor_type` its default. `interests` left out, `null` or `[]` all get `interests_empty`.
 
 `CategoryCode`, `Pace` and `BudgetLevel` are the one definition of these options (Q-56, answered
-by İbrahim on 18 Nov). The prompt (`app/llm/prompts.py`) switches to them in İbrahim's PR after
-this one; until then it keeps its own `Pace` and `BudgetLevel`, with the same values.
+by İbrahim on 18 Nov); the prompt (`app/llm/prompts.py`) imports them from here (#69).
 """
 
 from datetime import date
