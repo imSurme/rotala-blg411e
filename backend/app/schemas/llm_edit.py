@@ -26,6 +26,9 @@ from app.schemas.llm_route import PlaceId
 MAX_CHANGES = 8
 MAX_QUESTION_LENGTH = 200
 MAX_PLACE_TEXT_LENGTH = 100
+# Choice buttons of a clarification question (#83, UI-05): few and short enough for one row.
+MAX_OPTIONS = 5
+MAX_OPTION_LENGTH = 40
 
 # "none" = 0 (exclude), "default" = 1, "more" = 2 (`RouteConstraints.category_weights`); "less"
 # depends on the route's saved weight, which the LLM does not see (Q-64).
@@ -35,6 +38,9 @@ PlaceText = Annotated[
 ]
 Question = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_QUESTION_LENGTH)
+]
+Option = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_OPTION_LENGTH)
 ]
 Amount = Annotated[Decimal, Field(max_digits=10, decimal_places=2)]
 
@@ -125,8 +131,9 @@ ChangeType = Literal[
 
 
 class LLMEditAnswer(BaseModel):
-    """The LLM's answer: supported changes (FR-45), a clarification question or "unsupported"
-    (FR-46). Implements NFR-14: nothing else can be expressed.
+    """The LLM's answer: supported changes (FR-45), a clarification question, optionally with
+    the answers the traveler can pick (#83, UI-05), or "unsupported" (FR-46). Implements NFR-14:
+    nothing else can be expressed.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -134,6 +141,7 @@ class LLMEditAnswer(BaseModel):
     kind: Literal["changes", "clarify", "unsupported"]
     changes: list[EditChange] = Field(default_factory=list, max_length=MAX_CHANGES)
     question: Question | None = None
+    options: list[Option] = Field(default_factory=list, max_length=MAX_OPTIONS)
 
     @model_validator(mode="after")
     def _check_kind(self) -> Self:
@@ -143,4 +151,6 @@ class LLMEditAnswer(BaseModel):
             raise ValueError(f'kind "{self.kind}" must not have changes')
         if (self.kind == "clarify") != (self.question is not None):
             raise ValueError('a question is given exactly when kind is "clarify"')
+        if self.kind != "clarify" and self.options:
+            raise ValueError('options are given only when kind is "clarify"')
         return self
