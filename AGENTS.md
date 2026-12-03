@@ -46,9 +46,10 @@ runs an agent reviews its output and is accountable for it.
 - If the change touches `frontend/`, also run the frontend checks CI runs, in `frontend/`:
   `npm ci`, `npm run typecheck`, `npm run lint`, `npm test` and `npm run build`.
 - When several test runs can overlap (parallel agents, worktrees), give each its own test
-  database with `TEST_DATABASE_URL`, a name ending in `_test` (for example
-  `postgresql+psycopg://rotala:rotala@localhost:5432/rotala_<name>_test`). The suite drops
-  and recreates its database, so two runs on one database break each other.
+  database with `TEST_DATABASE_URL`. `tests/conftest.py` accepts only lower-case letters,
+  digits and `_`, ending in `_test`, so write a worktree name such as `pr-84` as
+  `postgresql+psycopg://rotala:rotala@localhost:5432/rotala_pr_84_test`. The suite drops and
+  recreates its database, so two runs on one database break each other.
 - End each task with a ready-to-paste row for the AI-usage log of the member who ran you
   (`docs/ai-usage/<name>.md`, columns in `docs/ai-usage/README.md`), including every error you
   made and how it was caught.
