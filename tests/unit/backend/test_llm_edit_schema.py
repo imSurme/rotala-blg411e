@@ -13,6 +13,8 @@ from pydantic import ValidationError
 
 from app.schemas.llm_edit import (
     MAX_CHANGES,
+    MAX_OPTION_LENGTH,
+    MAX_OPTIONS,
     MAX_PLACE_TEXT_LENGTH,
     MAX_QUESTION_LENGTH,
     AddPlace,
@@ -81,6 +83,32 @@ def test_clarification_and_unsupported_answers() -> None:
     ],
 )
 def test_kind_and_its_fields_must_agree(data: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError):
+        answer(**data)
+
+
+def test_a_clarification_may_offer_options() -> None:
+    # #83, FR-46, UI-05: choice buttons; a question without options is still valid.
+    result = answer(kind="clarify", question="Which one?", options=[" Galata Tower ", "Ayasofya"])
+
+    assert result.options == ["Galata Tower", "Ayasofya"]
+    assert answer(kind="clarify", question="How much?").options == []
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"kind": "unsupported", "options": ["Yes"]},
+        {"kind": "changes", "changes": [{"type": "set_day_count", "days": 2}], "options": ["Yes"]},
+        {"kind": "clarify", "question": "Which?", "options": [f"Day {n}" for n in range(6)]},
+        {"kind": "clarify", "question": "Which?", "options": ["x" * (MAX_OPTION_LENGTH + 1)]},
+        {"kind": "clarify", "question": "Which?", "options": [""]},
+        {"kind": "clarify", "question": "Which?", "options": "Yes"},
+    ],
+)
+def test_options_only_with_a_clarification_and_within_the_limits(data: dict[str, Any]) -> None:
+    assert MAX_OPTIONS == 5
+    assert MAX_OPTION_LENGTH == 40
     with pytest.raises(ValidationError):
         answer(**data)
 
