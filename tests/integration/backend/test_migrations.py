@@ -57,3 +57,32 @@ def test_migrations_are_reversible(
     # The tests that run after this one share the engine, and spatial queries must still work.
     with engine.connect() as connection:
         connection.execute(text(PLACES_WITHIN_ONE_KM))
+
+
+def test_0005_keeps_existing_users_valid(
+    migrated_database_url: URL, alembic_cfg: Config, engine: Engine
+) -> None:
+    """FR-29 (#92): users that exist before 0005 get no usage day and zero counts.
+
+    The migration only adds columns, so the previous release keeps working while the new one
+    starts (CONTRIBUTING §6).
+    """
+    email = "before-0005@example.com"
+    try:
+        command.downgrade(alembic_cfg, "0004")
+        with engine.begin() as connection:
+            connection.execute(
+                text("INSERT INTO users (email, password_hash) VALUES (:e, 'h')"), {"e": email}
+            )
+        command.upgrade(alembic_cfg, "head")
+
+        with engine.connect() as connection:
+            usage = connection.execute(
+                text("SELECT usage_day, generations, text_edits FROM users WHERE email = :e"),
+                {"e": email},
+            ).one()
+        assert tuple(usage) == (None, 0, 0)
+    finally:
+        command.upgrade(alembic_cfg, "head")
+        with engine.begin() as connection:
+            connection.execute(text("DELETE FROM users WHERE email = :e"), {"e": email})
