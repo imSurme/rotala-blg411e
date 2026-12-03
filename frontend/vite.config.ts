@@ -12,7 +12,7 @@ export default defineConfig({
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
     // The tests sit outside this folder, so their package imports are resolved from here.
-    dedupe: ['react', 'react-dom', '@testing-library/react', '@testing-library/user-event'],
+    dedupe: ['react', 'react-dom', '@testing-library/react', '@testing-library/user-event', 'leaflet'],
   },
   server: {
     // The FastAPI backend (CONTRIBUTING §2); same-origin calls avoid CORS in development.

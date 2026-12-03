@@ -136,4 +136,13 @@ describe('RouteView', () => {
 
     expect(onBack).toHaveBeenCalledOnce()
   })
+
+  it("shows the selected day's map (FR-56)", async () => {
+    const { user } = setup()
+
+    expect(await screen.findByRole('region', { name: 'Map of day 1' })).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: 'Day 2 · Sun 27 Dec' }))
+
+    expect(screen.getByRole('region', { name: 'Map of day 2' })).toBeInTheDocument()
+  })
 })

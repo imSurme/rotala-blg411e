@@ -1,11 +1,13 @@
 import { ArrowLeftIcon, ForkKnifeIcon, WarningIcon } from '@phosphor-icons/react'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 
 import { SOMETHING_WENT_WRONG } from '@/api/http'
 import type { RouteResult, RouteStop, RouteWarning, StoredRoute } from '@/api/savedRoutes'
 import { dateRange, formatDay, formatLira, tripDay } from '@/trip/summary'
 import type { SubmitResult } from '@/trip/types'
 
+import { dayPoints } from './mapPoints'
+import { RouteMap } from './RouteMap'
 import { warningText } from './warnings'
 
 interface RouteViewProps {
@@ -36,7 +38,8 @@ const CATEGORY_NAMES: Record<string, string> = {
  * "Dinner"), category, planned times, the leg from the previous stop (marked when estimated), its
  * cost ("Free" or "Unknown" where so), the explanation and its warnings as text; each day and the
  * trip show their costs and travel time, and the trip its remaining budget. A draft can be saved
- * under a title. Implements FR-54, FR-58, FR-59, FR-60 and UC-04 (the map is WBS-8.2).
+ * under a title; each day has its map (WBS-8.2). Implements FR-54, FR-58, FR-59, FR-60 and
+ * UC-04.
  */
 export function RouteView({ load, save, onBack }: RouteViewProps) {
   const [view, setView] = useState<ViewState>({ status: 'loading' })
@@ -170,8 +173,11 @@ function DayView({
   const travel = stops.reduce((sum, stop) => sum + (stop.travel_minutes_from_previous ?? 0), 0)
   let visitNumber = 0
 
+  const points = useMemo(() => dayPoints(route, dayNumber), [route, dayNumber])
+
   return (
     <>
+      <RouteMap key={dayNumber} points={points} label={`Map of day ${dayNumber}`} />
       <section className="stats stats-day" aria-label={`Day ${dayNumber} totals`}>
         <Stat label="Fees and meals" value={atLeast(costs.includes(null), known)} />
         <Stat label="Travel" value={duration(travel)} />
