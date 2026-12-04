@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import sys
 from collections.abc import Mapping, Sequence
@@ -22,9 +23,24 @@ from urllib.request import Request, urlopen
 
 DEFAULT_PLACES_PATH = Path("data/processed/cleaned_places.json")
 GOOGLE_SEARCH_TEXT_URL = "https://places.googleapis.com/v1/places:searchText"
-GOOGLE_FIELD_MASK = "places.businessStatus,places.regularOpeningHours.periods"
+GOOGLE_FIELD_MASK = "places.businessStatus,places.location,places.regularOpeningHours.periods"
+MAX_MATCH_DISTANCE_METERS = 300.0
+_EARTH_RADIUS_METERS = 6_371_000.0
 _MINUTES_PER_DAY = 1440
 _ISTANBUL_TZ = timezone(timedelta(hours=3))
+
+
+def _is_finite_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _haversine_meters(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Return great-circle distance in meters between two WGS84 coordinates."""
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlam = math.radians(lon2 - lon1)
+    a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlam / 2) ** 2
+    return 2 * _EARTH_RADIUS_METERS * math.atan2(math.sqrt(a), math.sqrt(max(0.0, 1.0 - a)))
 
 
 def _today_in_istanbul() -> date:
@@ -90,6 +106,7 @@ class PlaceCheckResult:
     place_name: str
     status: str  # match|hours_differ|permanently_closed|temporarily_closed|no_google_hours|...
     detail: str = ""
+    hours_status: str = ""
 
 
 @dataclass
@@ -201,9 +218,31 @@ def compare_place_with_google(
     """Compare one stored place against a transient Google Places lookup (FR-07, NFR-30)."""
     osm_key = f"{place['osm_type']}/{int(place['osm_id'])}"
     name = str(place.get("name") or osm_key)
+    hours_status = str(place.get("hours_status") or "")
 
     if google_place is None:
-        return PlaceCheckResult(osm_key=osm_key, place_name=name, status="not_found")
+        return PlaceCheckResult(
+            osm_key=osm_key, place_name=name, status="not_found", hours_status=hours_status
+        )
+
+    google_loc = google_place.get("location")
+    if isinstance(google_loc, Mapping):
+        stored_lat, stored_lon = place.get("lat"), place.get("lon")
+        g_lat, g_lon = google_loc.get("latitude"), google_loc.get("longitude")
+        if (
+            _is_finite_number(stored_lat)
+            and _is_finite_number(stored_lon)
+            and _is_finite_number(g_lat)
+            and _is_finite_number(g_lon)
+            and _haversine_meters(float(stored_lat), float(stored_lon), float(g_lat), float(g_lon))
+            > MAX_MATCH_DISTANCE_METERS
+        ):
+            return PlaceCheckResult(
+                osm_key=osm_key,
+                place_name=name,
+                status="not_found",
+                hours_status=hours_status,
+            )
 
     biz_status = str(google_place.get("businessStatus") or "OPERATIONAL")
     if biz_status == "CLOSED_PERMANENTLY":
@@ -212,6 +251,7 @@ def compare_place_with_google(
             place_name=name,
             status="permanently_closed",
             detail="Google reports CLOSED_PERMANENTLY",
+            hours_status=hours_status,
         )
     if biz_status == "CLOSED_TEMPORARILY":
         return PlaceCheckResult(
@@ -219,16 +259,21 @@ def compare_place_with_google(
             place_name=name,
             status="temporarily_closed",
             detail="Google reports CLOSED_TEMPORARILY",
+            hours_status=hours_status,
         )
 
     reg_hours = google_place.get("regularOpeningHours")
     periods = reg_hours.get("periods") if isinstance(reg_hours, Mapping) else None
     if not isinstance(periods, Sequence) or isinstance(periods, (str, bytes)) or not periods:
-        return PlaceCheckResult(osm_key=osm_key, place_name=name, status="no_google_hours")
+        return PlaceCheckResult(
+            osm_key=osm_key, place_name=name, status="no_google_hours", hours_status=hours_status
+        )
 
     google_norm = normalize_intervals_for_compare(google_periods_to_intervals(periods))
     if not google_norm:
-        return PlaceCheckResult(osm_key=osm_key, place_name=name, status="no_google_hours")
+        return PlaceCheckResult(
+            osm_key=osm_key, place_name=name, status="no_google_hours", hours_status=hours_status
+        )
 
     effective_date = check_date if check_date is not None else _today_in_istanbul()
     stored_norm = normalize_intervals_for_compare(
@@ -245,9 +290,12 @@ def compare_place_with_google(
             place_name=name,
             status="hours_differ",
             detail=detail,
+            hours_status=hours_status,
         )
 
-    return PlaceCheckResult(osm_key=osm_key, place_name=name, status="match")
+    return PlaceCheckResult(
+        osm_key=osm_key, place_name=name, status="match", hours_status=hours_status
+    )
 
 
 class GooglePlacesClient:
@@ -367,7 +415,13 @@ def check_places(
             break
         except GooglePlacesError as exc:
             report.results.append(
-                PlaceCheckResult(osm_key=osm_key, place_name=name, status="error", detail=str(exc))
+                PlaceCheckResult(
+                    osm_key=osm_key,
+                    place_name=name,
+                    status="error",
+                    detail=str(exc),
+                    hours_status=str(place.get("hours_status") or ""),
+                )
             )
             continue
 
@@ -398,8 +452,9 @@ def format_verification_report(report: VerificationReport) -> str:
         lines.append("\nFlagged places for manual verification on official websites:")
         for item in flagged:
             label = _STATUS_LABELS[item.status]
+            hours_tag = f" | hours: {item.hours_status}" if item.hours_status else ""
             suffix = f" ({item.detail})" if item.detail else ""
-            lines.append(f"- [{label}] {item.osm_key} — {item.place_name}{suffix}")
+            lines.append(f"- [{label}{hours_tag}] {item.osm_key} — {item.place_name}{suffix}")
     if report.unchecked:
         lines.append("\nUnchecked places (stopped cleanly after Google quota limit, UC-10 A2):")
         for rem in report.unchecked:

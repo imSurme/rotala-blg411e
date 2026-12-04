@@ -91,10 +91,10 @@ def test_google_periods_to_intervals_maps_weekdays_overnight_and_24_7() -> None:
 
 
 def test_format_verification_report_accounts_for_not_found_and_no_google_hours() -> None:
-    """Every checked place is accounted for in matched or flagged (never silently dropped)."""
+    """Every checked place is accounted for in matched or flagged and shows stored hours_status."""
     places = [
-        _sample_place(osm_id=1, name="Place A"),
-        _sample_place(osm_id=2, name="Place B"),
+        {**_sample_place(osm_id=1, name="Place A"), "hours_status": "verified"},
+        {**_sample_place(osm_id=2, name="Place B"), "hours_status": "default"},
     ]
 
     class SparseClient:
@@ -106,6 +106,33 @@ def test_format_verification_report_accounts_for_not_found_and_no_google_hours()
     assert "Checked: 2 | Matched: 0 | Flagged: 2 | Unchecked: 0" in text
     assert "not found on Google" in text
     assert "no Google hours" in text
+    assert "hours: verified" in text
+    assert "hours: default" in text
+
+
+def test_compare_place_with_google_rejects_distant_namesake_over_300m() -> None:
+    """PR #88 review (UC-10 A3): a namesake > 300 m away must become not_found, not closed."""
+    place = _sample_place(osm_id=77, name="Galata Venue")  # lat=41.0115, lon=28.9833
+
+    # ~5.2 km away and CLOSED_PERMANENTLY -> must be rejected as not_found (no false deactivation)
+    distant_closed = {
+        "businessStatus": "CLOSED_PERMANENTLY",
+        "location": {"latitude": 41.0500, "longitude": 29.0200},
+    }
+    far_res = compare_place_with_google(place, distant_closed)
+    assert far_res.status == "not_found"
+    # NFR-30: Google coordinates must never appear in transient result or report text
+    assert "41.05" not in far_res.detail
+    assert "29.02" not in far_res.detail
+
+    # ~125 m away (within 300 m) -> accepted and flagged as permanently_closed
+    nearby_closed = {
+        "businessStatus": "CLOSED_PERMANENTLY",
+        "location": {"latitude": 41.0125, "longitude": 28.9840},
+    }
+    near_res = compare_place_with_google(place, nearby_closed)
+    assert near_res.status == "permanently_closed"
+    assert near_res.hours_status == "verified"
 
 
 def test_compare_place_with_google_covers_all_statuses() -> None:
@@ -282,6 +309,7 @@ def test_google_places_client_request_and_error_handling() -> None:
         field_mask = req.get_header("X-goog-fieldmask")
         assert "places.businessStatus" in field_mask
         assert "places.regularOpeningHours.periods" in field_mask
+        assert "places.location" in field_mask
         assert "places.displayName" not in field_mask
 
     # Empty places list -> None
