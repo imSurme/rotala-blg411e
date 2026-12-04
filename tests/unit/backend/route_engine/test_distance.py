@@ -141,7 +141,15 @@ def test_the_straight_line_values_come_from_the_environment(
     [
         ("STRAIGHT_LINE_DETOUR", "0.9"),  # streets are never shorter than the straight line
         ("STRAIGHT_LINE_WALKING_KMH", "0"),
+        ("STRAIGHT_LINE_DRIVING_KMH", "0"),  # a division by zero (review of #94)
         ("STRAIGHT_LINE_DRIVING_KMH", "-25"),
+        # an infinite or undefined value overflows or gives a leg of 0 minutes (review of #94)
+        ("STRAIGHT_LINE_DETOUR", "inf"),
+        ("STRAIGHT_LINE_WALKING_KMH", "inf"),
+        ("STRAIGHT_LINE_DRIVING_KMH", "inf"),
+        ("STRAIGHT_LINE_DETOUR", "nan"),
+        ("STRAIGHT_LINE_WALKING_KMH", "nan"),
+        ("STRAIGHT_LINE_DRIVING_KMH", "nan"),
     ],
 )
 def test_impossible_straight_line_values_are_rejected(

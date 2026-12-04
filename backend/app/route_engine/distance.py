@@ -64,6 +64,7 @@ class StraightLine:
     driving_kmh: float = 25.0  # city traffic
 
     def kmh(self, mode: Mode) -> float:
+        """The speed of a mode in km/h: walking or driving (BR-11, FR-32)."""
         return self.walking_kmh if mode == "walking" else self.driving_kmh
 
 

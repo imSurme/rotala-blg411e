@@ -99,10 +99,11 @@ class Settings(BaseSettings):
     # Longest walk of a leg in minutes; a traveler can only lower it (FR-33, BR-13).
     walking_limit_minutes: int = Field(default=20, gt=0, le=20)
     # Straight-line fallback (BR-11, Q-22; FR-32): the straight-line distance times the detour
-    # factor, at these speeds in km/h.
-    straight_line_detour: float = Field(default=1.3, ge=1)
-    straight_line_walking_kmh: float = Field(default=5.0, gt=0)
-    straight_line_driving_kmh: float = Field(default=25.0, gt=0)
+    # factor, at these speeds in km/h. Infinite values are refused: they overflow or give legs of
+    # 0 minutes (review of #94).
+    straight_line_detour: float = Field(default=1.3, ge=1, allow_inf_nan=False)
+    straight_line_walking_kmh: float = Field(default=5.0, gt=0, allow_inf_nan=False)
+    straight_line_driving_kmh: float = Field(default=25.0, gt=0, allow_inf_nan=False)
 
     @field_validator("database_url")
     @classmethod
