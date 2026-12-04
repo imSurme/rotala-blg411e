@@ -235,6 +235,13 @@ def test_wikidata_links_have_no_human_or_event_qids() -> None:
     sultan_ahmet_tomb = by_osm[("way", 103953125)]
     assert sultan_ahmet_tomb["wikidata_id"] == "Q55698720"
 
+    # Issue #33 P625 audit: Sultanahmet Firuz Ağa Camii (way/132277802) uses Q2565317,
+    # leaving Beyoğlu Firuzağa Camisi (way/246685201, Q127418248) active and distinct
+    assert by_osm[("way", 132277802)]["wikidata_id"] == "Q2565317"
+    assert by_osm[("way", 132277802)]["is_active"] is True
+    assert by_osm[("way", 246685201)]["wikidata_id"] == "Q127418248"
+    assert by_osm[("way", 246685201)]["is_active"] is True
+
     # Gezi protests node, File Market supermarket, and closed/restoration museums are inactive
     assert by_osm[("node", 13313649957)]["is_active"] is False
     assert by_osm[("node", 13313649957)]["wikidata_id"] is None
