@@ -16,3 +16,12 @@ export function fieldErrorsFrom422(body: unknown): FieldErrors {
   }
   return errors
 }
+
+/** The error `type`s of a 422 body, e.g. `email_taken`, for answers the page treats specially. */
+export function errorTypes(body: unknown): string[] {
+  const detail = (body as { detail?: unknown } | null)?.detail
+  if (!Array.isArray(detail)) return []
+  return detail
+    .map((error) => error?.type)
+    .filter((type): type is string => typeof type === 'string')
+}

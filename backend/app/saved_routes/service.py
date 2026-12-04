@@ -1,0 +1,304 @@
+"""Listing, opening, saving and deleting a traveler's routes, and the draft cleanup (WBS-9.1, #71).
+
+The routes passed in were loaded by owner (`get_owned_route_or_404`, `lock_route_for_change`), so
+these functions never see another traveler's route (FR-15). The draft cleanup is the one query
+across all owners (FR-64).
+
+A route is answered from its rows: stops in order with the costs, explanations and totals they
+were planned with (BR-01) and the stored warnings. A visit of a place that is no longer active
+adds a warning when the route is opened; it is never stored, so opening a route changes nothing.
+"""
+
+import typing
+from collections.abc import Mapping, Sequence
+from datetime import datetime, timedelta
+from itertools import groupby
+from operator import attrgetter
+from typing import Any
+
+from geoalchemy2 import Geometry
+from sqlalchemy import CursorResult, cast, func, select, text
+from sqlalchemy.orm import Session
+
+from app.models import Category, Place, Route, RouteInterest, RouteStop, User
+from app.route_engine.warning_codes import PLACE_INACTIVE
+from app.schemas import route as route_format
+from app.schemas.stored_route import (
+    MyRoutes,
+    RouteSummary,
+    StoredAccommodation,
+    StoredPlace,
+    StoredRoute,
+    StoredTrip,
+)
+from app.schemas.trip import TripRequest
+
+DRAFT_LIFETIME = timedelta(days=7)  # BR-07
+
+# Locks each expired draft or skips it when another transaction holds it, e.g. an edit that has
+# not committed yet. The DELETE checks status and age again: in READ COMMITTED, a change committed
+# after this statement started is seen on the locked row, so a draft changed meanwhile stays.
+_DELETE_EXPIRED_DRAFTS = text(
+    """
+    WITH expired AS MATERIALIZED (
+        SELECT r.id FROM routes AS r
+        WHERE r.status = 'draft' AND r.updated_at <= :cutoff
+        FOR UPDATE OF r SKIP LOCKED
+    )
+    DELETE FROM routes AS r USING expired AS e
+    WHERE r.id = e.id AND r.status = 'draft' AND r.updated_at <= :cutoff
+    """
+)
+
+
+def list_routes(db: Session, user: User) -> MyRoutes:
+    """The user's saved routes and drafts, each most recently changed first. Implements FR-60.
+
+    Routes changed at the same moment are ordered by id, so the order never changes on reload.
+    """
+    rows = db.execute(
+        select(
+            Route.id,
+            Route.status,
+            Route.title,
+            Route.start_date,
+            Route.day_count,
+            Route.updated_at,
+            Route.version,
+        )
+        .where(Route.user_id == user.id)
+        .order_by(Route.updated_at.desc(), Route.id)
+    )
+    lists: dict[str, list[RouteSummary]] = {"saved": [], "draft": []}
+    for row in rows:
+        lists[row.status].append(
+            RouteSummary(
+                id=row.id,
+                title=row.title,
+                start_date=row.start_date,
+                day_count=row.day_count,
+                updated_at=row.updated_at,
+                version=row.version,
+            )
+        )
+    return MyRoutes(saved=lists["saved"], drafts=lists["draft"])
+
+
+def stored_route(db: Session, route: Route) -> StoredRoute:
+    """The route with its trip, stops, warnings and visited places. Implements FR-59 and FR-60.
+
+    Costs are the planned ones stored with the stops, never the current fees (BR-01). Each visit
+    of a place that is no longer active adds a `PLACE_INACTIVE` warning after the stored ones
+    (FR-60, FR-65). The route is read in several queries, so the caller holds a lock on its row
+    (`get_owned_route_or_404(..., lock_for_reading=True)` or `lock_route_for_change`).
+
+    Every day from 1 to `day_count` has a visit (FR-50), so a stored route that does not is an
+    error (500), never a route with a day left out.
+    """
+    stops = db.scalars(
+        select(RouteStop)
+        .where(RouteStop.route_id == route.id)
+        .order_by(RouteStop.day_number, RouteStop.position)
+    ).all()
+    days = [
+        route_format.RouteDay(day_number=day_number, stops=[_stop(stop) for stop in day_stops])
+        for day_number, day_stops in groupby(stops, key=attrgetter("day_number"))
+    ]
+    day_numbers = [day.day_number for day in days]
+    if day_numbers != list(range(1, route.day_count + 1)):
+        raise ValueError(
+            f"route {route.id} has stops on days {day_numbers}, not on each of 1-{route.day_count}"
+        )
+    places = _places(db, [stop.place_id for stop in stops if stop.place_id is not None])
+    warnings = [route_format.RouteWarning.model_validate(warning) for warning in route.warnings]
+    warnings += [
+        warning for warning in inactive_place_warnings(days, places) if warning not in warnings
+    ]
+    return StoredRoute(
+        id=route.id,
+        status=route.status,
+        title=route.title,
+        version=route.version,
+        created_at=route.created_at,
+        updated_at=route.updated_at,
+        trip=StoredTrip(
+            start_date=route.start_date,
+            day_count=route.day_count,
+            budget_try=route.budget_try,
+            budget_level=route.budget_level,
+            pace=route.pace,
+            visitor_type=route.visitor_type,
+            interests=_interests(db, route),
+            accommodation=_accommodation(db, route),
+        ),
+        route=route_format.Route(
+            days=days,
+            total_cost_try=route.total_cost_try,
+            total_travel_minutes=route.total_travel_minutes,
+            warnings=warnings,
+        ),
+        places=places,
+    )
+
+
+def inactive_place_warnings(
+    days: Sequence[route_format.RouteDay], places: Mapping[int, StoredPlace]
+) -> list[route_format.RouteWarning]:
+    """One `PLACE_INACTIVE` warning per visit of an inactive place, in route order (FR-65)."""
+    return [
+        route_format.RouteWarning(code=PLACE_INACTIVE, day=day.day_number, position=stop.position)
+        for day in days
+        for stop in day.stops
+        if stop.place_id is not None and not places[stop.place_id].is_active
+    ]
+
+
+def set_title(db: Session, route: Route, title: str) -> None:
+    """Save a draft under `title`, or rename a saved route. Implements FR-59 and FR-61.
+
+    `route` comes from `lock_route_for_change`. The change is flushed, not committed, so the
+    caller builds its response first and a failure leaves the route unchanged. A real change
+    increases `version` by one (`version_id_col`) and the database sets `updated_at`; the same
+    title again on a saved route changes nothing.
+    """
+    if route.status == "saved" and route.title == title:
+        return
+    route.status = "saved"
+    route.title = title
+    db.flush()
+
+
+def delete_route(db: Session, route: Route) -> None:
+    """Delete a route with its stops and interests (foreign keys cascade), and commit (FR-62)."""
+    db.delete(route)
+    db.commit()
+
+
+def delete_expired_drafts(db: Session, now: datetime) -> int:
+    """Delete every traveler's drafts unchanged for 7 days; the number deleted. Implements FR-64.
+
+    Runs in the caller's transaction (route generation, WBS-4.4, Q-55) and does not commit. A
+    draft whose row another transaction holds is skipped and checked again at the next run;
+    saved routes are never deleted (BR-07). This holds only because every change to a route
+    also updates its `routes` row, which moves `updated_at` (`lock_route_for_change`).
+    """
+    if now.tzinfo is None:
+        raise ValueError("now must be timezone-aware")
+    result = db.execute(_DELETE_EXPIRED_DRAFTS, {"cutoff": now - DRAFT_LIFETIME})
+    return typing.cast("CursorResult[Any]", result).rowcount  # a DELETE gives a CursorResult
+
+
+def create_draft(
+    db: Session, user: User, trip: TripRequest, plan: route_format.Route, *, now: datetime
+) -> StoredRoute:
+    """Store a generated route as a new draft of `user` and return it. Implements FR-27, FR-64.
+
+    Step 2.4 of route generation (WBS-4.4, #92). Every traveler's drafts unchanged for 7 days
+    are deleted first (BR-07); then the trip request, its interests and the checked route's
+    stops, totals and warnings become one new draft at `version` 1. The traveler's other drafts
+    stay. Flushed, not committed: the caller commits once, so a failure in any step leaves
+    nothing (NFR-05). The answer is the route as `GET /api/v1/routes/{id}` returns it, for the
+    201.
+    """
+    if len(plan.days) != trip.day_count:
+        raise ValueError(f"the trip has {trip.day_count} days, the route {len(plan.days)}")
+    for day in plan.days:  # BR-04: 1 to 13 visits a day; the route format allows a meal alone
+        if not any(stop.kind == "visit" for stop in day.stops):
+            raise ValueError(f"day {day.day_number} of the route has no visit")
+    delete_expired_drafts(db, now)
+    route = Route(
+        user_id=user.id,
+        status="draft",
+        start_date=trip.start_date,
+        day_count=trip.day_count,
+        budget_try=trip.budget_try,
+        budget_level=trip.budget_level,
+        pace=trip.pace,
+        visitor_type=trip.visitor_type,
+        total_cost_try=plan.total_cost_try,
+        total_travel_minutes=plan.total_travel_minutes,
+        warnings=[warning.model_dump(exclude_none=True) for warning in plan.warnings],
+    )
+    if trip.accommodation is not None:
+        route.accommodation_name = trip.accommodation.name
+        route.accommodation_location = (
+            f"SRID=4326;POINT({trip.accommodation.lon} {trip.accommodation.lat})"
+        )
+    db.add(route)
+    db.flush()
+    db.add_all(RouteInterest(route_id=route.id, category_code=code) for code in trip.interests)
+    db.add_all(
+        RouteStop(route_id=route.id, day_number=day.day_number, **stop.model_dump())
+        for day in plan.days
+        for stop in day.stops
+    )
+    db.flush()
+    db.refresh(route)  # the defaults the database set: version, created_at, updated_at
+    return stored_route(db, route)
+
+
+def _stop(stop: RouteStop) -> route_format.RouteStop:
+    return route_format.RouteStop(
+        position=stop.position,
+        kind=stop.kind,
+        place_id=stop.place_id,
+        label=stop.label,
+        arrival_minute=stop.arrival_minute,
+        departure_minute=stop.departure_minute,
+        travel_minutes_from_previous=stop.travel_minutes_from_previous,
+        travel_mode=stop.travel_mode,
+        cost_try=stop.cost_try,
+        explanation=stop.explanation,
+    )
+
+
+def _places(db: Session, place_ids: Sequence[int]) -> dict[int, StoredPlace]:
+    """The visited places in visit order, active or not."""
+    geometry = cast(Place.location, Geometry)
+    rows = db.execute(
+        select(
+            Place.id,
+            Place.name,
+            Place.name_en,
+            Place.category_code,
+            func.ST_Y(geometry).label("lat"),
+            func.ST_X(geometry).label("lon"),
+            Place.is_active,
+        ).where(Place.id.in_(place_ids))
+    )
+    found = {
+        row.id: StoredPlace(
+            name=row.name,
+            name_en=row.name_en,
+            category_code=row.category_code,
+            lat=row.lat,
+            lon=row.lon,
+            is_active=row.is_active,
+        )
+        for row in rows
+    }
+    return {place_id: found[place_id] for place_id in place_ids}
+
+
+def _interests(db: Session, route: Route) -> list[str]:
+    """The route's interests in the order the categories are shown."""
+    return list(
+        db.scalars(
+            select(RouteInterest.category_code)
+            .join(Category, Category.code == RouteInterest.category_code)
+            .where(RouteInterest.route_id == route.id)
+            .order_by(Category.sort_order)
+        )
+    )
+
+
+def _accommodation(db: Session, route: Route) -> StoredAccommodation | None:
+    if route.accommodation_location is None:
+        return None
+    geometry = cast(Route.accommodation_location, Geometry)
+    lat, lon = db.execute(
+        select(func.ST_Y(geometry), func.ST_X(geometry)).where(
+            Route.id == route.id, Route.user_id == route.user_id
+        )
+    ).one()
+    return StoredAccommodation(name=route.accommodation_name, lat=lat, lon=lon)

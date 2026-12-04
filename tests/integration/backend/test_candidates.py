@@ -229,3 +229,101 @@ def test_select_candidates_ranks_citywide_and_caps_at_60_suitable_places(
     candidates = select_candidates(db_session, params)
     assert 30 <= len(candidates) <= 60
     assert len(candidates) == 60
+
+
+def test_select_candidates_keeps_unknown_fee_status_null_despite_zero_category_default(
+    db_session: Session,
+) -> None:
+    # Q-59 (FR-04, FR-35, BR-01): a place with fee_status='unknown' and no place_fees rows
+    # must return estimated_fee_try=None even when its category default_fee_try is 0.00 (park).
+    default_park_id = db_session.scalar(
+        text(
+            "INSERT INTO places (osm_type, osm_id, name, category_code, location,"
+            " popularity_score, hours_status, fee_status, is_active)"
+            " VALUES ('way', 201, 'Free Default Park', 'park',"
+            " ST_SetSRID(ST_MakePoint(28.9810, 41.0130), 4326)::geography,"
+            " 0.70, 'default', 'default', true) RETURNING id"
+        )
+    )
+    unknown_paid_park_id = db_session.scalar(
+        text(
+            "INSERT INTO places (osm_type, osm_id, name, category_code, location,"
+            " popularity_score, hours_status, fee_status, is_active)"
+            " VALUES ('way', 202, 'Paid Unknown Park', 'park',"
+            " ST_SetSRID(ST_MakePoint(28.9900, 41.0200), 4326)::geography,"
+            " 0.72, 'default', 'unknown', true) RETURNING id"
+        )
+    )
+    verified_paid_park_id = db_session.scalar(
+        text(
+            "INSERT INTO places (osm_type, osm_id, name, category_code, location,"
+            " popularity_score, hours_status, fee_status, is_active)"
+            " VALUES ('way', 203, 'Verified Paid Park', 'park',"
+            " ST_SetSRID(ST_MakePoint(28.9950, 41.0250), 4326)::geography,"
+            " 0.74, 'default', 'verified', true) RETURNING id"
+        )
+    )
+    db_session.execute(
+        text(
+            "INSERT INTO place_fees (place_id, visitor_type, amount, currency,"
+            " is_synthetic, source_url, checked_at)"
+            " VALUES (:pid, 'standard', 120.00, 'TRY', false,"
+            " 'https://example.com/park-fees', DATE '2026-11-28')"
+        ),
+        {"pid": verified_paid_park_id},
+    )
+    unknown_with_own_fee_id = db_session.scalar(
+        text(
+            "INSERT INTO places (osm_type, osm_id, name, category_code, location,"
+            " popularity_score, hours_status, fee_status, is_active)"
+            " VALUES ('way', 204, 'Unknown Status With Standard Fee', 'park',"
+            " ST_SetSRID(ST_MakePoint(28.9960, 41.0260), 4326)::geography,"
+            " 0.71, 'default', 'unknown', true) RETURNING id"
+        )
+    )
+    db_session.execute(
+        text(
+            "INSERT INTO place_fees (place_id, visitor_type, amount, currency)"
+            " VALUES (:pid, 'standard', 95.00, 'TRY')"
+        ),
+        {"pid": unknown_with_own_fee_id},
+    )
+    unknown_foreign_only_id = db_session.scalar(
+        text(
+            "INSERT INTO places (osm_type, osm_id, name, category_code, location,"
+            " popularity_score, hours_status, fee_status, is_active)"
+            " VALUES ('way', 205, 'Unknown Status Foreign Only', 'park',"
+            " ST_SetSRID(ST_MakePoint(28.9970, 41.0270), 4326)::geography,"
+            " 0.73, 'default', 'unknown', true) RETURNING id"
+        )
+    )
+    db_session.execute(
+        text(
+            "INSERT INTO place_fees (place_id, visitor_type, amount, currency)"
+            " VALUES (:pid, 'foreign', 250.00, 'TRY')"
+        ),
+        {"pid": unknown_foreign_only_id},
+    )
+
+    foreign_candidates = select_candidates(
+        db_session,
+        CandidateQueryParams(interests=["park"], visitor_type="foreign", max_candidates=60),
+    )
+    foreign_by_id = {c.id: c for c in foreign_candidates}
+
+    assert foreign_by_id[default_park_id].estimated_fee_try == Decimal("0.00")
+    assert foreign_by_id[unknown_paid_park_id].estimated_fee_try is None
+    assert foreign_by_id[unknown_paid_park_id].fee_status == "unknown"
+    assert foreign_by_id[verified_paid_park_id].estimated_fee_try == Decimal("120.00")
+    # Own place_fees row wins even when fee_status='unknown' (DatabaseSchema.md v1.5 §3.7 b)
+    assert foreign_by_id[unknown_with_own_fee_id].estimated_fee_try == Decimal("95.00")
+    assert foreign_by_id[unknown_foreign_only_id].estimated_fee_try == Decimal("250.00")
+
+    # Citizen query with only a 'foreign' row and fee_status='unknown' stays NULL, not park's 0.00
+    citizen_candidates = select_candidates(
+        db_session,
+        CandidateQueryParams(interests=["park"], visitor_type="citizen", max_candidates=60),
+    )
+    citizen_by_id = {c.id: c for c in citizen_candidates}
+    assert citizen_by_id[unknown_foreign_only_id].estimated_fee_try is None
+    assert citizen_by_id[default_park_id].estimated_fee_try == Decimal("0.00")

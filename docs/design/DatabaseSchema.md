@@ -2,12 +2,18 @@
 
 | | |
 |---|---|
-| **Status** | v1.3 (4 Nov 2026): agreed by the team (§6) and implemented (SQLAlchemy models, migrations `0002` and `0003`, pytest tests). The category default values of v1.2 (§3.1) are confirmed by Deniz (Q-16). |
+| **Status** | v1.6 (28 Nov 2026): each traveler's generations and text edits per Istanbul day on `users` (§3.2, migration `0005`; FR-29, #92). v1.4 (19 Nov 2026): adds the mark of a place an administrator deactivated (§3.1, migration `0004`, #23 PR C; Q-34). v1.3 (4 Nov 2026): agreed by the team (§6) and implemented (SQLAlchemy models, migrations `0002` and `0003`, pytest tests). The category default values of v1.2 (§3.1) are confirmed by Deniz (Q-16). |
 | **Owner** | Celil Aslan (WBS-2.1 schema and migrations) |
 | **Reviewers** | Deniz (place data, §3.1), Mustafa (validation needs, travel times), İbrahim (trip request, edits and interests, LLM log), Hikmet (what the screens show) |
 | **Based on** | `docs/Charter.md` (§3 scope, edit types, out of scope), `docs/ProjectPlan.md` (§1.1 data constraints, T-01–T-14, D-01, NFR table, R-07, R-08), Customer Meeting 1 (R3, R4), Week 5 slides (data model, data dictionary) |
-| **Prepared with** | v0.1 drafted with Claude (Celil); v0.2 proposed by Deniz after a review with Gemini (diagram shared as a PDF); v0.3 merges both (Celil, with Claude); v0.4 is a second full review (Celil, with Claude); the v1.2 category defaults were proposed by Claude (Celil). Every decision is open to the team |
+| **Prepared with** | v0.1 drafted with Claude (Celil); v0.2 proposed by Deniz after a review with Gemini (diagram shared as a PDF); v0.3 merges both (Celil, with Claude); v0.4 is a second full review (Celil, with Claude); the v1.2 category defaults were proposed by Claude (Celil); v1.4 and v1.6 written with Claude Code (Celil). Every decision is open to the team |
 
+> **New in v1.4.** An administrator can deactivate a place through the API (FR-65), and a later
+> data load must not reactivate it (Q-34, Celil's proposal in #23; Deniz agreed on #54). `places` gets
+> `deactivated_by_admin_at`, set together with `is_active = false` and cleared on reactivation,
+> with the check `ck_places_admin_deactivated_inactive`; loader rule 2 keeps such a place
+> inactive (§3.1). Migration `0004` adds both.
+>
 > **New in v1.2.** The eight categories get their default values: visit time, fee and opening
 > hours, each with its reason, and the rule for how the loader uses them (§3.1). Migration `0003`
 > inserts them. Deniz confirmed the values in the review of #13 (Q-16).
@@ -87,6 +93,7 @@ erDiagram
         date hours_checked_at "date the hours were verified"
         text fee_status "verified, osm, default, synthetic, unknown"
         boolean is_active
+        timestamptz deactivated_by_admin_at "set while an administrator keeps it inactive"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -270,6 +277,7 @@ for `default` and `unknown` hours alike (R-07), so a default never hides the war
 | `hours_source_url`, `hours_checked_at` | text, date | **required when `hours_status = 'verified'`**; link `http(s)://` only | Source and date for the manually verified top 100 (D-01 acceptance criterion) |
 | `fee_status` | text | `verified`, `osm`, `default`, `synthetic`, `unknown` | How reliable the fees are; `synthetic` when any fee row of the place is synthetic (Q-12) |
 | `is_active` | boolean | not null, default true | Hides closed or duplicate places without deleting them (saved routes still point to them) |
+| `deactivated_by_admin_at` | timestamptz | null; **only on an inactive place** (`ck_places_admin_deactivated_inactive`) | When an administrator deactivated the place (FR-65). Set together with `is_active = false`, cleared when an administrator reactivates it; while it is set, a data load keeps the place inactive (loader rule 2, Q-34). Who deactivated it is not stored (data minimization) |
 | `created_at`, `updated_at` | timestamptz | not null | When the loader first added and last changed the row |
 
 **`place_extra_categories`** (Q-13): types a place has besides its main one. Topkapı's main
@@ -327,6 +335,14 @@ do not protect this data; these rules do:
    `pandas.to_sql(if_exists="replace")` would drop the table together with every rule on it.
 2. Places are upserted with `INSERT ... ON CONFLICT (osm_type, osm_id) DO UPDATE`. A place that
    disappears from the source gets `is_active = false`; it is never deleted, because routes point to it.
+   An administrator's deactivation wins over the data (v1.4, Q-34): the upsert sets
+   `is_active = EXCLUDED.is_active AND places.deactivated_by_admin_at IS NULL`, so a marked place
+   stays inactive, and the loader never writes the mark. A place that was inactive only because
+   it was missing becomes active again when it returns. The load report counts the places kept
+   inactive (`places_kept_inactive_by_admin`). Because a marked place stays inactive, the loader
+   never deactivates another place with the same Wikidata ID to make room for it under
+   `uq_places_wikidata_active`. A reactivation is not marked: when the data lists the place as
+   inactive (for example a duplicate), it is inactive again after the next load.
 3. A place's hours, fees and extra categories are replaced together: delete that place's rows and
    insert the new ones in one transaction.
 4. Coordinates are written longitude first, `POINT(28.98 41.01)`; the Istanbul check rejects
@@ -337,7 +353,7 @@ do not protect this data; these rules do:
 
 ### 3.2 Users
 
-**`users`**: only what login needs (KVKK: store as little personal data as possible).
+**`users`**: only what login and the daily limit need (KVKK: store as little personal data as possible).
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
@@ -347,9 +363,17 @@ do not protect this data; these rules do:
 | `role` | text | `traveler` (default) or `admin` | Role-based authorization (charter, course minimum requirement); never taken from a request (§4.2) |
 | `is_active` | boolean | default true | Disable an account without deleting it |
 | `last_login_at` | timestamptz | null | |
+| `usage_day` | date | null | The Istanbul date of `generations` and `text_edits`; null before the first count (FR-29) |
+| `generations`, `text_edits` | integer | not null, default 0, ≥ 0; above 0 only with a `usage_day` | The route generations and text edits counted on `usage_day` (FR-29) |
 | `created_at`, `updated_at` | timestamptz | not null | |
 
 Deleting a user deletes their routes (cascade), so "delete my account" removes all their data.
+
+Route generation (WBS-4.4, not built yet) will count a request at its first LLM call, in one
+`UPDATE` that resets the counts when `usage_day` is not today in Istanbul, checks the limit and
+adds one, so two parallel requests cannot both take the last one. The counts are on `users`, not
+taken from `routes`: a traveler can delete routes (FR-62), and a text edit creates no new route
+(agreed on #64).
 
 ### 3.3 Routes
 
@@ -595,8 +619,8 @@ shows this. Places in `required_place_ids` are added to the result.
 | Place data is open: anyone can edit OpenStreetMap | Links must be `http(s)://` (no `javascript:` links in the UI), text has length limits, and the UI shows place text as plain text, never as HTML. The LLM may only return place IDs from the candidate list (Pydantic model and foreign key), so text inside a description cannot add places or change prices |
 | Seeing another user's route | Every route query filters by `user_id`; UUIDs are only a second line of defense |
 | Becoming admin | `role` is never read from a request; registering always creates a `traveler`. The first admin is created by a command that reads the e-mail and password from environment variables (nothing in the repository) |
-| Personal data (KVKK) | Stored: e-mail, password hash, last login, and trips (dates, accommodation). Drafts are deleted after 7 days (Q-08); "delete my account" deletes all routes; `llm_calls` holds no personal data. Logs never contain e-mails, passwords, tokens or the accommodation, and the accommodation is never sent to the LLM (NFR Security) |
-| Free-tier limits of the LLM APIs (R-08) | A per-user daily limit on route generations, counted from `routes.created_at` (proposed for the Requirements Spec NFRs) |
+| Personal data (KVKK) | Stored: e-mail, password hash, last login, the day's generation and text-edit counts, and trips (dates, accommodation). Drafts are deleted after 7 days (Q-08); "delete my account" deletes all routes; `llm_calls` holds no personal data. Logs never contain e-mails, passwords, tokens or the accommodation, and the accommodation is never sent to the LLM (NFR Security) |
+| Free-tier limits of the LLM APIs (R-08) | A daily limit per traveler on generations and text edits (FR-29), counted in `users.usage_day`, `generations` and `text_edits` (§3.2) |
 
 ## 5. What this means for each stream
 
@@ -695,3 +719,5 @@ None. Hikmet's view on how draft routes appear in the UI (Q-08) goes into the UI
 | 1.1 | 1 Nov 2026 | Schema implemented (Celil, with Claude): SQLAlchemy models, migration `0002`, the checks of §3.6 as pytest tests (rules, example queries, models match migrations). Fee query of §3.7 (b): exchange rate cast to `numeric`, found by the tests |
 | 1.2 | 2 Nov 2026 | Category default values (§3.1) proposed by Claude for Celil, for Deniz to confirm: visit times, fees and hours with the reason for each, and how the loader uses them. Migration `0003` inserts the eight rows; tests for the rows and for two more category rules (visit time, fee) |
 | 1.3 | 4 Nov 2026 | Deniz's confirmation of the category defaults (review of #13, 3 Nov) recorded as Q-16 (Celil, with Claude). No value changed |
+| 1.4 | 19 Nov 2026 | The mark of a place an administrator deactivated (FR-65, Q-34; #23 PR C, written with Claude Code by Celil): `places.deactivated_by_admin_at` and `ck_places_admin_deactivated_inactive` (migration `0004`); loader rule 2 keeps a marked place inactive and counts it. 25 Nov, from the review of #60: a marked place makes no room under `uq_places_wikidata_active`, and a reactivation is not marked, so it lasts until the next load when the data lists the place as inactive (§3.1 rule 2) |
+| 1.6 | 28 Nov 2026 | Each traveler's route generations and text edits per Istanbul day (FR-29, agreed with İbrahim on #64; #92): `users.usage_day`, `generations` and `text_edits` with their CHECKs (migration `0005`), to be counted by route generation in one `UPDATE` (WBS-4.4). §4.2 no longer counts generations from `routes.created_at`. The migration adds one nullable date, two integers that default to 0 and three CHECKs that existing rows meet (Celil, with Claude Code). Follows v1.5 (#89) |

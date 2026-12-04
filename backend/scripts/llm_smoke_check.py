@@ -25,6 +25,21 @@ To tell a slow model from a slow request:
 Each model costs one request of its free-tier quota (the Flash models allow 20 per day).
 The output contains only numbers, outcomes and error class names: never an API key, the prompt
 or the answer text, so it can be pasted into the PR. Nothing is written to the database.
+
+Edit parsing (WBS-6.1, #57): `--edit` sends the sentences of `REAL_MODEL_CASES`
+(`tests/unit/backend/edit_cases.py`, so it needs the repository checkout, not the Docker image)
+through `parse_edit` to each model of `EDIT_MODELS`, case by case, and prints per sentence whether
+the result matches the expected one, with result codes, latency and tokens:
+
+    uv run python backend/scripts/llm_smoke_check.py --edit --list-cases
+    uv run python backend/scripts/llm_smoke_check.py --edit --pause 5
+    uv run python backend/scripts/llm_smoke_check.py --edit --cases korugan budget --save-fixtures
+
+Each sentence costs one to three requests per model (BR-12 retries). The models take turns, so
+with `--pause 5` Groq gets a request about every 10 s, within its 8K tokens per minute.
+`--save-fixtures` writes the real answers to `tests/unit/backend/fixtures/edit_answers/` (one
+file per model, merged by case), which `test_llm_edit_recorded.py` replays without a real call;
+read them before committing. Calls that failed (timeout, rate limit) are not saved.
 """
 
 import argparse
@@ -33,8 +48,9 @@ import os
 import sys
 import time
 from collections import Counter
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
+from statistics import median
 from typing import Any
 
 # Use LiteLLM's bundled model cost map instead of downloading it (same as the Docker image).
@@ -46,12 +62,16 @@ from pydantic import ValidationError
 
 from app.core.config import Settings
 from app.llm.client import (
+    EDIT_MODELS,
+    EDIT_REASONING_EFFORT,
     ROUTE_MODELS,
     ROUTE_REASONING_EFFORT,
     LLMCallRecord,
     LLMClient,
     _api_keys,
 )
+from app.llm.edit_parser import EditRequest, parse_edit
+from app.llm.edit_prompts import build_edit_messages
 from app.llm.prompts import (
     DAILY_LOAD_MINUTES,
     PromptCandidate,
@@ -59,7 +79,10 @@ from app.llm.prompts import (
     build_route_messages,
     parse_route_answer,
 )
+from app.schemas.candidate import WEEKDAY_NAMES
 from app.schemas.llm_route import LLMRoute
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 TINY_MESSAGES = [
     {"role": "system", "content": "Answer with JSON only."},
@@ -117,6 +140,22 @@ _PLACES: list[tuple[str, str | None, str, list[str], str, int]] = [
     ("Panorama 1453 Tarih Müzesi", "Panorama 1453 History Museum", "museum", [], "Zeytinburnu", 60),
     ("Eyüp Sultan Camii", "Eyüp Sultan Mosque", "place_of_worship", ["historic"], "Eyüpsultan", 45),
 ]
+# Issue #26: closed weekdays as candidate selection sends them for places with real hours. Made up
+# for this check (roughly the usual closing days, not verified); most fall on the trip's days.
+_CLOSED_WEEKDAYS: dict[str, list[str]] = {
+    "Topkapı Sarayı": ["Tuesday"],
+    "Kapalıçarşı": ["Sunday"],
+    "Dolmabahçe Sarayı": ["Monday"],
+    "Beylerbeyi Sarayı": ["Monday"],
+    "Pera Müzesi": ["Monday"],
+    "İstanbul Modern": ["Monday"],
+    "Masumiyet Müzesi": ["Monday"],
+    "Rahmi M. Koç Müzesi": ["Monday"],
+    "Sakıp Sabancı Müzesi": ["Monday"],
+    "Deniz Müzesi": ["Sunday", "Monday"],
+}
+if not set(_CLOSED_WEEKDAYS) <= {place[0] for place in _PLACES}:
+    raise SystemExit("_CLOSED_WEEKDAYS names a place that is not in _PLACES")
 CANDIDATES = [
     PromptCandidate(
         place_id=100 + n,
@@ -126,6 +165,7 @@ CANDIDATES = [
         extra_categories=extra,
         district=district,
         visit_minutes=minutes,
+        closed_weekdays=_CLOSED_WEEKDAYS.get(name, []),
     )
     for n, (name, name_en, main, extra, district, minutes) in enumerate(_PLACES, start=1)
 ]
@@ -181,12 +221,23 @@ def _matches_interests(candidate: PromptCandidate) -> bool:
     return bool({candidate.main_category, *candidate.extra_categories} & set(TRIP.interests))
 
 
+def _weekday(day_number: int) -> str:
+    return WEEKDAY_NAMES[(TRIP.start_date + timedelta(days=day_number - 1)).weekday()]
+
+
+def _closed_on_a_trip_day(candidate: PromptCandidate) -> bool:
+    trip_weekdays = {_weekday(n) for n in range(1, TRIP.day_count + 1)}
+    return bool(set(candidate.closed_weekdays) & trip_weekdays)
+
+
 def check_route(route: LLMRoute) -> str:
     """Format and quality figures computed from our candidate data, never from the answer text.
 
     districts/day: distinct districts per day (lower = better grouped). interest_match: share of
     the chosen places whose main or extra category is one of the trip's interests. visit_min/day:
     visit minutes per day, to compare with the pace's daily load (travel time not included).
+    closed_day_visits: visits planned on one of the place's closed_weekdays (issue #26; should
+    be 0, the route engine removes them anyway).
     """
     by_id = {c.place_id: c for c in CANDIDATES}
     ids = [stop.place_id for day in route.days for stop in day.stops]
@@ -199,16 +250,192 @@ def check_route(route: LLMRoute) -> str:
     places = [c for day in chosen for c in day]
     match = round(100 * sum(map(_matches_interests, places)) / len(places)) if places else 0
     minutes = "/".join(str(sum(c.visit_minutes for c in day)) for day in chosen)
+    closed = sum(
+        _weekday(day.day_number) in by_id[stop.place_id].closed_weekdays
+        for day in route.days
+        for stop in day.stops
+        if stop.place_id in by_id
+    )
     return (
         f"days={len(route.days)} visits/day={per_day} unknown_ids={unknown} "
         f"repeated={repeated} longest_explanation={longest} districts/day={districts} "
-        f"interest_match={match}% visit_min/day={minutes}"
+        f"interest_match={match}% visit_min/day={minutes} closed_day_visits={closed}"
     )
+
+
+# --- Edit parsing (--edit) ----------------------------------------------------------------------
+
+
+class EditProbe:
+    """Wraps `litellm.completion` to keep each raw answer for the fixtures (`None` = failed)."""
+
+    def __init__(self) -> None:
+        self.answers: list[str | None] = []
+        self.errors: list[str] = []
+
+    def completion(self, **kwargs: Any) -> Any:
+        try:
+            response = litellm.completion(**kwargs)
+            self.answers.append(response.choices[0].message.content or "")
+        except Exception as error:
+            self.answers.append(None)
+            code = getattr(error, "status_code", None)
+            self.errors.append(type(error).__name__ + (f" (HTTP {code})" if code else ""))
+            raise
+        return response
+
+
+def _load_edit_cases() -> Any:
+    sys.path.insert(0, str(REPO_ROOT))
+    from tests.unit.backend import edit_cases  # only in a repository checkout
+
+    return edit_cases
+
+
+def _expected(cases_module: Any, case: Any) -> str:
+    code = cases_module.result_code(case.expected)
+    if not code.startswith("clarification"):
+        return code
+    options = {True: ", options", False: ", no options", None: ""}[case.options]
+    return f"clarification (any, English{options})"
+
+
+def _short(model: str) -> str:
+    return model.rsplit("/", 1)[-1]
+
+
+def _median(values: list[int | None]) -> str:
+    known = [v for v in values if v is not None]
+    return str(round(median(known))) if known else "-"
+
+
+def run_edit(args: argparse.Namespace) -> int:
+    """Send the edit-parser sentences to the real models (WBS-6.1, FR-45, FR-46, FR-49)."""
+    cases_module = _load_edit_cases()
+    cases = [
+        case
+        for case in cases_module.REAL_MODEL_CASES
+        if not args.cases or any(part in case.id for part in args.cases)
+    ]
+    if args.list_cases:
+        for case in cases:
+            print(f"{case.id}  expects {_expected(cases_module, case)}")
+        return 0
+    if not cases:
+        print("no case matches --cases", file=sys.stderr)
+        return 2
+
+    models = args.models or list(EDIT_MODELS)
+    keys = _api_keys(Settings())
+    missing = {model.split("/", 1)[0] for model in models} - set(keys)
+    if missing:
+        print(f"set {', '.join(sorted(missing)).upper()}_API_KEY in .env first", file=sys.stderr)
+        return 2
+    effort = args.reasoning_effort or EDIT_REASONING_EFFORT
+    system = build_edit_messages(EditRequest(text="-"), cases_module.ROUTE)[0]["content"]
+    prompt = cases_module.prompt_hash()  # the hash the replay test compares (#57 review)
+    print(
+        f"edit parsing: {len(cases)} sentences x {len(models)} models, system prompt "
+        f"{len(system)} characters (sha256 {prompt}), reasoning_effort={effort}"
+    )
+    print()
+
+    today = date.today().isoformat()
+    results: dict[tuple[str, str], tuple[bool, str, int, int]] = {}
+    calls: dict[str, list[LLMCallRecord]] = {model: [] for model in models}
+    recordings: dict[str, list[Any]] = {model: [] for model in models}
+    first = True
+    for case in cases:
+        for model in models:
+            if not first:
+                time.sleep(args.pause)
+            first = False
+            probe = EditProbe()
+            records: list[LLMCallRecord] = []
+            client = LLMClient(
+                (model,),
+                records.extend,
+                api_keys=keys,
+                completion=probe.completion,
+                timeout=args.timeout,
+                reasoning_effort=effort,
+            )
+            result = parse_edit(
+                EditRequest(text=case.text, clarification=case.clarification),
+                case.route,
+                client=client,
+                find_places=cases_module.FakeSearch(),
+            )
+            ok = cases_module.case_matches(case, result)
+            code = cases_module.result_code(result)
+            latency = sum(r.latency_ms for r in records)
+            calls[model].extend(records)
+            results[(case.id, model)] = (ok, code, len(records), latency)
+            outcomes = ",".join(r.outcome for r in records)
+            fields = [] if ok else cases_module.case_differences(case, result)
+            detail = f" differs in {','.join(fields)}" if fields else ""
+            errors = f" {'; '.join(probe.errors)}" if probe.errors else ""
+            print(
+                f"{'OK  ' if ok else 'MISS'} {_short(model)} {case.id}: {code} [{outcomes}] "
+                f"{latency} ms, completion tokens "
+                f"{'/'.join(str(r.completion_tokens) for r in records)}{detail}{errors}"
+            )
+            if None not in probe.answers:
+                recordings[model].append(
+                    cases_module.Recording(
+                        case.id, case.text, probe.answers, ok, recorded=today, prompt=prompt
+                    )
+                )
+
+    print()
+    print(
+        "| Model | Matched | Valid at first answer | Invalid answers | Failed calls "
+        "| Latency per call, median / max (ms) | Tokens per call, median prompt / completion |"
+    )
+    print("|---|---|---|---|---|---|---|")
+    for model in models:
+        mine = [results[(case.id, model)] for case in cases]
+        records = calls[model]
+        latencies = [r.latency_ms for r in records] or [0]
+        print(
+            f"| {model} | {sum(r[0] for r in mine)}/{len(cases)} "
+            f"| {sum(r[2] == 1 for r in mine)}/{len(cases)} "
+            f"| {sum(r.outcome == 'invalid_output' for r in records)} "
+            f"| {sum(r.outcome not in ('ok', 'invalid_output') for r in records)} "
+            f"| {round(median(latencies))} / {max(latencies)} "
+            f"| {_median([r.prompt_tokens for r in records])} / "
+            f"{_median([r.completion_tokens for r in records])} |"
+        )
+
+    print()
+    print("| Sentence (case) | Expected | " + " | ".join(map(_short, models)) + " |")
+    print("|---|---|" + "---|" * len(models))
+    for case in cases:
+        cells = []
+        for model in models:
+            ok, code, attempts, latency = results[(case.id, model)]
+            retries = f", {attempts} calls" if attempts != 1 else ""
+            cells.append(f"{'ok' if ok else 'MISS ' + code} ({latency} ms{retries})")
+        expected = _expected(cases_module, case)
+        print(f"| {case.id} | {expected} | " + " | ".join(cells) + " |")
+
+    if args.save_fixtures:
+        for model in models:
+            path = cases_module.fixture_path(model)
+            cases_module.save_recordings(path, model, recordings[model])
+            skipped = len(cases) - len(recordings[model])
+            note = f", {skipped} with a failed call not saved" if skipped else ""
+            saved = path.relative_to(REPO_ROOT) if path.is_relative_to(REPO_ROOT) else path
+            print(f"saved {len(recordings[model])} recordings to {saved}{note}")
+
+    return 0 if all(ok for ok, *_ in results.values()) else 1
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--models", nargs="+", default=list(ROUTE_MODELS))
+    parser.add_argument(
+        "--models", nargs="+", help="default: ROUTE_MODELS, or EDIT_MODELS with --edit"
+    )
     parser.add_argument(
         "--timeout",
         type=float,
@@ -222,8 +449,8 @@ def main() -> int:
     parser.add_argument(
         "--reasoning-effort",
         choices=["minimal", "low", "medium", "high"],
-        default=ROUTE_REASONING_EFFORT,
-        help=f"passed to LiteLLM as reasoning_effort (default: {ROUTE_REASONING_EFFORT})",
+        help="passed to LiteLLM as reasoning_effort (default: the client's, "
+        f"{ROUTE_REASONING_EFFORT} for routes and {EDIT_REASONING_EFFORT} for edits)",
     )
     parser.add_argument(
         "--tiny", action="store_true", help="send a one-line JSON request instead of the route"
@@ -237,7 +464,25 @@ def main() -> int:
         metavar="FILE",
         help="write the route prompt to FILE and stop (for pasting into AI Studio)",
     )
+    parser.add_argument(
+        "--edit", action="store_true", help="send the edit-parser sentences instead of a route"
+    )
+    parser.add_argument(
+        "--cases", nargs="+", metavar="PART", help="with --edit: only cases whose ID contains PART"
+    )
+    parser.add_argument(
+        "--list-cases", action="store_true", help="with --edit: list the cases and stop (no call)"
+    )
+    parser.add_argument(
+        "--save-fixtures",
+        action="store_true",
+        help="with --edit: save the real answers for test_llm_edit_recorded.py",
+    )
     args = parser.parse_args()
+    if args.edit:
+        return run_edit(args)
+    args.models = args.models or list(ROUTE_MODELS)
+    args.reasoning_effort = args.reasoning_effort or ROUTE_REASONING_EFFORT
 
     if args.dump_prompt:
         system, user = build_route_messages(TRIP, CANDIDATES)
@@ -272,7 +517,8 @@ def main() -> int:
         print(
             f"baseline: {matching}/{len(CANDIDATES)} candidates match the interests "
             f"({round(100 * matching / len(CANDIDATES))}%), "
-            f"daily load for {TRIP.pace} pace {DAILY_LOAD_MINUTES[TRIP.pace]} min incl. travel"
+            f"daily load for {TRIP.pace} pace {DAILY_LOAD_MINUTES[TRIP.pace]} min incl. travel, "
+            f"{sum(map(_closed_on_a_trip_day, CANDIDATES))} candidates closed on a trip day"
         )
     print()
 
