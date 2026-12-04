@@ -33,6 +33,10 @@ checks at `/health` and `/health/ready`. Open the [staging trip planner](https:/
 - Render deploys a commit of `main` only after its CI checks pass. The services are defined in
   [render.yaml](render.yaml); secrets are set in Render, never in the repository.
 - The API sleeps after 15 minutes without requests; the first request then takes about a minute.
+  Before a demo, wake it 10 minutes ahead with `uv run python scripts/warm_up.py` (NFR-06). It
+  asks `/health` until the API answers, then `/health/ready` until the database does. It ends
+  with `READY`, or with `NOT READY` when the demo has to run locally (R-01): Docker Compose for
+  the database and the API, and `npm run dev` in `frontend/`.
 - Staging is for testing: use test accounts with made-up e-mail addresses, never real personal
   data, until the registration page shows the privacy notice (NFR-16).
 - Login throttling counts the client address from the `CF-Connecting-IP` header
