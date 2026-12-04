@@ -4,9 +4,10 @@ Implements FR-39 and FR-40 (BR-04, BR-12, R-04) for UC-08 step 4. Manual edits a
 repaired (FR-53); the caller does not call this module for them.
 
 - **Order of goals (FR-40):** a route is better when it schedules more required places, then has
-  fewer violations (`Validation.violations`), then a shorter total travel time. A list of visits
-  that gives no route at all (`DAY_DOES_NOT_FIT`) is worse than any route with the same required
-  places. The best route found is kept, with its warnings.
+  fewer violations (`Validation.violations`), then a shorter total travel time. Required places
+  count only when they are in the built timeline, and a list of visits that gives no route at all
+  (`DAY_DOES_NOT_FIT`) is worse than any route that can be built (review of #95). The best route
+  found is kept, with its warnings.
 - **Repair steps (FR-39),** tried in this order, only where they can help the violation:
   1. move a visit: a closed visit to any position of any day; a visit of an overloaded or too
      long day to another day, where it adds the least travel;
@@ -19,17 +20,21 @@ repaired (FR-53); the caller does not call this module for them.
   violation that no single step removes is made smaller step by step, and those steps are kept
   only if the violation is gone at the end, so a budget that no fee can meet does not cost the
   traveler visits. Replacing, also step by step, comes before removing: move, replace, replace
-  step by step, remove, then replace or remove step by step. Every step removes a violation, so
-  the search ends after at most as many steps as there are violations (and LLM answers).
+  step by step, remove, then replace or remove step by step. Only when none of these ends a
+  violation, a move or replacement that keeps the violations and shortens the travel is taken
+  (FR-40's last goal); a visit is never removed only to save travel. Every step ends a violation
+  or shortens the travel, so the search ends.
 - **BR-04:** a day keeps at least one visit and gets at most 13; a place appears once.
 - **LLM corrections (BR-12):** when violations remain, `correct` may be asked, at most twice, for
-  new visits per day; an answer with an unknown or repeated place, or the wrong number of days or
-  visits, is ignored. A usable answer is reordered and repaired like the route, and kept only if
-  it is better by FR-40. Building the prompt and calling the LLM is the caller's job (WBS-4.4).
+  new visits per day; it gets the seconds left. An answer that comes back after the deadline, or
+  has an unknown or repeated place, or the wrong number of days or visits, is ignored. A usable
+  answer is reordered and repaired like the route, and kept only if it is better by FR-40.
+  Building the prompt and calling the LLM is the caller's job (WBS-4.4).
 - **Time (BR-12, R-04):** after `deadline` (a `clock()` value; by default 25 s after the start)
   no further route is tried and the LLM is not asked; the best route so far is returned. A route
   of 3 to 7 days of 6 visits is repaired in 1 to 2 s on a laptop (28 Nov). A day is built once
-  per repair (`DayCache`), however many tried routes share it.
+  per repair (`DayCache`) for all the routes it validates; the reordering builds each day as day
+  1 (its own cache entries), so those are built once more.
 
 Required places that cannot be scheduled at all (FR-41) are reported in WBS-5.3d, once the route
 format has a place reference in warnings (Q-37).
@@ -62,8 +67,8 @@ MAX_VISITS_PER_DAY = 13  # BR-04
 REPLACEMENTS_PER_VISIT = 5
 
 Days = list[list[int]]
-# (visits per day, warnings) -> new visits per day, or None when the LLM gives no answer.
-Correct = Callable[[Days, list[RouteWarning]], Sequence[Sequence[int]] | None]
+# (visits per day, warnings, seconds left) -> new visits per day, or None without an answer.
+Correct = Callable[[Days, list[RouteWarning], float], Sequence[Sequence[int]] | None]
 Kind = Literal["move", "replace", "remove"]
 
 
@@ -78,7 +83,7 @@ class Repair:
 class _State:
     visits: Days
     validation: Validation
-    key: tuple[int, bool, int, int]  # FR-40: -required, no route, violations, travel
+    key: tuple[bool, int, int, int]  # FR-40: no route, -required scheduled, violations, travel
 
 
 def repair_route(
@@ -111,8 +116,14 @@ def repair_route(
         and best.validation.violations > 0
         and search.time_left()
     ):
-        answer = correct([day[:] for day in best.visits], list(best.validation.warnings))
+        answer = correct(
+            [day[:] for day in best.visits],
+            list(best.validation.warnings),
+            search.deadline - clock(),
+        )
         calls += 1
+        if not search.time_left():  # the answer came too late (BR-12)
+            break
         if _usable(answer, len(visits_by_day), allowed):
             found = search.repair(search.evaluate(answer))  # type: ignore[arg-type]
             if found.key < best.key:
@@ -121,6 +132,8 @@ def repair_route(
 
 
 def _usable(answer: Sequence[Sequence[int]] | None, days: int, allowed: set[int]) -> bool:
+    """An LLM correction has the trip's days, 1-13 visits a day, each place once, and only
+    places of the route or the candidates. Implements BR-04, FR-25."""
     if answer is None or len(answer) != days:
         return False
     places = [p for day in answer for p in day]
@@ -159,14 +172,22 @@ class _Search:
     # --- evaluating a route -------------------------------------------------------------------
 
     def state(self, visits: Sequence[Sequence[int]]) -> _State:
+        """Validate the visits and rank them by FR-40's order of goals. Implements FR-40.
+
+        A route that cannot be built comes after every route that can; the required places are
+        counted in the built timeline (review of #95).
+        """
         days = [list(day) for day in visits]
         validation = validate_route(days, self.data, self.rules, cache=self.cache)
-        if validation.route is not None:
-            travel = validation.route.total_travel_minutes
+        route = validation.route
+        if route is not None:
+            travel = route.total_travel_minutes
+            planned = [s.place_id for day in route.days for s in day.stops if s.kind == "visit"]
         else:
             travel = sum(day_travel_minutes(day, self.data.travel, self.rules) for day in days)
-        scheduled = sum(p in self.required for day in days for p in day)
-        key = (-scheduled, validation.route is None, validation.violations, travel)
+            planned = [p for day in days for p in day]
+        scheduled = sum(p in self.required for p in planned)
+        key = (route is None, -scheduled, validation.violations, travel)
         return _State(days, validation, key)
 
     def evaluate(self, visits: Sequence[Sequence[int]]) -> _State:
@@ -195,6 +216,8 @@ class _Search:
                 or self._shrink(state, ("replace",))
                 or self._step(state, "remove")
                 or self._shrink(state, ("replace", "remove"))
+                or self._step(state, "move", shorter=True)
+                or self._step(state, "replace", shorter=True)
             )
             if found is None:
                 break
@@ -203,15 +226,24 @@ class _Search:
                 best = state
         return best
 
-    def _step(self, state: _State, kind: Kind) -> _State | None:
-        """The best single step of one kind that gives fewer violations (FR-40 among them)."""
+    def _step(self, state: _State, kind: Kind, *, shorter: bool = False) -> _State | None:
+        """The best single step of one kind that gives fewer violations (FR-40 among them).
+
+        With `shorter`, a step that keeps the required places and the violations but shortens the
+        travel also counts (FR-40's last goal; review of #95).
+        """
         visits = (
             days
             for warning in state.validation.warnings
             if warning.code in VIOLATIONS
             for days in self._neighbors(state, warning, kind)
         )
-        better = [n for n in self._states(visits) if n.key[:3] < state.key[:3]]
+        better = [
+            n
+            for n in self._states(visits)
+            if n.key[:3] < state.key[:3]
+            or (shorter and n.key[:3] == state.key[:3] and n.key[3] < state.key[3])
+        ]
         return min(better, key=lambda n: n.key) if better else None
 
     def _shrink(self, state: _State, kinds: Sequence[Kind]) -> _State | None:

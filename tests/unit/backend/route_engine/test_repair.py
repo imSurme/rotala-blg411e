@@ -84,7 +84,7 @@ def places(result: Repair) -> list[int]:
 
 
 def test_a_route_without_violations_is_only_reordered() -> None:
-    def never(visits: list[list[int]], warnings: list[RouteWarning]) -> None:
+    def never(visits: list[list[int]], warnings: list[RouteWarning], seconds_left: float) -> None:
         raise AssertionError("the LLM is asked only when a violation remains")
 
     result = repair_route(
@@ -247,6 +247,36 @@ def test_a_budget_below_the_estimates_keeps_the_visits_and_warns() -> None:
     ]
 
 
+def test_a_replacement_that_only_saves_travel_is_kept_when_the_budget_cannot_be_met() -> None:
+    """FR-40's last goal (review of #95): the budget is below the meal and transport estimates,
+    so no fee change ends BUDGET_EXCEEDED. Replacing the paid place 2 (20 minutes away) with the
+    free place 3 (1 minute away) leaves the same violations and cuts the travel."""
+    at = {1: 0, 2: 20, 3: 1}
+    legs = {(a, b): leg(abs(x - y)) for a, x in at.items() for b, y in at.items()}
+    d = PlaceData(
+        hours=dict.fromkeys(at, OPEN),
+        fees={1: fee("0.00"), 2: fee("300.00"), 3: fee("0.00")},
+        visit_minutes=dict.fromkeys(at, 60),
+        travel=TravelTimes(walking=legs, driving=legs),
+    )
+
+    result = repair_route([[1, 2]], d, rules(budget="2000.00"), required=set(), candidates=[3])
+
+    assert places(result) == [1, 3]
+    assert result.validation.route is not None
+    assert result.validation.route.total_travel_minutes == 1
+
+
+def test_a_visit_is_not_removed_only_to_save_travel() -> None:
+    """The budget cannot be met and removing place 2 would save 10 minutes, but a removal is
+    taken only when it ends a violation."""
+    d = data([1, 2], fees={2: fee("300.00")})
+
+    result = repair_route([[1, 2]], d, rules(budget="2000.00"), required=set(), candidates=[])
+
+    assert places(result) == [1, 2]
+
+
 # --- FR-36: daily load and day window ----------------------------------------------------------
 
 
@@ -387,7 +417,9 @@ def test_without_the_llm_the_stuck_route_keeps_its_violations() -> None:
 def test_a_better_llm_correction_is_kept() -> None:
     asked: list[tuple[list[list[int]], set[str]]] = []
 
-    def correct(visits: list[list[int]], warnings: list[RouteWarning]) -> list[list[int]]:
+    def correct(
+        visits: list[list[int]], warnings: list[RouteWarning], seconds_left: float
+    ) -> list[list[int]]:
         asked.append((visits, {w.code for w in warnings}))
         return SWAPPED
 
@@ -404,7 +436,9 @@ def test_the_llm_is_asked_at_most_twice_and_bad_answers_are_ignored() -> None:
     """BR-12: an unknown place and a repeated place are not usable; no third call."""
     answers = iter([[[99, *range(2, 14)], SWAPPED[1]], [[14, 14, *range(3, 14)], SWAPPED[1]]])
 
-    def correct(visits: list[list[int]], warnings: list[RouteWarning]) -> list[list[int]]:
+    def correct(
+        visits: list[list[int]], warnings: list[RouteWarning], seconds_left: float
+    ) -> list[list[int]]:
         return next(answers)
 
     result = repair_route(FULL, stuck(), rules(), required=ALL, candidates=[], correct=correct)
@@ -414,10 +448,30 @@ def test_the_llm_is_asked_at_most_twice_and_bad_answers_are_ignored() -> None:
     assert places(result) == sorted(ALL)
 
 
-def test_an_answer_with_the_wrong_number_of_days_or_no_answer_is_ignored() -> None:
-    answers = iter([[sorted(ALL)], None])
+def test_an_answer_with_another_number_of_days_is_ignored() -> None:
+    """BR-04, FR-25: three days for a 2-day trip, each of 1-13 visits and with no closed visit, so
+    only the number of days makes it unusable (review of #95)."""
+    three_days = [[14, *range(2, 8)], [1, *range(8, 14)], list(range(15, 27))]
 
-    def correct(visits: list[list[int]], warnings: list[RouteWarning]) -> list[list[int]] | None:
+    def correct(
+        visits: list[list[int]], warnings: list[RouteWarning], seconds_left: float
+    ) -> list[list[int]]:
+        return three_days
+
+    result = repair_route(FULL, stuck(), rules(), required=ALL, candidates=[], correct=correct)
+
+    assert result.llm_calls == 2
+    assert result.validation.violations == 2
+    assert len(result.visits_by_day) == 2
+
+
+def test_an_answer_with_an_empty_day_or_no_answer_is_ignored() -> None:
+    """BR-04: every day has at least one visit."""
+    answers = iter([[SWAPPED[0], []], None])
+
+    def correct(
+        visits: list[list[int]], warnings: list[RouteWarning], seconds_left: float
+    ) -> list[list[int]] | None:
         return next(answers)
 
     result = repair_route(FULL, stuck(), rules(), required=ALL, candidates=[], correct=correct)
@@ -426,10 +480,66 @@ def test_an_answer_with_the_wrong_number_of_days_or_no_answer_is_ignored() -> No
     assert result.validation.violations == 2
 
 
+def test_an_answer_that_gives_no_route_never_beats_one_that_does() -> None:
+    """FR-40 (review of #95): required places count only when the route can be built. The route
+    has two of the four required places, and place 3 (1,600 minutes) is closed on both days. The
+    answer has all four, but 2,400 minutes of visits on day 1 end after 48:00, and no move helps:
+    any of them on day 2 ends after 48:00 there (`DAY_DOES_NOT_FIT`)."""
+    d = data([1, 2, 3, 4], hours={3: MONDAY_ONLY}, minutes={1: 800, 2: 800, 3: 1600, 4: 800})
+
+    def correct(
+        visits: list[list[int]], warnings: list[RouteWarning], seconds_left: float
+    ) -> list[list[int]]:
+        return [[1, 2, 4], [3]]
+
+    result = repair_route(
+        [[1], [3]], d, rules(), required={1, 2, 3, 4}, candidates=[2, 4], correct=correct
+    )
+
+    assert result.validation.route is not None
+    assert result.visits_by_day == [[1], [3]]
+    assert result.llm_calls == 2
+
+
+def test_a_correction_that_comes_after_the_deadline_is_not_used() -> None:
+    """BR-12 (review of #95): the answer is better, but it comes back after the deadline. The
+    callback is told how many seconds are left."""
+    now = [0.0]
+    asked: list[float] = []
+
+    def clock() -> float:
+        return now[0]
+
+    def correct(
+        visits: list[list[int]], warnings: list[RouteWarning], seconds_left: float
+    ) -> list[list[int]]:
+        asked.append(seconds_left)
+        now[0] = 31.0  # the LLM answers after the deadline
+        return SWAPPED
+
+    result = repair_route(
+        FULL,
+        stuck(),
+        rules(),
+        required=ALL,
+        candidates=[],
+        correct=correct,
+        deadline=30.0,
+        clock=clock,
+    )
+
+    assert asked == [30.0]
+    assert result.llm_calls == 1
+    assert result.validation.violations == 2
+    assert result.visits_by_day == FULL
+
+
 def test_a_route_with_more_required_places_beats_one_with_fewer_violations() -> None:
     """FR-40: most required places first, then fewest violations."""
 
-    def correct(visits: list[list[int]], warnings: list[RouteWarning]) -> list[list[int]]:
+    def correct(
+        visits: list[list[int]], warnings: list[RouteWarning], seconds_left: float
+    ) -> list[list[int]]:
         return [list(range(2, 14)), list(range(15, 27))]  # no violation, 1 and 14 gone
 
     result = repair_route(FULL, stuck(), rules(), required=ALL, candidates=[], correct=correct)
@@ -441,7 +551,9 @@ def test_a_route_with_more_required_places_beats_one_with_fewer_violations() -> 
 def test_after_the_deadline_nothing_is_repaired_and_the_llm_is_not_asked() -> None:
     """BR-12: after 25 s Rotala keeps its own ordering."""
 
-    def correct(visits: list[list[int]], warnings: list[RouteWarning]) -> list[list[int]]:
+    def correct(
+        visits: list[list[int]], warnings: list[RouteWarning], seconds_left: float
+    ) -> list[list[int]]:
         raise AssertionError("no LLM call after the deadline")
 
     d = data([1, 9, 5], hours={9: MONDAY_ONLY})
@@ -468,7 +580,9 @@ def test_the_search_stops_whenever_the_time_runs_out_and_keeps_the_best_so_far(
     """R-04: the clock passes the deadline after `checks` readings, at any point of the search."""
     ticks = count()
 
-    def correct(visits: list[list[int]], warnings: list[RouteWarning]) -> list[list[int]]:
+    def correct(
+        visits: list[list[int]], warnings: list[RouteWarning], seconds_left: float
+    ) -> list[list[int]]:
         raise AssertionError("no LLM call after the deadline")
 
     d = data([1, 2, 9, 5], hours={9: MONDAY_ONLY})
