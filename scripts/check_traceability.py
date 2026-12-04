@@ -1,0 +1,378 @@
+"""Scenario-to-test traceability (WBS-10.2, #100; the scenario part of NFR-24's check).
+
+Lists every Scenario and Scenario Outline of `tests/acceptance/features/*.feature` with the
+acceptance test that checks it and its status:
+
+- **linked:** every test the map names exists;
+- **partial:** a test says it covers only part of the scenario, or one of its tests is missing;
+- **missing:** no test the map names exists.
+
+Tags such as `@SC-01` are shared by many scenarios and test names shorten titles, so the link is
+the explicit `MAP` below, never a guess from names. `test_SC*` functions that map to no scenario
+(helpers, checks of details) are listed apart, and a map entry whose scenario no longer exists
+fails the check, so a renamed scenario or test shows up. The code-to-FR part of NFR-24
+(`Implements FR-xx`) is out of scope.
+
+    uv run python -m scripts.check_traceability > traceability.md
+
+Standard library only.
+"""
+
+import argparse
+import ast
+import re
+import sys
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+FEATURES = ROOT / "tests" / "acceptance" / "features"
+TESTS = ROOT / "tests" / "acceptance"
+OPTIONAL_FEATURE = "optional_extensions.feature"  # T-12 to T-14, only from the effort reserve
+
+_SCENARIO = re.compile(r"^\s*Scenario( Outline)?:\s*(.+?)\s*$")
+
+
+@dataclass(frozen=True)
+class Scenario:
+    feature: str  # file name
+    title: str
+    tags: tuple[str, ...]
+    outline: bool
+    optional: bool
+
+
+@dataclass(frozen=True)
+class Link:
+    test: str  # "<file>::<function>" in tests/acceptance
+    partial: str | None = None  # why the test covers only part of the scenario
+
+
+@dataclass(frozen=True)
+class Row:
+    scenario: Scenario
+    links: tuple[Link, ...]
+    found: tuple[Link, ...]  # the links whose test exists
+
+    @property
+    def status(self) -> str:
+        if not self.found:
+            return "missing"
+        if len(self.found) < len(self.links) or any(link.partial for link in self.found):
+            return "partial"
+        return "linked"
+
+
+@dataclass(frozen=True)
+class Report:
+    rows: list[Row]
+    unmapped_tests: list[str]
+    stale_entries: list[tuple[str, str]]
+
+    def markdown(self) -> str:
+        """The report as Markdown: the scenario table, the unmapped tests, the stale entries."""
+        lines = [
+            "## Scenarios",
+            "",
+            "| Feature | Scenario | Tags | Test | Status |",
+            "|---|---|---|---|---|",
+        ]
+        for row in self.rows:
+            tests = "<br>".join(f"`{link.test}`" for link in row.links) or "none"
+            status = row.status
+            notes = [link.partial for link in row.found if link.partial]
+            if notes:
+                status += ": " + "; ".join(notes)
+            if row.scenario.optional:
+                status += " (optional)"
+            cells = (
+                row.scenario.feature,
+                row.scenario.title,
+                " ".join(row.scenario.tags),
+                tests,
+                status,
+            )
+            lines.append("| " + " | ".join(_cell(cell) for cell in cells) + " |")
+        counts = {s: sum(row.status == s for row in self.rows) for s in ("linked", "partial")}
+        lines += [
+            "",
+            f"{len(self.rows)} scenarios: {counts['linked']} linked, {counts['partial']} partial, "
+            f"{len(self.rows) - counts['linked'] - counts['partial']} missing.",
+            "",
+            "## Tests that map to no scenario",
+            "",
+        ]
+        lines += [f"- `{test}`" for test in self.unmapped_tests] or ["None."]
+        if self.stale_entries:
+            lines += ["", "## Map entries without a scenario (fix the map)", ""]
+            lines += [f"- {feature}: {title}" for feature, title in self.stale_entries]
+        return "\n".join(lines) + "\n"
+
+
+def _cell(text: str) -> str:
+    return text.replace("|", "\\|")
+
+
+def parse_features(folder: Path = FEATURES) -> list[Scenario]:
+    """Every Scenario and Scenario Outline with the tags written just above it (NFR-24)."""
+    scenarios: list[Scenario] = []
+    for path in sorted(folder.glob("*.feature")):
+        tags: list[str] = []
+        for line in path.read_text(encoding="utf-8").splitlines():
+            stripped = line.strip()
+            if stripped.startswith("@"):
+                tags += stripped.split()
+                continue
+            match = _SCENARIO.match(line)
+            if match:
+                scenarios.append(
+                    Scenario(
+                        feature=path.name,
+                        title=match.group(2),
+                        tags=tuple(tags),
+                        outline=match.group(1) is not None,
+                        optional=path.name == OPTIONAL_FEATURE,
+                    )
+                )
+            if stripped:
+                tags = []
+    return scenarios
+
+
+def acceptance_tests(folder: Path = TESTS) -> set[str]:
+    """The `test_SC*` functions of the acceptance test files, as `<file>::<function>`."""
+    found: set[str] = set()
+    for path in sorted(folder.glob("test_*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        found |= {
+            f"{path.name}::{node.name}"
+            for node in tree.body
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+            and node.name.startswith("test_SC")
+        }
+    return found
+
+
+def trace(
+    scenarios: Sequence[Scenario],
+    tests: set[str],
+    mapping: Mapping[tuple[str, str], Sequence[Link]],
+) -> Report:
+    """Link the scenarios to the tests through the map. Implements the scenario part of NFR-24."""
+    rows = []
+    for scenario in scenarios:
+        links = tuple(mapping.get((scenario.feature, scenario.title), ()))
+        rows.append(Row(scenario, links, tuple(link for link in links if link.test in tests)))
+    known = {(s.feature, s.title) for s in scenarios}
+    mapped = {link.test for links in mapping.values() for link in links}
+    return Report(
+        rows=rows,
+        unmapped_tests=sorted(tests - mapped),
+        stale_entries=[key for key in mapping if key not in known],
+    )
+
+
+def main(
+    argv: Sequence[str] | None = None,
+    *,
+    mapping: Mapping[tuple[str, str], Sequence[Link]] | None = None,
+) -> int:
+    """Print the report; 1 when a map entry names no scenario."""
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--features", type=Path, default=FEATURES, help="feature files folder")
+    parser.add_argument("--tests", type=Path, default=TESTS, help="acceptance tests folder")
+    args = parser.parse_args(argv)
+    report = trace(
+        parse_features(args.features),
+        acceptance_tests(args.tests),
+        MAP if mapping is None else mapping,
+    )
+    sys.stdout.write(report.markdown())
+    return 1 if report.stale_entries else 0
+
+
+# --- the map -------------------------------------------------------------------------------------
+# (feature file, scenario title) -> the tests that check it. A partial link says what is not
+# covered yet, as the test or its module says. Update it with every new or renamed test.
+
+_V01 = "test_SC01_validation.py::"
+_V05 = "test_SC05_validation.py::"
+_A01 = "test_SC01_accounts.py::"
+_A04 = "test_SC04_accounts.py::"
+_S04 = "test_SC04_saved_routes.py::"
+_P06 = "test_SC06_place_data.py::"
+_T05 = "test_SC05_trip_request.py::"
+_D07 = "test_SC07_administration.py::"
+
+MAP: dict[tuple[str, str], tuple[Link, ...]] = {
+    # accounts.feature
+    (
+        "accounts.feature",
+        "A guest registers and is logged in as a traveler",
+    ): (Link(_A01 + "test_SC01_a_guest_registers_and_is_logged_in_as_a_traveler"),),
+    (
+        "accounts.feature",
+        "A registration with an extra field is rejected",
+    ): (Link(_A01 + "test_SC01_a_registration_with_an_extra_field_is_rejected"),),
+    (
+        "accounts.feature",
+        "An e-mail address can have only one account",
+    ): (Link(_A01 + "test_SC01_an_email_address_can_have_only_one_account"),),
+    (
+        "accounts.feature",
+        "A common password is rejected",
+    ): (Link(_A01 + "test_SC01_a_common_password_is_rejected"),),
+    (
+        "accounts.feature",
+        "A failed login does not reveal which value was wrong",
+    ): (Link(_A04 + "test_SC04_a_failed_login_does_not_reveal_which_value_was_wrong"),),
+    (
+        "accounts.feature",
+        "An access token expires after 60 minutes",
+    ): (Link(_A04 + "test_SC04_an_access_token_expires_after_60_minutes"),),
+    (
+        "accounts.feature",
+        "Route operations need a login",
+    ): (Link(_A04 + "test_SC04_route_operations_need_a_login"),),
+    (
+        "accounts.feature",
+        "A traveler cannot open another traveler's route",
+    ): (Link(_A04 + "test_SC04_a_traveler_cannot_open_another_travelers_route"),),
+    (
+        "accounts.feature",
+        "Deleting the account deletes the traveler's routes and access",
+    ): (Link(_A04 + "test_SC04_deleting_the_account_deletes_the_travelers_routes_and_access"),),
+    # administration.feature
+    (
+        "administration.feature",
+        "A deactivated place is no longer planned and is flagged in saved routes",
+    ): (
+        Link(
+            _D07 + "test_SC07_a_deactivated_place_is_no_longer_planned",
+            partial="the place search step and the page's text come later (WBS-7.1, WBS-8.1)",
+        ),
+    ),
+    (
+        "administration.feature",
+        "A traveler cannot use administrator operations",
+    ): (Link(_D07 + "test_SC07_a_traveler_cannot_use_administrator_operations"),),
+    (
+        "administration.feature",
+        "A later data load keeps a deactivated place inactive",
+    ): (Link(_D07 + "test_SC07_a_later_data_load_keeps_a_deactivated_place_inactive"),),
+    # place_data.feature
+    (
+        "place_data.feature",
+        "The loaded database has at least 300 active places across all eight categories",
+    ): (Link(_P06 + "test_SC06_top_100_places_and_active_museums_have_checked_data_with_sources"),),
+    (
+        "place_data.feature",
+        "Loading the same data twice creates no duplicates",
+    ): (Link(_P06 + "test_SC06_loading_same_data_twice_creates_no_duplicates"),),
+    (
+        "place_data.feature",
+        "A place missing from a complete run is deactivated",
+    ): (Link(_P06 + "test_SC06_place_missing_from_complete_run_is_deactivated"),),
+    (
+        "place_data.feature",
+        "A place missing from an incomplete run stays active",
+    ): (Link(_P06 + "test_SC06_place_missing_from_incomplete_run_stays_active"),),
+    (
+        "place_data.feature",
+        "The top 100 places have checked data with sources",
+    ): (Link(_P06 + "test_SC06_top_100_places_and_active_museums_have_checked_data_with_sources"),),
+    (
+        "place_data.feature",
+        "The Google check lists differences without storing Google data",
+    ): (
+        Link(
+            "test_SC06_google_check.py::"
+            "test_SC06_google_check_lists_differences_without_storing_google_data"
+        ),
+    ),
+    # saved_routes.feature
+    (
+        "saved_routes.feature",
+        "Elena saves her route and opens it on her phone",
+    ): (Link(_S04 + "test_SC04_elena_saves_her_route_and_opens_it_on_her_phone"),),
+    (
+        "saved_routes.feature",
+        "Saved routes are listed with the most recently changed first",
+    ): (Link(_S04 + "test_SC04_saved_routes_are_listed_with_the_most_recently_changed_first"),),
+    (
+        "saved_routes.feature",
+        "A change from an outdated tab is rejected",
+    ): (
+        Link(
+            _S04 + "test_SC04_a_change_from_an_outdated_tab_is_rejected",
+            partial="a rename stands for the edits of WBS-6.2 and WBS-7.1",
+        ),
+    ),
+    (
+        "saved_routes.feature",
+        "Old drafts are deleted at the next generation, saved routes are kept",
+    ): (
+        Link(
+            _S04 + "test_SC04_old_drafts_are_deleted_at_the_next_generation_saved_routes_are_kept",
+            partial="the cleanup is called as generation will call it (WBS-4.4)",
+        ),
+    ),
+    (
+        "saved_routes.feature",
+        "Confirming the deletion deletes a saved route",
+    ): (Link(_S04 + "test_SC04_confirming_the_deletion_deletes_a_saved_route"),),
+    # trip_request.feature
+    (
+        "trip_request.feature",
+        "An invalid trip request is rejected with a message for the field",
+    ): (Link(_T05 + "test_SC05_an_invalid_trip_request_is_rejected_with_a_message_for_the_field"),),
+    (
+        "trip_request.feature",
+        "Entered values are kept after a rejection",
+    ): (
+        Link(
+            _T05 + "test_SC05_entered_values_are_kept_after_a_rejection",
+            partial="the API's answer; the form itself is tested in WBS-3.2",
+        ),
+    ),
+    # validation.feature
+    (
+        "validation.feature",
+        "A visit must fit inside one opening interval",
+    ): (Link(_V01 + "test_SC01_a_visit_must_fit_inside_one_opening_interval"),),
+    (
+        "validation.feature",
+        "Unknown opening hours give a warning, not a closed visit",
+    ): (Link(_V01 + "test_SC01_unknown_opening_hours_give_a_warning_not_a_closed_visit"),),
+    (
+        "validation.feature",
+        "The fee for the traveler's visitor type is used",
+    ): (Link(_V05 + "test_SC05_the_fee_for_the_travelers_visitor_type_is_used"),),
+    (
+        "validation.feature",
+        "An unknown fee makes the total a lower bound",
+    ): (Link(_V01 + "test_SC01_an_unknown_fee_makes_the_total_a_lower_bound"),),
+    (
+        "validation.feature",
+        "Every day has a lunch and a dinner break with the estimates of the budget level",
+    ): (
+        Link(
+            _V01 + "test_SC01_every_day_has_a_lunch_and_a_dinner_break"
+            "_with_the_estimates_of_the_budget_level"
+        ),
+    ),
+    (
+        "validation.feature",
+        "Validating a route again does not add meal breaks",
+    ): (
+        Link(
+            _V01 + "test_SC01_validating_a_route_again_does_not_add_meal_breaks",
+            partial="rebuilding a day gives the same meals; validating a stored route is #80",
+        ),
+    ),
+}
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
