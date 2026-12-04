@@ -204,14 +204,14 @@ def test_stored_warnings_of_other_codes_stay_only_without_a_position(
     route or a day; at a stop they are dropped, as the position would point at another stop
     after the change (Celil, 27 Nov)."""
     other_route = {"code": "OTHER_ROUTE_WARNING"}
-    other_day = {"code": "OTHER_DAY_WARNING", "day": 2}
+    other_day = {"code": "OTHER_DAY_WARNING", "day": 1}
     other_stop = {"code": "OTHER_STOP_WARNING", "day": 2, "position": 1}
     route = store_route(
         db_session,
         elena,
         [
             [visit(p, "0.00") for p in (places["topkapi"], places["hagia_sophia"])],
-            [visit(places["galata"], "0.00")],
+            [visit(places["galata"], None)],
         ],
         warnings=[other_route, other_day, other_stop],
         updated_at=THREE_DAYS_AGO,
@@ -219,7 +219,11 @@ def test_stored_warnings_of_other_codes_stay_only_without_a_position(
 
     body = ok(move_visit(client, route.id, places["hagia_sophia"], "up", 1, as_elena))
 
-    assert_warning_order(body)  # the kept day warning comes before the route warning
+    assert warnings_by_place(body) == {
+        places["hagia_sophia"]: {"PRAYER_TIMES"},
+        places["galata"]: {"FEE_UNKNOWN"},
+    }
+    assert_warning_order(body)
     stored = snapshot(db_session, route.id)["route"]["warnings"]
     for warnings in (body["route"]["warnings"], stored):
         codes = [warning["code"] for warning in warnings]

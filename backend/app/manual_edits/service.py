@@ -301,7 +301,7 @@ def recalculate(
         if stored.code in RECALCULATED_CODES or stored.position is not None or stored in computed:
             continue
         computed.append(stored)  # kept: a code this edit does not compute, without a position
-    warnings = sorted(computed, key=_warning_order)  # stop, then day, then route warnings
+    warnings = sorted(computed, key=_warning_order)
     return route_format.Route(
         days=[
             day.model_copy(
@@ -383,10 +383,6 @@ def _accommodation(db: Session, route: Route) -> Coordinate | None:
     return Coordinate(lat=lat, lon=lon)
 
 
-def _warning_order(warning: route_format.RouteWarning) -> tuple[int, int, int]:
-    """Stop warnings in route order, then day warnings, then route warnings (a stable sort)."""
-    if warning.day is None:
-        return (2, 0, 0)
-    if warning.position is None:
-        return (1, warning.day, 0)
-    return (0, warning.day, warning.position)
+def _warning_order(warning: route_format.RouteWarning) -> tuple[bool, int, int]:
+    """Order warnings by day, its stops, then the route, as in validation. Implements FR-53."""
+    return (warning.day is None, warning.day or 0, warning.position or 0)

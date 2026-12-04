@@ -688,13 +688,9 @@ def day_warnings(body: Mapping[str, Any]) -> set[tuple[str, int]]:
 
 
 def assert_warning_order(body: Mapping[str, Any]) -> None:
-    """Stop warnings in route order, then day warnings, then route warnings."""
+    """Each day's warnings precede its stop warnings, with route warnings last."""
     keys = [
-        (2, 0, 0)
-        if warning["day"] is None
-        else (1, warning["day"], 0)
-        if warning["position"] is None
-        else (0, warning["day"], warning["position"])
+        (warning["day"] is None, warning["day"] or 0, warning["position"] or 0)
         for warning in body["route"]["warnings"]
     ]
     assert keys == sorted(keys), body["route"]["warnings"]
