@@ -27,6 +27,7 @@ docker compose up -d db    # PostGIS on localhost:5432
 | Tests with coverage | `uv run pytest --cov` |
 | Lint and format | `uv run ruff check . --fix` and `uv run ruff format .` |
 | Frontend checks (as in CI) | in `frontend/`: `npm ci`, then `npm run typecheck`, `npm run lint`, `npm test` and `npm run build` |
+| Regenerate the frontend's API types (after any API change) | in `frontend/`, after `npm ci`: `npm run api-types`, then commit `frontend/src/api/openapi.json` and `frontend/src/api/schema.d.ts`. CI fails while they differ from the API, and `npm run typecheck` fails while the frontend sends a field the API no longer has or lacks one it requires |
 | Add a dependency | `uv add <package>` (backend) · `uv add --group dev <package>` · `uv add --group data <package>` |
 
 Integration tests (`tests/integration/`) need the database from `docker compose up -d db`. Without
@@ -41,6 +42,7 @@ database, so your local data is never touched.
 | `backend/migrations/` | Database migrations (Alembic) |
 | `data/` | Data pipeline: `scripts/`, `manual/` corrections, `processed/` exports. Tests for the scripts go to `tests/unit/data/` and import from the `data.scripts` package, e.g. `from data.scripts.<script_name> import ...` |
 | `frontend/` | React (Vite) app |
+| `scripts/` | Repository tools, not part of the app: `export_openapi.py` (the API description for the frontend's generated types, §2). Tests go to `tests/unit/scripts/` |
 | `tests/` | **All** tests (course rule): `unit/<module>/`, `integration/<module>/`, `acceptance/` (the Requirements Spec's Gherkin scenarios in `features/*.feature`, with tests named after their scenario IDs, e.g. `test_SC06_...`), later `e2e/`, `performance/`, `security/` |
 | `AGENTS.md` | Rules and commands for AI coding agents (source of truth, test-first, ask instead of guessing) |
 | `docs/` | **All** course documents, with the exact file names from the course guide |

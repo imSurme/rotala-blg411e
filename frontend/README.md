@@ -10,6 +10,7 @@ React (Vite) app for travelers (WBS-3.2 onwards). Requires Node.js 22.
 | Type check | `npm run typecheck` |
 | Lint | `npm run lint` |
 | Production build | `npm run build` |
+| Regenerate the API types | `npm run api-types` (needs uv; see CONTRIBUTING §2) |
 
 Tests live in `tests/unit/frontend/` like all other tests (CONTRIBUTING §3). `vite.config.ts`
 points Vitest there and resolves their imports from this folder; `@/` means `frontend/src/`.
