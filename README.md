@@ -16,7 +16,8 @@ Requirements: [uv](https://docs.astral.sh/uv/) and Docker.
 
 ```bash
 uv sync                    # Python environment with the backend and dev tools
-docker compose up --build  # PostGIS + API on http://localhost:8000 (docs at /docs)
+docker compose up --build  # PostGIS, the API on http://localhost:8000 (docs at /docs) and
+                           # the trip planner on http://localhost:8080
 uv run pytest --cov        # tests (integration tests need: docker compose up -d db)
 ```
 
