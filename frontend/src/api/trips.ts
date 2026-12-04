@@ -1,6 +1,6 @@
+import type { PostBody } from '@/api/contract'
 import { fieldErrorsFrom422 } from '@/api/fieldErrors'
 import { CONNECTION_FAILED, detailMessage, postJson, readJson } from '@/api/http'
-import type { components } from '@/api/schema'
 import { normalizeBudget } from '@/trip/budget'
 import type { SubmitResult, TripRequest } from '@/trip/types'
 
@@ -11,12 +11,13 @@ export { CONNECTION_FAILED, SOMETHING_WENT_WRONG } from '@/api/http'
 export const LOGIN_NEEDED = 'Please log in to plan your trip.'
 
 /** The body of `POST /api/v1/routes` as the API's schema describes it (generated, #99). */
-type ApiTripRequest = components['schemas']['TripRequest']
+type ApiTripRequest = PostBody<typeof ROUTES_URL>
 
 /**
  * Every field of the API's request, each `undefined` while the form leaves it empty. Optional
- * fields stay optional. `npm run typecheck` fails when the form sends a field the API does not
- * have, or lacks one the API requires.
+ * fields (`accommodation`) may be left out here. `visitor_type` may not, although the API has a
+ * default for it: the generated type lists a field with a default as always present.
+ * `npm run typecheck` fails when a field is missing here or the API does not have it.
  */
 type TripRequestFields = { [K in keyof ApiTripRequest]: ApiTripRequest[K] | undefined }
 

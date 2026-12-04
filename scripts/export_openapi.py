@@ -39,7 +39,7 @@ def openapi_text() -> str:
 
     The settings are the defaults, read neither from `.env` nor from the environment, so every
     developer's export equals CI's (`APP_NAME`, for example, would change the title). Implements
-    the generated contract of WBS-10.2 (#99).
+    the generated contract of WBS-10.2 (#99) for NFR-23.
     """
     document = create_app(Settings.model_construct()).openapi()
     return json.dumps(document, indent=2, ensure_ascii=False) + "\n"

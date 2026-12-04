@@ -44,7 +44,8 @@ def test_the_environment_does_not_change_the_export(monkeypatch: pytest.MonkeyPa
     # A developer's shell must not make the committed file differ from CI's export.
     expected = openapi_text()
     monkeypatch.setenv("APP_NAME", "Somebody's preview")
-    monkeypatch.setenv("ENVIRONMENT", "production")  # and no JWT_SECRET_KEY
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.delenv("JWT_SECRET_KEY", raising=False)
 
     assert openapi_text() == expected
 
