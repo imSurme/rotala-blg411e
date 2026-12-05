@@ -31,6 +31,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_credentials=False,  # tokens travel in the Authorization header, not cookies
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
+        # Cross-origin, the page sees only safelisted headers; a 429 tells the wait (NFR-11).
+        expose_headers=["Retry-After"],
     )
     app.state.settings = settings  # read by app.api.deps.get_app_settings
     app.state.login_throttle = LoginThrottle()  # one per process (NFR-11)
