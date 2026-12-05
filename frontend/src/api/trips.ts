@@ -3,7 +3,7 @@ import { CONNECTION_FAILED, detailMessage, postJson, readJson } from '@/api/http
 import { normalizeBudget } from '@/trip/budget'
 import type { SubmitResult, TripRequest } from '@/trip/types'
 
-/** Same origin: Vite forwards /api to the backend in development (vite.config.ts). */
+/** A path on the API; `postJson` puts the API's address in front of it (`apiUrl`). */
 const ROUTES_URL = '/api/v1/routes'
 
 export { CONNECTION_FAILED, SOMETHING_WENT_WRONG } from '@/api/http'
