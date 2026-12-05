@@ -15,7 +15,9 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
+from app.auth.throttle import MAX_FAILED_LOGINS
 from app.core.config import Settings
+from app.db.session import get_db
 from app.main import create_app
 
 BLUEPRINT = Path(__file__).resolve().parents[3] / "render.yaml"
@@ -99,3 +101,26 @@ def test_other_origins_fail_the_login_preflight(staging_client: TestClient, orig
 
     assert response.status_code == 400
     assert "access-control-allow-origin" not in response.headers
+
+
+def test_the_frontend_can_read_retry_after_on_a_blocked_login(
+    staging_client: TestClient,
+) -> None:
+    # Cross-origin, a browser shows the page only the safelisted response headers, and
+    # `Retry-After` is not one of them (#118 review). The block comes from the throttle, before
+    # any database access, so the session is never used.
+    staging_client.app.dependency_overrides[get_db] = lambda: None  # type: ignore[attr-defined]
+    email = "blocked@example.com"
+    for _ in range(MAX_FAILED_LOGINS):
+        staging_client.app.state.login_throttle.begin_attempt(email, "testclient")  # type: ignore[attr-defined]
+
+    response = staging_client.post(
+        "/api/v1/auth/login",
+        json={"email": email, "password": "not-the-password"},
+        headers={"Origin": FRONTEND_ORIGIN},
+    )
+
+    assert response.status_code == 429
+    assert response.headers["access-control-allow-origin"] == FRONTEND_ORIGIN
+    exposed = response.headers["access-control-expose-headers"].lower().split(", ")
+    assert "retry-after" in exposed
