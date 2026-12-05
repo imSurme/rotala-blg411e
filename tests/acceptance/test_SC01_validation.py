@@ -9,8 +9,6 @@ LLM plans" or "after a manual edit". Completed later:
 - "No place is planned on a day it is closed" (FR-39) and "No day is planned beyond the daily load
   of the pace" (FR-36) need the repair of WBS-5.3; the checks they rely on are unit-tested in
   `test_hours.py` and `test_load.py`.
-- "Validating a route again does not add meal breaks" (FR-37) is only partly covered: the
-  entry point that takes a route with its meals comes with WBS-5.3 (#52, part a).
 - "Reordering a day does not increase its travel time" (FR-38) and the other repair scenarios
   belong to WBS-5.3; "Travel times are estimated when the routing service is down" (FR-32) to
   WBS-5.1.
@@ -27,12 +25,14 @@ from app.core.config import Settings
 from app.route_engine.costs import check_costs, day_plan_costs, load_place_fees
 from app.route_engine.distance import get_travel_matrix
 from app.route_engine.hours import check_opening_hours, classify_visit, load_place_hours
+from app.route_engine.load import daily_load_limit
 from app.route_engine.timeline import (
     TravelTimes,
     build_timeline,
     day_plan_times,
     load_visit_minutes,
 )
+from app.route_engine.validate import TripRules, load_place_data, revalidate_route, validate_route
 from app.route_engine.warning_codes import (
     BUDGET_BELOW_ESTIMATES,
     BUDGET_EXCEEDED,
@@ -77,10 +77,6 @@ def plan_route(
     )
     assert route is not None
     return route, warnings
-
-
-def visits_of(route: Route) -> list[list[int]]:
-    return [[s.place_id for s in day.stops if s.place_id is not None] for day in route.days]
 
 
 def meals_of(route: Route, day: int) -> list[tuple[str | None, int, Decimal | None]]:
@@ -209,21 +205,28 @@ def test_SC01_every_day_has_a_lunch_and_a_dinner_break_with_the_estimates_of_the
 def test_SC01_validating_a_route_again_does_not_add_meal_breaks(
     db_session: Session, make_place: Callable[..., int], mid_range: Settings
 ) -> None:
-    """Only partly covered: rebuilding a day from its visits gives the same meals.
-
-    Validating a route that already holds meal breaks needs the `validate` entry point of
-    WBS-5.3 (#52, part a), which takes a route with its meals and replaces them; this scenario is
-    completed there (review of #51). Until then the test removes the meals itself.
-    """
+    """`revalidate_route` takes the route with its meals (WBS-5.3a, review of #51)."""
     places = [make_place(f"Place {n}", "museum", visit_minutes=120) for n in range(3)]
+    data = load_place_data(db_session, places, ors=None)
+    rules = TripRules(
+        start_date=TUESDAY,
+        visitor_type="foreign",
+        budget_try=Decimal("10000.00"),
+        plan=day_plan_costs(mid_range, "mid_range"),
+        eur_try_rate=mid_range.eur_try_rate,
+        load_limit=daily_load_limit(mid_range, "normal"),
+        times=day_plan_times(mid_range),
+    )
     # Given day 1 of Elena's route has one lunch break and one dinner break
-    route, _ = plan_route(db_session, [places], TUESDAY, mid_range)
+    route = validate_route([places], data, rules).route
+    assert route is not None
     assert [label for label, _, _ in meals_of(route, 1)] == ["Lunch", "Dinner"]
 
     # When the route is validated again
-    again, _ = plan_route(db_session, visits_of(route), TUESDAY, mid_range)
+    again = revalidate_route(route, data, rules).route
 
     # Then day 1 still has exactly one lunch break and one dinner break
+    assert again is not None
     assert [label for label, _, _ in meals_of(again, 1)] == ["Lunch", "Dinner"]
     assert again == route
 
