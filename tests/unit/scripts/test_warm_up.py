@@ -298,8 +298,11 @@ def test_a_database_that_stays_down_fails_at_the_deadline_with_the_fallback() ->
     assert "readiness" in failure
     assert "/health/ready" in failure
     assert "HTTP 503" in failure
-    assert "docker compose up" in failure
-    assert "npm run dev" in failure
+    # The fallback is the release build in Docker Compose (#121), set up as the README says.
+    assert "docker compose up --build" in failure
+    assert "http://localhost:8080" in failure
+    assert '"Demo fallback"' in failure
+    assert "npm run dev" not in failure
 
 
 def test_an_api_that_never_wakes_fails_at_the_deadline() -> None:

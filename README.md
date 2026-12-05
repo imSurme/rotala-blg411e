@@ -36,8 +36,10 @@ checks at `/health` and `/health/ready`. Open the [staging trip planner](https:/
 - The API sleeps after 15 minutes without requests; the first request then takes about a minute.
   Before a demo, wake it 10 minutes ahead with `uv run python scripts/warm_up.py` (NFR-06). It
   asks `/health` until the API answers, then `/health/ready` until the database does. It ends
-  with `READY`, or with `NOT READY` when the demo has to run locally (R-01): Docker Compose for
-  the database and the API, and `npm run dev` in `frontend/`.
+  with `READY`, or with `NOT READY` when the demo has to run locally (R-01): `docker compose up
+  --build`, then <http://localhost:8080> (see [Demo fallback](#demo-fallback)). Neon suspends the
+  database again after about 5 minutes without queries, so run the script once more, or open the
+  staging trip planner, right before the demo starts.
 - Staging is for testing: use test accounts with made-up e-mail addresses, never real personal
   data, until the registration page shows the privacy notice (NFR-16).
 - The frontend calls the API directly (`VITE_API_BASE_URL` in `render.yaml`), and the API allows

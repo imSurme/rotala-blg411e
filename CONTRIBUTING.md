@@ -24,7 +24,7 @@ docker compose up -d db    # PostGIS on localhost:5432
 | Apply migrations | `uv run alembic -c backend/alembic.ini upgrade head` |
 | New migration | `uv run alembic -c backend/alembic.ini revision --autogenerate -m "add places" --rev-id 0002` |
 | Create or remove an administrator | `uv run python backend/manage.py create-admin` (reads `ADMIN_EMAIL`, `ADMIN_PASSWORD`) · `remove-admin` (reads `ADMIN_EMAIL`); for Neon, run it locally with its `DATABASE_URL` |
-| Wake the deployed API before a demo | `uv run python scripts/warm_up.py`, 10 minutes before (NFR-06); if it ends with `NOT READY`, run the demo locally (R-01): `docker compose up --build` for the database and the API, then `npm run dev` in `frontend/` |
+| Wake the deployed API before a demo | `uv run python scripts/warm_up.py`, 10 minutes before (NFR-06); if it ends with `NOT READY`, run the demo locally (R-01): `docker compose up --build`, then http://localhost:8080 (first-time setup: "Demo fallback" in README.md) |
 | Tests with coverage | `uv run pytest --cov` |
 | Lint and format | `uv run ruff check . --fix` and `uv run ruff format .` |
 | Frontend checks (as in CI) | in `frontend/`: `npm ci`, then `npm run typecheck`, `npm run lint`, `npm test` and `npm run build` |

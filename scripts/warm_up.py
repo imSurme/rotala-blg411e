@@ -36,8 +36,8 @@ REQUEST_TIMEOUT = 60.0  # Render may hold the first request while the API starts
 RETRY_INTERVAL = 5.0  # seconds between two requests to a check that did not pass
 MAX_BODY = 64 * 1024  # a health answer is a few bytes; anything longer is not one
 FALLBACK = (
-    "Run the demo locally instead (R-01): docker compose up --build for the database and the "
-    "API, then npm run dev in frontend/ (http://localhost:5173)."
+    "Run the demo locally instead (R-01): docker compose up --build, then open "
+    'http://localhost:8080 (first-time setup: "Demo fallback" in README.md).'
 )
 
 
