@@ -53,6 +53,14 @@ from app.models import Route
 
 pytestmark = pytest.mark.integration
 
+
+def _expected_stored_warnings(body: dict[str, Any]) -> list[dict[str, Any]]:
+    return [
+        {key: value for key, value in warning.items() if value is not None}
+        for warning in body["route"]["warnings"]
+    ]
+
+
 EDITS: dict[str, Callable[[TestClient, Route, dict[str, int], dict[str, str]], Response]] = {
     "remove": lambda c, r, p, h: remove_visit(c, r.id, p["hammam"], 1, h),
     "move": lambda c, r, p, h: move_visit(c, r.id, p["spice_bazaar"], "up", 1, h),
@@ -225,6 +233,7 @@ def test_stored_warnings_of_other_codes_stay_only_without_a_position(
     }
     assert_warning_order(body)
     stored = snapshot(db_session, route.id)["route"]["warnings"]
+    assert stored == _expected_stored_warnings(body)
     for warnings in (body["route"]["warnings"], stored):
         codes = [warning["code"] for warning in warnings]
         assert codes.count("OTHER_ROUTE_WARNING") == 1
@@ -339,7 +348,28 @@ def test_a_day_that_ends_after_the_day_window_is_stored_with_its_warning(
 
     day_3 = {warning["code"] for warning in body["route"]["warnings"] if warning["day"] == 3}
     assert {"DAY_WINDOW_EXCEEDED", "DAY_OVERLOADED"} <= day_3
+    assert_warning_order(body)
     assert snapshot(db_session, route.id)["route"]["version"] == 2
+
+
+def test_day_warnings_precede_its_stop_warnings_across_days(
+    client: TestClient,
+    db_session: Session,
+    route: Route,
+    places: dict[str, int],
+    as_elena: dict[str, str],
+) -> None:
+    """Each day's `DAY_OVERLOADED` precedes its stops, then day 2's stops, then route warnings."""
+    body = ok(add_visit(client, route.id, places["belgrad_forest"], 1, 1, as_elena))
+
+    assert ("DAY_OVERLOADED", 1) in day_warnings(body)
+    assert_warning_order(body)
+    codes = [(warning["code"], warning["day"]) for warning in body["route"]["warnings"]]
+    assert codes[0] == ("DAY_OVERLOADED", 1)
+    assert codes[-1] == ("BUDGET_INCOMPLETE", None)
+    assert {warning["day"] for warning in body["route"]["warnings"][1:-1]} == {1, 2}
+    stored = snapshot(db_session, route.id)["route"]["warnings"]
+    assert stored == _expected_stored_warnings(body)
 
 
 @pytest.mark.skip(reason="Q-69 open: an edit that makes a day end after 48:00 (proposal: 422)")
