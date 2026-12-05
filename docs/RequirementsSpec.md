@@ -11,7 +11,7 @@
 | **Group members** | Deniz İnan Doğan — 150220115, İbrahim Mert Sürme — 150220052, Celil Aslan — 150210703, Mustafa Çağşak — 150220060, Hikmet Gültekin — 150220321 |
 | **Instructor** | Prof. Dr. Tolga Ovatman, Assoc. Prof. Dr. Ayşe Tosun |
 | **Submission date** | 2026-11-08 |
-| **Document version** | 1.1 |
+| **Document version** | 1.2 |
 
 ---
 
@@ -31,6 +31,7 @@
 | 0.8 | 2026-11-08 | Celil Aslan (with Claude) | Consistency pass before the release: FR-42 follows the new FR-35 rule; PP-12 records that reviews cover places only; NFR-16 matches NFR-15; NFR-30 stores nothing from Google Places; Q-29 no longer counted as answered; A-03, the NFR-01 note, the Introduction and the related requirements of SC-01 and SC-04 corrected |
 | 1.0 | 2026-11-08 | Group enAI | Release `requirements-spec-v1.0` after a teammate's approval |
 | 1.1 | 2026-11-21 | Celil Aslan (with Claude) | CR-01 (#61): FR-65 and FR-06 (Q-34, Q-48); UC-09, UC-11. Q-33 answered by the TA (#18, 14 Nov): FR-70's rationale and the open questions |
+| 1.2 | 2026-12-06 | Celil Aslan (with Claude) | CR-03 (#128): FR-62, UC-07 A4 (Q-65) |
 
 **Changes to the Project Plan:**
 
@@ -148,7 +149,7 @@ Each requirement is linked to its Project Plan task (with the WBS activity) and 
 | FR-59 | T-09 (WBS-9.1) | D-02, D-05 | The system **shall** let a traveler save a draft route with a title of 1–200 characters; a saved route **shall** be kept until the traveler deletes it, and later edits to it **shall** be stored automatically.<br>*Rationale: travelers plan at home and use the plan during the trip.* | Must | Integration test: draft → saved; title limits; an edit of a saved route is stored | Charter §3; Plan WBS-9.1 |
 | FR-60 | T-09 (WBS-9.1, WBS-9.2) | D-02, D-05 | The system **shall** list the traveler's saved routes, most recently changed first, with title, start date, number of days and date of the last change, and, in a separate list, their unsaved drafts with a note that drafts are deleted after 7 days without changes; it **shall** open a route with the stops, costs, explanations and warnings it was stored with, plus a warning for any place that is no longer active.<br>*Rationale: travelers find their plans again on any device; a saved plan keeps the prices it was planned with, but a closed place must be flagged (FR-65). How drafts look is a UI design decision (Q-08).* | Must | Integration tests of both lists (order, contents, other users' routes absent); E2E open flow | Plan WBS-9.1, WBS-9.2; DatabaseSchema §3.1 (fee lookup), Q-08 |
 | FR-61 | T-09 (WBS-9.2) | D-02, D-05 | The system **should** let a traveler rename a saved route.<br>*Rationale: titles such as "3 days in Istanbul" are edited as plans change.* | Should | Integration test; E2E | DatabaseSchema §3.3 (title editable); İbrahim (PO), Q-28 |
-| FR-62 | T-09 (WBS-9.2) | D-02, D-05 | The system **should** let a traveler delete a saved route after confirming the deletion.<br>*Rationale: travelers clean up old plans; the confirmation prevents mistakes (Week 5 slide 44).* | Should | Integration test; E2E with the confirmation | Week 5 slide 44; İbrahim (PO), Q-28 |
+| FR-62 | T-09 (WBS-9.2) | D-02, D-05 | The system **should** let a traveler delete a saved route or a draft after confirming the deletion.<br>*Rationale: travelers clean up old plans; the confirmation prevents mistakes (Week 5 slide 44). Drafts are listed too (FR-60) and may hold the accommodation (FR-18); the traveler need not wait for the 7-day cleanup (FR-64).* | Should | Integration test; E2E with the confirmation | Week 5 slide 44; İbrahim (PO), Q-28; İbrahim (PO), Q-65, 5 Dec (CR-03) |
 | FR-63 | T-06, T-07, T-09 (WBS-9.1) | D-02 | The system **shall** reject a change that was made on an older version of a route than the stored one (for example in a second browser tab), leave the route unchanged and ask the traveler to reload it.<br>*Rationale: two open tabs must not overwrite each other silently.* | Must | Integration test: a change with an old version gets HTTP 409 and changes nothing | DatabaseSchema §3.3 (optimistic locking) |
 | FR-64 | T-09 (WBS-9.1) | D-02 | Each time any traveler generates a route, the system **shall** delete the drafts that have not changed for 7 days (BR-07); a draft that is changed at the same moment **shall not** be deleted, and saved routes **shall never** be deleted automatically.<br>*Rationale: unsaved experiments do not pile up personal data or use the free database storage; the free hosting tier has no scheduler.* | Must | Integration tests with drafts and saved routes of different ages, at the 7-day boundary, and with a draft edited during the cleanup | DatabaseSchema §3.3 (Q-08) |
 | FR-65 | T-02 (WBS-2.2), T-01 | D-02 | The system **should** offer an API operation, without admin screens, that lets an administrator deactivate and reactivate a place and list the places administrators deactivated; a deactivated place **shall not** be selected as a candidate or found by the place search, and a later data load **shall** keep it inactive until an administrator reactivates it.<br>*Rationale: temporary closures (e.g. restoration) are handled without waiting for the next data load (DatabaseSchema §7), and the next load must not undo them (Q-34); the list lets an administrator find the places again, because the place search shows only active places (Q-48).* | Should | Integration tests: deactivated place not in candidates or search; routes containing it get a warning (FR-60); a load keeps a deactivated place inactive; the list shows only the places administrators deactivated | DatabaseSchema §7; İbrahim (PO), Q-27, 6 Nov; Q-34 (Celil, Deniz, 18 Nov); Q-48 (İbrahim, 18 Nov) |
@@ -979,7 +980,7 @@ The traveler is logged in.
 - **A3 — Rename (branches from step 4):**
   1. The traveler enters a new title; the system checks it as in step 2 and shows the list again (FR-61).
 - **A4 — Delete (branches from step 4):**
-  1. The traveler chooses "Delete" and confirms; the system deletes the route and its stops and shows the list again (FR-62).
+  1. The traveler chooses "Delete" on a saved route or a draft and confirms; the system deletes the route and its stops and shows the list again (FR-62).
   2. If the traveler cancels, nothing changes.
 - **A5 — Saved route already open (branches from step 1):**
   1. A saved route has no "Save" step: every edit is stored automatically (FR-59).
