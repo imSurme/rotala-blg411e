@@ -45,3 +45,22 @@ checks at `/health` and `/health/ready`. Open the [staging trip planner](https:/
   15 minutes block further attempts for that account from that IP for 15 minutes (NFR-11).
 - Render's free plan has one member, so ask Celil (configuration and release manager) for logs,
   settings, deploys and the test administrator; the whole team can see the Neon project.
+
+## Demo fallback
+
+If staging does not answer on demo day (R-01, NFR-06), run the same build on one laptop with
+Docker and uv, from the commit you demo (on demo day the `v1.0.0` release):
+
+1. Copy `.env.example` to `.env` in the repository root and fill in the demo's `GEMINI_API_KEY`,
+   `GROQ_API_KEY` and `ORS_API_KEY` (İbrahim keeps them, #47). The API container reads this file;
+   Compose sets its `DATABASE_URL`. Set `JWT_SECRET_KEY` too, or a restart of the API logs
+   everybody out. Without the ORS key every leg is a straight-line estimate.
+2. `docker compose up --build`: PostGIS, the API (it runs the migrations first) and the trip
+   planner. Wait until `docker compose ps` shows all three as healthy.
+3. In a second terminal: `uv sync`, then `uv run python -m data.scripts.load_places`. It loads
+   `data/processed/cleaned_places.json` into the local database (`DATABASE_URL` from `.env`) and
+   reports how many places it upserted; the missing coverage report warning is expected.
+4. Open <http://localhost:8080> and register a demo account with a made-up e-mail address.
+
+The trip planner answers only on this laptop (`127.0.0.1`), so show it from here. The local
+database keeps its data until `docker compose down -v`.
