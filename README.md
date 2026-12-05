@@ -16,7 +16,8 @@ Requirements: [uv](https://docs.astral.sh/uv/) and Docker.
 
 ```bash
 uv sync                    # Python environment with the backend and dev tools
-docker compose up --build  # PostGIS + API on http://localhost:8000 (docs at /docs)
+docker compose up --build  # PostGIS, the API on http://localhost:8000 (docs at /docs) and
+                           # the trip planner on http://localhost:8080
 uv run pytest --cov        # tests (integration tests need: docker compose up -d db)
 ```
 
@@ -33,10 +34,39 @@ checks at `/health` and `/health/ready`. Open the [staging trip planner](https:/
 - Render deploys a commit of `main` only after its CI checks pass. The services are defined in
   [render.yaml](render.yaml); secrets are set in Render, never in the repository.
 - The API sleeps after 15 minutes without requests; the first request then takes about a minute.
+  Before a demo, wake it 10 minutes ahead with `uv run python scripts/warm_up.py` (NFR-06). It
+  asks `/health` until the API answers, then `/health/ready` until the database does. It ends
+  with `READY`, or with `NOT READY` when the demo has to run locally (R-01): `docker compose up
+  --build`, then <http://localhost:8080> (see [Demo fallback](#demo-fallback)). Neon suspends the
+  database again after about 5 minutes without queries, so run the script once more, or open the
+  staging trip planner, right before the demo starts.
 - Staging is for testing: use test accounts with made-up e-mail addresses, never real personal
   data, until the registration page shows the privacy notice (NFR-16).
+- The frontend calls the API directly (`VITE_API_BASE_URL` in `render.yaml`), and the API allows
+  browser requests only from the frontend's origin (`CORS_ORIGINS`, NFR-10). There is no `/api`
+  rewrite and there are no pull request previews: through a rewrite, every user's login reached
+  the API from Render's proxy, so one person could block an account for everyone (Q-50).
 - Login throttling counts the client address from the `CF-Connecting-IP` header
   (`CLIENT_IP_HEADER`, Q-50). Ten failed logins for one account from the same client IP within
   15 minutes block further attempts for that account from that IP for 15 minutes (NFR-11).
 - Render's free plan has one member, so ask Celil (configuration and release manager) for logs,
   settings, deploys and the test administrator; the whole team can see the Neon project.
+
+## Demo fallback
+
+If staging does not answer on demo day (R-01, NFR-06), run the same build on one laptop with
+Docker and uv, from the commit you demo (on demo day the `v1.0.0` release):
+
+1. Copy `.env.example` to `.env` in the repository root and fill in the demo's `GEMINI_API_KEY`,
+   `GROQ_API_KEY` and `ORS_API_KEY` (İbrahim keeps them, #47). The API container reads this file;
+   Compose sets its `DATABASE_URL`. Set `JWT_SECRET_KEY` too, or a restart of the API logs
+   everybody out. Without the ORS key every leg is a straight-line estimate.
+2. `docker compose up --build`: PostGIS, the API (it runs the migrations first) and the trip
+   planner. Wait until `docker compose ps` shows all three as healthy.
+3. In a second terminal: `uv sync`, then `uv run python -m data.scripts.load_places`. It loads
+   `data/processed/cleaned_places.json` into the local database (`DATABASE_URL` from `.env`) and
+   reports how many places it upserted; the missing coverage report warning is expected.
+4. Open <http://localhost:8080> and register a demo account with a made-up e-mail address.
+
+The trip planner answers only on this laptop (`127.0.0.1`), so show it from here. The local
+database keeps its data until `docker compose down -v`.
