@@ -5,9 +5,12 @@ chain and accepts an answer only when it passes FR-25's checks (`check_route_ans
 answer is sent back with its error, at most three attempts in all (BR-12). When no usable answer
 comes, the result has no route and the caller builds one by Rotala's own ordering (FR-26).
 
-Time (Q-77): the LLM attempts end `GENERATION_SECONDS` (25 s, BR-12) after the request started.
-The repair that follows is not bound by them: it takes the time left up to NFR-01's 30 s, less a
-margin for storing the draft, fixed by measurement when the repair is wired in (WBS-4.4 B2).
+Time (Q-77): no LLM call of a generation starts later than `GENERATION_SECONDS` (25 s, BR-12)
+after the request started. That covers these attempts and the repair's LLM corrections (FR-39,
+the `correct` callback of the repair), which get the smaller of the repair's time and the time
+left before 25 s and make no call when it is gone. The deterministic repair is not bound by it:
+it runs up to NFR-01's 30 s, less a margin for storing the draft, fixed by measurement when the
+repair is wired in (WBS-4.4 B2).
 
 Opening hours, costs and travel times are not checked here: a visit on a closed day is a valid
 answer that the route engine checks and repairs (FR-34, FR-39; decided on #86).
@@ -25,8 +28,8 @@ from app.schemas.llm_route import LLMRoute
 
 MAX_ATTEMPTS = 3  # BR-12, FR-25: the first answer and at most two retries with the error
 # BR-12: no LLM call of a generation starts later than 25 s after the request started; then
-# Rotala's own ordering is used. Only the LLM attempts: the repair gets the time left up to
-# NFR-01's 30 s (Q-77).
+# Rotala's own ordering is used. Every LLM call counts, the repair's corrections (FR-39) too; the
+# deterministic repair runs up to NFR-01's 30 s, less a margin for storing the draft (Q-77).
 GENERATION_SECONDS = 25.0
 # A retry carries only the last invalid answer and its error, both cut, so the prompt stays within
 # Groq's free tier (8K tokens per minute; a generation takes about 2.9K).
@@ -73,7 +76,7 @@ def generate_llm_route(
     candidates: Sequence[PromptCandidate],
     *,
     client: LLMClient,
-    deadline: float | None = None,
+    deadline: float,
 ) -> LLMRouteResult:
     """Ask the LLM for a route of the candidates. Implements FR-24, FR-25, FR-26 and BR-12.
 
@@ -82,7 +85,9 @@ def generate_llm_route(
     the earlier ones. An attempt in which every model failed ends the loop at once: the chain has
     just been tried, and trying it again would only spend quota and time. `deadline` is a value
     of the client's clock, `GENERATION_SECONDS` after the request started (BR-12, Q-77): no LLM
-    call starts after it. The repair's own, later deadline is the caller's.
+    call starts after it, in any attempt. It is required so that no caller can leave the calls
+    unbounded. The same deadline bounds the repair's LLM corrections; the deterministic repair's
+    later deadline is the caller's.
     """
     if not candidates:
         raise ValueError("route generation needs at least one candidate")

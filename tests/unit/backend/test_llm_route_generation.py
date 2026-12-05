@@ -6,6 +6,7 @@ with the error, at most three attempts in all. Without a usable answer the calle
 by its own ordering (FR-26). The real LLM is never called: every test scripts the answers.
 """
 
+import inspect
 import json
 from collections.abc import Sequence
 from datetime import date
@@ -19,11 +20,11 @@ from app.llm.client import LLMCallRecord, LLMClient
 from app.llm.prompts import PromptCandidate, TripPreferences, build_route_messages
 from app.llm.route_generation import (
     GENERATION_SECONDS,
-    MAX_ANSWER_CHARS,
     MAX_ATTEMPTS,
     check_route_answer,
     generate_llm_route,
 )
+from app.schemas.llm_route import LLMStop
 
 MAIN, FALLBACK = "gemini/main", "groq/fallback"
 CANDIDATE_IDS = (11, 12, 13, 14, 15, 16)
@@ -60,6 +61,16 @@ def answer(*days: Sequence[int], explanation: str = "Matches the museum interest
     )
 
 
+def candidate(place_id: int, visit_minutes: int = 60) -> PromptCandidate:
+    return PromptCandidate(
+        place_id=place_id,
+        name=f"Place {place_id}",
+        main_category="museum",
+        district="Fatih",
+        visit_minutes=visit_minutes,
+    )
+
+
 VALID = answer([11, 12], [13, 14], [15])
 
 
@@ -79,15 +90,21 @@ def timed_out(model: str) -> Exception:
 
 
 class ScriptedCompletion:
-    """Returns the scripted results in order, whatever the model; an exception is raised."""
+    """Returns the scripted results in order, whatever the model; an exception is raised.
 
-    def __init__(self, *results: object) -> None:
+    `after_call` runs after each call, e.g. to move a fake clock on while a model answers.
+    """
+
+    def __init__(self, *results: object, after_call: Any = None) -> None:
         self.results = list(results)
         self.calls: list[dict[str, Any]] = []
+        self.after_call = after_call
 
     def __call__(self, **kwargs: Any) -> Any:
         self.calls.append(kwargs)
         result = self.results.pop(0)
+        if self.after_call is not None:
+            self.after_call()
         if isinstance(result, Exception):
             raise result
         return llm_response(str(result))
@@ -116,12 +133,17 @@ def run(
     deadline: float | None = None,
     clock: FakeClock | None = None,
 ) -> tuple[Any, ScriptedCompletion]:
+    clock = clock or FakeClock()
     completion = ScriptedCompletion(*results)
-    client = LLMClient(
-        models, recorder or Recorder(), completion=completion, clock=clock or FakeClock()
-    )
+    client = LLMClient(models, recorder or Recorder(), completion=completion, clock=clock)
+    if deadline is None:
+        deadline = clock.now + GENERATION_SECONDS
     result = generate_llm_route(TRIP, CANDIDATES, client=client, deadline=deadline)
     return result, completion
+
+
+def stop_pairs(result: Any) -> list[list[tuple[int, str]]]:
+    return [[(s.place_id, s.explanation) for s in d.stops] for d in result.route.days]
 
 
 def last_feedback(completion: ScriptedCompletion) -> str:
@@ -149,12 +171,72 @@ def test_the_first_request_is_the_route_prompt() -> None:
 
 
 def test_explanations_are_kept_per_visit() -> None:
-    result, _ = run(answer([11], [12], [13], explanation="Ottoman palace for a palace lover."))
+    # Q-78: an explanation belongs to its place, so each visit keeps its own text (Celil, #109)
+    text = json.dumps(
+        {
+            "days": [
+                {
+                    "day_number": 1,
+                    "stops": [
+                        {"place_id": 11, "explanation": "Ottoman palace for a palace lover."},
+                        {"place_id": 12, "explanation": "Archaeology museum near the palace."},
+                    ],
+                },
+                {"day_number": 2, "stops": [{"place_id": 13, "explanation": "Byzantine mosaics."}]},
+                {"day_number": 3, "stops": [{"place_id": 14, "explanation": "Naval history."}]},
+            ]
+        }
+    )
 
+    result, _ = run(text)
+
+    assert stop_pairs(result) == [
+        [(11, "Ottoman palace for a palace lover."), (12, "Archaeology museum near the palace.")],
+        [(13, "Byzantine mosaics.")],
+        [(14, "Naval history.")],
+    ]
+
+
+def test_unknown_keys_in_an_answer_are_accepted_and_dropped() -> None:
+    # PO decision (Celil's question 8 on #109): the route format ignores unknown keys. A key
+    # cannot change which places are chosen or their order (NFR-14), and forbidding them would
+    # spend retries when a model echoes keys such as `name`.
+    text = json.dumps(
+        {
+            "trip_title": "Museums",
+            "days": [
+                {
+                    "day_number": 1,
+                    "theme": "Palaces",
+                    "stops": [
+                        {
+                            "place_id": 11,
+                            "explanation": "Ottoman palace.",
+                            "name": "Place 11",
+                            "cost_try": 0,
+                        }
+                    ],
+                },
+                {"day_number": 2, "stops": [{"place_id": 12, "explanation": "Museum."}]},
+                {"day_number": 3, "stops": [{"place_id": 13, "explanation": "Mosaics."}]},
+            ],
+        }
+    )
+
+    result, completion = run(text)
+
+    assert len(completion.calls) == 1
     assert result.route is not None
-    assert {s.explanation for d in result.route.days for s in d.stops} == {
-        "Ottoman palace for a palace lover."
-    }
+    assert stop_pairs(result) == [
+        [(11, "Ottoman palace.")],
+        [(12, "Museum.")],
+        [(13, "Mosaics.")],
+    ]
+    dumped = result.route.model_dump()
+    assert set(dumped) == {"days"}
+    assert set(dumped["days"][0]) == {"day_number", "stops"}
+    assert set(dumped["days"][0]["stops"][0]) == {"place_id", "explanation"}
+    assert set(LLMStop.model_fields) == {"place_id", "explanation"}
 
 
 def test_every_call_is_recorded_as_generate() -> None:
@@ -202,20 +284,14 @@ def test_an_invalid_answer_is_asked_again_with_its_error(invalid: str, error_par
 def test_a_day_with_14_visits_is_rejected_and_asked_again() -> None:
     # @SC-01 "An LLM day with more than 13 visits is not accepted" (BR-04, Q-37)
     many = tuple(range(101, 115))
-    candidates = CANDIDATES + [
-        PromptCandidate(
-            place_id=p,
-            name=f"Place {p}",
-            main_category="museum",
-            district="Fatih",
-            visit_minutes=30,
-        )
-        for p in many
-    ]
+    candidates = CANDIDATES + [candidate(p, visit_minutes=30) for p in many]
     completion = ScriptedCompletion(answer(many, [11], [12]), VALID)
-    client = LLMClient((MAIN,), Recorder(), completion=completion)
+    clock = FakeClock()
+    client = LLMClient((MAIN,), Recorder(), completion=completion, clock=clock)
 
-    result = generate_llm_route(TRIP, candidates, client=client)
+    result = generate_llm_route(
+        TRIP, candidates, client=client, deadline=clock.now + GENERATION_SECONDS
+    )
 
     assert len(completion.calls) == 2
     assert "13" in last_feedback(completion)
@@ -224,9 +300,22 @@ def test_a_day_with_14_visits_is_rejected_and_asked_again() -> None:
 
 
 def test_the_error_sent_back_is_shortened() -> None:
-    _, completion = run(answer([11, 12], [13], [15], explanation="x" * 5000), VALID)
+    # 13 too-long explanations give an error of more than 3,000 characters; one gives only
+    # about 300, which the cut never touched (Celil, #109)
+    long_answer = answer(
+        [11, 12, 13, 14, 15], [16, 101, 102, 103], [104, 105, 106, 107], explanation="x" * 5000
+    )
+    with pytest.raises(ValueError, match="explanation") as error:
+        check_route_answer(long_answer, candidate_ids=frozenset(CANDIDATE_IDS), day_count=3)
+    full_error = str(error.value)
+    assert len(full_error) > 3000
 
-    assert len(last_feedback(completion)) < 1200
+    _, completion = run(long_answer, VALID)
+
+    assert last_feedback(completion) == (
+        f"Your answer was not valid: {full_error[:1000]}\n"
+        "Answer again with JSON only, in the format given, using only candidate ids."
+    )
 
 
 def test_a_retry_sends_only_the_last_invalid_answer_and_its_error() -> None:
@@ -234,8 +323,13 @@ def test_a_retry_sends_only_the_last_invalid_answer_and_its_error() -> None:
     # answers and errors are not piled up in the third attempt (review of #108).
     first, second = answer([99], [12], [13]), answer([11], [98], [13])
 
-    _, completion = run(first, second, VALID)
+    result, completion = run(first, second, VALID)
 
+    assert result.route is not None
+    assert [[s.place_id for s in d.stops] for d in result.route.days] == [[11, 12], [13, 14], [15]]
+    assert result.attempts == 3
+    assert result.model == MAIN
+    assert result.fallback_reason is None
     third = completion.calls[2]["messages"]
     assert third[:-2] == build_route_messages(TRIP, CANDIDATES)
     assert third[-2] == {"role": "assistant", "content": second}
@@ -250,8 +344,8 @@ def test_the_invalid_answer_sent_back_is_shortened() -> None:
     _, completion = run(long_answer, VALID)
 
     sent_back = completion.calls[1]["messages"][-2]["content"]
-    assert len(sent_back) <= MAX_ANSWER_CHARS
-    assert sent_back.startswith(long_answer[:100])
+    assert len(long_answer) > 2000
+    assert sent_back == long_answer[:2000]
 
 
 def test_a_short_invalid_answer_is_sent_back_unchanged() -> None:
@@ -319,6 +413,33 @@ def test_no_call_starts_after_the_deadline() -> None:
     assert result.fallback_reason == "no_provider"
 
 
+def test_no_retry_starts_when_the_deadline_passed_during_an_invalid_answer() -> None:
+    # BR-12 holds for the retries too: a retry after 25 s makes no call (Celil, #109)
+    clock = FakeClock()
+    deadline = clock.now + GENERATION_SECONDS
+
+    def model_answers_slowly() -> None:
+        clock.now = deadline + 1.0
+
+    completion = ScriptedCompletion("not json", VALID, after_call=model_answers_slowly)
+    client = LLMClient((MAIN, FALLBACK), Recorder(), completion=completion, clock=clock)
+
+    result = generate_llm_route(TRIP, CANDIDATES, client=client, deadline=deadline)
+
+    assert len(completion.calls) == 1
+    assert result.route is None
+    assert result.attempts == 2
+    assert result.fallback_reason == "no_provider"
+
+
+def test_the_deadline_is_required_and_keyword_only() -> None:
+    # Without a deadline nothing would stop the calls after BR-12's 25 s (Celil, #109)
+    parameter = inspect.signature(generate_llm_route).parameters["deadline"]
+
+    assert parameter.kind is inspect.Parameter.KEYWORD_ONLY
+    assert parameter.default is inspect.Parameter.empty
+
+
 def test_the_deadline_cuts_the_call_timeout() -> None:
     # the client cuts the 10 s call timeout to the time left before the deadline (BR-12)
     clock = FakeClock()
@@ -343,6 +464,23 @@ def test_check_accepts_a_code_fenced_answer() -> None:
     assert len(route.days) == 3
 
 
+def test_a_two_day_trip_needs_exactly_two_days() -> None:
+    # every other test plans 3 days, so a fixed 3 in the day check passed (Celil, #109)
+    two_days = TRIP.model_copy(update={"day_count": 2})
+    clock = FakeClock()
+    completion = ScriptedCompletion(answer([11], [12], [13]), answer([11, 12], [13]))
+    client = LLMClient((MAIN,), Recorder(), completion=completion, clock=clock)
+
+    result = generate_llm_route(
+        two_days, CANDIDATES, client=client, deadline=clock.now + GENERATION_SECONDS
+    )
+
+    assert "exactly 2 days; got 3" in last_feedback(completion)
+    assert result.route is not None
+    assert [[s.place_id for s in d.stops] for d in result.route.days] == [[11, 12], [13]]
+    assert result.attempts == 2
+
+
 def test_check_names_every_place_that_is_not_a_candidate() -> None:
     with pytest.raises(ValueError, match=r"97.*98|98.*97") as error:
         check_route_answer(
@@ -354,4 +492,4 @@ def test_check_names_every_place_that_is_not_a_candidate() -> None:
 
 def test_check_needs_candidates() -> None:
     with pytest.raises(ValueError, match="candidate"):
-        generate_llm_route(TRIP, [], client=LLMClient((MAIN,), Recorder()))
+        generate_llm_route(TRIP, [], client=LLMClient((MAIN,), Recorder()), deadline=100.0)

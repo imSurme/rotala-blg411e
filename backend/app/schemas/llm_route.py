@@ -44,6 +44,10 @@ Explanation = Annotated[
 ]
 
 
+# Unknown keys in an answer are ignored on purpose (PO decision, Celil's question on #109): a key
+# cannot change which places are chosen or their order (NFR-14), and forbidding them would spend
+# retries when a model echoes keys such as `name`. The edit schemas (llm_edit.py) forbid them,
+# because there an unknown key on a change stands for a request Rotala does not support.
 class LLMStop(BaseModel):
     place_id: PlaceId
     explanation: Explanation
