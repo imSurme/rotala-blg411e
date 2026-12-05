@@ -36,6 +36,10 @@ checks at `/health` and `/health/ready`. Open the [staging trip planner](https:/
 - The API sleeps after 15 minutes without requests; the first request then takes about a minute.
 - Staging is for testing: use test accounts with made-up e-mail addresses, never real personal
   data, until the registration page shows the privacy notice (NFR-16).
+- The frontend calls the API directly (`VITE_API_BASE_URL` in `render.yaml`), and the API allows
+  browser requests only from the frontend's origin (`CORS_ORIGINS`, NFR-10). There is no `/api`
+  rewrite and there are no pull request previews: through a rewrite, every user's login reached
+  the API from Render's proxy, so one person could block an account for everyone (Q-50).
 - Login throttling counts the client address from the `CF-Connecting-IP` header
   (`CLIENT_IP_HEADER`, Q-50). Ten failed logins for one account from the same client IP within
   15 minutes block further attempts for that account from that IP for 15 minutes (NFR-11).
