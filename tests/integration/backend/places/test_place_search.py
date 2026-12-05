@@ -5,9 +5,12 @@ from functools import partial
 import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+from tests.unit.backend.edit_cases import accepted, add, changes, with_places
+from tests.unit.backend.test_llm_edit_parser import FALLBACK, MAIN, Recorder, ScriptedCompletion
 
 from app.candidates import resolve_district
-from app.llm.edit_parser import PlaceLookup
+from app.llm.client import LLMClient
+from app.llm.edit_parser import EditRequest, PlaceAddition, PlaceLookup, parse_edit
 from app.places import find_places_by_category, find_places_by_name
 from app.schemas.place import PlaceMatch
 
@@ -132,6 +135,51 @@ def test_it_serves_as_the_edit_parsers_place_lookup(db_session: Session) -> None
 
     assert (match.id, match.name, match.name_en) == (tower, "Galata Kulesi", "Galata Tower")
     assert match.district
+
+
+@pytest.mark.parametrize(
+    ("stored", "typed"),
+    [
+        ("St. Antoine Kilisesi", "St Antoine"),
+        ("Galata Kulesi", "Galata-Kulesi"),
+        ("Rüstem Paşa Camii", "rustem pasa, camii"),
+    ],
+)
+def test_a_name_search_ignores_punctuation(db_session: Session, stored: str, typed: str) -> None:
+    """Q-71 (b), PO 5 Dec: punctuation in the stored name or the typed text does not matter."""
+    place_id = add_place(db_session, stored)
+
+    assert [m.id for m in find_places_by_name(db_session, typed, limit=3)] == [place_id]
+
+
+def test_the_parsers_lookup_ignores_punctuation_too(db_session: Session) -> None:
+    """Q-71 (b): the search and the text-edit parser use the same rule (one `fold`)."""
+    church = add_place(db_session, "St. Antoine Kilisesi", name_en="St. Anthony of Padua Church")
+    lookup: PlaceLookup = partial(find_places_by_name, db_session)
+
+    assert [m.id for m in lookup("st anthony of padua church", limit=3)] == [church]
+
+
+def test_the_parser_adds_a_place_typed_without_its_punctuation(db_session: Session) -> None:
+    """Q-71 (b) end to end: `parse_edit` with the real search, as the edit endpoint binds it."""
+    church = add_place(db_session, "St. Antoine Kilisesi")
+    completion = ScriptedCompletion(changes(add("St Antoine Kilisesi")))
+    client = LLMClient((MAIN, FALLBACK), Recorder(), completion=completion)
+
+    result = parse_edit(
+        EditRequest(text="Add St Antoine Kilisesi"),
+        with_places(),  # no route places, so no fake ID can be the new place's ID
+        client=client,
+        find_places=partial(find_places_by_name, db_session),
+    )
+
+    assert result == accepted(add_places=[PlaceAddition(place_id=church)])
+
+
+def test_punctuation_alone_finds_nothing(db_session: Session) -> None:
+    add_place(db_session, "St. Antoine Kilisesi")
+
+    assert find_places_by_name(db_session, " .-, ", limit=3) == []
 
 
 def test_excluded_places_are_left_out_before_the_limit(db_session: Session) -> None:

@@ -70,8 +70,7 @@ router = APIRouter(
 PathPlaceId = Annotated[int, Path(ge=1, le=BIGINT_MAX, description="The visited place's id")]
 
 TOO_LONG = (
-    "`day_does_not_fit` when the change would make a day end after 48:00 (until Q-69 is "
-    "answered); nothing is changed"
+    "`day_does_not_fit` when the change would make a day end after 48:00 (Q-69); nothing is changed"
 )
 
 
@@ -170,8 +169,8 @@ def add(
 ) -> StoredRoute:
     """Add a place found with the place search to a day. Implements FR-52, FR-53, BR-01, BR-06.
 
-    The place is visited once, at its current fee, as the day's last visit (Q-67, used until
-    answered) and without an explanation (Q-68); it becomes a required place and is no longer a
+    The place is visited once, at its current fee, as the day's last visit (Q-67) and without an
+    explanation or a warning for that (Q-68); it becomes a required place and is no longer a
     removed one, so a later text edit keeps it (WBS-6.2).
     """
     route = lock_route_for_change(db, route_id, user, body.version)

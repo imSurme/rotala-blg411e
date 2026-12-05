@@ -9,7 +9,8 @@
 - FR-60, FR-65, Q-66: a visit of a place deactivated meanwhile stays, with its visit time, and
   `PLACE_INACTIVE` is added to the answer but never stored.
 - FR-53, UC-06 A1: a day too long for the pace or the day window is stored with its warning. A
-  day that would end after 48:00 cannot be stored; what the traveler gets is Q-69 (pending).
+  day that would end after 48:00 cannot be stored: the edit gets 422 `day_does_not_fit` and the
+  route stays as it was (Q-69, PO 5 Dec).
 """
 
 from collections.abc import Callable
@@ -49,6 +50,8 @@ from tests.integration.backend.manual_edits.edit_data import (
 )
 from tests.integration.backend.saved_routes.route_data import LUNCH, store_route, visit
 
+from app.api.routes import visits as visit_endpoints
+from app.manual_edits.service import DayDoesNotFitError
 from app.models import Route
 
 pytestmark = pytest.mark.integration
@@ -372,7 +375,6 @@ def test_day_warnings_precede_its_stop_warnings_across_days(
     assert stored == _expected_stored_warnings(body)
 
 
-@pytest.mark.skip(reason="Q-69 open: an edit that makes a day end after 48:00 (proposal: 422)")
 def test_an_edit_that_would_end_a_day_after_48_00_is_refused(
     client: TestClient,
     db_session: Session,
@@ -387,4 +389,40 @@ def test_an_edit_that_would_end_a_day_after_48_00_is_refused(
     response = add_visit(client, route.id, endless, 3, 1, as_elena)
 
     assert_field_error(response, ["body", "day"], "day_does_not_fit")
+    assert snapshot(db_session, route.id) == before
+
+
+@pytest.mark.parametrize(
+    ("edit", "loc"),
+    [
+        ("remove", ["path", "place_id"]),
+        ("move", ["body", "direction"]),
+    ],
+)
+def test_a_removal_or_move_that_would_end_a_day_after_48_00_is_refused(
+    client: TestClient,
+    db_session: Session,
+    route: Route,
+    places: dict[str, int],
+    as_elena: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    edit: str,
+    loc: list[str],
+) -> None:
+    """Q-69 for the other two edits (#84 review). Removing or swapping a visit of the test data
+    never passes 48:00, so the recalculation is made to report it; this pins each endpoint's
+    answer: 422 `day_does_not_fit` on its own field, and nothing is stored."""
+
+    def past_48_00(*args: Any, **kwargs: Any) -> None:
+        raise DayDoesNotFitError([1])
+
+    monkeypatch.setattr(visit_endpoints, "recalculate", past_48_00)
+    before = snapshot(db_session, route.id)
+
+    if edit == "remove":
+        response = remove_visit(client, route.id, places["topkapi"], 1, as_elena)
+    else:
+        response = move_visit(client, route.id, places["topkapi"], "down", 1, as_elena)
+
+    assert_field_error(response, loc, "day_does_not_fit")
     assert snapshot(db_session, route.id) == before

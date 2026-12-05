@@ -6,10 +6,11 @@ name means:
 
 - only active places are found (FR-65);
 - `name` and `name_en` are compared with `app.core.text.fold`, which ignores case, Turkish
-  letters and extra spaces ("suleymaniye" finds "Süleymaniye Camii");
+  letters, punctuation and extra spaces ("suleymaniye" finds "Süleymaniye Camii", "St Antoine"
+  finds "St. Antoine", Q-71);
 - exact matches (a folded name equals the folded text) come first, then partial ones (a folded
   name contains it), each by `popularity_score` descending and then `id`, so the order is fixed;
-- blank text finds nothing.
+- blank text, or text of punctuation only, finds nothing.
 
 With fewer than 2,000 places there is no name index (DatabaseSchema §7): each search reads the
 active places once and folds their names in Python. The district comes from `resolve_district`,
@@ -99,9 +100,10 @@ def find_places_by_name(
 ) -> list[PlaceMatch]:
     """Active places whose name or English name matches `text`, exact matches first.
 
-    Implements FR-52 (search by name, ignoring case and Turkish letters) and FR-65 (a deactivated
-    place is not found). Blank text returns an empty list without a query. Places in
-    `exclude_ids` (those already in a route, #73) are left out before the limit.
+    Implements FR-52 (search by name, ignoring case, Turkish letters and punctuation, Q-71) and
+    FR-65 (a deactivated place is not found). Blank text, or punctuation only, returns an empty
+    list without a query.
+    Places in `exclude_ids` (those already in a route, #73) are left out before the limit.
     """
     _check_limit(limit)
     if not fold(text):

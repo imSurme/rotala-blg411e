@@ -16,11 +16,11 @@ repaired or undone, and problems become warnings (FR-53, UC-06 step 4).
 - **Warnings** of the timeline, the costs, the opening hours and the daily load replace the
   stored ones of those codes. Stored warnings of other codes without a position (e.g. a required
   place that could not be scheduled, FR-41) stay; positioned ones of other codes are dropped,
-  because their positions would point at other stops after the change (Celil, 27 Nov, until the
-  validator's owner names those codes on #73). `PLACE_INACTIVE` is never stored (Q-66).
-- **Open questions, proposals used until answered** (docs/QUESTIONS.md): an added place is the
-  day's last visit (Q-67) and has no explanation and no warning for that (Q-68); an edit that
-  would make a day end after 48:00 is refused (`DayDoesNotFitError`, Q-69).
+  because their positions would point at other stops after the change (Celil, 27 Nov; confirmed
+  by Mustafa on #84, 4 Dec). `PLACE_INACTIVE` is never stored (Q-66).
+- **PO decisions of 5 Dec** (docs/QUESTIONS.md): an added place is the day's last visit (Q-67)
+  and has no explanation and no warning for that (Q-68); an edit that would make a day end after
+  48:00 is refused (`DayDoesNotFitError`, Q-69).
 
 The caller locks the route (`lock_route_for_change`), stores the result with
 `replace_route_plan`, builds its answer while the row is still locked and commits once
@@ -129,7 +129,7 @@ class EditRefusedError(Exception):
 
 
 class DayDoesNotFitError(Exception):
-    """The change would make these days end after 48:00 (`MAX_MINUTE`); proposal of Q-69."""
+    """The change would make these days end after 48:00 (`MAX_MINUTE`); refused by Q-69."""
 
     def __init__(self, days: Sequence[int]) -> None:
         self.days = list(days)
@@ -216,8 +216,8 @@ def add_visit(db: Session, days: Days, place_id: int, day: int) -> Days:
     """The days with the place as the last visit of `day`. Implements FR-52 (BR-04, FR-65).
 
     The place must be active (also when it was deactivated after the search) and not yet in the
-    route; the day must be one of the trip's and have fewer than 13 visits. Its position is the
-    proposal of Q-67 and it has no explanation (Q-68), both used until answered.
+    route; the day must be one of the trip's and have fewer than 13 visits. It goes last (Q-67) and
+    has no explanation (Q-68).
     """
     if not db.scalar(select(Place.is_active).where(Place.id == place_id)):
         raise EditRefusedError("place_id", "place_not_found", PLACE_NOT_FOUND, location="body")

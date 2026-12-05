@@ -66,16 +66,19 @@ def search_places(
     user: CurrentUser,
     db: DbSession,
     route_id: Annotated[uuid.UUID, Query(description="The route the place would be added to")],
-    q: Annotated[str | None, Query(description="Name, case and Turkish letters ignored")] = None,
+    q: Annotated[
+        str | None, Query(description="Name; case, Turkish letters and punctuation ignored")
+    ] = None,
     category: Annotated[CategoryCode | None, Query(description="Main category")] = None,
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
 ) -> PlaceSearchResult:
     """Active places by name or by main category, without the route's places. Implements FR-52.
 
-    A name search ignores case and Turkish letters (`find_places_by_name`, as the text-edit
-    parser); a category search orders by popularity, then id. The places already in the route
-    are left out before the limit, so they never take a result's place; a removed place is not in
-    the route and can be found again (BR-06). Inactive places are never found (FR-65).
+    A name search ignores case, Turkish letters and punctuation (`find_places_by_name`, as the
+    text-edit parser, Q-71); a category search orders by popularity, then id. The places already
+    in the route are left out before the limit, so they never take a result's place; a removed
+    place is not in the route and can be found again (BR-06). Inactive places are never found
+    (FR-65).
     """
     route = get_owned_route_or_404(db, route_id, user)
     if (q is None) == (category is None):

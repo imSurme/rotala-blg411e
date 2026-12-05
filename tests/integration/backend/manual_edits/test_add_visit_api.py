@@ -2,9 +2,9 @@
 
 FR-52, FR-53, BR-01, BR-04, BR-06 and FR-65: the place is visited once, on the chosen day, at its
 current fee; it becomes a required place and is no longer a removed one; the other visits keep
-their order. A day holds at most 13 visits (15 stops with its two meal breaks). Where in the day
-the place goes is Q-67 and whether it gets an explanation or a warning is Q-68: those tests are
-marked pending until the PO answers (AGENTS.md, docs/QUESTIONS.md).
+their order. A day holds at most 13 visits (15 stops with its two meal breaks). The place goes
+last in its day (Q-67) and has no explanation and no warning for that (Q-68), as the PO decided
+on 5 Dec.
 """
 
 from typing import Any
@@ -85,7 +85,6 @@ def test_adding_a_removed_place_takes_it_out_of_the_removed_places(
     )
 
 
-@pytest.mark.skip(reason="Q-67 open: where in the day an added place goes (proposal: last)")
 def test_an_added_place_is_the_last_visit_of_its_day(
     client: TestClient, route: Route, places: dict[str, int], as_elena: dict[str, str]
 ) -> None:
@@ -94,9 +93,6 @@ def test_an_added_place_is_the_last_visit_of_its_day(
     assert visits(body)[1] == [places["archaeology"], places["spice_bazaar"], places["pera"]]
 
 
-@pytest.mark.skip(
-    reason="Q-68 open: a place added by hand has no explanation (proposal: no warning)"
-)
 def test_a_place_added_by_hand_has_no_explanation_and_no_warning_for_it(
     client: TestClient, route: Route, places: dict[str, int], as_elena: dict[str, str]
 ) -> None:

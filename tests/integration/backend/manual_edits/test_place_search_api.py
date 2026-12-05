@@ -66,6 +66,23 @@ def test_a_place_of_the_route_never_takes_a_results_place(
     assert names(response) == expected
 
 
+@pytest.mark.parametrize(
+    ("q", "expected"), [("sakip-sabanci", ["Sakıp Sabancı Müzesi"]), (" .-, ", [])]
+)
+def test_a_name_search_ignores_punctuation(
+    api_client: TestClient,
+    route: Route,
+    places: dict[str, int],
+    as_elena: dict[str, str],
+    q: str,
+    expected: list[str],
+) -> None:
+    """Q-71 (b): `q` is folded like the stored names; punctuation alone finds nothing."""
+    response = search_places(api_client, as_elena, route_id=str(route.id), q=q)
+
+    assert names(response) == expected
+
+
 def test_a_removed_place_can_be_found_again(
     api_client: TestClient, route: Route, places: dict[str, int], as_elena: dict[str, str]
 ) -> None:
