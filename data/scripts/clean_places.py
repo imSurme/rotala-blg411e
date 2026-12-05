@@ -1,8 +1,8 @@
-"""Place cleaning, deduplication, and normalization pipeline.
+"""Place cleaning, deduplication, normalization, and verification pipeline.
 
-Implements T-01 (WBS-1.2, D-01, FR-01, FR-02, FR-04) and R-07 mitigation
-(DatabaseSchema.md §3.1). Transforms collected place records into schema-compliant records
-ready for PostgreSQL/PostGIS loading.
+Implements T-01 (WBS-1.2, WBS-1.3, D-01, FR-01, FR-02, FR-03, FR-04, FR-05) and R-07 mitigation
+(DatabaseSchema.md §3.1). Transforms collected place records and verified manual data into
+schema-compliant records ready for PostgreSQL/PostGIS loading.
 
 Province Boundary (`data/scripts/istanbul_boundary.json`):
 - Source: OpenStreetMap administrative boundary relation #223474
@@ -17,7 +17,8 @@ import json
 import logging
 import math
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from datetime import date
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
@@ -87,20 +88,48 @@ _FEE_NUMERIC_RE = re.compile(
 )
 
 
-# Known OSM Wikidata tag corrections identified during PR #17 data audit (imSurme):
-# - node/1620494633 ("Hatice Turhan Sultan Türbesi") is tagged in OSM with the person Q621548
-#   instead of the tomb's own Wikidata item Q66537010.
-# - node/6271751254 ("Aziz Yahya Kilisesi") is wrongly linked to Q25477759
-#   ("Karaköy Aya Nikola Kilisesi").
+# Known OSM Wikidata tag corrections identified during PR #17 & WBS-1.3 (#55) audits:
+# - node/1620494633 ("Hatice Turhan Sultan Türbesi"): person Q621548 -> tomb Q66537010.
+# - way/103953125 ("Sultan Ahmet Türbesi"): person Q114749 (Ahmed I) -> tomb Q55698720.
+# - node/6271751254 ("Aziz Yahya Kilisesi"): mislinked Q25477759 -> None.
+# - node/13313649957 ("Gezi Parkı olaylarının gerçekleştiği yer"): protests event Q13410316 -> None.
+# - node/12002547773 ("File Market"): retail company Q112228237 -> None.
+# - way/326372295 ("Yıldız Sarayı Müze Müdürlüğü"): government agency Q108564974 -> None.
+# - way/498861682 ("Arnavutköy Aya Strati Taksiarhi Kilisesi"): Cunda Q25474782 -> None.
 _WIKIDATA_OVERRIDES: dict[tuple[str, int], dict[str, Any]] = {
     ("node", 1620494633): {
         "wikidata_id": "Q66537010",
         "description": "Ottoman imperial tomb in Fatih, Istanbul",
         "wikidata_sitelinks": 4,
     },
+    ("way", 103953125): {
+        "wikidata_id": "Q55698720",
+        "description": "Ottoman imperial tomb in Fatih, Istanbul",
+        "wikidata_sitelinks": 8,
+    },
     ("node", 6271751254): {
         "wikidata_id": None,
         "description": "Turkish Orthodox church in Beyoğlu, Istanbul",
+        "wikidata_sitelinks": None,
+    },
+    ("node", 13313649957): {
+        "wikidata_id": None,
+        "description": None,
+        "wikidata_sitelinks": None,
+    },
+    ("node", 12002547773): {
+        "wikidata_id": None,
+        "description": None,
+        "wikidata_sitelinks": None,
+    },
+    ("way", 326372295): {
+        "wikidata_id": None,
+        "description": None,
+        "wikidata_sitelinks": None,
+    },
+    ("way", 498861682): {
+        "wikidata_id": None,
+        "description": "Greek Orthodox church in Arnavutköy, Beşiktaş, Istanbul",
         "wikidata_sitelinks": None,
     },
 }
@@ -111,7 +140,12 @@ _WIKIDATA_OVERRIDES: dict[tuple[str, int], dict[str, Any]] = {
 # - node/4477143891 ("Yıldız Sarayı") is tagged only `tourism=attraction` in OSM.
 # - relation/21597522 ("Tekfur Sarayı Müzesi") is a Byzantine palace museum missing `palace`.
 # - relation/4742554 ("Aya İrini Kilisesi") is a ticketed museum in Topkapı's courtyard, not free.
+# - way/23236783 ("Galata Kulesi") is operated as a DÖSİMM museum (`muze.gov.tr`), missing `museum`.
 _CATEGORY_OVERRIDES: dict[tuple[str, int], dict[str, Any]] = {
+    ("way", 23236783): {
+        "category_code": "museum",
+        "extra_categories": ["attraction", "historic"],
+    },
     ("way", 24826707): {
         "category_code": "palace",
         "extra_categories": ["museum", "park"],
@@ -155,12 +189,40 @@ _PAID_FEE_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
     }
 )
 
-# Private hotel terraces and rooftops without official public visitor access (Issue #40 review)
+# Non-public terraces, closed restoration venues, non-place nodes, and unlinked duplicate/spam pins
+# (Issues #40 & #55; palace sub-parts are intentionally left unchanged pending Q-54).
 _DEACTIVATED_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
     {
         ("node", 5120269825),  # Agora hotel terrace (private hotel terrace)
         ("node", 14333940201),  # Buyuk Valide Han (rooftop without official visitor access)
+        ("node", 13313649957),  # Gezi protests event marker node (park itself is way/4471925)
+        ("node", 12002547773),  # File Market (retail grocery supermarket branch)
+        ("way", 326372295),  # Yıldız Sarayı Müze Müdürlüğü (administrative office)
+        ("way", 1153966162),  # Büyük Saray Mozaikleri Müzesi (closed for restoration)
+        ("node", 1346157990),  # Askerî Müze, Harbiye (closed for restoration)
+        ("node", 3254468506),  # Adam Mickiewicz Müzesi (listed KAPALI on DÖSİMM)
+        ("node", 10032971940),  # "Müze Girişi" (gate pin, not a museum)
+        ("node", 14038730202),  # "Сладости Baklavist" (sweet shop mistagged as museum)
+        ("node", 14038557504),  # Russian duplicate POI pin of Ortaköy Mosque
+        ("node", 14038557701),  # Russian duplicate POI pin of Topkapı Palace
+        ("node", 14038557702),  # Russian duplicate POI pin of Taksim Square
+        ("node", 14038557801),  # Russian duplicate POI pin of Dolmabahçe Palace
+        ("node", 14038730201),  # Russian duplicate POI pin of Nişantaşı
+        ("node", 14038730301),  # Russian duplicate POI pin of Church of St. Mary
+        ("node", 4721808990),  # Unlinked duplicate node of Kapalı Çarşı
+        ("relation", 1555271),  # Unlinked duplicate relation of Ayasofya (way/109862851)
+        ("node", 12997285701),  # Unlinked duplicate node of Türk ve İslam Eserleri Müzesi
+        ("way", 319020883),  # Unlinked duplicate way of İstanbul Arkeoloji Müzeleri
+        ("way", 988346544),  # Unlinked duplicate way of Rahmi M. Koç Müzesi
+        ("node", 3580821812),  # Unlinked duplicate node of Adam Mickiewicz Müzesi
+        ("node", 9909824529),  # Unlinked duplicate node of Orhan Kemal Müzesi
+        ("node", 5244801843),  # Unlinked duplicate node of Marmara Üniv. Cumhuriyet Müzesi
+        ("node", 3400112453),  # Unlinked duplicate node of Yedikule Zindanları
     }
+)
+
+DEFAULT_VERIFIED_PLACES_PATH = (
+    Path(__file__).resolve().parents[1] / "manual" / "verified_places.json"
 )
 
 _ISTANBUL_BOUNDARY_PATH = Path(__file__).resolve().parent / "istanbul_boundary.json"
@@ -631,11 +693,195 @@ def clean_places_dataset(raw_places: list[dict[str, Any]]) -> list[dict[str, Any
     return deduped
 
 
+def rank_top_places(
+    places: Sequence[dict[str, Any]],
+    *,
+    limit: int = 100,
+) -> list[dict[str, Any]]:
+    """Return the top active places ranked by popularity_score (Implements FR-03, WBS-1.3)."""
+    active = [p for p in places if p.get("is_active") is True]
+    return sorted(
+        active,
+        key=lambda p: (
+            -float(p.get("popularity_score") or 0.0),
+            -int(p.get("wikidata_sitelinks") or 0),
+            -float(p.get("osm_tag_completeness") or 0.0),
+            str(p.get("osm_type", "")),
+            int(p.get("osm_id", 0)),
+        ),
+    )[:limit]
+
+
+def apply_verified_and_museum_data(
+    places: list[dict[str, Any]],
+    verified_places: Mapping[str, Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    """Overlay verified Top-100 hours/fees and ensure museum visitor fees (FR-03, FR-05, WBS-1.3).
+
+    Enforces @SC-06 and DatabaseSchema.md §3.1 invariants:
+    - Verified hours require a valid `http(s)://` `hours_source_url` (never Google Places, NFR-30),
+      an ISO `hours_checked_at` date, and non-empty intervals.
+    - No fee marked `synthetic` or `unknown` may be marked `verified`; synthetic fees never carry
+      a `source_url` or `checked_at` (`FR-03`, `FR-05`).
+    - Every active place whose main or extra category is `museum` receives both `foreign` and
+      `citizen` fee rows, marked `synthetic` when unpublished (`FR-05`, Customer Meeting 1 R3).
+    """
+    for p in places:
+        osm_key_str = f"{p['osm_type']}/{int(p['osm_id'])}"
+        is_museum = p.get("category_code") == "museum" or "museum" in (
+            p.get("extra_categories") or []
+        )
+        entry = verified_places.get(osm_key_str)
+        if entry is not None:
+            has_hours_override = any(
+                entry.get(field) is not None
+                for field in ("opening_hours", "hours_source_url", "hours_checked_at")
+            )
+            if has_hours_override:
+                hours_url = normalize_url(entry.get("hours_source_url"))
+                if not hours_url or "google." in hours_url.lower():
+                    raise ValueError(f"Invalid or forbidden hours_source_url on {osm_key_str}")
+                hours_date = str(entry.get("hours_checked_at") or "").strip()
+                date.fromisoformat(hours_date)
+
+                hours_expr = str(entry.get("opening_hours") or "").strip()
+                intervals = parse_opening_hours_to_intervals(hours_expr)
+                if not intervals:
+                    raise ValueError(
+                        f"Verified opening_hours produced no intervals on {osm_key_str}"
+                    )
+
+                le_fixed = entry.get("last_entry_minute")
+                le_offset = entry.get("last_entry_offset_minutes")
+                for iv in intervals:
+                    if le_fixed is not None:
+                        iv["last_entry_minute"] = int(le_fixed)
+                    elif le_offset is not None:
+                        iv["last_entry_minute"] = int(iv["closes_minute"]) - int(le_offset)
+                    le_val = iv.get("last_entry_minute")
+                    if le_val is not None and not (
+                        iv["opens_minute"] <= le_val < iv["closes_minute"]
+                    ):
+                        raise ValueError(f"Invalid last_entry_minute on {osm_key_str}")
+
+                p["opening_hours_raw"] = hours_expr
+                p["hours_status"] = "verified"
+                p["hours_source_url"] = hours_url
+                p["hours_checked_at"] = hours_date
+                p["opening_hours_intervals"] = intervals
+
+            fee_status_raw = entry.get("fee_status")
+            if fee_status_raw is not None:
+                fee_status = str(fee_status_raw)
+                raw_fees = list(entry.get("fees") or [])
+                if fee_status not in ("verified", "synthetic", "unknown", "default"):
+                    raise ValueError(f"Invalid verified fee_status '{fee_status}' on {osm_key_str}")
+                if fee_status == "synthetic" and not is_museum:
+                    raise ValueError(
+                        f"Synthetic fee_status on non-museum {osm_key_str} (FR-03, FR-05)"
+                    )
+
+                normalized_fees: list[dict[str, Any]] = []
+                for rf in raw_fees:
+                    is_syn = bool(rf.get("is_synthetic", False))
+                    f_url = normalize_url(rf.get("source_url"))
+                    f_date = rf.get("checked_at")
+                    if is_syn:
+                        if not is_museum:
+                            raise ValueError(f"Synthetic fee on non-museum {osm_key_str} (FR-05)")
+                        if float(rf["amount"]) <= 0:
+                            raise ValueError(f"Synthetic fee on {osm_key_str} must be positive")
+                        if fee_status == "verified" or f_url is not None or f_date is not None:
+                            raise ValueError(
+                                f"Synthetic fee on {osm_key_str} cannot be verified or sourced"
+                            )
+                    else:
+                        if not f_url or "google." in f_url.lower() or not f_date:
+                            raise ValueError(
+                                f"Non-synthetic fee on {osm_key_str} requires source+date"
+                            )
+                        date.fromisoformat(str(f_date))
+                    normalized_fees.append(
+                        {
+                            "visitor_type": str(rf["visitor_type"]),
+                            "amount": float(rf["amount"]),
+                            "currency": str(rf.get("currency", "TRY")),
+                            "is_synthetic": is_syn,
+                            "source_url": f_url if not is_syn else None,
+                            "checked_at": str(f_date) if (not is_syn and f_date) else None,
+                        }
+                    )
+
+                if fee_status == "verified" and not normalized_fees:
+                    raise ValueError(f"Verified fee_status on {osm_key_str} requires fee rows")
+                if fee_status in ("unknown", "default") and normalized_fees:
+                    raise ValueError(
+                        f"{fee_status} fee_status on {osm_key_str} cannot have fee rows"
+                    )
+                if fee_status == "synthetic" and not any(
+                    f["is_synthetic"] for f in normalized_fees
+                ):
+                    raise ValueError(
+                        f"Synthetic fee_status on {osm_key_str} requires synthetic rows"
+                    )
+
+                p["fee_status"] = fee_status
+                p["fees"] = normalized_fees
+
+        # FR-05: Every active museum (main or extra category) must have foreign and citizen fees
+        if p.get("is_active") is True and is_museum:
+            existing_sourced = {
+                f["visitor_type"]: f
+                for f in (p.get("fees") or [])
+                if not f.get("is_synthetic") and f.get("source_url") and f.get("checked_at")
+            }
+            existing_syn = {
+                f["visitor_type"]: f for f in (p.get("fees") or []) if f.get("is_synthetic")
+            }
+            by_vtype = {**existing_syn, **existing_sourced}
+
+            if "foreign" not in by_vtype or "citizen" not in by_vtype:
+                name_lower = str(p.get("name") or "").lower()
+                if any(k in name_lower for k in ("saray", "kasr", "köşk", "harem", "selamlık")):
+                    default_foreign, default_citizen = 300.0, 120.0
+                else:
+                    default_foreign, default_citizen = 250.0, 100.0
+
+                if "foreign" not in by_vtype:
+                    by_vtype["foreign"] = {
+                        "visitor_type": "foreign",
+                        "amount": default_foreign,
+                        "currency": "TRY",
+                        "is_synthetic": True,
+                        "source_url": None,
+                        "checked_at": None,
+                    }
+                if "citizen" not in by_vtype:
+                    by_vtype["citizen"] = {
+                        "visitor_type": "citizen",
+                        "amount": default_citizen,
+                        "currency": "TRY",
+                        "is_synthetic": True,
+                        "source_url": None,
+                        "checked_at": None,
+                    }
+
+            museum_fees = [by_vtype["foreign"], by_vtype["citizen"]]
+            p["fees"] = museum_fees
+            p["fee_status"] = (
+                "synthetic" if any(f["is_synthetic"] for f in museum_fees) else "verified"
+            )
+
+    return places
+
+
 def run_clean_pipeline(
     input_path: Path = Path("data/raw/collected_places.json"),
     output_path: Path = Path("data/processed/cleaned_places.json"),
+    *,
+    verified_path: Path | None = DEFAULT_VERIFIED_PLACES_PATH,
 ) -> list[dict[str, Any]]:
-    """Read raw places JSON, clean, and write to processed directory."""
+    """Read raw places JSON, clean, apply verified Top-100 & museum fees, and write output."""
     if not input_path.exists():
         raise FileNotFoundError(f"Input file not found: {input_path}")
 
@@ -644,6 +890,15 @@ def run_clean_pipeline(
 
     logger.info("Cleaning %d raw places from %s", len(raw_data), input_path)
     cleaned = clean_places_dataset(raw_data)
+
+    if verified_path is not None and verified_path.is_file():
+        verified_payload = json.loads(verified_path.read_text(encoding="utf-8"))
+        verified_map = (
+            verified_payload.get("places", verified_payload)
+            if isinstance(verified_payload, Mapping)
+            else {}
+        )
+        apply_verified_and_museum_data(cleaned, verified_map)
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with open(output_path, "w", encoding="utf-8") as f:
