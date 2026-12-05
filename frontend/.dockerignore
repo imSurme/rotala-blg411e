@@ -1,0 +1,6 @@
+# Only the sources go into the image: the build installs its own node_modules, and a local .env
+# (for example a staging VITE_API_BASE_URL) must not be built into the local image.
+node_modules
+dist
+.env
+.env.*

@@ -1,6 +1,8 @@
-# Local development stack: PostGIS + Rotala API.
+# Local stack: PostGIS, the Rotala API and the frontend. It is also the demo's fallback when
+# the cloud deployment fails (NFR-06, R-01).
 #
-#   docker compose up --build     everything; API on http://localhost:8000 (docs at /docs)
+#   docker compose up --build     everything: the trip planner on http://localhost:8080 and the
+#                                 API on http://localhost:8000 (docs at /docs)
 #   docker compose up -d db       only the database, to run the API or tests with uv
 #   docker compose down -v        stop and delete the local database volume
 #
@@ -50,7 +52,24 @@ services:
       retries: 10
       start_period: 20s
 
-  # The frontend (Vite dev server) joins here once frontend/ exists.
+  # The frontend's production build, served by nginx, which forwards /api to the API (the same
+  # files Render serves). For development with hot reload, use `npm run dev` in frontend/.
+  web:
+    build:
+      context: frontend
+      dockerfile: Dockerfile
+    ports:
+      # This machine only: nginx is every browser's address for the API, so the login
+      # throttle (NFR-11) would count all devices that reach it as one client.
+      - "127.0.0.1:${WEB_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--spider", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
 volumes:
   db-data:

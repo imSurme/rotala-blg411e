@@ -65,13 +65,13 @@ uv run python -m data.scripts.collect_places --output-dir data/raw --date 2026-1
 Processes raw places into the cleaned, deduplicated dataset ([data/processed/cleaned_places.json](cleaned_places.json)) and upserts records into PostgreSQL/PostGIS.
 
 ### Transformations Applied:
-1. **Market Noise & Province Boundary Filter**: Drops `amenity=marketplace` records without a Wikidata Q-ID (181 neighborhood street/livestock markets) and places outside the Istanbul administrative boundary polygon (`data/scripts/istanbul_boundary.json`, derived from OpenStreetMap administrative relation `#223474` (`name="İstanbul"`, `admin_level="4"`, `ISO3166-2="TR-34"`), downloaded on `2026-11-07` under ODbL `© OpenStreetMap contributors`), keeping 1,286 cleaned records (1,263 active, 23 inactive) strictly within Istanbul (`FR-18`). If `istanbul_boundary.json` is missing or unreadable, the cleaner raises immediately rather than falling back to the bounding box.
-2. **Deduplication (`uq_places_wikidata_active`)**: 11 multi-element Wikidata Q-IDs (e.g. Topkapı Sarayı polygon vs point) are resolved to a single active canonical record (`relation > way > node`), merging missing metadata (`opening_hours_raw`, `fee_raw`, `website`, `address`) and secondary categories into `place_extra_categories` while marking duplicate OSM elements `is_active = false`.
+1. **Market Noise & Province Boundary Filter**: Drops `amenity=marketplace` records without a Wikidata Q-ID (181 neighborhood street/livestock markets) and places outside the Istanbul administrative boundary polygon (`data/scripts/istanbul_boundary.json`, derived from OpenStreetMap administrative relation `#223474` (`name="İstanbul"`, `admin_level="4"`, `ISO3166-2="TR-34"`), downloaded on `2026-11-07` under ODbL `© OpenStreetMap contributors`), keeping 1,286 cleaned records (1,238 active, 48 inactive) strictly within Istanbul (`FR-01`). If `istanbul_boundary.json` is missing or unreadable, the cleaner raises immediately rather than falling back to the bounding box.
+2. **Deduplication & Wikidata Sanitization (`uq_places_wikidata_active`)**: 11 multi-element Wikidata Q-IDs (e.g. Topkapı Sarayı polygon vs point) are resolved to a single active canonical record (`relation > way > node`), merging missing metadata (`opening_hours_raw`, `fee_raw`, `website`, `address`) and secondary categories into `place_extra_categories` while marking duplicate OSM elements `is_active = false`. Human Q-IDs (`wdt:P31 wd:Q5`), event/agency mislinks, and closed restoration venues are sanitized or deactivated (`#55`).
 3. **Text & URL Normalization**: Caps `name`/`name_en` and `address` at `<= 200` characters, `description` at `<= 1000` characters, converts empty strings to `null`, enforces `http(s)://` on URLs, and strips internal `raw_tags` to minimize file size and avoid personal contact data (`DatabaseSchema.md` §2 & §3.1).
 4. **Popularity Scoring**: Computes normalized `popularity_score` (`0.0..1.0`) from log-scaled `wikidata_sitelinks` and `osm_tag_completeness`.
-5. **Opening Hours Expansion**: Parses OSM syntax (including multi-rule, day-override, `off`, and past-midnight intervals) into non-overlapping weekday/minute rows (`place_opening_hours`, `ex_place_opening_hours_overlap`) with fallback to category defaults (`hours_status` in `osm`, `default`, `unknown`).
-6. **Fee Status**: Maps free/numeric OSM fees (`fee_status = 'osm'`) and falls back to `categories.default_fee_try` (`fee_status = 'default'` or `'unknown'`) per `DatabaseSchema.md` v1.2 §3.1.
-7. **Idempotent Upsert & Deactivation (`load_places.py`)**: Upserts places via `INSERT ... ON CONFLICT (osm_type, osm_id) DO UPDATE`, replaces child tables inside one transaction, deactivates (`is_active = false`) places missing from a complete collection run, excludes incomplete/cached/rejected categories read from `data/raw/coverage_report.json` (`FR-06`), and skips deactivation altogether (reporting it in the load summary) when no coverage report is present.
+5. **Opening Hours Expansion**: Parses OSM syntax (including multi-rule, day-override, `off`, and past-midnight intervals) into non-overlapping weekday/minute rows (`place_opening_hours`, `ex_place_opening_hours_overlap`) with fallback to category defaults (`hours_status` in `verified`, `osm`, `default`, `unknown`).
+6. **Verified Official Hours/Fees & Museum Visitor Fees (`data/manual/verified_places.json`, WBS-1.3)**: Overlays live-checked official opening hours, optional `last_entry_minute` (set only where explicitly stated on the linked page, `Q-14b`; on DÖSİMM `muze.gov.tr` pages this is taken consistently from "Box Office Closing Time"), `hours_source_url`, `hours_checked_at`, and published entry fees (`EUR` or `TRY` per `Q-15`; Topkapı Sarayı uses the published combined Palace + Harem + Aya İrini ticket as no palace-only ticket is offered) for Istanbul landmarks and museums whose official pages publish them (`FR-03`). Venues without published official visiting hours (e.g. mosques with prayer-time closures per `BR-03`, open-air street monuments, or sites under construction) keep `hours_status` as `osm` or `default` so `FR-42` emits the appropriate warning, and unpublished fees remain `default`, `unknown`, or `synthetic`. Every active place whose main or extra category is `museum` carries both `foreign` and `citizen` visitor fees (`FR-05`, Customer Meeting 1 R3); unpublished per-visit museum fees (including DÖSİMM venues that publish only "Müzekart ile Girilebilir" for citizens) use synthetic fallback tiers (`300 TRY` foreign / `120 TRY` citizen for palace/pavilion-type museums whose name contains `saray`, `kasr`, `köşk`, `harem`, or `selamlık`; `250 TRY` foreign / `100 TRY` citizen for other museums) marked `is_synthetic = true`, without a source URL or check date, and with `fee_status = 'synthetic'`.
+7. **Idempotent Upsert & Deactivation (`load_places.py`)**: Upserts places via `INSERT ... ON CONFLICT (osm_type, osm_id) DO UPDATE`, parses ISO dates for `hours_checked_at`, `valid_from`/`valid_to`, and `checked_at`, replaces child tables inside one transaction, deactivates (`is_active = false`) places missing from a complete collection run, excludes incomplete/cached/rejected categories read from `data/raw/coverage_report.json` (`FR-06`), and skips deactivation altogether (reporting it in the load summary) when no coverage report is present.
 
 ### Running Cleaning and Loading
 
@@ -87,6 +87,18 @@ uv run python -m data.scripts.load_places
 
 ```bash
 uv run pytest tests/unit/data/ --cov=data/scripts
+```
+
+## WBS-1.4: Google Places Verification (`data/scripts/check_google_places.py`)
+
+Runs a **non-persistent** live check (`FR-07`, `NFR-30`, `UC-10`) against Google Places API (New) to flag places whose opening hours differ from `data/processed/cleaned_places.json` or that Google reports as closed. Nothing from Google Places is written to the database or repository; flagged places are manually re-verified on their official websites.
+
+```bash
+# Check the top 100 active places (requires GOOGLE_PLACES_API_KEY in env)
+uv run python -m data.scripts.check_google_places --limit 100
+
+# Check specific OSM keys
+uv run python -m data.scripts.check_google_places --osm-key way/335415778 --osm-key way/23236783
 ```
 
 ### Data Licensing & Constraints
