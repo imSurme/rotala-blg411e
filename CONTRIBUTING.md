@@ -24,6 +24,7 @@ docker compose up -d db    # PostGIS on localhost:5432
 | Apply migrations | `uv run alembic -c backend/alembic.ini upgrade head` |
 | New migration | `uv run alembic -c backend/alembic.ini revision --autogenerate -m "add places" --rev-id 0002` |
 | Create or remove an administrator | `uv run python backend/manage.py create-admin` (reads `ADMIN_EMAIL`, `ADMIN_PASSWORD`) · `remove-admin` (reads `ADMIN_EMAIL`); for Neon, run it locally with its `DATABASE_URL` |
+| Wake the deployed API before a demo | `uv run python scripts/warm_up.py`, 10 minutes before (NFR-06); if it ends with `NOT READY`, run the demo locally (R-01): `docker compose up --build`, then http://localhost:8080 (first-time setup: "Demo fallback" in README.md) |
 | Tests with coverage | `uv run pytest --cov` |
 | Lint and format | `uv run ruff check . --fix` and `uv run ruff format .` |
 | Frontend checks (as in CI) | in `frontend/`: `npm ci`, then `npm run typecheck`, `npm run lint`, `npm test` and `npm run build` |
@@ -42,6 +43,7 @@ database, so your local data is never touched.
 | `backend/migrations/` | Database migrations (Alembic) |
 | `data/` | Data pipeline: `scripts/`, `manual/` corrections, `processed/` exports. Tests for the scripts go to `tests/unit/data/` and import from the `data.scripts` package, e.g. `from data.scripts.<script_name> import ...` |
 | `frontend/` | React (Vite) app |
+| `scripts/` | Repository tools, not part of the app: `warm_up.py` (wakes the deployed API before the demo, §2). Tests go to `tests/unit/scripts/` |
 | `tests/` | **All** tests (course rule): `unit/<module>/`, `integration/<module>/`, `acceptance/` (the Requirements Spec's Gherkin scenarios in `features/*.feature`, with tests named after their scenario IDs, e.g. `test_SC06_...`), later `e2e/`, `performance/`, `security/` |
 | `AGENTS.md` | Rules and commands for AI coding agents (source of truth, test-first, ask instead of guessing) |
 | `docs/` | **All** course documents, with the exact file names from the course guide |
