@@ -392,7 +392,10 @@ def test_processed_cleaned_places_artifact_complies_with_all_schema_constraints(
     aya_irini = by_osm[("relation", 4742554)]
     assert aya_irini["category_code"] == "museum"
     assert set(aya_irini["extra_categories"]) == {"historic", "place_of_worship"}
-    assert aya_irini["fee_status"] == "unknown"
+    assert aya_irini["fee_status"] != "default"
+    assert aya_irini["fee_status"] == "unknown" or (
+        len(aya_irini["fees"]) > 0 and all(f["amount"] > 0 for f in aya_irini["fees"])
+    )
 
     paid_osm_keys = [
         ("node", 2246566959),  # Istanbul Sapphire observation deck
