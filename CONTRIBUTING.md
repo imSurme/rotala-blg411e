@@ -20,7 +20,7 @@ docker compose up -d db    # PostGIS on localhost:5432
 | Task | Command |
 |---|---|
 | Run the API with auto-reload | `uv run uvicorn app.main:app --reload --app-dir backend` → http://localhost:8000/docs |
-| Run the whole stack in Docker | `docker compose up --build` |
+| Run the whole stack in Docker | `docker compose up --build` → the trip planner on http://localhost:8080, from this machine only (the frontend's production build, as on Render; `WEB_PORT` changes the port), the API on http://localhost:8000; also the demo's local fallback (NFR-06, R-01) |
 | Apply migrations | `uv run alembic -c backend/alembic.ini upgrade head` |
 | New migration | `uv run alembic -c backend/alembic.ini revision --autogenerate -m "add places" --rev-id 0002` |
 | Create or remove an administrator | `uv run python backend/manage.py create-admin` (reads `ADMIN_EMAIL`, `ADMIN_PASSWORD`) · `remove-admin` (reads `ADMIN_EMAIL`); for Neon, run it locally with its `DATABASE_URL` |
@@ -30,8 +30,9 @@ docker compose up -d db    # PostGIS on localhost:5432
 | Frontend checks (as in CI) | in `frontend/`: `npm ci`, then `npm run typecheck`, `npm run lint`, `npm test` and `npm run build` |
 | Add a dependency | `uv add <package>` (backend) · `uv add --group dev <package>` · `uv add --group data <package>` |
 
-Integration tests (`tests/integration/`) need the database from `docker compose up -d db`. Without
-it they are skipped locally; in CI they always run. They create and drop their own `<db>_test`
+Integration tests (`tests/integration/`) need the database from `docker compose up -d db`, except
+`tests/integration/compose/`, which needs only the Docker CLI. Without them they are skipped
+locally; in CI they always run. They create and drop their own `<db>_test`
 database, so your local data is never touched.
 
 ## 3. Repository layout
