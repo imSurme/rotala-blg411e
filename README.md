@@ -40,6 +40,16 @@ checks at `/health` and `/health/ready`. Open the [staging trip planner](https:/
   --build`, then <http://localhost:8080> (see [Demo fallback](#demo-fallback)). Neon suspends the
   database again after about 5 minutes without queries, so run the script once more, or open the
   staging trip planner, right before the demo starts.
+- After a deploy and before a demo, once the API is awake, check staging with
+  `uv run python scripts/smoke_staging.py --email <test account>`. It checks that the API and its
+  database answer, that the frontend loads and its bundle contains the API's address, that the
+  frontend has no `/api` rewrite, that CORS allows the frontend and refuses another origin, and
+  that a test traveler can log in and read their saved routes and drafts through the API. Use a
+  traveler account you registered on staging with a made-up address; its password comes from
+  `ROTALA_SMOKE_PASSWORD` or is asked for, never from an argument, and the output never shows
+  it. It prints each check as `OK` or `FAIL` with the reason and ends with `SMOKE OK` or
+  `SMOKE FAILED`. It logs in once per run and plans no trip, so it uses none of the account's
+  daily generations.
 - Staging is for testing: use test accounts with made-up e-mail addresses, never real personal
   data, until the registration page shows the privacy notice (NFR-16).
 - The frontend calls the API directly (`VITE_API_BASE_URL` in `render.yaml`), and the API allows
