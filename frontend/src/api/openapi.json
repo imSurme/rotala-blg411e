@@ -83,7 +83,14 @@
             }
           },
           "422": {
-            "description": "A field is invalid, the address has an account (`email_taken`), or the password is too short, too long or too common (`password_too_common`)"
+            "description": "A field is invalid, the address has an account (`email_taken`), or the password is too short, too long or too common (`password_too_common`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -120,18 +127,18 @@
           "401": {
             "description": "E-mail address or password is incorrect (the same answer for both)"
           },
-          "429": {
-            "description": "10 failed logins for this address from this IP within 15 minutes; `Retry-After` gives the seconds to wait"
-          },
           "422": {
-            "description": "Validation Error",
+            "description": "The request body is invalid",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/FieldErrorResponse"
                 }
               }
             }
+          },
+          "429": {
+            "description": "10 failed logins for this address from this IP within 15 minutes; `Retry-After` gives the seconds to wait"
           }
         }
       }
@@ -162,7 +169,14 @@
             "description": "Administrator accounts are removed with the setup command, not through the app"
           },
           "422": {
-            "description": "The password is wrong (`password_incorrect`) or the body is invalid"
+            "description": "The password is wrong (`password_incorrect`) or the body is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
           },
           "429": {
             "description": "10 wrong passwords or failed logins for this account from this IP within 15 minutes; `Retry-After` gives the seconds to wait"
@@ -234,7 +248,14 @@
             "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
           },
           "422": {
-            "description": "One error per invalid field, e.g. `start_date_in_past`, `day_count_out_of_range`, `budget_not_positive`, `interests_empty`, `accommodation_outside_istanbul`; no submitted value is echoed"
+            "description": "One error per invalid field, e.g. `start_date_in_past`, `day_count_out_of_range`, `budget_not_positive`, `interests_empty`, `accommodation_outside_istanbul`; no submitted value is echoed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -287,7 +308,14 @@
             "description": "`{\"detail\": \"Route not found\"}`: no route with this id is yours"
           },
           "422": {
-            "description": "`route_id` is not a UUID"
+            "description": "`route_id` is not a UUID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -346,7 +374,14 @@
             "description": "`{\"detail\": \"This route was changed elsewhere. Reload to see the latest version.\"}`: `version` is not the stored version; nothing is changed"
           },
           "422": {
-            "description": "The title is empty or longer than 200 characters after trimming, `version` is missing or not a positive integer, or the body has another field"
+            "description": "The title is empty or longer than 200 characters after trimming, `version` is missing or not a positive integer, or the body has another field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -400,7 +435,14 @@
             "description": "`{\"detail\": \"This route was changed elsewhere. Reload to see the latest version.\"}`: `version` is not the stored version; nothing is changed"
           },
           "422": {
-            "description": "`version` is missing or not a positive integer, or the route is a draft (`route_not_saved`, until Q-65 is answered)"
+            "description": "`version` is missing or not a positive integer, or the route is a draft (`route_not_saved`, until Q-65 is answered)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -459,7 +501,14 @@
             "description": "The user is not an administrator"
           },
           "422": {
-            "description": "`from` or `to` is missing or not a date in the format YYYY-MM-DD (`missing`, `date_parsing`), `from` is after `to` (`date_range_reversed`), or the range is longer than 31 days (`date_range_too_long`)"
+            "description": "`from` or `to` is missing or not a date in the format YYYY-MM-DD (`missing`, `date_parsing`), `from` is after `to` (`date_range_reversed`), or the range is longer than 31 days (`date_range_too_long`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -523,11 +572,11 @@
             "description": "The reactivation would give two active places the same Wikidata ID"
           },
           "422": {
-            "description": "Validation Error",
+            "description": "The place ID or request body is invalid",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/FieldErrorResponse"
                 }
               }
             }
@@ -580,7 +629,14 @@
             "description": "The user is not an administrator"
           },
           "422": {
-            "description": "`deactivated` is missing (`missing`) or not true (`value_not_supported`)"
+            "description": "`deactivated` is missing (`missing`) or not true (`value_not_supported`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -705,18 +761,56 @@
         "title": "DeactivatedPlace",
         "description": "A place an administrator deactivated, as listed for them. Implements FR-65 (Q-48)."
       },
-      "HTTPValidationError": {
+      "FieldError": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Loc"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Msg"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "loc",
+          "msg"
+        ],
+        "title": "FieldError",
+        "description": "A field error without the input or validation context. Implements NFR-07 and NFR-15."
+      },
+      "FieldErrorResponse": {
         "properties": {
           "detail": {
             "items": {
-              "$ref": "#/components/schemas/ValidationError"
+              "$ref": "#/components/schemas/FieldError"
             },
             "type": "array",
             "title": "Detail"
           }
         },
         "type": "object",
-        "title": "HTTPValidationError"
+        "required": [
+          "detail"
+        ],
+        "title": "FieldErrorResponse",
+        "description": "The JSON body of a 422 response. Implements NFR-23."
       },
       "LlmUsageByProvider": {
         "properties": {
@@ -1575,46 +1669,6 @@
         ],
         "title": "TripRequest",
         "description": "A trip request. Implements FR-18, FR-19, NFR-12 and NFR-28."
-      },
-      "ValidationError": {
-        "properties": {
-          "loc": {
-            "items": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "integer"
-                }
-              ]
-            },
-            "type": "array",
-            "title": "Location"
-          },
-          "msg": {
-            "type": "string",
-            "title": "Message"
-          },
-          "type": {
-            "type": "string",
-            "title": "Error Type"
-          },
-          "input": {
-            "title": "Input"
-          },
-          "ctx": {
-            "type": "object",
-            "title": "Context"
-          }
-        },
-        "type": "object",
-        "required": [
-          "loc",
-          "msg",
-          "type"
-        ],
-        "title": "ValidationError"
       }
     },
     "securitySchemes": {

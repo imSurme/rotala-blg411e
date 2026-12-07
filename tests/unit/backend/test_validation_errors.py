@@ -17,6 +17,41 @@ from app.db.session import get_db
 REGISTER = "/api/v1/auth/register"
 
 
+def test_openapi_documents_one_shared_422_body(app: FastAPI) -> None:
+    """Every documented 422 uses the API's public field error shape. Implements NFR-23."""
+    description = app.openapi()
+    responses = {
+        f"{method.upper()} {path}": operation["responses"]["422"]
+        for path, item in description["paths"].items()
+        for method, operation in item.items()
+        if "422" in operation.get("responses", {})
+    }
+    assert f"POST {REGISTER}" in responses
+
+    references = set()
+    for operation, response in responses.items():
+        schema = response.get("content", {}).get("application/json", {}).get("schema", {})
+        assert "$ref" in schema, f"{operation} documents 422 without the shared JSON body"
+        references.add(schema["$ref"])
+    (body_ref,) = references
+
+    schemas = description["components"]["schemas"]
+    assert "HTTPValidationError" not in schemas, "FastAPI's own 422 model lists `input` and `ctx`"
+    body = schemas[body_ref.rsplit("/", 1)[1]]
+    assert body["required"] == ["detail"]
+    assert set(body["properties"]) == {"detail"}
+    detail = body["properties"]["detail"]
+    assert detail["type"] == "array"
+    entry = schemas[detail["items"]["$ref"].rsplit("/", 1)[1]]
+    assert set(entry["required"]) == {"type", "loc", "msg"}
+    assert set(entry["properties"]) == {"type", "loc", "msg"}
+    assert entry["properties"]["type"]["type"] == "string"
+    assert entry["properties"]["msg"]["type"] == "string"
+    loc = entry["properties"]["loc"]
+    assert loc["type"] == "array"
+    assert {item["type"] for item in loc["items"]["anyOf"]} == {"string", "integer"}
+
+
 def no_database() -> None:
     """FastAPI opens the session dependency before it reports body errors; no query runs."""
     return None

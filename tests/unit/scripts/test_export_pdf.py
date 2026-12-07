@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 import pytest
+
 from scripts.export_pdf import (
     ExportError,
     count_words,
