@@ -1174,3 +1174,124 @@ def test_audit_places_wikidata_and_cli_mode(
     out = capsys.readouterr().out
     assert "Q999999" in out
     assert "coordinate_mismatch" in out
+
+
+def test_wikidata_collector_refreshes_legacy_cache_missing_p625(tmp_path: Path) -> None:
+    """PR #122 review: legacy cache lacking P625/P31 keys must refresh, not hide mismatches."""
+    legacy_cache = tmp_path / "wikidata_entities_2026-11-01.json"
+    legacy_cache.write_text(
+        json.dumps(
+            {
+                "Q555555": {
+                    "wikidata_id": "Q555555",
+                    "label_tr": "Örnek Yer",
+                    "label_en": "Sample Place",
+                    "description_en": "place in Istanbul",
+                    "description_tr": None,
+                    "sitelinks": 10,
+                    "official_website": None,
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    calls = 0
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        nonlocal calls
+        calls += 1
+        return httpx2.Response(
+            200,
+            json={
+                "results": {
+                    "bindings": [
+                        {
+                            "item": {"value": "http://www.wikidata.org/entity/Q555555"},
+                            "label_tr": {"value": "Örnek Yer"},
+                            "label_en": {"value": "Sample Place"},
+                            "coord": {"value": "Point(29.2220 41.0115)"},  # ~20.1 km east
+                        }
+                    ]
+                }
+            },
+        )
+
+    places = [
+        {
+            "osm_type": "way",
+            "osm_id": 500,
+            "name": "Örnek Yer",
+            "category_code": "historic",
+            "lat": 41.0115,
+            "lon": 28.9833,
+            "wikidata_id": "Q555555",
+            "is_active": True,
+        }
+    ]
+    client = httpx2.Client(transport=httpx2.MockTransport(handler))
+    issues = audit_places_wikidata(
+        places,
+        cache_path=legacy_cache,
+        use_cache=True,
+        client=client,
+        sleep_fn=lambda _: None,
+    )
+    assert calls == 1
+    assert any(item.issue_type == "coordinate_mismatch" for item in issues)
+    assert any(item.distance_km and item.distance_km > 19.0 for item in issues)
+
+    # Upgraded cache now holds P625 keys, so a second run reuses it without HTTP calls
+    second = audit_places_wikidata(
+        places,
+        cache_path=legacy_cache,
+        use_cache=True,
+        client=client,
+        sleep_fn=lambda _: None,
+    )
+    assert calls == 1
+    assert second == issues
+
+    # Reporting unchecked entries when coordinates are absent
+    report_with_unchecked = format_wikidata_audit_report([], unchecked_coords=2)
+    assert "unchecked" in report_with_unchecked.lower()
+    assert "2" in report_with_unchecked
+
+
+def test_audit_places_wikidata_ignores_wikidata_populated_name_en(tmp_path: Path) -> None:
+    """PR #122 review: cleaned-data label audit must not let Wikidata-copied name_en mask errors."""
+    cache_path = tmp_path / "wikidata_entities_2026-12-07.json"
+    cache_path.write_text(
+        json.dumps(
+            {
+                "Q777777": {
+                    "wikidata_id": "Q777777",
+                    "label_tr": "Alakasız Yapı",
+                    "label_en": "Unrelated Building",
+                    "description_en": "unrelated",
+                    "description_tr": None,
+                    "sitelinks": 5,
+                    "official_website": None,
+                    "is_human": False,
+                    "coord_lat": 41.0115,
+                    "coord_lon": 28.9833,
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    cleaned = [
+        {
+            "osm_type": "node",
+            "osm_id": 700,
+            "name": "Tarihi Çeşme",
+            # Populated from Q777777 during merge — must NOT hide the label conflict
+            "name_en": "Unrelated Building",
+            "category_code": "historic",
+            "lat": 41.0115,
+            "lon": 28.9833,
+            "wikidata_id": "Q777777",
+            "is_active": True,
+        }
+    ]
+    issues = audit_places_wikidata(cleaned, cache_path=cache_path, use_cache=True)
+    assert any(item.issue_type == "label_conflict" for item in issues)

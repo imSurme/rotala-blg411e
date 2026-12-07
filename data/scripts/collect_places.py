@@ -60,6 +60,7 @@ DEFAULT_USER_AGENT: str = (
 )
 
 _WIKIDATA_QID_RE = re.compile(r"Q[1-9][0-9]*")
+_REQUIRED_WIKIDATA_CACHE_KEYS: tuple[str, ...] = ("is_human", "coord_lat", "coord_lon")
 _WKT_POINT_RE = re.compile(
     r"^\s*Point\(\s*([+-]?\d+(?:\.\d+)?)\s+([+-]?\d+(?:\.\d+)?)\s*\)\s*$",
     re.IGNORECASE,
@@ -748,9 +749,33 @@ def validate_wikidata_links(
     return issues
 
 
-def format_wikidata_audit_report(issues: Sequence[WikidataValidationIssue]) -> str:
+def count_unchecked_wikidata_coords(
+    osm_places: Sequence[RawOsmPlace],
+    wikidata_map: Mapping[str, WikidataEntity],
+) -> int:
+    """Count linked places whose Wikidata P625 coordinate could not be checked (#33)."""
+    unchecked = 0
+    for place in osm_places:
+        if not place.wikidata_id:
+            continue
+        wd = wikidata_map.get(place.wikidata_id)
+        if wd is None or (not wd.is_human and (wd.coord_lat is None or wd.coord_lon is None)):
+            unchecked += 1
+    return unchecked
+
+
+def format_wikidata_audit_report(
+    issues: Sequence[WikidataValidationIssue],
+    *,
+    unchecked_coords: int = 0,
+) -> str:
     """Format Wikidata link validation findings as Markdown (Issue #33)."""
     if not issues:
+        if unchecked_coords > 0:
+            return (
+                f"No Wikidata link issues detected "
+                f"({unchecked_coords} linked place(s) unchecked for P625 coordinates)."
+            )
         return "No Wikidata link issues detected."
     lines = [
         "| OSM Key | Place | Wikidata ID | Issue | Detail |",
@@ -761,7 +786,44 @@ def format_wikidata_audit_report(issues: Sequence[WikidataValidationIssue]) -> s
             f"| `{item.osm_type}/{item.osm_id}` | {item.place_name} | `{item.wikidata_id}` "
             f"| `{item.issue_type}` | {item.detail} |"
         )
+    if unchecked_coords > 0:
+        lines.append(
+            f"\nUnchecked for P625 coordinates (no Wikidata coordinate): {unchecked_coords}"
+        )
     return "\n".join(lines)
+
+
+def _places_to_audit_osm(places: Sequence[Mapping[str, Any]]) -> list[RawOsmPlace]:
+    """Build `RawOsmPlace` items for auditing using only independent OSM names (#33, #122).
+
+    `cleaned_places.json` may carry a `name_en` copied from Wikidata during merge, so `name_en`
+    is taken only from `raw_tags` (`name:en` / `int_name`) when present and otherwise omitted.
+    """
+    osm_places: list[RawOsmPlace] = []
+    for raw in places:
+        if raw.get("is_active") is False:
+            continue
+        qid = normalize_wikidata_id(raw.get("wikidata_id"))
+        if qid is None:
+            continue
+        raw_tags = raw.get("raw_tags")
+        independent_name_en: str | None = None
+        if isinstance(raw_tags, Mapping):
+            osm_en = (raw_tags.get("name:en") or raw_tags.get("int_name") or "").strip()
+            independent_name_en = osm_en[:200] if osm_en else None
+        osm_places.append(
+            RawOsmPlace(
+                osm_type=raw["osm_type"],
+                osm_id=int(raw["osm_id"]),
+                name=str(raw["name"])[:200],
+                name_en=independent_name_en,
+                category_code=str(raw.get("category_code") or "historic"),
+                lat=float(raw["lat"]),
+                lon=float(raw["lon"]),
+                wikidata_id=qid,
+            )
+        )
+    return osm_places
 
 
 def audit_places_wikidata(
@@ -778,26 +840,7 @@ def audit_places_wikidata(
 
     Implements T-01 (WBS-1.3, FR-03, Issue #33).
     """
-    osm_places: list[RawOsmPlace] = []
-    for raw in places:
-        if raw.get("is_active") is False:
-            continue
-        qid = normalize_wikidata_id(raw.get("wikidata_id"))
-        if qid is None:
-            continue
-        osm_places.append(
-            RawOsmPlace(
-                osm_type=raw["osm_type"],
-                osm_id=int(raw["osm_id"]),
-                name=str(raw["name"])[:200],
-                name_en=str(raw["name_en"])[:200] if raw.get("name_en") else None,
-                category_code=str(raw.get("category_code") or "historic"),
-                lat=float(raw["lat"]),
-                lon=float(raw["lon"]),
-                wikidata_id=qid,
-            )
-        )
-
+    osm_places = _places_to_audit_osm(places)
     collector = WikidataCollector(
         cache_path=cache_path,
         batch_size=batch_size,
@@ -935,6 +978,7 @@ class WikidataCollector:
                     qid: WikidataEntity.model_validate(data)
                     for qid, data in raw_cached.items()
                     if isinstance(data, Mapping)
+                    and all(key in data for key in _REQUIRED_WIKIDATA_CACHE_KEYS)
                 }
 
         missing_ids = [qid for qid in unique_ids if qid not in cached]
@@ -1331,13 +1375,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.audit_cleaned is not None:
         date_str = (args.date or datetime.now(UTC).date()).isoformat()
         raw_places = json.loads(args.audit_cleaned.read_text(encoding="utf-8"))
-        issues = audit_places_wikidata(
-            raw_places,
+        osm_places = _places_to_audit_osm(raw_places)
+        collector = WikidataCollector(
             cache_path=args.output_dir / f"wikidata_entities_{date_str}.json",
-            use_cache=not args.refresh,
             batch_size=args.batch_size,
         )
-        print(format_wikidata_audit_report(issues))
+        qids = [p.wikidata_id for p in osm_places if p.wikidata_id is not None]
+        wikidata_map = collector.collect(qids, use_cache=not args.refresh)
+        issues = validate_wikidata_links(osm_places, wikidata_map)
+        unchecked_coords = count_unchecked_wikidata_coords(osm_places, wikidata_map)
+        print(format_wikidata_audit_report(issues, unchecked_coords=unchecked_coords))
         return 0
 
     records = collect_istanbul_places(
