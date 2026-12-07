@@ -1,3 +1,4 @@
+import type { PostBody } from '@/api/contract'
 import { fieldErrorsFrom422 } from '@/api/fieldErrors'
 import { CONNECTION_FAILED, detailMessage, postJson, readJson } from '@/api/http'
 import { normalizeBudget } from '@/trip/budget'
@@ -9,15 +10,29 @@ const ROUTES_URL = '/api/v1/routes'
 export { CONNECTION_FAILED, SOMETHING_WENT_WRONG } from '@/api/http'
 export const LOGIN_NEEDED = 'Please log in to plan your trip.'
 
+/** The body of `POST /api/v1/routes` as the API's schema describes it (generated, #99). */
+type ApiTripRequest = PostBody<typeof ROUTES_URL>
+
+/**
+ * Every field of the API's request, each `undefined` while the form leaves it empty. Optional
+ * fields (`accommodation`) may be left out here. `visitor_type` may not, although the API has a
+ * default for it: the generated type lists a field with a default as always present.
+ * `npm run typecheck` fails when a field is missing here or the API does not have it.
+ */
+type TripRequestFields = { [K in keyof ApiTripRequest]: ApiTripRequest[K] | undefined }
+
+/** What is sent: the fields without the empty ones. */
+type TripRequestBody = Partial<ApiTripRequest>
+
 /**
  * The request body of `POST /api/v1/routes` (contract in #41). Empty fields are left out, so the
  * API names them as missing instead of reporting a parsing error (#41, Q3). `interests` is always
  * sent: an empty list gets the SC-05 message. A decimal comma in the budget becomes a point
  * (`normalizeBudget`); the form refuses other formats before sending.
  */
-function requestBody(request: TripRequest): Record<string, unknown> {
+function requestBody(request: TripRequest): TripRequestBody {
   const budget = normalizeBudget(request.budget_try) ?? request.budget_try.trim()
-  const body: Record<string, unknown> = {
+  const body: TripRequestFields = {
     start_date: request.start_date || undefined,
     day_count: request.day_count ?? undefined,
     budget_try: budget || undefined,
@@ -26,7 +41,10 @@ function requestBody(request: TripRequest): Record<string, unknown> {
     visitor_type: request.visitor_type,
     interests: request.interests,
   }
-  return Object.fromEntries(Object.entries(body).filter(([, value]) => value !== undefined))
+  // Leaving out the empty fields keeps the body a TripRequestBody.
+  return Object.fromEntries(
+    Object.entries(body).filter(([, value]) => value !== undefined),
+  ) as TripRequestBody
 }
 
 /**
