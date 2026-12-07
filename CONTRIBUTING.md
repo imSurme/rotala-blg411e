@@ -20,17 +20,19 @@ docker compose up -d db    # PostGIS on localhost:5432
 | Task | Command |
 |---|---|
 | Run the API with auto-reload | `uv run uvicorn app.main:app --reload --app-dir backend` → http://localhost:8000/docs |
-| Run the whole stack in Docker | `docker compose up --build` |
+| Run the whole stack in Docker | `docker compose up --build` → the trip planner on http://localhost:8080, from this machine only (the frontend's production build, as on Render; `WEB_PORT` changes the port), the API on http://localhost:8000; also the demo's local fallback (NFR-06, R-01) |
 | Apply migrations | `uv run alembic -c backend/alembic.ini upgrade head` |
 | New migration | `uv run alembic -c backend/alembic.ini revision --autogenerate -m "add places" --rev-id 0002` |
 | Create or remove an administrator | `uv run python backend/manage.py create-admin` (reads `ADMIN_EMAIL`, `ADMIN_PASSWORD`) · `remove-admin` (reads `ADMIN_EMAIL`); for Neon, run it locally with its `DATABASE_URL` |
+| Wake the deployed API before a demo | `uv run python scripts/warm_up.py`, 10 minutes before (NFR-06); if it ends with `NOT READY`, run the demo locally (R-01): `docker compose up --build`, then http://localhost:8080 (first-time setup: "Demo fallback" in README.md) |
 | Tests with coverage | `uv run pytest --cov` |
 | Lint and format | `uv run ruff check . --fix` and `uv run ruff format .` |
 | Frontend checks (as in CI) | in `frontend/`: `npm ci`, then `npm run typecheck`, `npm run lint`, `npm test` and `npm run build` |
 | Add a dependency | `uv add <package>` (backend) · `uv add --group dev <package>` · `uv add --group data <package>` |
 
-Integration tests (`tests/integration/`) need the database from `docker compose up -d db`. Without
-it they are skipped locally; in CI they always run. They create and drop their own `<db>_test`
+Integration tests (`tests/integration/`) need the database from `docker compose up -d db`, except
+`tests/integration/compose/`, which needs only the Docker CLI. Without them they are skipped
+locally; in CI they always run. They create and drop their own `<db>_test`
 database, so your local data is never touched.
 
 ## 3. Repository layout
@@ -41,6 +43,7 @@ database, so your local data is never touched.
 | `backend/migrations/` | Database migrations (Alembic) |
 | `data/` | Data pipeline: `scripts/`, `manual/` corrections, `processed/` exports. Tests for the scripts go to `tests/unit/data/` and import from the `data.scripts` package, e.g. `from data.scripts.<script_name> import ...` |
 | `frontend/` | React (Vite) app |
+| `scripts/` | Repository tools, not part of the app: `warm_up.py` (wakes the deployed API before the demo, §2). Tests go to `tests/unit/scripts/` |
 | `tests/` | **All** tests (course rule): `unit/<module>/`, `integration/<module>/`, `acceptance/` (the Requirements Spec's Gherkin scenarios in `features/*.feature`, with tests named after their scenario IDs, e.g. `test_SC06_...`), later `e2e/`, `performance/`, `security/` |
 | `AGENTS.md` | Rules and commands for AI coding agents (source of truth, test-first, ask instead of guessing) |
 | `docs/` | **All** course documents, with the exact file names from the course guide |

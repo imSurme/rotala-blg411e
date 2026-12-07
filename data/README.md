@@ -92,6 +92,18 @@ uv run python -m data.scripts.load_places
 uv run pytest tests/unit/data/ --cov=data/scripts
 ```
 
+## WBS-1.4: Google Places Verification (`data/scripts/check_google_places.py`)
+
+Runs a **non-persistent** live check (`FR-07`, `NFR-30`, `UC-10`) against Google Places API (New) to flag places whose opening hours differ from `data/processed/cleaned_places.json` or that Google reports as closed. Nothing from Google Places is written to the database or repository; flagged places are manually re-verified on their official websites.
+
+```bash
+# Check the top 100 active places (requires GOOGLE_PLACES_API_KEY in env)
+uv run python -m data.scripts.check_google_places --limit 100
+
+# Check specific OSM keys
+uv run python -m data.scripts.check_google_places --osm-key way/335415778 --osm-key way/23236783
+```
+
 ### Data Licensing & Constraints
 
 - **OpenStreetMap**: Requires displaying `© OpenStreetMap contributors` (ODbL) in the UI and map view.
