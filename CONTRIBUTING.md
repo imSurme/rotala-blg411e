@@ -74,7 +74,8 @@ Keep branches short-lived (a few days). Before asking for a review, update the b
 - Tests come first: write them from the acceptance criteria, then the code. Backend coverage
   must stay at or above 80% (CI fails below it).
 - At least **one teammate approves** before merging. Default reviewer: the backup in the Project
-  Plan (§4.1). Reviews count as individual contribution, so review carefully and leave comments.
+  Plan (§4.1), requested automatically by area from `.github/CODEOWNERS`. Reviews count as
+  individual contribution, so review carefully and leave comments.
 - Reviewer checks: correctness against the acceptance criteria and edge cases, tests for the
   critical cases, security (input validation, authorization, no secrets), readability. For
   AI-generated code, also check that the libraries and APIs it uses really exist.
