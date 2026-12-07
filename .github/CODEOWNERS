@@ -4,9 +4,10 @@
 # the last one wins, so specific paths come after general ones. Paths without an owner here
 # (docs/, the AI-usage logs, AGENTS.md) get no automatic request.
 
-# Backend, tests, configuration and CI (Celil) -> Mustafa
+# Backend, tests, repository scripts, configuration and CI (Celil) -> Mustafa
 /backend/            @cagsak
 /tests/              @cagsak
+/scripts/            @cagsak
 /.github/            @cagsak
 /render.yaml         @cagsak
 /docker-compose.yml  @cagsak
@@ -18,9 +19,12 @@
 # Route engine (Mustafa) -> Celil
 /backend/app/route_engine/  @celilaslan
 /tests/**/route_engine/     @celilaslan
+/tests/unit/backend/test_route.py          @celilaslan
+/tests/acceptance/test_SC*_validation.py   @celilaslan
 
 # LLM integration and edit parsing (İbrahim) -> Deniz
 /backend/app/llm/                      @deniz-inan
+/backend/scripts/llm_smoke_check.py    @deniz-inan
 /tests/**/test_llm_*                   @deniz-inan
 /tests/unit/backend/edit_cases.py      @deniz-inan
 /tests/unit/backend/fixtures/          @deniz-inan
@@ -33,6 +37,7 @@
 /tests/**/test_load_places*  @imSurme
 /backend/app/candidates/     @imSurme
 /tests/**/test_candidates*   @imSurme
+/tests/acceptance/test_SC06_*  @imSurme
 
 # Frontend (Hikmet) -> Celil
 /frontend/              @celilaslan
