@@ -68,22 +68,28 @@ step 2 starts everything again with the data and the account kept.
    everybody out. Without the ORS key every leg is a straight-line estimate.
 2. `docker compose up --build --detach --wait` starts PostGIS, the API (it runs the migrations
    first) and the trip planner, and returns when all three are healthy.
-3. Run `uv sync`, then load the places into the local database. Name it in the command: a
-   `DATABASE_URL` set in the shell (for example Neon's) wins over `.env`.
+3. Run `uv sync`, then load the places into the local database. Name it in the command (with
+   your `DB_PORT` instead of 5432 if you set one): a `DATABASE_URL` set in the shell (for example
+   Neon's) wins over `.env`. The PowerShell line removes the variable again, so it does not stay
+   set for later commands in that terminal.
 
    ```bash
    DATABASE_URL=postgresql+psycopg://rotala:rotala@localhost:5432/rotala uv run python -m data.scripts.load_places
    ```
 
    ```powershell
-   $env:DATABASE_URL = "postgresql+psycopg://rotala:rotala@localhost:5432/rotala"; uv run python -m data.scripts.load_places
+   $env:DATABASE_URL = "postgresql+psycopg://rotala:rotala@localhost:5432/rotala"; uv run python -m data.scripts.load_places; Remove-Item Env:DATABASE_URL
    ```
 
    The loader reports how many places it upserted; the missing coverage report warning is
    expected.
 4. Open <http://localhost:8080> and register a demo account with a made-up e-mail address.
 5. Plan a short trip and check that a route comes back. Healthy containers and a login do not
-   show that the demo works.
+   show that the demo works. Each plan counts against the account's daily limit (FR-29, 5 by
+   default) and the demo key's quota, a failed one too once the AI has been asked, so do this
+   step the day before. To rehearse on demo day, use another account; the demo key's quota is
+   still shared. Make the demo's routes in the trip planner, never by hand in the database: the
+   API does not open a stored route that fails its checks (for example a day without stops).
 
 The trip planner answers only on this laptop (`127.0.0.1`), so show it from here. The local
 database keeps its data until `docker compose down -v`.
