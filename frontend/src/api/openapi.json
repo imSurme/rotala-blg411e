@@ -405,6 +405,65 @@
         }
       }
     },
+    "/api/v1/routes/{route_id}/places/{place_id}": {
+      "get": {
+        "tags": [
+          "routes"
+        ],
+        "summary": "The details of a visit",
+        "description": "A visit of one of the caller's routes with its place's details. Implements FR-55, FR-15.\n\nThe planned visit and its planned cost, the place's address and website, its opening hours\non the visit date with their status and source and the visit's status (FR-34), and its\ncurrent fee for the route's visitor type with its source or \"synthetic\" (BR-01). Reading it\nchanges neither the route's `version` nor `updated_at`.",
+        "operationId": "visit_of_place_api_v1_routes__route_id__places__place_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "route_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Route Id"
+            }
+          },
+          {
+            "name": "place_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Place Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          },
+          "404": {
+            "description": "`{\"detail\": \"Route not found\"}`: no route with this id is yours; `{\"detail\": \"Place not found in this route\"}`: the route has no visit of this place"
+          },
+          "422": {
+            "description": "`route_id` is not a UUID or `place_id` not a positive integer"
+          }
+        }
+      }
+    },
     "/api/v1/admin/llm-usage": {
       "get": {
         "tags": [
@@ -675,6 +734,92 @@
         "title": "AdminPlace",
         "description": "A place after an administrator's change. Implements FR-65 (Q-34)."
       },
+      "CurrentFee": {
+        "properties": {
+          "amount_try": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Try",
+            "description": "In lira; null when the fee is unknown, never 0"
+          },
+          "synthetic": {
+            "type": "boolean",
+            "title": "Synthetic",
+            "description": "Shown with the label \"synthetic\" (R3)"
+          },
+          "assumed_free": {
+            "type": "boolean",
+            "title": "Assumed Free",
+            "description": "Free by the category's default, not by a published fee (Q-53)"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url",
+            "description": "The page the fee was taken from"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "amount_try",
+          "synthetic",
+          "assumed_free",
+          "source_url",
+          "checked_at"
+        ],
+        "title": "CurrentFee",
+        "description": "The place's fee for the route's visitor type today (BR-01), with where it comes from."
+      },
+      "DayTotal": {
+        "properties": {
+          "day_number": {
+            "type": "integer",
+            "title": "Day Number"
+          },
+          "transport_try": {
+            "type": "string",
+            "title": "Transport Try",
+            "description": "The day's share of the route's transport estimate"
+          },
+          "cost_try": {
+            "type": "string",
+            "title": "Cost Try",
+            "description": "The day's known fees and meals plus its transport; with an unknown fee a lower bound, like the route's total (FR-35)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day_number",
+          "transport_try",
+          "cost_try"
+        ],
+        "title": "DayTotal",
+        "description": "One day's transport estimate and cost (FR-54)."
+      },
       "DeactivatedPlace": {
         "properties": {
           "id": {
@@ -717,6 +862,104 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HoursInterval": {
+        "properties": {
+          "opens_minute": {
+            "type": "integer",
+            "title": "Opens Minute"
+          },
+          "closes_minute": {
+            "type": "integer",
+            "title": "Closes Minute"
+          },
+          "last_entry_minute": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Entry Minute"
+          }
+        },
+        "type": "object",
+        "required": [
+          "opens_minute",
+          "closes_minute",
+          "last_entry_minute"
+        ],
+        "title": "HoursInterval",
+        "description": "One opening interval; minutes after midnight, Istanbul time, above 1440 past midnight."
+      },
+      "HoursOnDate": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "verified",
+              "osm",
+              "default",
+              "unknown"
+            ],
+            "title": "Status",
+            "description": "`verified` or `osm`; `default` (the category's) and `unknown` hours get \"Check the opening hours before you go\""
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url",
+            "description": "Where the hours were checked, for `verified`"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "intervals": {
+            "items": {
+              "$ref": "#/components/schemas/HoursInterval"
+            },
+            "type": "array",
+            "title": "Intervals",
+            "description": "The intervals of that weekday valid on that date, by opening time; empty when the place is closed that day or its hours are unknown. An interval of the day before that runs past midnight belongs to that day (BR-02) and is not repeated here, though `visit_status` counts it for a visit before it closes"
+          },
+          "visit_status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed",
+              "unknown"
+            ],
+            "title": "Visit Status",
+            "description": "The planned visit on that date by BR-02; unknown is never closed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "source_url",
+          "checked_at",
+          "intervals",
+          "visit_status"
+        ],
+        "title": "HoursOnDate",
+        "description": "A place's opening hours on the visit date and what they mean for the visit (FR-34)."
       },
       "LlmUsageByProvider": {
         "properties": {
@@ -1320,6 +1563,19 @@
             "type": "object",
             "title": "Places",
             "description": "The visited places by `place_id`"
+          },
+          "transport_try": {
+            "type": "string",
+            "title": "Transport Try",
+            "description": "The route's transport estimate: `total_cost_try` minus the stops' known costs (FR-35)"
+          },
+          "day_totals": {
+            "items": {
+              "$ref": "#/components/schemas/DayTotal"
+            },
+            "type": "array",
+            "title": "Day Totals",
+            "description": "Per day, in day order: transport estimate and cost; the costs add up to `total_cost_try` (FR-54, NFR-28)"
           }
         },
         "type": "object",
@@ -1332,7 +1588,9 @@
           "updated_at",
           "trip",
           "route",
-          "places"
+          "places",
+          "transport_try",
+          "day_totals"
         ],
         "title": "StoredRoute",
         "description": "A route as stored, plus a warning for each visit of a place that is no longer active."
@@ -1615,6 +1873,92 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VisitDetails": {
+        "properties": {
+          "place_id": {
+            "type": "integer",
+            "title": "Place Id"
+          },
+          "day_number": {
+            "type": "integer",
+            "title": "Day Number"
+          },
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "arrival_minute": {
+            "type": "integer",
+            "title": "Arrival Minute"
+          },
+          "departure_minute": {
+            "type": "integer",
+            "title": "Departure Minute"
+          },
+          "planned_cost_try": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned Cost Try",
+            "description": "The cost the visit was planned with (BR-01); null when the fee was unknown"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "website": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Website",
+            "description": "An `http(s)://` link"
+          },
+          "hours": {
+            "$ref": "#/components/schemas/HoursOnDate"
+          },
+          "current_fee": {
+            "$ref": "#/components/schemas/CurrentFee"
+          }
+        },
+        "type": "object",
+        "required": [
+          "place_id",
+          "day_number",
+          "position",
+          "date",
+          "arrival_minute",
+          "departure_minute",
+          "planned_cost_try",
+          "address",
+          "website",
+          "hours",
+          "current_fee"
+        ],
+        "title": "VisitDetails",
+        "description": "A visit of a route with its place's details. Implements FR-55 (UI-04)."
       }
     },
     "securitySchemes": {

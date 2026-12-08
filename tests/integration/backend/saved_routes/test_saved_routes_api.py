@@ -151,7 +151,7 @@ def cultural_istanbul(db_session: Session, elena: Any, places: dict[str, int]) -
         ],
         accommodation=("Hotel in Sultanahmet", 41.0055, 28.9768),
         updated_at=THREE_DAYS_AGO,
-        total_cost_try="1950.00",
+        total_cost_try="2950.00",  # 1,950 of fees and meals + 2 * 500 transport (FR-35)
         total_travel_minutes=35,
     )
 
@@ -373,7 +373,7 @@ def test_opening_a_route_returns_it_as_it_was_stored(
                 },
                 {"day_number": 2, "stops": [stop_json(1, "visit", place_id=archaeology)]},
             ],
-            "total_cost_try": "1950.00",
+            "total_cost_try": "2950.00",
             "total_travel_minutes": 35,
             "warnings": [
                 {"code": "PRAYER_TIMES", "day": 1, "position": 3},
@@ -407,6 +407,11 @@ def test_opening_a_route_returns_it_as_it_was_stored(
                 "is_active": True,
             },
         },
+        "transport_try": "1000.00",
+        "day_totals": [
+            {"day_number": 1, "transport_try": "500.00", "cost_try": "2450.00"},
+            {"day_number": 2, "transport_try": "500.00", "cost_try": "500.00"},
+        ],
     }
 
 

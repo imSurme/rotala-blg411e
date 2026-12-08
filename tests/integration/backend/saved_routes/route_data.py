@@ -73,10 +73,26 @@ def store_route(
     warnings: Sequence[dict[str, Any]] = (),
     accommodation: tuple[str | None, float, float] | None = None,
     updated_at: datetime | None = None,
-    total_cost_try: str = "1050.00",
+    total_cost_try: str | None = None,
+    transport_try_per_day: str = "500.00",
     total_travel_minutes: int = 20,
 ) -> Route:
-    """A route of `user` with one list of stops per day, each stop one hour after the last."""
+    """A route of `user` with one list of stops per day, each stop one hour after the last.
+
+    Without `total_cost_try`, the total is built as FR-35 builds it: the stops' known costs plus
+    `transport_try_per_day` for each day (the mid-range estimate by default).
+    """
+    if total_cost_try is None:
+        known = sum(
+            (
+                stop["cost_try"]
+                for stops in days
+                for stop in stops
+                if stop.get("cost_try") is not None
+            ),
+            Decimal("0.00"),
+        )
+        total_cost_try = str(known + Decimal(transport_try_per_day) * len(days))
     route = Route(
         user_id=user.id,
         status="saved" if title else "draft",

@@ -178,6 +178,31 @@ export interface paths {
         patch: operations["change_title_api_v1_routes__route_id__patch"];
         trace?: never;
     };
+    "/api/v1/routes/{route_id}/places/{place_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The details of a visit
+         * @description A visit of one of the caller's routes with its place's details. Implements FR-55, FR-15.
+         *
+         *     The planned visit and its planned cost, the place's address and website, its opening hours
+         *     on the visit date with their status and source and the visit's status (FR-34), and its
+         *     current fee for the route's visitor type with its source or "synthetic" (BR-01). Reading it
+         *     changes neither the route's `version` nor `updated_at`.
+         */
+        get: operations["visit_of_place_api_v1_routes__route_id__places__place_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/llm-usage": {
         parameters: {
             query?: never;
@@ -285,6 +310,52 @@ export interface components {
             deactivated_by_admin_at: string | null;
         };
         /**
+         * CurrentFee
+         * @description The place's fee for the route's visitor type today (BR-01), with where it comes from.
+         */
+        CurrentFee: {
+            /**
+             * Amount Try
+             * @description In lira; null when the fee is unknown, never 0
+             */
+            amount_try: string | null;
+            /**
+             * Synthetic
+             * @description Shown with the label "synthetic" (R3)
+             */
+            synthetic: boolean;
+            /**
+             * Assumed Free
+             * @description Free by the category's default, not by a published fee (Q-53)
+             */
+            assumed_free: boolean;
+            /**
+             * Source Url
+             * @description The page the fee was taken from
+             */
+            source_url: string | null;
+            /** Checked At */
+            checked_at: string | null;
+        };
+        /**
+         * DayTotal
+         * @description One day's transport estimate and cost (FR-54).
+         */
+        DayTotal: {
+            /** Day Number */
+            day_number: number;
+            /**
+             * Transport Try
+             * @description The day's share of the route's transport estimate
+             */
+            transport_try: string;
+            /**
+             * Cost Try
+             * @description The day's known fees and meals plus its transport; with an unknown fee a lower bound, like the route's total (FR-35)
+             */
+            cost_try: string;
+        };
+        /**
          * DeactivatedPlace
          * @description A place an administrator deactivated, as listed for them. Implements FR-65 (Q-48).
          */
@@ -305,6 +376,48 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /**
+         * HoursInterval
+         * @description One opening interval; minutes after midnight, Istanbul time, above 1440 past midnight.
+         */
+        HoursInterval: {
+            /** Opens Minute */
+            opens_minute: number;
+            /** Closes Minute */
+            closes_minute: number;
+            /** Last Entry Minute */
+            last_entry_minute: number | null;
+        };
+        /**
+         * HoursOnDate
+         * @description A place's opening hours on the visit date and what they mean for the visit (FR-34).
+         */
+        HoursOnDate: {
+            /**
+             * Status
+             * @description `verified` or `osm`; `default` (the category's) and `unknown` hours get "Check the opening hours before you go"
+             * @enum {string}
+             */
+            status: "verified" | "osm" | "default" | "unknown";
+            /**
+             * Source Url
+             * @description Where the hours were checked, for `verified`
+             */
+            source_url: string | null;
+            /** Checked At */
+            checked_at: string | null;
+            /**
+             * Intervals
+             * @description The intervals of that weekday valid on that date, by opening time; empty when the place is closed that day or its hours are unknown. An interval of the day before that runs past midnight belongs to that day (BR-02) and is not repeated here, though `visit_status` counts it for a visit before it closes
+             */
+            intervals: components["schemas"]["HoursInterval"][];
+            /**
+             * Visit Status
+             * @description The planned visit on that date by BR-02; unknown is never closed
+             * @enum {string}
+             */
+            visit_status: "open" | "closed" | "unknown";
         };
         /**
          * LlmUsageByProvider
@@ -562,6 +675,16 @@ export interface components {
             places: {
                 [key: string]: components["schemas"]["StoredPlace"];
             };
+            /**
+             * Transport Try
+             * @description The route's transport estimate: `total_cost_try` minus the stops' known costs (FR-35)
+             */
+            transport_try: string;
+            /**
+             * Day Totals
+             * @description Per day, in day order: transport estimate and cost; the costs add up to `total_cost_try` (FR-54, NFR-28)
+             */
+            day_totals: components["schemas"]["DayTotal"][];
         };
         /**
          * StoredTrip
@@ -684,6 +807,41 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /**
+         * VisitDetails
+         * @description A visit of a route with its place's details. Implements FR-55 (UI-04).
+         */
+        VisitDetails: {
+            /** Place Id */
+            place_id: number;
+            /** Day Number */
+            day_number: number;
+            /** Position */
+            position: number;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Arrival Minute */
+            arrival_minute: number;
+            /** Departure Minute */
+            departure_minute: number;
+            /**
+             * Planned Cost Try
+             * @description The cost the visit was planned with (BR-01); null when the fee was unknown
+             */
+            planned_cost_try: string | null;
+            /** Address */
+            address: string | null;
+            /**
+             * Website
+             * @description An `http(s)://` link
+             */
+            website: string | null;
+            hours: components["schemas"]["HoursOnDate"];
+            current_fee: components["schemas"]["CurrentFee"];
         };
     };
     responses: never;
@@ -1069,6 +1227,50 @@ export interface operations {
                 content?: never;
             };
             /** @description The title is empty or longer than 200 characters after trimming, `version` is missing or not a positive integer, or the body has another field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    visit_of_place_api_v1_routes__route_id__places__place_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                route_id: string;
+                place_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitDetails"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Route not found"}`: no route with this id is yours; `{"detail": "Place not found in this route"}`: the route has no visit of this place */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `route_id` is not a UUID or `place_id` not a positive integer */
             422: {
                 headers: {
                     [name: string]: unknown;

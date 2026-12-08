@@ -10,6 +10,8 @@ and in #71).
 - PATCH /api/v1/routes/{route_id}  `{"version", "title"}`: save a draft or rename a saved route
   (FR-59, FR-61).
 - DELETE /api/v1/routes/{route_id}?version=  delete a saved route or a draft (FR-62); 204.
+- GET /api/v1/routes/{route_id}/places/{place_id}  a visit with its place's current details
+  (FR-55, #115).
 
 One endpoint takes the trip request and generates the route (Q-55, answered by İbrahim on
 18 Nov), so a request is checked once and sent once. Another user's route gets the same 404 as
@@ -20,19 +22,26 @@ changes nothing (FR-63).
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, Response, status
+from fastapi import APIRouter, HTTPException, Path, Query, Response, status
 
 from app.api.deps import (
     NOT_AUTHENTICATED,
     ROUTE_CHANGED,
     ROUTE_NOT_FOUND,
+    AppSettings,
     CurrentUser,
     DbSession,
     get_owned_route_or_404,
     lock_route_for_change,
 )
-from app.saved_routes.service import delete_route, list_routes, set_title, stored_route
-from app.schemas.stored_route import MyRoutes, StoredRoute, TitleChange
+from app.saved_routes.service import (
+    delete_route,
+    list_routes,
+    set_title,
+    stored_route,
+    visit_details,
+)
+from app.schemas.stored_route import MyRoutes, StoredRoute, TitleChange, VisitDetails
 from app.schemas.trip import TripRequest
 
 router = APIRouter(
@@ -47,6 +56,8 @@ router = APIRouter(
 )
 
 NOT_AVAILABLE = "Route planning is not available yet."
+PLACE_NOT_FOUND = "Place not found in this route"
+MAX_PLACE_ID = 2**63 - 1  # places.id is a bigint
 
 _NOT_FOUND = {
     status.HTTP_404_NOT_FOUND: {
@@ -169,3 +180,37 @@ def delete_saved_route(
     route = lock_route_for_change(db, route_id, user, version)
     delete_route(db, route)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get(
+    "/{route_id}/places/{place_id}",
+    summary="The details of a visit",
+    responses={
+        status.HTTP_404_NOT_FOUND: {
+            "description": f'`{{"detail": "{ROUTE_NOT_FOUND}"}}`: no route with this id is yours; '
+            f'`{{"detail": "{PLACE_NOT_FOUND}"}}`: the route has no visit of this place'
+        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {
+            "description": "`route_id` is not a UUID or `place_id` not a positive integer"
+        },
+    },
+)
+def visit_of_place(
+    route_id: uuid.UUID,
+    place_id: Annotated[int, Path(ge=1, le=MAX_PLACE_ID)],
+    user: CurrentUser,
+    db: DbSession,
+    settings: AppSettings,
+) -> VisitDetails:
+    """A visit of one of the caller's routes with its place's details. Implements FR-55, FR-15.
+
+    The planned visit and its planned cost, the place's address and website, its opening hours
+    on the visit date with their status and source and the visit's status (FR-34), and its
+    current fee for the route's visitor type with its source or "synthetic" (BR-01). Reading it
+    changes neither the route's `version` nor `updated_at`.
+    """
+    route = get_owned_route_or_404(db, route_id, user, lock_for_reading=True)
+    try:
+        return visit_details(db, route, place_id, settings.eur_try_rate)
+    except LookupError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=PLACE_NOT_FOUND) from None
