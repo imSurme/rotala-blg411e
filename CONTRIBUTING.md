@@ -20,19 +20,23 @@ docker compose up -d db    # PostGIS on localhost:5432
 | Task | Command |
 |---|---|
 | Run the API with auto-reload | `uv run uvicorn app.main:app --reload --app-dir backend` → http://localhost:8000/docs |
-| Run the whole stack in Docker | `docker compose up --build` |
+| Run the whole stack in Docker | `docker compose up --build` → the trip planner on http://localhost:8080, from this machine only (the frontend's production build, as on Render; `WEB_PORT` changes the port), the API on http://localhost:8000; also the demo's local fallback (NFR-06, R-01) |
 | Apply migrations | `uv run alembic -c backend/alembic.ini upgrade head` |
 | New migration | `uv run alembic -c backend/alembic.ini revision --autogenerate -m "add places" --rev-id 0002` |
 | Create or remove an administrator | `uv run python backend/manage.py create-admin` (reads `ADMIN_EMAIL`, `ADMIN_PASSWORD`) · `remove-admin` (reads `ADMIN_EMAIL`); for Neon, run it locally with its `DATABASE_URL` |
+| Wake the deployed API before a demo | `uv run python scripts/warm_up.py`, 10 minutes before (NFR-06); if it ends with `NOT READY`, run the demo locally (R-01): `docker compose up --build`, then http://localhost:8080 (first-time setup: "Demo fallback" in README.md) |
 | Tests with coverage | `uv run pytest --cov` |
 | Lint and format | `uv run ruff check . --fix` and `uv run ruff format .` |
 | Frontend checks (as in CI) | in `frontend/`: `npm ci`, then `npm run typecheck`, `npm run lint`, `npm test` and `npm run build` |
+| Regenerate the frontend's API types (after any API change) | in `frontend/`, after `npm ci`: `npm run api-types`, then commit `frontend/src/api/openapi.json` and `frontend/src/api/schema.d.ts`. CI fails while they differ from the API, and `npm run typecheck` fails while the frontend sends a field the API no longer has or lacks one it requires |
 | End-to-end smoke tests (`tests/e2e/`) | `docker compose up -d --build`, then in `frontend/`: `npx playwright install chromium` (once) and `npm run e2e`; see [tests/e2e/README.md](tests/e2e/README.md) |
 | Add a dependency | `uv add <package>` (backend) · `uv add --group dev <package>` · `uv add --group data <package>` |
 
-Integration tests (`tests/integration/`) need the database from `docker compose up -d db`. Without
-it they are skipped locally; in CI they always run. They create and drop their own `<db>_test`
-database, so your local data is never touched.
+Integration tests (`tests/integration/`) need the database from `docker compose up -d db`, except
+`tests/integration/compose/`, which needs only the Docker CLI, and `tests/integration/scripts/`,
+whose export tests need Microsoft Edge and `pdftotext` (§7). Without them they are skipped
+locally; in CI they always run, except the export tests (CI has no Edge). The database tests
+create and drop their own `<db>_test` database, so your local data is never touched.
 
 ## 3. Repository layout
 
@@ -42,6 +46,7 @@ database, so your local data is never touched.
 | `backend/migrations/` | Database migrations (Alembic) |
 | `data/` | Data pipeline: `scripts/`, `manual/` corrections, `processed/` exports. Tests for the scripts go to `tests/unit/data/` and import from the `data.scripts` package, e.g. `from data.scripts.<script_name> import ...` |
 | `frontend/` | React (Vite) app |
+| `scripts/` | Repository tools, not part of the app: `export_openapi.py` (the API description for the frontend's generated types, §2), `export_pdf.py` (a course document to an A4 PDF with its word count, see §7) and `warm_up.py` (wakes the deployed API before the demo, §2). Tests go to `tests/unit/scripts/` and `tests/integration/scripts/` |
 | `tests/` | **All** tests (course rule): `unit/<module>/`, `integration/<module>/`, `acceptance/` (the Requirements Spec's Gherkin scenarios in `features/*.feature`, with tests named after their scenario IDs, e.g. `test_SC06_...`), later `e2e/`, `performance/`, `security/` |
 | `AGENTS.md` | Rules and commands for AI coding agents (source of truth, test-first, ask instead of guessing) |
 | `docs/` | **All** course documents, with the exact file names from the course guide |
@@ -70,7 +75,8 @@ Keep branches short-lived (a few days). Before asking for a review, update the b
 - Tests come first: write them from the acceptance criteria, then the code. Backend coverage
   must stay at or above 80% (CI fails below it).
 - At least **one teammate approves** before merging. Default reviewer: the backup in the Project
-  Plan (§4.1). Reviews count as individual contribution, so review carefully and leave comments.
+  Plan (§4.1), requested automatically by area from `.github/CODEOWNERS`. Reviews count as
+  individual contribution, so review carefully and leave comments.
 - Reviewer checks: correctness against the acceptance criteria and edge cases, tests for the
   critical cases, security (input validation, authorization, no secrets), readability. For
   AI-generated code, also check that the libraries and APIs it uses really exist.
@@ -109,6 +115,26 @@ Keep branches short-lived (a few days). Before asking for a review, update the b
 5. **Never delete and recreate a release**: it moves the publication time and can count as late.
 6. Revision: commit the fixes to the **same PR**, reply to each comment, resolve it, and merge
    before the next document's deadline.
+
+**PDF and word count.** Since the 19 Nov assignment, a document has a word limit (7,500) counted
+on its A4 PDF. Export it from the repository root with Microsoft Edge and `pdftotext`, to a
+folder outside the repository so that the export is not committed. Git for Windows has
+`pdftotext` in `C:\Program Files\Git\mingw64\bin`; if `Get-Command pdftotext` finds nothing, add
+that folder to `PATH` for the session with `$env:Path += ';C:\Program Files\Git\mingw64\bin'`.
+
+```powershell
+uv run --with markdown python scripts/export_pdf.py docs/<Document>.md ..\export
+```
+
+It writes `<Document>.pdf`, `.html` and `.txt`, then prints `TOTAL <words>`, the same count as
+`pdftotext -enc UTF-8 <Document>.pdf - | wc -w` in Git Bash, and the words under each heading
+(levels 1 to 4). Keep `-enc UTF-8` when you count by hand: without it, Git for Windows'
+`pdftotext` drops characters such as a standalone em dash, and the count comes out lower. Images
+resolve from the document's folder; a missing one stops the export and names its path. A failed
+run keeps the previous export. For a page break, put `<div style="break-before: page"></div>` on
+a line of its own between blank lines (GitHub shows nothing). If Edge is not in
+`C:\Program Files (x86)\Microsoft\Edge\Application`, point to it with
+`$env:EDGE = '<path>\msedge.exe'`.
 
 The only release on `main` is **`v1.0.0` at Code Freeze (25 Dec)**; the final demo runs from it.
 

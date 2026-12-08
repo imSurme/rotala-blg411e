@@ -1,0 +1,1628 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Rotala API",
+    "description": "Backend of Rotala, an LLM-powered travel route planner for Istanbul.",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Liveness check",
+        "operationId": "liveness_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Liveness Health Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Readiness check (database)",
+        "operationId": "readiness_health_ready_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "503": {
+            "description": "Database unreachable"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/register": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Register as a traveler and log in",
+        "description": "Create a traveler account and return an access token. Implements FR-08 to FR-10.",
+        "operationId": "register_api_v1_auth_register_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A field is invalid, the address has an account (`email_taken`), or the password is too short, too long or too common (`password_too_common`)"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Log in",
+        "description": "Return an access token valid for 60 minutes. Implements FR-11, FR-12 and NFR-11.\n\nWhile an address is blocked from an IP, even the right password gets 429. The attempt is\ncounted before the password is checked, so parallel requests cannot pass the limit.",
+        "operationId": "login_api_v1_auth_login_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoginRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "E-mail address or password is incorrect (the same answer for both)"
+          },
+          "429": {
+            "description": "10 failed logins for this address from this IP within 15 minutes; `Retry-After` gives the seconds to wait"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/account/delete": {
+      "post": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Delete my account and all my routes",
+        "description": "Delete the caller's account after the password is confirmed. Implements FR-17 and BR-08.\n\nA wrong password is a 422 on the password field, not a 401, so the frontend does not log\nthe traveler out (Q-42). The password check shares the login's attempt limit for the\naccount's address and the IP address (NFR-11, Q-52), so a stolen token does not allow\nguessing the password; while it blocks, even the right password gets 429.",
+        "operationId": "delete_my_account_api_v1_account_delete_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountDeletionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Administrator accounts are removed with the setup command, not through the app"
+          },
+          "422": {
+            "description": "The password is wrong (`password_incorrect`) or the body is invalid"
+          },
+          "429": {
+            "description": "10 wrong passwords or failed logins for this account from this IP within 15 minutes; `Retry-After` gives the seconds to wait"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/routes": {
+      "get": {
+        "tags": [
+          "routes"
+        ],
+        "summary": "My routes: saved routes and drafts",
+        "description": "The caller's saved routes and drafts, each most recently changed first. Implements FR-60.\n\nEach row has the `version` to send when the route is renamed or deleted from the list. The\npage adds the note that drafts are deleted after 7 days without changes.",
+        "operationId": "my_routes_api_v1_routes_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyRoutes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "routes"
+        ],
+        "summary": "Plan a route from a trip request",
+        "description": "Check a trip request. Implements FR-18 and FR-19.\n\nThe checks run in `TripRequest` before this function is called, so only a valid request\nreaches it. Route generation (WBS-4.4) starts here; until then nothing is stored.",
+        "operationId": "plan_route_api_v1_routes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TripRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "501": {
+            "description": "Until WBS-4.4: `{\"detail\": \"Route planning is not available yet.\"}`",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          },
+          "422": {
+            "description": "One error per invalid field, e.g. `start_date_in_past`, `day_count_out_of_range`, `budget_not_positive`, `interests_empty`, `accommodation_outside_istanbul`; no submitted value is echoed"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/routes/{route_id}": {
+      "get": {
+        "tags": [
+          "routes"
+        ],
+        "summary": "Open a route",
+        "description": "One of the caller's routes as stored. Implements FR-59, FR-60 and FR-15.\n\nStops, planned costs, explanations, totals and warnings are the stored ones; each visit of a\nplace that is no longer active adds a `PLACE_INACTIVE` warning (FR-65). Opening a route\nchanges neither its `version` nor `updated_at`.",
+        "operationId": "open_route_api_v1_routes__route_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "route_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Route Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredRoute"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          },
+          "404": {
+            "description": "`{\"detail\": \"Route not found\"}`: no route with this id is yours"
+          },
+          "422": {
+            "description": "`route_id` is not a UUID"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "routes"
+        ],
+        "summary": "Save a draft under a title, or rename a saved route",
+        "description": "Save a draft under a title, or rename a saved route. Implements FR-59, FR-61 and FR-63.\n\nThe title is trimmed and has 1-200 characters (BR-09). A real change increases `version`\nby one; the same title again on a saved route changes nothing. The answer is built while\nthe route is still locked and the change is committed after it, so a failure changes\nnothing and the answer shows the state that was saved.",
+        "operationId": "change_title_api_v1_routes__route_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "route_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Route Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TitleChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredRoute"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          },
+          "404": {
+            "description": "`{\"detail\": \"Route not found\"}`: no route with this id is yours"
+          },
+          "409": {
+            "description": "`{\"detail\": \"This route was changed elsewhere. Reload to see the latest version.\"}`: `version` is not the stored version; nothing is changed"
+          },
+          "422": {
+            "description": "The title is empty or longer than 200 characters after trimming, `version` is missing or not a positive integer, or the body has another field"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "routes"
+        ],
+        "summary": "Delete a saved route",
+        "description": "Delete a saved route with its stops and interests. Implements FR-62 and FR-63.\n\nThe page asks for the confirmation first (WBS-9.2). FR-62 names saved routes only, so a\ndraft is refused until Q-65 is answered; it is deleted after 7 days without changes (FR-64).",
+        "operationId": "delete_saved_route_api_v1_routes__route_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "route_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Route Id"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The version shown when deleting",
+              "title": "Version"
+            },
+            "description": "The version shown when deleting"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          },
+          "404": {
+            "description": "`{\"detail\": \"Route not found\"}`: no route with this id is yours"
+          },
+          "409": {
+            "description": "`{\"detail\": \"This route was changed elsewhere. Reload to see the latest version.\"}`: `version` is not the stored version; nothing is changed"
+          },
+          "422": {
+            "description": "`version` is missing or not a positive integer, or the route is a draft (`route_not_saved`, until Q-65 is answered)"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/llm-usage": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "LLM requests and tokens per Istanbul day",
+        "description": "The number of LLM requests by provider and outcome and their token totals, for every\nIstanbul day from `from` to `to`, with zeros for days without calls. Implements FR-66 and\nFR-16 (Q-49).",
+        "operationId": "get_llm_usage_api_v1_admin_llm_usage_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "First Istanbul day, YYYY-MM-DD",
+              "title": "From"
+            },
+            "description": "First Istanbul day, YYYY-MM-DD"
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "description": "Last Istanbul day, YYYY-MM-DD",
+              "title": "To"
+            },
+            "description": "Last Istanbul day, YYYY-MM-DD"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LlmUsageReport"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The user is not an administrator"
+          },
+          "422": {
+            "description": "`from` or `to` is missing or not a date in the format YYYY-MM-DD (`missing`, `date_parsing`), `from` is after `to` (`date_range_reversed`), or the range is longer than 31 days (`date_range_too_long`)"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/places/{place_id}": {
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Deactivate or reactivate a place",
+        "description": "Deactivate a place (`{\"is_active\": false}`), so it is no longer planned, or reactivate it.\n\nA deactivated place gets the moment of its deactivation as a mark, and a data load keeps it\ninactive until an administrator reactivates it. Repeating a request changes nothing.\nImplements FR-65 and FR-16 (Q-34).",
+        "operationId": "update_place_api_v1_admin_places__place_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "place_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "description": "The place's ID",
+              "title": "Place Id"
+            },
+            "description": "The place's ID"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlaceActiveChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPlace"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The user is not an administrator"
+          },
+          "404": {
+            "description": "No place has this ID"
+          },
+          "409": {
+            "description": "The reactivation would give two active places the same Wikidata ID"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/places": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Places an administrator deactivated",
+        "description": "The places an administrator deactivated, most recent first, so they can be found and\nreactivated; places a data load deactivated are not listed. Implements FR-65 and FR-16\n(Q-48).",
+        "operationId": "list_deactivated_places_api_v1_admin_places_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "deactivated",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "boolean",
+              "description": "Must be true: only deactivated places are listed",
+              "title": "Deactivated"
+            },
+            "description": "Must be true: only deactivated places are listed"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DeactivatedPlace"
+                  },
+                  "title": "Response List Deactivated Places Api V1 Admin Places Get"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The user is not an administrator"
+          },
+          "422": {
+            "description": "`deactivated` is missing (`missing`) or not true (`value_not_supported`)"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Accommodation": {
+        "properties": {
+          "lat": {
+            "type": "number",
+            "title": "Lat"
+          },
+          "lon": {
+            "type": "number",
+            "title": "Lon"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "lat",
+          "lon"
+        ],
+        "title": "Accommodation",
+        "description": "Where the traveler stays: a point in Istanbul and an optional name (FR-18, FR-19)."
+      },
+      "AccountDeletionRequest": {
+        "properties": {
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Password"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "password"
+        ],
+        "title": "AccountDeletionRequest",
+        "description": "The password that confirms the deletion of the caller's account (FR-17)."
+      },
+      "AdminPlace": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "deactivated_by_admin_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deactivated By Admin At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "is_active",
+          "deactivated_by_admin_at"
+        ],
+        "title": "AdminPlace",
+        "description": "A place after an administrator's change. Implements FR-65 (Q-34)."
+      },
+      "DeactivatedPlace": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "category_code": {
+            "type": "string",
+            "title": "Category Code"
+          },
+          "deactivated_by_admin_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Deactivated By Admin At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "category_code",
+          "deactivated_by_admin_at"
+        ],
+        "title": "DeactivatedPlace",
+        "description": "A place an administrator deactivated, as listed for them. Implements FR-65 (Q-48)."
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "LlmUsageByProvider": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "title": "Provider"
+          },
+          "outcome": {
+            "type": "string",
+            "title": "Outcome"
+          },
+          "requests": {
+            "type": "integer",
+            "title": "Requests"
+          },
+          "prompt_tokens": {
+            "type": "integer",
+            "title": "Prompt Tokens"
+          },
+          "completion_tokens": {
+            "type": "integer",
+            "title": "Completion Tokens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "outcome",
+          "requests",
+          "prompt_tokens",
+          "completion_tokens"
+        ],
+        "title": "LlmUsageByProvider",
+        "description": "The calls of one provider with one outcome on one day."
+      },
+      "LlmUsageDay": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "requests": {
+            "type": "integer",
+            "title": "Requests"
+          },
+          "prompt_tokens": {
+            "type": "integer",
+            "title": "Prompt Tokens"
+          },
+          "completion_tokens": {
+            "type": "integer",
+            "title": "Completion Tokens"
+          },
+          "by_provider": {
+            "items": {
+              "$ref": "#/components/schemas/LlmUsageByProvider"
+            },
+            "type": "array",
+            "title": "By Provider"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "requests",
+          "prompt_tokens",
+          "completion_tokens",
+          "by_provider"
+        ],
+        "title": "LlmUsageDay",
+        "description": "One Istanbul day: its totals and their split by provider and outcome."
+      },
+      "LlmUsageReport": {
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date",
+            "title": "From"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "title": "To"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/LlmUsageDay"
+            },
+            "type": "array",
+            "title": "Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "from",
+          "to",
+          "days"
+        ],
+        "title": "LlmUsageReport",
+        "description": "The LLM usage of every Istanbul day from `from` to `to`. Implements FR-66 (Q-49)."
+      },
+      "LoginRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "minLength": 1,
+            "title": "Email",
+            "examples": [
+              "elena@example.com"
+            ]
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Password",
+            "examples": [
+              "correct horse battery"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "LoginRequest"
+      },
+      "MyRoutes": {
+        "properties": {
+          "saved": {
+            "items": {
+              "$ref": "#/components/schemas/RouteSummary"
+            },
+            "type": "array",
+            "title": "Saved"
+          },
+          "drafts": {
+            "items": {
+              "$ref": "#/components/schemas/RouteSummary"
+            },
+            "type": "array",
+            "title": "Drafts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "saved",
+          "drafts"
+        ],
+        "title": "MyRoutes",
+        "description": "The traveler's saved routes and drafts, each most recently changed first (FR-60)."
+      },
+      "PlaceActiveChange": {
+        "properties": {
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "is_active"
+        ],
+        "title": "PlaceActiveChange",
+        "description": "The body of PATCH /admin/places/{place_id}: only the active state changes (FR-65).\n\n`is_active` must be a JSON boolean; unknown fields are rejected (NFR-12)."
+      },
+      "RegisterRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "format": "email",
+            "title": "Email",
+            "description": "Stored and compared in lower case; ASCII, at most 254 characters",
+            "examples": [
+              "elena@example.com"
+            ]
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "Password",
+            "description": "8 to 128 characters, no composition rules, not a common password",
+            "examples": [
+              "correct horse battery"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "RegisterRequest"
+      },
+      "Route": {
+        "properties": {
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/RouteDay"
+            },
+            "type": "array",
+            "maxItems": 7,
+            "minItems": 1,
+            "title": "Days"
+          },
+          "total_cost_try": {
+            "type": "string",
+            "title": "Total Cost Try"
+          },
+          "total_travel_minutes": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Travel Minutes"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/RouteWarning"
+            },
+            "type": "array",
+            "title": "Warnings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "days",
+          "total_cost_try",
+          "total_travel_minutes"
+        ],
+        "title": "Route"
+      },
+      "RouteDay": {
+        "properties": {
+          "day_number": {
+            "type": "integer",
+            "title": "Day Number"
+          },
+          "stops": {
+            "items": {
+              "$ref": "#/components/schemas/RouteStop"
+            },
+            "type": "array",
+            "maxItems": 15,
+            "minItems": 1,
+            "title": "Stops"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day_number",
+          "stops"
+        ],
+        "title": "RouteDay"
+      },
+      "RouteStop": {
+        "properties": {
+          "position": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Position"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "visit",
+              "meal"
+            ],
+            "title": "Kind"
+          },
+          "place_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Id"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "arrival_minute": {
+            "type": "integer",
+            "maximum": 2880.0,
+            "minimum": 0.0,
+            "title": "Arrival Minute"
+          },
+          "departure_minute": {
+            "type": "integer",
+            "maximum": 2880.0,
+            "minimum": 0.0,
+            "title": "Departure Minute"
+          },
+          "travel_minutes_from_previous": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Travel Minutes From Previous"
+          },
+          "travel_mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "walking",
+                  "driving"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Travel Mode"
+          },
+          "cost_try": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Try"
+          },
+          "explanation": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Explanation"
+          }
+        },
+        "type": "object",
+        "required": [
+          "position",
+          "kind",
+          "arrival_minute",
+          "departure_minute"
+        ],
+        "title": "RouteStop"
+      },
+      "RouteSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Start Date"
+          },
+          "day_count": {
+            "type": "integer",
+            "title": "Day Count"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "start_date",
+          "day_count",
+          "updated_at",
+          "version"
+        ],
+        "title": "RouteSummary",
+        "description": "One row of \"My routes\", with the version a rename or deletion from the list sends."
+      },
+      "RouteWarning": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$",
+            "title": "Code"
+          },
+          "day": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "RouteWarning",
+        "description": "A validation finding, e.g. {\"code\": \"HOURS_UNKNOWN\", \"day\": 1, \"position\": 3}."
+      },
+      "StoredAccommodation": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "lat": {
+            "type": "number",
+            "title": "Lat"
+          },
+          "lon": {
+            "type": "number",
+            "title": "Lon"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "lat",
+          "lon"
+        ],
+        "title": "StoredAccommodation",
+        "description": "The accommodation's point; a point picked on the map may have no name."
+      },
+      "StoredPlace": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
+          },
+          "category_code": {
+            "type": "string",
+            "enum": [
+              "museum",
+              "palace",
+              "historic",
+              "place_of_worship",
+              "viewpoint",
+              "park",
+              "market",
+              "attraction"
+            ],
+            "title": "Category Code"
+          },
+          "lat": {
+            "type": "number",
+            "title": "Lat"
+          },
+          "lon": {
+            "type": "number",
+            "title": "Lon"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "name_en",
+          "category_code",
+          "lat",
+          "lon",
+          "is_active"
+        ],
+        "title": "StoredPlace",
+        "description": "A place visited in the route, with its current state (FR-60, FR-65)."
+      },
+      "StoredRoute": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "saved"
+            ],
+            "title": "Status"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "trip": {
+            "$ref": "#/components/schemas/StoredTrip"
+          },
+          "route": {
+            "$ref": "#/components/schemas/Route"
+          },
+          "places": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/StoredPlace"
+            },
+            "type": "object",
+            "title": "Places",
+            "description": "The visited places by `place_id`"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "title",
+          "version",
+          "created_at",
+          "updated_at",
+          "trip",
+          "route",
+          "places"
+        ],
+        "title": "StoredRoute",
+        "description": "A route as stored, plus a warning for each visit of a place that is no longer active."
+      },
+      "StoredTrip": {
+        "properties": {
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Start Date"
+          },
+          "day_count": {
+            "type": "integer",
+            "title": "Day Count"
+          },
+          "budget_try": {
+            "type": "string",
+            "title": "Budget Try"
+          },
+          "budget_level": {
+            "type": "string",
+            "enum": [
+              "economy",
+              "mid_range",
+              "high"
+            ],
+            "title": "Budget Level"
+          },
+          "pace": {
+            "type": "string",
+            "enum": [
+              "relaxed",
+              "normal",
+              "intensive"
+            ],
+            "title": "Pace"
+          },
+          "visitor_type": {
+            "type": "string",
+            "enum": [
+              "foreign",
+              "citizen"
+            ],
+            "title": "Visitor Type"
+          },
+          "interests": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "museum",
+                "palace",
+                "historic",
+                "place_of_worship",
+                "viewpoint",
+                "park",
+                "market",
+                "attraction"
+              ]
+            },
+            "type": "array",
+            "title": "Interests"
+          },
+          "accommodation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoredAccommodation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "start_date",
+          "day_count",
+          "budget_try",
+          "budget_level",
+          "pace",
+          "visitor_type",
+          "interests",
+          "accommodation"
+        ],
+        "title": "StoredTrip",
+        "description": "The trip request the route was generated from, as stored with the route."
+      },
+      "TitleChange": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "The version the change is based on"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "title"
+        ],
+        "title": "TitleChange",
+        "description": "Save a draft under a title, or rename a saved route. Implements FR-59, FR-61 and BR-09."
+      },
+      "TokenResponse": {
+        "properties": {
+          "access_token": {
+            "type": "string",
+            "title": "Access Token"
+          },
+          "token_type": {
+            "type": "string",
+            "const": "bearer",
+            "title": "Token Type",
+            "default": "bearer"
+          },
+          "expires_in": {
+            "type": "integer",
+            "title": "Expires In",
+            "description": "Seconds until the token expires (FR-11)",
+            "examples": [
+              3600
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "access_token",
+          "expires_in"
+        ],
+        "title": "TokenResponse"
+      },
+      "TripRequest": {
+        "properties": {
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Start Date",
+            "description": "Not before today in Istanbul time",
+            "examples": [
+              "2026-12-18"
+            ]
+          },
+          "day_count": {
+            "type": "integer",
+            "maximum": 7.0,
+            "minimum": 1.0,
+            "title": "Day Count",
+            "description": "Number of days"
+          },
+          "budget_try": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "exclusiveMinimum": 0.0,
+            "title": "Budget Try",
+            "description": "Total budget in Turkish lira for one traveler, greater than 0",
+            "examples": [
+              "6000.00"
+            ]
+          },
+          "budget_level": {
+            "type": "string",
+            "enum": [
+              "economy",
+              "mid_range",
+              "high"
+            ],
+            "title": "Budget Level"
+          },
+          "pace": {
+            "type": "string",
+            "enum": [
+              "relaxed",
+              "normal",
+              "intensive"
+            ],
+            "title": "Pace"
+          },
+          "visitor_type": {
+            "type": "string",
+            "enum": [
+              "foreign",
+              "citizen"
+            ],
+            "title": "Visitor Type",
+            "default": "foreign"
+          },
+          "interests": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "museum",
+                "palace",
+                "historic",
+                "place_of_worship",
+                "viewpoint",
+                "park",
+                "market",
+                "attraction"
+              ]
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Interests",
+            "description": "At least one category"
+          },
+          "accommodation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Accommodation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "start_date",
+          "day_count",
+          "budget_try",
+          "budget_level",
+          "pace",
+          "interests"
+        ],
+        "title": "TripRequest",
+        "description": "A trip request. Implements FR-18, FR-19, NFR-12 and NFR-28."
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "description": "Access token from `POST /api/v1/auth/login` or `/register`; valid 60 minutes",
+        "scheme": "bearer"
+      }
+    }
+  }
+}
