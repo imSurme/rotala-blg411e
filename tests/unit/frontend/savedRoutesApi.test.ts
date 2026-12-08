@@ -14,6 +14,8 @@ import {
   type RouteSummary,
 } from '@/api/savedRoutes'
 
+import { STORED } from './storedRoute'
+
 function stubFetch(response: Response | Error) {
   const fetchMock = vi.fn<typeof fetch>()
   if (response instanceof Error) fetchMock.mockRejectedValue(response)
@@ -39,11 +41,12 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('listRoutes', () => {
   it('gets the saved routes and drafts with the token (FR-14, FR-60)', async () => {
-    const fetchMock = stubFetch(json(200, { saved: [CULTURAL], drafts: [] }))
+    const draft = { ...CULTURAL, id: '6a8f3b2e-0000-4000-8000-000000000002', title: null }
+    const fetchMock = stubFetch(json(200, { saved: [CULTURAL], drafts: [draft] }))
 
     expect(await listRoutes('the-token')).toEqual({
       ok: true,
-      routes: { saved: [CULTURAL], drafts: [] },
+      routes: { saved: [CULTURAL], drafts: [draft] },
     })
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('/api/v1/routes')
@@ -138,27 +141,47 @@ describe('deleteRoute', () => {
     })
   })
 
-  it("shows the API's message when the route cannot be deleted", async () => {
+  it("marks a route that no longer exists, with the API's message, so the list can reload", async () => {
     stubFetch(json(404, { detail: 'Route not found' }))
 
     expect(await deleteRoute(CULTURAL, 't')).toEqual({
       ok: false,
       fieldErrors: {},
       message: 'Route not found',
+      notFound: true,
+    })
+  })
+
+  it("shows the API's message for other refusals", async () => {
+    stubFetch(json(422, { detail: [{ msg: 'Only a saved route can be deleted' }] }))
+
+    expect(await deleteRoute(CULTURAL, 't')).toEqual({
+      ok: false,
+      fieldErrors: {},
+      message: 'Only a saved route can be deleted',
     })
   })
 })
 
 describe('openRoute', () => {
   it('gets one stored route with the token (FR-60)', async () => {
-    const stored = { id: CULTURAL.id, status: 'saved', title: 'Cultural Istanbul', version: 4 }
-    const fetchMock = stubFetch(json(200, stored))
+    const fetchMock = stubFetch(json(200, STORED))
 
-    expect(await openRoute(CULTURAL.id, 'the-token')).toEqual({ ok: true, route: stored })
+    expect(await openRoute(STORED.id, 'the-token')).toEqual({ ok: true, route: STORED })
     const [url, init] = fetchMock.mock.calls[0]
-    expect(url).toBe(`/api/v1/routes/${CULTURAL.id}`)
+    expect(url).toBe(`/api/v1/routes/${STORED.id}`)
     expect(init?.method).toBe('GET')
     expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer the-token')
+  })
+
+  it('shows a plain message for an answer without days, instead of failing on the page', async () => {
+    stubFetch(json(200, { id: STORED.id, status: 'saved', title: 'Cultural Istanbul' }))
+
+    expect(await openRoute(STORED.id, 't')).toEqual({
+      ok: false,
+      fieldErrors: {},
+      message: SOMETHING_WENT_WRONG,
+    })
   })
 
   it('says "Route not found" for a route that is not the traveler\'s (FR-15)', async () => {
@@ -168,20 +191,31 @@ describe('openRoute', () => {
       ok: false,
       fieldErrors: {},
       message: 'Route not found',
+      notFound: true,
     })
   })
 })
 
 describe('saveDraft', () => {
-  it('saves a draft under a title with its version (FR-59)', async () => {
-    const fetchMock = stubFetch(json(200, {}))
+  it('saves a draft under a title with its version and answers with the saved route (FR-59)', async () => {
+    const saved = { ...STORED, title: 'Cultural Istanbul', version: 5 }
+    const fetchMock = stubFetch(json(200, saved))
 
-    expect(await saveDraft({ id: CULTURAL.id, version: 1 }, 'Cultural Istanbul', 't')).toEqual({
+    expect(await saveDraft({ id: STORED.id, version: 4 }, 'Cultural Istanbul', 't')).toEqual({
       ok: true,
+      route: saved,
     })
     const [url, init] = fetchMock.mock.calls[0]
-    expect(url).toBe(`/api/v1/routes/${CULTURAL.id}`)
+    expect(url).toBe(`/api/v1/routes/${STORED.id}`)
     expect(init?.method).toBe('PATCH')
-    expect(JSON.parse(String(init?.body))).toEqual({ version: 1, title: 'Cultural Istanbul' })
+    expect(JSON.parse(String(init?.body))).toEqual({ version: 4, title: 'Cultural Istanbul' })
+  })
+
+  it('marks a draft changed or deleted elsewhere for a reload (FR-63)', async () => {
+    stubFetch(json(409, { detail: CHANGED }))
+    expect(await saveDraft(STORED, 'x', 't')).toMatchObject({ ok: false, conflict: true })
+
+    stubFetch(json(404, { detail: 'Route not found' }))
+    expect(await saveDraft(STORED, 'x', 't')).toMatchObject({ ok: false, notFound: true })
   })
 })

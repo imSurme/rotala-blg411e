@@ -1,10 +1,14 @@
+import type { PostBody } from '@/api/contract'
 import { errorTypes, fieldErrorsFrom422 } from '@/api/fieldErrors'
 import { SOMETHING_WENT_WRONG, detailMessage, postJson, readJson } from '@/api/http'
+import type { components } from '@/api/schema'
 import { userIdFromToken } from '@/auth/session'
 import type { FieldErrors } from '@/trip/types'
 
+type TokenResponse = components['schemas']['TokenResponse']
+
 export type AuthResult =
-  | { ok: true; token: string; expiresIn: number }
+  | { ok: true; token: TokenResponse['access_token']; expiresIn: TokenResponse['expires_in'] }
   | {
       ok: false
       fieldErrors: FieldErrors
@@ -15,20 +19,27 @@ export type AuthResult =
       unavailable?: boolean
     }
 
+type AuthPath = '/api/v1/auth/login' | '/api/v1/auth/register'
+
+/** The token answer as the API's schema describes it; each part is still checked before use. */
+type TokenAnswer = Partial<TokenResponse> | null
+
 /**
  * Sends an e-mail address and a password to the login or registration endpoint (contract in #22)
  * and turns the answer into what the page shows: the token, the API's message next to each
  * invalid field (422), the API's own message (401, 429), or that the service is unavailable.
  * A token is accepted only if it names an account, because the session is kept per account.
  */
-async function authenticate(path: string, email: string, password: string): Promise<AuthResult> {
-  const response = await postJson(`/api/v1/auth/${path}`, { email, password })
+async function authenticate<Path extends AuthPath>(
+  path: Path,
+  credentials: PostBody<Path>,
+): Promise<AuthResult> {
+  const response = await postJson(path, credentials)
   if (!response || response.status >= 500) return { ok: false, fieldErrors: {}, unavailable: true }
 
   const body = await readJson(response)
   if (response.ok) {
-    const { access_token: token, expires_in: expiresIn } =
-      (body as { access_token?: unknown; expires_in?: unknown } | null) ?? {}
+    const { access_token: token, expires_in: expiresIn } = (body as TokenAnswer) ?? {}
     if (typeof token === 'string' && userIdFromToken(token) && typeof expiresIn === 'number') {
       return { ok: true, token, expiresIn }
     }
@@ -45,10 +56,10 @@ async function authenticate(path: string, email: string, password: string): Prom
 
 /** Implements FR-11 and FR-12; NFR-11 shows the API's waiting time. */
 export function logIn(email: string, password: string): Promise<AuthResult> {
-  return authenticate('login', email, password)
+  return authenticate('/api/v1/auth/login', { email, password })
 }
 
 /** Implements FR-08 and FR-10: a new account is logged in at once. */
 export function register(email: string, password: string): Promise<AuthResult> {
-  return authenticate('register', email, password)
+  return authenticate('/api/v1/auth/register', { email, password })
 }

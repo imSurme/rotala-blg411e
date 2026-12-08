@@ -5,7 +5,8 @@ import type { RouteWarning } from '@/api/savedRoutes'
  * FR-42), so the traveler never sees a code (FR-58). The texts of the scenarios are used as they
  * are (route_view.feature, validation.feature, route_generation.feature).
  */
-const TEXTS: Record<string, string> = {
+export const WARNING_TEXTS: Readonly<Record<string, string>> = {
+  PLACE_CLOSED: 'This place is closed at the planned time',
   HOURS_UNKNOWN: 'Opening hours for this date are unknown',
   HOURS_UNVERIFIED: 'Check the opening hours before you go',
   PRAYER_TIMES: 'Visits may be restricted during prayer times',
@@ -25,26 +26,17 @@ const TEXTS: Record<string, string> = {
   EXPLANATIONS_UNAVAILABLE: 'Explanations are not available for this route',
 }
 
-const closedDate = new Intl.DateTimeFormat('en-GB', {
-  weekday: 'long',
-  day: 'numeric',
-  month: 'long',
-})
-
 /**
- * A warning as plain text. A closed visit names its place and date ("Topkapı Palace is closed on
- * Tuesday, 29 December"); a code this table does not know yet still gets a plain text. Implements
- * FR-58.
+ * A warning as plain text. A closed visit names its place ("Museum C is closed at the planned
+ * time"): the code means the visit is outside the place's hours on that date, which can also be an
+ * open day (FR-34). A code this table does not know yet still gets a plain text. Implements FR-58.
  */
 export function warningText(
   warning: Pick<RouteWarning, 'code'>,
-  context: { placeName?: string; date?: Date } = {},
+  context: { placeName?: string } = {},
 ): string {
-  if (warning.code === 'PLACE_CLOSED') {
-    const { placeName, date } = context
-    return placeName && date
-      ? `${placeName} is closed on ${closedDate.format(date).replace(/^(\w+) /, '$1, ')}`
-      : 'This place is closed at the planned time'
+  if (warning.code === 'PLACE_CLOSED' && context.placeName) {
+    return `${context.placeName} is closed at the planned time`
   }
-  return TEXTS[warning.code] ?? 'Check this before you go'
+  return WARNING_TEXTS[warning.code] ?? 'Check this before you go'
 }

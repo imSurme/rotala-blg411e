@@ -1,4 +1,5 @@
 import { fieldErrorsFrom422 } from '@/api/fieldErrors'
+import type { components } from '@/api/schema'
 import {
   CONNECTION_FAILED,
   SOMETHING_WENT_WRONG,
@@ -10,97 +11,41 @@ import type { SubmitResult } from '@/trip/types'
 
 const ROUTES_URL = '/api/v1/routes'
 
-/** One row of "My routes" (`RouteSummary` in the API, #71). */
-export interface RouteSummary {
-  id: string
-  /** Null for a draft. */
-  title: string | null
-  /** `YYYY-MM-DD`. */
-  start_date: string
-  day_count: number
-  /** ISO date-time of the last change. */
-  updated_at: string
-  /** The version a rename or a deletion is based on (FR-63). */
-  version: number
-}
+/** One row of "My routes" (`RouteSummary` in the API's schema, #71); `title` is null for a draft. */
+export type RouteSummary = components['schemas']['RouteSummary']
 
-export interface MyRoutes {
-  saved: RouteSummary[]
-  drafts: RouteSummary[]
-}
+/** The traveler's saved routes and drafts (`MyRoutes` in the API's schema). */
+export type MyRoutes = components['schemas']['MyRoutes']
 
-/** A stop of a day: a visit to a place or a meal break (`RouteStop`, WBS-4.1). */
-export interface RouteStop {
-  position: number
-  kind: 'visit' | 'meal'
-  place_id: number | null
-  /** "Lunch" or "Dinner" for a meal break. */
-  label: string | null
-  /** Minutes after midnight of the trip day; above 1440 is the next night. */
-  arrival_minute: number
-  departure_minute: number
-  travel_minutes_from_previous: number | null
-  travel_mode: 'walking' | 'driving' | null
-  /** Lira as a decimal string; null is unknown, "0.00" is free. */
-  cost_try: string | null
-  explanation: string | null
-}
+/** A stop of a day: a visit to a place or a meal break. Minutes count from midnight of the trip
+ * day (above 1440 is the next night); `cost_try` is lira as a decimal string, null when unknown. */
+export type RouteStop = components['schemas']['RouteStop']
 
 /** A finding as a code, for a stop (`day` and `position`), a day (`day`) or the route. */
-export interface RouteWarning {
-  code: string
-  day?: number | null
-  position?: number | null
-}
+export type RouteWarning = components['schemas']['RouteWarning']
 
-export interface StoredPlace {
-  name: string
-  name_en: string | null
-  category_code: string
-  lat: number
-  lon: number
-  is_active: boolean
-}
+export type StoredPlace = components['schemas']['StoredPlace']
 
-/** A route as stored, with its trip and the places it visits (`StoredRoute`, #71). */
-export interface StoredRoute {
-  id: string
-  status: 'draft' | 'saved'
-  title: string | null
-  version: number
-  created_at: string
-  updated_at: string
-  trip: {
-    start_date: string
-    day_count: number
-    budget_try: string
-    budget_level: string
-    pace: string
-    visitor_type: string
-    interests: string[]
-    accommodation: { name: string | null; lat: number; lon: number } | null
-  }
-  route: {
-    days: { day_number: number; stops: RouteStop[] }[]
-    total_cost_try: string
-    total_travel_minutes: number
-    warnings: RouteWarning[]
-  }
-  /** The visited places by `place_id`. */
-  places: Record<string, StoredPlace>
-}
+/** A route as stored, with its trip and the places it visits by `place_id` (#71). */
+export type StoredRoute = components['schemas']['StoredRoute']
 
 export type RouteResult = { ok: true; route: StoredRoute } | Extract<SubmitResult, { ok: false }>
 
 export type RoutesResult = { ok: true; routes: MyRoutes } | Extract<SubmitResult, { ok: false }>
 
-/** A failed answer as the pages show it: 401 asks for a login, 409 for a reload (FR-63). */
+/**
+ * A failed answer as the pages show it: 401 asks for a login; 409 (changed elsewhere, FR-63) and
+ * 404 (deleted elsewhere) ask for a reload, with the API's message.
+ */
 async function failure(response: Response | null): Promise<Extract<SubmitResult, { ok: false }>> {
   if (!response) return { ok: false, fieldErrors: {}, message: CONNECTION_FAILED }
   if (response.status === 401) return { ok: false, fieldErrors: {}, loginNeeded: true }
   const body = await readJson(response)
   if (response.status === 409) {
     return { ok: false, fieldErrors: {}, message: detailMessage(body), conflict: true }
+  }
+  if (response.status === 404) {
+    return { ok: false, fieldErrors: {}, message: detailMessage(body), notFound: true }
   }
   if (response.status === 422) {
     const fieldErrors = fieldErrorsFrom422(body)
@@ -143,42 +88,50 @@ export async function listRoutes(token: string | null): Promise<RoutesResult> {
 /** A route as stored, for the route view. Implements FR-60 and FR-15 ("Route not found"). */
 export async function openRoute(id: string, token: string | null): Promise<RouteResult> {
   const response = await request('GET', `${ROUTES_URL}/${id}`, { token })
-  if (!response || !response.ok) return failure(response)
+  return response?.ok ? storedRouteOf(response) : failure(response)
+}
+
+/** The route in a successful answer. */
+async function storedRouteOf(response: Response): Promise<RouteResult> {
   const route = (await readJson(response)) as StoredRoute | null
-  return route && typeof route.id === 'string'
+  return route && typeof route.id === 'string' && Array.isArray(route.route?.days)
     ? { ok: true, route }
     : { ok: false, fieldErrors: {}, message: SOMETHING_WENT_WRONG }
 }
 
 /** Sets the title of a route, based on the version shown (FR-63). */
-async function setTitle(
+function setTitle(
   route: { id: string; version: number },
   title: string,
   token: string | null,
-): Promise<SubmitResult> {
-  const response = await request('PATCH', `${ROUTES_URL}/${route.id}`, {
+): Promise<Response | null> {
+  return request('PATCH', `${ROUTES_URL}/${route.id}`, {
     body: { version: route.version, title },
     token,
   })
-  return response?.ok ? { ok: true } : failure(response)
 }
 
 /** Gives a saved route a new title. Implements FR-61 and FR-63. */
-export function renameRoute(
+export async function renameRoute(
   route: RouteSummary,
   title: string,
   token: string | null,
 ): Promise<SubmitResult> {
-  return setTitle(route, title, token)
+  const response = await setTitle(route, title, token)
+  return response?.ok ? { ok: true } : failure(response)
 }
 
-/** Saves a draft under a title, so it is kept until the traveler deletes it. Implements FR-59. */
-export function saveDraft(
+/**
+ * Saves a draft under a title, so it is kept until the traveler deletes it; the answer is the
+ * saved route. Implements FR-59 and FR-63.
+ */
+export async function saveDraft(
   route: { id: string; version: number },
   title: string,
   token: string | null,
-): Promise<SubmitResult> {
-  return setTitle(route, title, token)
+): Promise<RouteResult> {
+  const response = await setTitle(route, title, token)
+  return response?.ok ? storedRouteOf(response) : failure(response)
 }
 
 /** Deletes a saved route, based on the version shown. Implements FR-62 and FR-63. */

@@ -62,4 +62,6 @@ export type SubmitResult =
       loginNeeded?: boolean
       /** The route was changed elsewhere (HTTP 409): reload before changing it (FR-63). */
       conflict?: boolean
+      /** The route no longer exists, e.g. it was deleted in another tab (HTTP 404): reload. */
+      notFound?: boolean
     }

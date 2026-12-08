@@ -8,16 +8,15 @@ import { describe, expect, it, vi } from 'vitest'
 
 import type { RouteResult, StoredRoute } from '@/api/savedRoutes'
 import { RouteView } from '@/routes/RouteView'
-import type { SubmitResult } from '@/trip/types'
 
-import { STORED } from './storedRoute'
+import { STORED, STRAINED } from './storedRoute'
 
 type Load = () => Promise<RouteResult>
-type Save = (route: StoredRoute, title: string) => Promise<SubmitResult>
+type Save = (route: StoredRoute, title: string) => Promise<RouteResult>
 
 function setup({
   load = vi.fn<Load>().mockResolvedValue({ ok: true, route: STORED }),
-  save = vi.fn<Save>().mockResolvedValue({ ok: true }),
+  save = vi.fn<Save>().mockResolvedValue({ ok: true, route: STORED }),
 }: { load?: ReturnType<typeof vi.fn<Load>>; save?: ReturnType<typeof vi.fn<Save>> } = {}) {
   const onBack = vi.fn()
   render(<RouteView load={load} save={save} onBack={onBack} />)
@@ -35,7 +34,9 @@ describe('RouteView', () => {
     const totals = within(screen.getByRole('region', { name: 'Trip totals' }))
     expect(totals.getByText('At least ₺13,950')).toBeInTheDocument()
     expect(totals.getByText('46 min')).toBeInTheDocument()
-    expect(totals.getByText('₺1,050')).toBeInTheDocument()
+    // One fee is unknown, so the remaining budget is an upper bound (FR-35).
+    expect(totals.getByText('Budget left')).toBeInTheDocument()
+    expect(totals.getByText('At most ₺1,050')).toBeInTheDocument()
     expect(
       screen.getByText('Some entry fees are unknown, so the total is only a lower bound'),
     ).toBeInTheDocument()
@@ -103,16 +104,14 @@ describe('RouteView', () => {
     expect(screen.queryByRole('listitem', { name: 'Topkapı Palace' })).not.toBeInTheDocument()
   })
 
-  it('saves a draft under a title and shows it again (FR-59)', async () => {
+  it('saves a draft under a title and shows the saved route from the answer (FR-59)', async () => {
     const draft: StoredRoute = { ...STORED, status: 'draft', title: null, version: 1 }
-    const load = vi
-      .fn<Load>()
-      .mockResolvedValueOnce({ ok: true, route: draft })
-      .mockResolvedValueOnce({
-        ok: true,
-        route: { ...draft, status: 'saved', title: 'Winter trip', version: 2 },
-      })
-    const { save, user } = setup({ load })
+    const saved: StoredRoute = { ...draft, status: 'saved', title: 'Winter trip', version: 2 }
+    const load = vi.fn<Load>().mockResolvedValue({ ok: true, route: draft })
+    const { save, user } = setup({
+      load,
+      save: vi.fn<Save>().mockResolvedValue({ ok: true, route: saved }),
+    })
 
     expect(await screen.findByRole('heading', { name: 'Draft' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Save' }))
@@ -122,6 +121,76 @@ describe('RouteView', () => {
     expect(save).toHaveBeenCalledExactlyOnceWith(draft, 'Winter trip')
     expect(await screen.findByRole('heading', { name: 'Winter trip' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+    expect(load).toHaveBeenCalledOnce()
+  })
+
+  it('names an invalid title at the field', async () => {
+    const draft: StoredRoute = { ...STORED, status: 'draft', title: null, version: 1 }
+    const { user } = setup({
+      load: vi.fn<Load>().mockResolvedValue({ ok: true, route: draft }),
+      save: vi.fn<Save>().mockResolvedValue({
+        ok: false,
+        fieldErrors: { title: 'String should have at most 200 characters' },
+      }),
+    })
+    await user.click(await screen.findByRole('button', { name: 'Save' }))
+    await user.type(screen.getByRole('textbox', { name: 'Title' }), 'x')
+    await user.click(screen.getByRole('button', { name: 'Save route' }))
+
+    expect(await screen.findByText('String should have at most 200 characters')).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('offers Reload when the draft was changed or deleted elsewhere, not a title error (FR-63)', async () => {
+    const draft: StoredRoute = { ...STORED, status: 'draft', title: null, version: 1 }
+    const savedElsewhere: StoredRoute = {
+      ...draft,
+      status: 'saved',
+      title: 'From the other tab',
+      version: 2,
+    }
+    const changed = 'This route was changed elsewhere. Reload to see the latest version.'
+    const load = vi
+      .fn<Load>()
+      .mockResolvedValueOnce({ ok: true, route: draft })
+      .mockResolvedValueOnce({ ok: true, route: savedElsewhere })
+    const { user } = setup({
+      load,
+      save: vi
+        .fn<Save>()
+        .mockResolvedValue({ ok: false, fieldErrors: {}, message: changed, conflict: true }),
+    })
+    await user.click(await screen.findByRole('button', { name: 'Save' }))
+    await user.type(screen.getByRole('textbox', { name: 'Title' }), 'Winter trip')
+    await user.click(screen.getByRole('button', { name: 'Save route' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(changed)
+    expect(screen.getByRole('textbox', { name: 'Title' })).not.toHaveAttribute(
+      'aria-invalid',
+      'true',
+    )
+    await user.click(screen.getByRole('button', { name: 'Reload' }))
+
+    expect(await screen.findByRole('heading', { name: 'From the other tab' })).toBeInTheDocument()
+  })
+
+  it('offers Reload for a draft that no longer exists', async () => {
+    const draft: StoredRoute = { ...STORED, status: 'draft', title: null, version: 1 }
+    const { user } = setup({
+      load: vi.fn<Load>().mockResolvedValue({ ok: true, route: draft }),
+      save: vi.fn<Save>().mockResolvedValue({
+        ok: false,
+        fieldErrors: {},
+        message: 'Route not found',
+        notFound: true,
+      }),
+    })
+    await user.click(await screen.findByRole('button', { name: 'Save' }))
+    await user.type(screen.getByRole('textbox', { name: 'Title' }), 'Winter trip')
+    await user.click(screen.getByRole('button', { name: 'Save route' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Route not found')
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument()
   })
 
   it('says "Route not found" and leads back to My routes (UC-04 E1)', async () => {
@@ -144,5 +213,101 @@ describe('RouteView', () => {
     await user.click(screen.getByRole('tab', { name: 'Day 2 · Sun 27 Dec' }))
 
     expect(screen.getByRole('region', { name: 'Map of day 2' })).toBeInTheDocument()
+  })
+
+  it('tries again after a failed load', async () => {
+    const { user } = setup({
+      load: vi
+        .fn<Load>()
+        .mockResolvedValueOnce({
+          ok: false,
+          fieldErrors: {},
+          message: 'Rotala could not be reached.',
+        })
+        .mockResolvedValueOnce({ ok: true, route: STORED }),
+    })
+
+    await user.click(await screen.findByRole('button', { name: 'Try again' }))
+
+    expect(await screen.findByRole('heading', { name: 'Cultural Istanbul' })).toBeInTheDocument()
+  })
+
+  it('moves between the day tabs with the arrow keys, and each day has a heading (NFR-20)', async () => {
+    const { user } = setup()
+    const first = await screen.findByRole('tab', { name: 'Day 1 · Sat 26 Dec' })
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Day 1 · Sat 26 Dec' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Day 2 · Sun 27 Dec' })).toHaveAttribute(
+      'tabindex',
+      '-1',
+    )
+
+    await user.click(first)
+    await user.keyboard('{ArrowRight}')
+
+    const second = screen.getByRole('tab', { name: 'Day 2 · Sun 27 Dec' })
+    expect(second).toHaveFocus()
+    expect(second).toHaveAttribute('aria-selected', 'true')
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Day 2 · Sun 27 Dec' }),
+    ).toBeInTheDocument()
+    await user.keyboard('{ArrowRight}')
+    expect(first).toHaveFocus()
+    await user.keyboard('{End}')
+    expect(second).toHaveFocus()
+    await user.keyboard('{Home}')
+    expect(first).toHaveAttribute('aria-selected', 'true')
+  })
+
+  describe('a route over its budget, with an unknown fee and long days', () => {
+    it('shows the total and the overspend as lower bounds (FR-35, validation.feature)', async () => {
+      setup({ load: vi.fn<Load>().mockResolvedValue({ ok: true, route: STRAINED }) })
+
+      const totals = within(await screen.findByRole('region', { name: 'Trip totals' }))
+      expect(totals.getByText('At least ₺8,800')).toBeInTheDocument()
+      expect(totals.getByText('Over budget')).toBeInTheDocument()
+      expect(totals.getByText('At least ₺200')).toBeInTheDocument()
+      expect(totals.getByText('1 h 50 min')).toBeInTheDocument()
+      expect(screen.getByText('The planned costs are above your budget')).toBeInTheDocument()
+    })
+
+    it('never shows the route as within budget while a fee is unknown (FR-35)', async () => {
+      const underBudget = { ...STRAINED, trip: { ...STRAINED.trip, budget_try: '9000.00' } }
+      setup({ load: vi.fn<Load>().mockResolvedValue({ ok: true, route: underBudget }) })
+
+      const totals = within(await screen.findByRole('region', { name: 'Trip totals' }))
+      expect(totals.getByText('Budget left')).toBeInTheDocument()
+      expect(totals.getByText('At most ₺200')).toBeInTheDocument()
+    })
+
+    it("adds the day's costs exactly (NFR-28)", async () => {
+      setup({ load: vi.fn<Load>().mockResolvedValue({ ok: true, route: STRAINED }) })
+
+      const day = within(await screen.findByRole('region', { name: 'Day 1 totals' }))
+      expect(day.getByText('At least ₺6,594')).toBeInTheDocument()
+      expect(day.getByText('1 h 30 min')).toBeInTheDocument()
+    })
+
+    it('starts the first leg at the accommodation even after a lunch there (FR-54)', async () => {
+      setup({ load: vi.fn<Load>().mockResolvedValue({ ok: true, route: STRAINED }) })
+
+      expect((await screen.findByRole('listitem', { name: 'Museum C' })).textContent).toContain(
+        'From your accommodation · drive 1 h 15 min',
+      )
+      expect(stop('Small Gallery').getByText('Walk 10 min')).toBeInTheDocument()
+    })
+
+    it('says a visit is closed at its planned time, on any day, and marks a stop after midnight', async () => {
+      const { user } = setup({
+        load: vi.fn<Load>().mockResolvedValue({ ok: true, route: STRAINED }),
+      })
+      await user.click(await screen.findByRole('tab', { name: 'Day 2 · Sun 27 Dec' }))
+
+      expect(
+        stop('Pera Museum').getByText('Pera Museum is closed at the planned time'),
+      ).toBeInTheDocument()
+      expect(stop('Dinner').getByText('23:30–00:30 (+1)')).toBeInTheDocument()
+    })
   })
 })

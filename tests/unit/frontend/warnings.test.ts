@@ -7,7 +7,7 @@ import { resolve } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-import { warningText } from '@/routes/warnings'
+import { WARNING_TEXTS, warningText } from '@/routes/warnings'
 
 const backendCodes = () => {
   // Vitest runs in frontend/ (npm test), next to backend/.
@@ -16,10 +16,11 @@ const backendCodes = () => {
 }
 
 describe('warningText', () => {
-  it('has a text for every code of the validation layer, never the code itself (FR-58)', () => {
+  it('has its own text for every code of the validation layer, never the code itself (FR-58)', () => {
     const codes = backendCodes()
     expect(codes.length).toBeGreaterThanOrEqual(16)
     for (const code of codes) {
+      expect(WARNING_TEXTS, `no text for ${code}`).toHaveProperty(code)
       const text = warningText({ code })
       expect(text, code).not.toMatch(/[A-Z]{2,}_[A-Z]/)
       expect(text.length, code).toBeGreaterThan(10)
@@ -40,13 +41,11 @@ describe('warningText', () => {
     expect(warningText({ code: 'PLACE_INACTIVE' })).toBe('This place is currently not available')
   })
 
-  it('names the place and the date of a closed visit', () => {
-    expect(
-      warningText(
-        { code: 'PLACE_CLOSED' },
-        { placeName: 'Topkapı Palace', date: new Date(2026, 11, 29) },
-      ),
-    ).toBe('Topkapı Palace is closed on Tuesday, 29 December')
+  it('names the place of a visit that is closed at its planned time (FR-34, FR-58)', () => {
+    expect(warningText({ code: 'PLACE_CLOSED' }, { placeName: 'Museum C' })).toBe(
+      'Museum C is closed at the planned time',
+    )
+    expect(warningText({ code: 'PLACE_CLOSED' })).toBe('This place is closed at the planned time')
   })
 
   it('shows a plain text for a code it does not know yet, never the code', () => {
