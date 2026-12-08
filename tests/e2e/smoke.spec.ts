@@ -1,21 +1,15 @@
 /**
  * Smoke test of the main flow, first step (WBS-10.2, #103): log in, submit a valid trip request,
- * and see the form's validation, at a phone and a desktop width with axe checks on each page.
- * Tests FR-11, FR-14, FR-18 to FR-21, NFR-19 and NFR-20; SC-05 (trip_request.feature).
+ * and see the form's validation, at a phone and two desktop widths with axe checks and the
+ * horizontal-scrolling check on each page. Tests FR-11, FR-14, FR-18 to FR-20, NFR-19 and NFR-20;
+ * SC-05 (trip_request.feature).
  */
-import { expect, test } from '@playwright/test'
-
-import { expectNoSeriousA11yViolations, istanbulDate, logIn, newTraveler } from './helpers'
+import { expect, expectNoSeriousA11yViolations, istanbulDate, logIn, test } from './helpers'
 
 test.describe('main flow, first step', () => {
-  let email: string
-
-  test.beforeEach(async ({ request }) => {
-    email = await newTraveler(request)
-  })
-
   test('the login page and the trip form pass axe; a valid request reaches the API', async ({
     page,
+    traveler,
   }) => {
     await page.goto('/')
     await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
@@ -23,7 +17,7 @@ test.describe('main flow, first step', () => {
     await page.getByRole('tab', { name: 'Register' }).click()
     await expectNoSeriousA11yViolations(page, 'register page with the privacy notice')
 
-    await logIn(page, email)
+    await logIn(page, traveler.email)
     await expectNoSeriousA11yViolations(page, 'trip form')
 
     await page.getByLabel('Start date').fill(istanbulDate(7))
@@ -50,8 +44,9 @@ test.describe('main flow, first step', () => {
 
   test('invalid fields are named and the entered values stay (FR-19, FR-20, SC-05)', async ({
     page,
+    traveler,
   }) => {
-    await logIn(page, email)
+    await logIn(page, traveler.email)
 
     await page.getByLabel('Start date').fill(istanbulDate(-1))
     await page.getByLabel('Number of days').fill('2')
@@ -69,8 +64,9 @@ test.describe('main flow, first step', () => {
 
   test('a budget with a thousands separator is refused before sending (FR-18)', async ({
     page,
+    traveler,
   }) => {
-    await logIn(page, email)
+    await logIn(page, traveler.email)
     let sent = false
     page.on('request', (r) => {
       if (r.url().endsWith('/api/v1/routes') && r.method() === 'POST') sent = true

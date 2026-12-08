@@ -16,7 +16,7 @@ export default defineConfig({
     baseURL: 'http://localhost:5173',
     trace: 'retain-on-failure',
   },
-  // NFR-19: a phone and a desktop width.
+  // NFR-19's widths: 360 × 800, 1366 × 768 and 1920 × 1080.
   projects: [
     {
       name: 'phone-360',
@@ -24,7 +24,11 @@ export default defineConfig({
     },
     {
       name: 'desktop-1366',
-      use: { ...devices['Desktop Chrome'], viewport: { width: 1366, height: 800 } },
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1366, height: 768 } },
+    },
+    {
+      name: 'desktop-1920',
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1920, height: 1080 } },
     },
   ],
   webServer: {
