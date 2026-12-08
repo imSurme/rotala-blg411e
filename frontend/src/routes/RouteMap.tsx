@@ -23,8 +23,10 @@ interface RouteMapProps {
 /**
  * The map of one day (WBS-8.2): numbered markers for the visits in visit order joined by a line,
  * a separate marker for the accommodation, no marker for meal breaks, and the OpenStreetMap
- * credit linked to its copyright page. When the tiles cannot be loaded, the map says so and the
- * list stays usable. Implements FR-56, FR-57, NFR-29 and UC-04 A2.
+ * credit linked to its copyright page. The markers only name their stop on hover, so they are
+ * kept out of the tab order. When no tile can be loaded, or the map cannot be set up at all, the
+ * map says so and the list and the credit stay usable; a single lost tile hides nothing.
+ * Implements FR-56, FR-57, NFR-20, NFR-29 and UC-04 A2.
  */
 export function RouteMap({ points, label, tileUrl = TILE_URL }: RouteMapProps) {
   const container = useRef<HTMLDivElement>(null)
@@ -32,30 +34,45 @@ export function RouteMap({ points, label, tileUrl = TILE_URL }: RouteMapProps) {
 
   useEffect(() => {
     if (!container.current) return
-    const map = L.map(container.current, { attributionControl: false, scrollWheelZoom: false })
-    L.tileLayer(tileUrl, { maxZoom: 19 })
-      .on('tileerror', () => setUnavailable(true))
-      .addTo(map)
+    let map: L.Map | undefined
+    try {
+      map = L.map(container.current, { attributionControl: false, scrollWheelZoom: false })
+      let tileLoaded = false
+      L.tileLayer(tileUrl, { maxZoom: 19 })
+        .on('tileload', () => {
+          tileLoaded = true
+          setUnavailable(false)
+        })
+        .on('tileerror', () => {
+          if (!tileLoaded) setUnavailable(true)
+        })
+        .addTo(map)
 
-    const { accommodation, visits, line } = points
-    if (accommodation) {
-      L.marker([accommodation.lat, accommodation.lon], {
-        title: accommodation.name ?? 'Your accommodation',
-        icon: pin('map-pin map-pin-home', 'H'),
-      }).addTo(map)
-    }
-    for (const visit of visits) {
-      L.marker([visit.lat, visit.lon], {
-        title: `${visit.number}. ${visit.name}`,
-        icon: pin('map-pin', String(visit.number)),
-      }).addTo(map)
-    }
-    if (line.length > 1) L.polyline(line, { color: '#2349b8', weight: 3 }).addTo(map)
+      const { accommodation, visits, line } = points
+      if (accommodation) {
+        L.marker([accommodation.lat, accommodation.lon], {
+          title: accommodation.name ?? 'Your accommodation',
+          icon: pin('map-pin map-pin-home', 'H'),
+          keyboard: false,
+        }).addTo(map)
+      }
+      for (const visit of visits) {
+        L.marker([visit.lat, visit.lon], {
+          title: `${visit.number}. ${visit.name}`,
+          icon: pin('map-pin', String(visit.number)),
+          keyboard: false,
+        }).addTo(map)
+      }
+      if (line.length > 1) L.polyline(line, { color: '#2349b8', weight: 3 }).addTo(map)
 
-    if (line.length > 0) map.fitBounds(L.latLngBounds(line), { padding: [28, 28], maxZoom: 16 })
-    else map.setView(ISTANBUL, 13)
+      if (line.length > 0) map.fitBounds(L.latLngBounds(line), { padding: [28, 28], maxZoom: 16 })
+      else map.setView(ISTANBUL, 13)
+    } catch {
+      // E.g. a tile address with an unknown placeholder: the failure stays inside the map.
+      setUnavailable(true)
+    }
     return () => {
-      map.remove()
+      map?.remove()
     }
   }, [points, tileUrl])
 

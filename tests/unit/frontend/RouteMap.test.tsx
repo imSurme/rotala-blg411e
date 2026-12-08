@@ -6,7 +6,7 @@ import { act, render, screen } from '@testing-library/react'
 import L from 'leaflet'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { dayPoints } from '@/routes/mapPoints'
+import { OSM_TILES, dayPoints, tileUrlFrom } from '@/routes/mapPoints'
 import { RouteMap } from '@/routes/RouteMap'
 
 import { STORED } from './storedRoute'
@@ -49,37 +49,80 @@ describe('RouteMap', () => {
     expect(screen.getByRole('region', { name: 'Map of day 1' })).toBeInTheDocument()
   })
 
-  it('draws a numbered marker per visit, one for the accommodation, and the line (FR-56)', () => {
+  it('draws a numbered marker per visit, one for the accommodation, and the line in visit order (FR-56)', () => {
     const markers = vi.spyOn(L, 'marker')
     const lines = vi.spyOn(L, 'polyline')
+    const points = dayPoints(STORED, 1)
+
+    render(<RouteMap points={points} label="Map of day 1" />)
+
+    const drawn = markers.mock.calls.map(([position, options]) => ({
+      position,
+      title: options?.title,
+      pin: (options?.icon?.options as L.DivIconOptions).html,
+    }))
+    expect(drawn).toEqual([
+      {
+        position: [41.006, 28.976],
+        title: 'Hotel in Sultanahmet',
+        pin: '<span class="map-pin map-pin-home">H</span>',
+      },
+      ...points.visits.map((visit) => ({
+        position: [visit.lat, visit.lon],
+        title: `${visit.number}. ${visit.name}`,
+        pin: `<span class="map-pin">${visit.number}</span>`,
+      })),
+    ])
+    expect(lines).toHaveBeenCalledOnce()
+    expect(lines.mock.calls[0][0]).toEqual([
+      [41.006, 28.976],
+      ...points.visits.map((visit) => [visit.lat, visit.lon]),
+    ])
+    // Distinct places, so a reversed or shortened line would differ.
+    expect(new Set(points.visits.map((visit) => visit.lat)).size).toBe(points.visits.length)
+  })
+
+  it('keeps the markers out of the tab order, since activating one does nothing (NFR-20)', () => {
+    const markers = vi.spyOn(L, 'marker')
 
     render(<RouteMap points={dayPoints(STORED, 1)} label="Map of day 1" />)
 
-    const titles = markers.mock.calls.map(([, options]) => options?.title)
-    expect(titles).toEqual([
-      'Hotel in Sultanahmet',
-      '1. Sultan Ahmed Mosque',
-      '2. Topkapı Palace',
-      '3. İstanbul Arkeoloji Müzeleri',
+    expect(markers.mock.calls.map(([, options]) => options?.keyboard)).toEqual([
+      false,
+      false,
+      false,
+      false,
     ])
-    expect(lines).toHaveBeenCalledOnce()
   })
 
-  it('loads tiles from the configured address (NFR-29)', () => {
+  it('loads tiles from the configured address, OpenStreetMap by default (NFR-29)', () => {
     const tiles = vi.spyOn(L, 'tileLayer')
 
+    render(<RouteMap points={dayPoints(STORED, 1)} label="Map of day 1" />)
     render(
       <RouteMap
         points={dayPoints(STORED, 1)}
-        label="Map of day 1"
+        label="Map of day 2"
         tileUrl="https://tiles.example/{z}/{x}/{y}.png"
       />,
     )
 
-    expect(tiles.mock.calls[0][0]).toBe('https://tiles.example/{z}/{x}/{y}.png')
+    expect(tiles.mock.calls.map(([url]) => url)).toEqual([
+      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      'https://tiles.example/{z}/{x}/{y}.png',
+    ])
   })
 
-  it('says when the map cannot be loaded, and the list stays usable (UC-04 A2)', () => {
+  it('takes the tile address from the setting, ignoring an empty or blank value', () => {
+    expect(OSM_TILES).toBe('https://tile.openstreetmap.org/{z}/{x}/{y}.png')
+    expect(tileUrlFrom(undefined)).toBe(OSM_TILES)
+    expect(tileUrlFrom('   ')).toBe(OSM_TILES)
+    expect(tileUrlFrom(' https://tiles.example/{z}/{x}/{y}.png ')).toBe(
+      'https://tiles.example/{z}/{x}/{y}.png',
+    )
+  })
+
+  it('says when no tile can be loaded, and keeps the OpenStreetMap credit (UC-04 A2, FR-57)', () => {
     const tiles = vi.spyOn(L, 'tileLayer')
     render(<RouteMap points={dayPoints(STORED, 1)} label="Map of day 1" />)
 
@@ -88,5 +131,34 @@ describe('RouteMap', () => {
     })
 
     expect(screen.getByRole('status')).toHaveTextContent('The map is not available right now.')
+    expect(screen.getByRole('link', { name: 'OpenStreetMap' })).toBeInTheDocument()
+  })
+
+  it('keeps a partly loaded map: one lost tile hides nothing, and a loaded tile clears the notice', () => {
+    const tiles = vi.spyOn(L, 'tileLayer')
+    render(<RouteMap points={dayPoints(STORED, 1)} label="Map of day 1" />)
+    const layer = tiles.mock.results[0].value
+
+    act(() => {
+      layer.fire('tileerror')
+    })
+    expect(screen.getByRole('status')).toBeInTheDocument()
+    act(() => {
+      layer.fire('tileload')
+      layer.fire('tileerror')
+    })
+
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('keeps a map that cannot be set up inside the map, e.g. with a wrong tile address (UC-04 A2)', () => {
+    vi.spyOn(L, 'tileLayer').mockImplementation(() => {
+      throw new Error('No value provided for variable {zoom}')
+    })
+
+    render(<RouteMap points={dayPoints(STORED, 1)} label="Map of day 1" />)
+
+    expect(screen.getByRole('status')).toHaveTextContent('The map is not available right now.')
+    expect(screen.getByRole('link', { name: 'OpenStreetMap' })).toBeInTheDocument()
   })
 })

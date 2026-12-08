@@ -1,14 +1,19 @@
 /** A stored route as `GET /api/v1/routes/{id}` answers it (#71), for the route view's tests. */
 import type { StoredRoute } from '@/api/savedRoutes'
 
-const place = (name: string, name_en: string | null, category_code: string, is_active = true) => ({
-  name,
-  name_en,
-  category_code,
-  lat: 41.0,
-  lon: 28.97,
-  is_active,
-})
+/** Each place gets its own position, so the map's markers and line can be told apart. */
+let nextPosition = 0
+const place = (name: string, name_en: string | null, category_code: string, is_active = true) => {
+  nextPosition += 1
+  return {
+    name,
+    name_en,
+    category_code,
+    lat: 41.0 + nextPosition / 1000,
+    lon: 28.97 + nextPosition / 1000,
+    is_active,
+  }
+}
 
 export const STORED: StoredRoute = {
   id: '6a8f3b2e-0000-4000-8000-000000000001',

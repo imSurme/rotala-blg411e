@@ -17,7 +17,7 @@ export function dayPoints(route: StoredRoute, dayNumber: number): MapPoints {
   const day = route.route.days.find((d) => d.day_number === dayNumber)
   const visits: MapPoints['visits'] = []
   for (const stop of day?.stops ?? []) {
-    const place = stop.place_id === null ? undefined : route.places[String(stop.place_id)]
+    const place = stop.place_id == null ? undefined : route.places[String(stop.place_id)]
     if (stop.kind !== 'visit' || !place) continue
     visits.push({
       number: visits.length + 1,
@@ -32,9 +32,16 @@ export function dayPoints(route: StoredRoute, dayNumber: number): MapPoints {
   return { visits, accommodation, line }
 }
 
+/** OpenStreetMap's tiles, used under its tile usage policy. */
+export const OSM_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
+
 /**
- * The tile address (NFR-29): OpenStreetMap's by default, another provider through `VITE_TILE_URL`.
- * Tiles are only loaded for what the map shows; nothing is prefetched.
+ * The tile address (NFR-29) from a setting: OpenStreetMap's when the setting is missing or blank,
+ * another provider's otherwise. Tiles are only loaded for what the map shows; nothing is
+ * prefetched.
  */
-export const TILE_URL =
-  import.meta.env.VITE_TILE_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
+export function tileUrlFrom(setting: string | undefined): string {
+  return setting?.trim() || OSM_TILES
+}
+
+export const TILE_URL = tileUrlFrom(import.meta.env.VITE_TILE_URL)
