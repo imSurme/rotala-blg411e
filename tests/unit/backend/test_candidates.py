@@ -20,8 +20,10 @@ Covers:
 
 from __future__ import annotations
 
+import ast
 import uuid
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -29,7 +31,9 @@ import pytest
 from pydantic import ValidationError
 
 import app.schemas.candidate as candidate_schema_module
+import app.schemas.trip as trip_schema_module
 from app.candidates import (
+    CANDIDATE_QUERY_SQL,
     compute_candidate_score,
     effective_category_weight,
     is_princes_island,
@@ -51,6 +55,63 @@ from app.schemas.candidate import (
 def test_candidate_schema_module_stays_logic_free() -> None:
     assert not hasattr(candidate_schema_module, "get_settings")
     assert CandidateQueryParams(interests=["museum"]).eur_try_rate is None
+
+
+def test_candidate_schema_reuses_shared_trip_types() -> None:
+    # Q-56: CategoryCode and VisitorType must be imported from app.schemas.trip, not redefined
+    # (typing caches equal Literals, so verify AST imports and assignments too).
+    assert candidate_schema_module.CategoryCode is trip_schema_module.CategoryCode
+    assert candidate_schema_module.VisitorType is trip_schema_module.VisitorType
+    assert CandidateQueryParams.model_fields["visitor_type"].annotation is (
+        trip_schema_module.VisitorType
+    )
+
+    names = {"CategoryCode", "VisitorType"}
+    assert candidate_schema_module.__file__ is not None
+    tree = ast.parse(Path(candidate_schema_module.__file__).read_text(encoding="utf-8"))
+    imported = {
+        alias.asname or alias.name
+        for node in tree.body
+        if isinstance(node, ast.ImportFrom) and node.module == "app.schemas.trip"
+        for alias in node.names
+    }
+    defined = {
+        target.id
+        for node in tree.body
+        if isinstance(node, ast.Assign | ast.AnnAssign | ast.TypeAlias)
+        for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
+        if isinstance(target, ast.Name)
+    }
+    assert names <= imported
+    assert not (names & defined)
+
+
+def test_candidate_query_sql_suppresses_category_default_for_unknown_fee_status() -> None:
+    # Q-59 (FR-04, FR-35, BR-01): fee_status = 'unknown' must stay NULL, not c.default_fee_try.
+    normalized_sql = " ".join(CANDIDATE_QUERY_SQL.split())
+    assert "CASE WHEN p.fee_status <> 'unknown' THEN c.default_fee_try END" in normalized_sql
+
+    records = [
+        _make_record(
+            1,
+            name="Paid Arboretum",
+            category_code="park",
+            fee_status="unknown",
+            estimated_fee_try=None,
+        ),
+        _make_record(
+            2,
+            name="Gülhane Parkı",
+            category_code="park",
+            fee_status="default",
+            estimated_fee_try=Decimal("0.00"),
+        ),
+    ]
+    result = rank_and_select_candidates(records, CandidateQueryParams(interests=["park"]))
+    by_name = {c.name: c for c in result}
+    assert by_name["Paid Arboretum"].estimated_fee_try is None
+    assert by_name["Paid Arboretum"].fee_status == "unknown"
+    assert by_name["Gülhane Parkı"].estimated_fee_try == Decimal("0.00")
 
 
 def test_route_constraints_validates_categories_weights_walking_and_overlap() -> None:
@@ -239,6 +300,7 @@ def _make_record(
     address: str | None = None,
     wikidata_id: str | None = "Q100",
     hours_status: str = "default",
+    fee_status: str = "default",
     open_weekdays: list[int] | None = None,
     estimated_fee_try: Decimal | None = Decimal("0.00"),
     is_active: bool = True,
@@ -257,7 +319,7 @@ def _make_record(
         "lon": lon,
         "visit_minutes": 60,
         "estimated_fee_try": estimated_fee_try,
-        "fee_status": "default",
+        "fee_status": fee_status,
         "hours_status": hours_status,
         "opening_hours_raw": "Mo-Su 09:00-17:00",
         "popularity_score": popularity_score,

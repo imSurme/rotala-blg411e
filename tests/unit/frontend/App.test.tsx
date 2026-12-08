@@ -246,6 +246,104 @@ describe('App', () => {
     expect(screen.queryByRole('tab', { name: 'Log in' })).not.toBeInTheDocument()
   })
 
+  describe('the page after a login (UC-01, UC-02)', () => {
+    /** Elena's session ends while the account page is open, and the login page shows. */
+    async function elenasSessionEndsOnTheAccountPage(user: ReturnType<typeof userEvent.setup>) {
+      saveSession(ELENA, 3600, 'elena@example.com')
+      render(<App />)
+      await user.click(screen.getByRole('button', { name: 'Account' }))
+      otherTab(null)
+      expect(screen.getByRole('status')).toHaveTextContent('Your session has ended.')
+    }
+
+    it('opens the trip form after a registration, also after an ended session (UC-01)', async () => {
+      const user = userEvent.setup()
+      await elenasSessionEndsOnTheAccountPage(user)
+      await user.click(screen.getByRole('tab', { name: 'Register' }))
+      fetchMock.mockResolvedValueOnce(
+        json(201, { access_token: CANER, token_type: 'bearer', expires_in: 3600 }),
+      )
+
+      await user.type(screen.getByLabelText('E-mail address'), 'caner@example.com')
+      await user.type(screen.getByLabelText('Password'), 'correct horse battery')
+      await user.click(screen.getByRole('button', { name: 'Create account' }))
+
+      expect(await screen.findByLabelText('Start date')).toBeVisible()
+      expect(screen.getByRole('button', { name: 'Plan a trip' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      )
+    })
+
+    it("opens My routes for another account, not the last account's page (UC-02)", async () => {
+      const user = userEvent.setup()
+      await elenasSessionEndsOnTheAccountPage(user)
+      fetchMock.mockResolvedValue(json(200, { saved: [], drafts: [] })) // the list, after the login
+
+      await logInAs(user, CANER, 'caner@example.com')
+
+      expect(await screen.findByRole('heading', { name: 'My routes' })).toBeInTheDocument()
+    })
+
+    it('returns the same account to the page it was on (UC-02 A3)', async () => {
+      const user = userEvent.setup()
+      await elenasSessionEndsOnTheAccountPage(user)
+
+      await logInAs(user, ELENA, 'elena@example.com')
+
+      expect(await screen.findByRole('heading', { name: 'Account' })).toBeInTheDocument()
+    })
+  })
+
+  describe('My routes (UI-07)', () => {
+    const summary = (title: string) => ({
+      id: crypto.randomUUID(),
+      title,
+      start_date: '2026-12-26',
+      day_count: 3,
+      updated_at: '2026-11-24T10:00:00Z',
+      version: 1,
+    })
+
+    it("replaces one traveler's routes with another's after a login in another tab (FR-15, NFR-15)", async () => {
+      saveSession(ELENA, 3600, 'elena@example.com')
+      const user = userEvent.setup()
+      render(<App />)
+      fetchMock
+        .mockResolvedValueOnce(json(200, { saved: [summary("Elena's trip")], drafts: [] }))
+        .mockResolvedValueOnce(json(200, { saved: [summary("Caner's trip")], drafts: [] }))
+      await user.click(screen.getByRole('button', { name: 'My routes' }))
+      expect(await screen.findByRole('listitem', { name: "Elena's trip" })).toBeInTheDocument()
+
+      otherTab(CANER)
+
+      expect(screen.queryByRole('listitem', { name: "Elena's trip" })).not.toBeInTheDocument()
+      expect(await screen.findByRole('listitem', { name: "Caner's trip" })).toBeInTheDocument()
+      expect(new Headers(fetchMock.mock.calls[1][1]?.headers).get('Authorization')).toBe(
+        `Bearer ${CANER}`,
+      )
+    })
+
+    it('asks for a new login when a rename is answered with 401 (FR-14)', async () => {
+      saveSession(ELENA, 3600, 'elena@example.com')
+      const user = userEvent.setup()
+      render(<App />)
+      fetchMock
+        .mockResolvedValueOnce(json(200, { saved: [summary("Elena's trip")], drafts: [] }))
+        .mockResolvedValueOnce(json(401, { detail: 'Not authenticated' }))
+      await user.click(screen.getByRole('button', { name: 'My routes' }))
+      await user.click(await screen.findByRole('button', { name: 'Rename' }))
+
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+
+      expect(await screen.findByRole('status')).toHaveTextContent('Your session has ended.')
+      expect(new Headers(fetchMock.mock.calls[1][1]?.headers).get('Authorization')).toBe(
+        `Bearer ${ELENA}`,
+      )
+      expect(localStorage.length).toBe(0)
+    })
+  })
+
   describe('account page (UI-08)', () => {
     const deleteRequests = () =>
       fetchMock.mock.calls.filter(([url]) => url === '/api/v1/account/delete')

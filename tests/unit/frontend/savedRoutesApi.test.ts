@@ -39,11 +39,12 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('listRoutes', () => {
   it('gets the saved routes and drafts with the token (FR-14, FR-60)', async () => {
-    const fetchMock = stubFetch(json(200, { saved: [CULTURAL], drafts: [] }))
+    const draft = { ...CULTURAL, id: '6a8f3b2e-0000-4000-8000-000000000002', title: null }
+    const fetchMock = stubFetch(json(200, { saved: [CULTURAL], drafts: [draft] }))
 
     expect(await listRoutes('the-token')).toEqual({
       ok: true,
-      routes: { saved: [CULTURAL], drafts: [] },
+      routes: { saved: [CULTURAL], drafts: [draft] },
     })
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toBe('/api/v1/routes')
@@ -138,13 +139,24 @@ describe('deleteRoute', () => {
     })
   })
 
-  it("shows the API's message when the route cannot be deleted", async () => {
+  it("marks a route that no longer exists, with the API's message, so the list can reload", async () => {
     stubFetch(json(404, { detail: 'Route not found' }))
 
     expect(await deleteRoute(CULTURAL, 't')).toEqual({
       ok: false,
       fieldErrors: {},
       message: 'Route not found',
+      notFound: true,
+    })
+  })
+
+  it("shows the API's message for other refusals", async () => {
+    stubFetch(json(422, { detail: [{ msg: 'Only a saved route can be deleted' }] }))
+
+    expect(await deleteRoute(CULTURAL, 't')).toEqual({
+      ok: false,
+      fieldErrors: {},
+      message: 'Only a saved route can be deleted',
     })
   })
 })
@@ -168,6 +180,7 @@ describe('openRoute', () => {
       ok: false,
       fieldErrors: {},
       message: 'Route not found',
+      notFound: true,
     })
   })
 })

@@ -50,8 +50,9 @@ const saveRoute = async (route: StoredRoute, title: string) =>
  * (UI-07) or the account page (UI-08), chosen in the header.
  *
  * The page follows the browser's one session (`useSession`), so a login or log out in another
- * tab shows here at once. A login opens "My routes" and a registration the trip form (UC-02,
- * UC-01); a new login after an ended session returns to the page that was open (UC-02 A3). The
+ * tab shows here at once. A registration opens the trip form (UC-01) and a login "My routes"
+ * (UC-02), except that the same account logging in again after its session ended returns to the
+ * page that was open (UC-02 A3). The
  * trip form belongs to the account that opened it: it comes back only if the same account logs
  * in again; any other account gets a fresh form, so a traveler never sees another one's trip
  * (NFR-15). "My routes" and the account page are remounted for each account. A request is
@@ -73,8 +74,9 @@ export default function App() {
   if (session && accountDeleted) setAccountDeleted(false)
 
   function handleAuthenticated(token: string, expiresIn: number, email: string, mode: AuthMode) {
-    if (!formOwner) setView(mode === 'login' ? 'routes' : 'trip')
-    saveSession(token, expiresIn, email)
+    const session = saveSession(token, expiresIn, email)
+    const returning = mode === 'login' && !!session && session.userId === formOwner
+    if (!returning) setView(mode === 'login' ? 'routes' : 'trip')
   }
 
   function logOut() {

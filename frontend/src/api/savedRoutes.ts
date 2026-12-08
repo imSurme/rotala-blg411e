@@ -1,4 +1,5 @@
 import { fieldErrorsFrom422 } from '@/api/fieldErrors'
+import type { components } from '@/api/schema'
 import {
   CONNECTION_FAILED,
   SOMETHING_WENT_WRONG,
@@ -10,24 +11,11 @@ import type { SubmitResult } from '@/trip/types'
 
 const ROUTES_URL = '/api/v1/routes'
 
-/** One row of "My routes" (`RouteSummary` in the API, #71). */
-export interface RouteSummary {
-  id: string
-  /** Null for a draft. */
-  title: string | null
-  /** `YYYY-MM-DD`. */
-  start_date: string
-  day_count: number
-  /** ISO date-time of the last change. */
-  updated_at: string
-  /** The version a rename or a deletion is based on (FR-63). */
-  version: number
-}
+/** One row of "My routes" (`RouteSummary` in the API's schema, #71); `title` is null for a draft. */
+export type RouteSummary = components['schemas']['RouteSummary']
 
-export interface MyRoutes {
-  saved: RouteSummary[]
-  drafts: RouteSummary[]
-}
+/** The traveler's saved routes and drafts (`MyRoutes` in the API's schema). */
+export type MyRoutes = components['schemas']['MyRoutes']
 
 /** A stop of a day: a visit to a place or a meal break (`RouteStop`, WBS-4.1). */
 export interface RouteStop {
@@ -94,13 +82,19 @@ export type RouteResult = { ok: true; route: StoredRoute } | Extract<SubmitResul
 
 export type RoutesResult = { ok: true; routes: MyRoutes } | Extract<SubmitResult, { ok: false }>
 
-/** A failed answer as the pages show it: 401 asks for a login, 409 for a reload (FR-63). */
+/**
+ * A failed answer as the pages show it: 401 asks for a login; 409 (changed elsewhere, FR-63) and
+ * 404 (deleted elsewhere) ask for a reload, with the API's message.
+ */
 async function failure(response: Response | null): Promise<Extract<SubmitResult, { ok: false }>> {
   if (!response) return { ok: false, fieldErrors: {}, message: CONNECTION_FAILED }
   if (response.status === 401) return { ok: false, fieldErrors: {}, loginNeeded: true }
   const body = await readJson(response)
   if (response.status === 409) {
     return { ok: false, fieldErrors: {}, message: detailMessage(body), conflict: true }
+  }
+  if (response.status === 404) {
+    return { ok: false, fieldErrors: {}, message: detailMessage(body), notFound: true }
   }
   if (response.status === 422) {
     const fieldErrors = fieldErrorsFrom422(body)

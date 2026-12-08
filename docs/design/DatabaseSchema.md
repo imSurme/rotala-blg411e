@@ -2,11 +2,11 @@
 
 | | |
 |---|---|
-| **Status** | v1.4 (19 Nov 2026): adds the mark of a place an administrator deactivated (§3.1, migration `0004`, #23 PR C; Q-34). v1.3 (4 Nov 2026): agreed by the team (§6) and implemented (SQLAlchemy models, migrations `0002` and `0003`, pytest tests). The category default values of v1.2 (§3.1) are confirmed by Deniz (Q-16). |
+| **Status** | v1.6 (28 Nov 2026): each traveler's generations and text edits per Istanbul day on `users` (§3.2, migration `0005`; FR-29, #92). v1.5 (28 Nov 2026): a place with `fee_status = 'unknown'` and no fee rows of its own gets an unknown fee instead of its category's default (§3.1, §3.7 b; Q-59, #40). v1.4 (19 Nov 2026): adds the mark of a place an administrator deactivated (§3.1, migration `0004`, #23 PR C; Q-34). v1.3 (4 Nov 2026): agreed by the team (§6) and implemented (SQLAlchemy models, migrations `0002` and `0003`, pytest tests). The category default values of v1.2 (§3.1) are confirmed by Deniz (Q-16). |
 | **Owner** | Celil Aslan (WBS-2.1 schema and migrations) |
 | **Reviewers** | Deniz (place data, §3.1), Mustafa (validation needs, travel times), İbrahim (trip request, edits and interests, LLM log), Hikmet (what the screens show) |
 | **Based on** | `docs/Charter.md` (§3 scope, edit types, out of scope), `docs/ProjectPlan.md` (§1.1 data constraints, T-01–T-14, D-01, NFR table, R-07, R-08), Customer Meeting 1 (R3, R4), Week 5 slides (data model, data dictionary) |
-| **Prepared with** | v0.1 drafted with Claude (Celil); v0.2 proposed by Deniz after a review with Gemini (diagram shared as a PDF); v0.3 merges both (Celil, with Claude); v0.4 is a second full review (Celil, with Claude); the v1.2 category defaults were proposed by Claude (Celil); v1.4 written with Claude Code (Celil). Every decision is open to the team |
+| **Prepared with** | v0.1 drafted with Claude (Celil); v0.2 proposed by Deniz after a review with Gemini (diagram shared as a PDF); v0.3 merges both (Celil, with Claude); v0.4 is a second full review (Celil, with Claude); the v1.2 category defaults were proposed by Claude (Celil); v1.4, v1.5 and v1.6 written with Claude Code (Celil). Every decision is open to the team |
 
 > **New in v1.4.** An administrator can deactivate a place through the API (FR-65), and a later
 > data load must not reactivate it (Q-34, Celil's proposal in #23; Deniz agreed on #54). `places` gets
@@ -220,7 +220,7 @@ below); changing a value later is a new data migration, never a schema change.
 | `code` | text | PK, lower-case letters and `_` | Stable code used by the API and the LLM, e.g. `museum` |
 | `name_en`, `name_tr` | text | not null | Labels for the UI |
 | `default_visit_minutes` | smallint | not null, > 0 | Used when a place has no visit time of its own (daily-load check) |
-| `default_fee_try` | numeric(10,2) | null or ≥ 0 | Fee when a place has none; `0` = free (e.g. parks), null = unknown |
+| `default_fee_try` | numeric(10,2) | null or ≥ 0 | Fee when a place has none and its `fee_status` is not `unknown` (Q-59); `0` = free (e.g. parks), null = unknown |
 | `default_opening_hours` | text | null | Default hours in OSM syntax, e.g. `Tu-Su 10:00-17:00` for museums; the loader expands them into `place_opening_hours` rows (R-07 mitigation); null = unknown |
 | `sort_order` | smallint | not null | Order in the interest picker |
 
@@ -253,7 +253,7 @@ the order of the interest picker can change with a data migration.
 own gets rows from `default_opening_hours` (all year, no dates) and `hours_status = 'default'`;
 when the default is null it gets no rows and `hours_status = 'unknown'`. A place without fees gets
 `fee_status = 'default'` (the fee lookup below falls back to `default_fee_try`), or `unknown` when
-that is null. A null `visit_minutes` means the category default. The UI shows "check opening hours"
+that is null or the place is known to charge a fee that the data lacks (#53). A null `visit_minutes` means the category default. The UI shows "check opening hours"
 for `default` and `unknown` hours alike (R-07), so a default never hides the warning.
 
 **`places`**: one row per place in Istanbul.
@@ -324,7 +324,8 @@ for a visit from A to B on date D?" with one of three results (query in §3.7):
 | `source_url`, `checked_at` | text, date | null; link `http(s)://` only | Where and when the fee was taken |
 
 Fee lookup for a route: the row for the route's `visitor_type`, else the `standard` row, else the
-category's `default_fee_try`; null means unknown (warning), not free. A euro amount is converted
+category's `default_fee_try` unless the place's `fee_status` is `unknown` (Q-59, which clarifies
+BR-01); null means unknown (warning), not free. A euro amount is converted
 with one rate from the settings (`EUR_TRY_RATE`, updated by hand before the demo). The result is
 stored in `route_stops.cost_try`, so a saved route keeps the price it was planned with.
 
@@ -353,7 +354,7 @@ do not protect this data; these rules do:
 
 ### 3.2 Users
 
-**`users`**: only what login needs (KVKK: store as little personal data as possible).
+**`users`**: only what login and the daily limit need (KVKK: store as little personal data as possible).
 
 | Column | Type | Rules | Meaning |
 |---|---|---|---|
@@ -363,9 +364,17 @@ do not protect this data; these rules do:
 | `role` | text | `traveler` (default) or `admin` | Role-based authorization (charter, course minimum requirement); never taken from a request (§4.2) |
 | `is_active` | boolean | default true | Disable an account without deleting it |
 | `last_login_at` | timestamptz | null | |
+| `usage_day` | date | null | The Istanbul date of `generations` and `text_edits`; null before the first count (FR-29) |
+| `generations`, `text_edits` | integer | not null, default 0, ≥ 0; above 0 only with a `usage_day` | The route generations and text edits counted on `usage_day` (FR-29) |
 | `created_at`, `updated_at` | timestamptz | not null | |
 
 Deleting a user deletes their routes (cascade), so "delete my account" removes all their data.
+
+Route generation (WBS-4.4, not built yet) will count a request at its first LLM call, in one
+`UPDATE` that resets the counts when `usage_day` is not today in Istanbul, checks the limit and
+adds one, so two parallel requests cannot both take the last one. The counts are on `users`, not
+taken from `routes`: a traveler can delete routes (FR-62), and a text edit creates no new route
+(agreed on #64).
 
 ### 3.3 Routes
 
@@ -484,7 +493,7 @@ were run on 1 Nov. All of them pass:
   entry, euro fees, the same place twice in a route, JSON shapes, the `updated_at` trigger,
   optimistic locking and the `rate_limited` LLM outcome, among others.
 - **23 results of the example queries in §3.7 on sample data.** Open, closed or unknown; fees with
-  fallback and euro conversion; candidate places; draft cleanup.
+  fallback and euro conversion (since v1.5 also an `unknown` fee status); candidate places; draft cleanup.
 
 A rejection counts only if the error names the intended constraint, so a typo cannot pass as
 "rejected". Two checks are negative controls that must fail. The checks now run as pytest
@@ -544,7 +553,7 @@ SELECT COALESCE(
    WHERE f.place_id = p.id AND f.visitor_type IN (:visitor_type, 'standard')
    ORDER BY f.visitor_type = 'standard'                          -- exact visitor type first
    LIMIT 1),
-  c.default_fee_try) AS fee_try
+  CASE WHEN p.fee_status <> 'unknown' THEN c.default_fee_try END) AS fee_try  -- Q-59
 FROM places p JOIN categories c ON c.code = p.category_code
 WHERE p.id = :place_id;
 ```
@@ -611,8 +620,8 @@ shows this. Places in `required_place_ids` are added to the result.
 | Place data is open: anyone can edit OpenStreetMap | Links must be `http(s)://` (no `javascript:` links in the UI), text has length limits, and the UI shows place text as plain text, never as HTML. The LLM may only return place IDs from the candidate list (Pydantic model and foreign key), so text inside a description cannot add places or change prices |
 | Seeing another user's route | Every route query filters by `user_id`; UUIDs are only a second line of defense |
 | Becoming admin | `role` is never read from a request; registering always creates a `traveler`. The first admin is created by a command that reads the e-mail and password from environment variables (nothing in the repository) |
-| Personal data (KVKK) | Stored: e-mail, password hash, last login, and trips (dates, accommodation). Drafts are deleted after 7 days (Q-08); "delete my account" deletes all routes; `llm_calls` holds no personal data. Logs never contain e-mails, passwords, tokens or the accommodation, and the accommodation is never sent to the LLM (NFR Security) |
-| Free-tier limits of the LLM APIs (R-08) | A per-user daily limit on route generations, counted from `routes.created_at` (proposed for the Requirements Spec NFRs) |
+| Personal data (KVKK) | Stored: e-mail, password hash, last login, the day's generation and text-edit counts, and trips (dates, accommodation). Drafts are deleted after 7 days (Q-08); "delete my account" deletes all routes; `llm_calls` holds no personal data. Logs never contain e-mails, passwords, tokens or the accommodation, and the accommodation is never sent to the LLM (NFR Security) |
+| Free-tier limits of the LLM APIs (R-08) | A daily limit per traveler on generations and text edits (FR-29), counted in `users.usage_day`, `generations` and `text_edits` (§3.2) |
 
 ## 5. What this means for each stream
 
@@ -712,3 +721,5 @@ None. Hikmet's view on how draft routes appear in the UI (Q-08) goes into the UI
 | 1.2 | 2 Nov 2026 | Category default values (§3.1) proposed by Claude for Celil, for Deniz to confirm: visit times, fees and hours with the reason for each, and how the loader uses them. Migration `0003` inserts the eight rows; tests for the rows and for two more category rules (visit time, fee) |
 | 1.3 | 4 Nov 2026 | Deniz's confirmation of the category defaults (review of #13, 3 Nov) recorded as Q-16 (Celil, with Claude). No value changed |
 | 1.4 | 19 Nov 2026 | The mark of a place an administrator deactivated (FR-65, Q-34; #23 PR C, written with Claude Code by Celil): `places.deactivated_by_admin_at` and `ck_places_admin_deactivated_inactive` (migration `0004`); loader rule 2 keeps a marked place inactive and counts it. 25 Nov, from the review of #60: a marked place makes no room under `uq_places_wikidata_active`, and a reactivation is not marked, so it lasts until the next load when the data lists the place as inactive (§3.1 rule 2) |
+| 1.5 | 28 Nov 2026 | The fee lookup honours `places.fee_status = 'unknown'` (Q-59, answered by İbrahim as PO on #53; #40): without its own fee rows, such a place gets an unknown fee (null, warning) instead of its category's default, so the documented lookup and the route costs no longer count a paid park or viewpoint without a known fee as free (candidate selection's estimate in `CANDIDATE_QUERY_SQL` did so too until #107, 2 Dec). §3.1's lookup rule, loader note and data dictionary, §3.7 (b) and its test (one more case) changed; `route_engine/costs.py` already did this since #79 (Celil, with Claude Code) |
+| 1.6 | 28 Nov 2026 | Each traveler's route generations and text edits per Istanbul day (FR-29, agreed with İbrahim on #64; #92): `users.usage_day`, `generations` and `text_edits` with their CHECKs (migration `0005`), to be counted by route generation in one `UPDATE` (WBS-4.4). §4.2 no longer counts generations from `routes.created_at`. The migration adds one nullable date, two integers that default to 0 and three CHECKs that existing rows meet (Celil, with Claude Code). Follows v1.5 (#89) |

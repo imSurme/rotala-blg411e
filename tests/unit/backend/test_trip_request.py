@@ -395,7 +395,13 @@ def test_the_name_is_trimmed_and_may_have_200_characters() -> None:
 
 
 @pytest.mark.parametrize(
-    ("name", "error_type"), [("x" * 201, "string_too_long"), ("   ", "string_too_short")]
+    ("name", "error_type"),
+    [
+        ("x" * 201, "string_too_long"),
+        ("   ", "string_too_short"),
+        # PostgreSQL text cannot hold U+0000: storing the trip as a draft would fail (#92).
+        ("Hotel\x00Taksim", "string_contains_nul"),
+    ],
 )
 def test_a_name_must_have_1_to_200_characters(name: str, error_type: str) -> None:
     errors = errors_of(with_(accommodation={**TAKSIM, "name": name}))
