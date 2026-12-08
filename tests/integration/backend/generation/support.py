@@ -137,6 +137,15 @@ class ScriptedLLM:
         return [model for model, _ in self.calls]
 
 
+def offline(settings: Any) -> Any:
+    """`settings` without an OpenRouteService key, so travel times are never asked of ORS.
+
+    `Settings(_env_file=None)` still reads the process environment, so an `ORS_API_KEY` set in the
+    shell would otherwise reach the real service (Celil's review of #129).
+    """
+    return settings.model_copy(update={"ors_api_key": None})
+
+
 def use_llm(app: FastAPI, llm: ScriptedLLM) -> None:
     app.dependency_overrides[get_route_completion] = lambda: llm
 

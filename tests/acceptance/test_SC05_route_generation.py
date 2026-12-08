@@ -13,6 +13,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 from tests.integration.backend.generation.support import (
     ScriptedLLM,
+    offline,
     route_from_prompt,
     share_sessions,
     use_llm,
@@ -35,8 +36,8 @@ TRIP: dict[str, Any] = {
 
 @pytest.fixture
 def api_settings(api_settings: Any) -> Any:
-    """And the daily limit is set to 2 route generations per traveler."""
-    return api_settings.model_copy(update={"route_generations_per_day": 2})
+    """And the daily limit is set to 2 route generations per traveler (no ORS key: offline)."""
+    return offline(api_settings).model_copy(update={"route_generations_per_day": 2})
 
 
 def test_SC05_the_daily_limit_of_route_generations_is_reached(

@@ -7,7 +7,9 @@ The steps of UC-03 for one trip request:
    422 on `interests` (FR-22, Q-76): no LLM call, nothing counted.
 3. Load the candidates' hours, fees, visit and travel times (`load_place_data`, Mustafa) and
    commit the travel-time cache at once, so no lock is held during the LLM calls.
-4. Count the generation in its own committed session, just before the first LLM call (FR-29).
+4. Count the generation in its own committed session, just before the first LLM call (FR-29),
+   for the Istanbul day of that moment. If preparing took the whole time of BR-12, nothing is
+   counted and the answer is a 503: the LLM could not be asked any more.
 5. Ask the LLM (`generate_llm_route`, FR-24, FR-25, BR-12); every call is logged (FR-28).
 6. Build and check the route (`validate_route`, FR-30 to FR-37); violations stay as warnings.
 7. Give each visit the explanation the LLM wrote for its place (Q-78).
@@ -17,10 +19,14 @@ The steps of UC-03 for one trip request:
 B1 has no repair and no FR-26 route yet. Until B2 (PO decision of 5 Dec), no usable LLM answer
 (`no_provider`, `invalid_output`), a call log that cannot be written and a day that does not fit
 (FR-36) each end in a readable 503 (NFR-04): no draft, the day's count stays, and the calls
-already logged keep `route_id` null.
+already logged keep `route_id` null. A database error in any step, or a trip whose last day is
+past the last date Python can hold (Q-80), is a readable 503 too: the request's transaction is
+rolled back, so no draft is stored and no expired draft is deleted (UC-03 E1, NFR-05).
 """
 
+import contextlib
 import logging
+import time
 import uuid
 from collections.abc import Callable, Sequence
 from datetime import datetime
@@ -34,6 +40,7 @@ from sqlalchemy.orm import Session
 
 from app.api.errors import field_error
 from app.candidates.selection import select_candidates, to_prompt_candidate_dict
+from app.core import clock
 from app.core.clock import today_in_istanbul
 from app.core.config import Settings
 from app.db.session import get_sessionmaker
@@ -88,15 +95,45 @@ def generate_route(
 ) -> StoredRoute:
     """Generate a route for `trip`, store it as a draft of `user` and return it.
 
-    Implements FR-22, FR-24 to FR-29, FR-64, NFR-04 and NFR-05 (Q-55, Q-76, Q-77, Q-78).
-    `started` is the `time.monotonic()` value when the request started: no LLM call starts later
-    than `GENERATION_SECONDS` after it (BR-12, Q-77). `now` is the current UTC time, which fixes
-    the Istanbul day of the count. Raises HTTPException: 422 `too_few_places`, 429 at the daily
-    limit and 503 when no route can be stored (B1, see the module docstring).
+    Implements FR-22, FR-24 to FR-29, FR-64, NFR-04 and NFR-05 (Q-55, Q-76, Q-77, Q-78, Q-80).
+    `started` is the `time.monotonic()` value when the request started: the LLM calls and the
+    whole repair end `GENERATION_SECONDS` after it (BR-12, Q-77). `now` is the UTC time when the
+    request started, for the early check of the daily limit and the 7 days of FR-64; the count
+    itself takes the Istanbul day at the moment it is added. Raises HTTPException: 422
+    `too_few_places`, 429 at the daily limit and 503 when no route can be stored (B1, see the
+    module docstring), also on any database error, after rolling back.
     """
+    try:
+        return _generate_route(
+            db,
+            user,
+            trip,
+            settings=settings,
+            sessions=sessions,
+            completion=completion,
+            started=started,
+            now=now,
+        )
+    except (SQLAlchemyError, OverflowError) as error:  # 422, 429 and 503 pass through as they are
+        with contextlib.suppress(SQLAlchemyError):  # a lost connection is rolled back anyway
+            db.rollback()
+        logger.warning("Route generation stopped: %s", type(error).__name__)
+        raise _unavailable() from None
+
+
+def _generate_route(
+    db: Session,
+    user: User,
+    trip: TripRequest,
+    *,
+    settings: Settings,
+    sessions: SessionFactory,
+    completion: Completion,
+    started: float,
+    now: datetime,
+) -> StoredRoute:
     limit = settings.route_generations_per_day
-    today = today_in_istanbul(now)
-    if not has_generations_left(user, today, limit=limit):
+    if not has_generations_left(user, today_in_istanbul(now), limit=limit):
         raise daily_limit_reached(limit, now)
 
     candidates = select_candidates(db, _candidate_query(trip, settings))
@@ -119,8 +156,13 @@ def generate_route(
     )
     db.commit()  # the travel-time cache (FR-31), before the LLM calls
 
-    if not count_generation(sessions, user.id, today=today, limit=limit):
-        raise daily_limit_reached(limit, now)
+    deadline = started + GENERATION_SECONDS
+    if time.monotonic() >= deadline:  # no LLM call could start: do not spend the count
+        logger.warning("Route generation stopped: no time left for the LLM after preparing")
+        raise _unavailable()
+    counted_at = clock.utcnow()  # the day of the count, also when the request began before 00:00
+    if not count_generation(sessions, user.id, today=today_in_istanbul(counted_at), limit=limit):
+        raise daily_limit_reached(limit, counted_at)
 
     recorder = DbCallRecorder(sessions)
     try:
@@ -128,7 +170,7 @@ def generate_route(
             _preferences(trip),
             [PromptCandidate(**to_prompt_candidate_dict(c)) for c in candidates],
             client=route_client(settings, recorder, completion=completion),
-            deadline=started + GENERATION_SECONDS,
+            deadline=deadline,
         )
     except SQLAlchemyError as error:  # the call log could not be written (FR-28)
         logger.warning(

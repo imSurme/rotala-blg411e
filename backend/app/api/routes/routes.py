@@ -91,15 +91,24 @@ _CHANGED = {
             "has days, so no route is planned and nothing is counted (FR-22, Q-76)"
         },
         status.HTTP_429_TOO_MANY_REQUESTS: {
-            "description": '`{"detail": "You have planned 5 routes today. You can plan again '
-            'after midnight, Istanbul time."}` with `Retry-After` in seconds until midnight in '
-            "Istanbul: the daily limit of route generations is reached (FR-29)"
+            "description": "The daily limit of route generations is reached (FR-29). The limit "
+            "is the setting `ROUTE_GENERATIONS_PER_DAY`; with its default of 5: "
+            '`{"detail": "You have planned 5 routes today. You can plan again after midnight, '
+            'Istanbul time."}`',
+            "headers": {
+                "Retry-After": {
+                    "description": "Seconds until midnight in Istanbul, when the count starts "
+                    "again",
+                    "schema": {"type": "integer", "minimum": 1},
+                }
+            },
         },
         status.HTTP_503_SERVICE_UNAVAILABLE: {
             "description": f'`{{"detail": "{ROUTE_UNAVAILABLE}"}}`: no route could be planned '
             "now (no usable LLM answer, the call log could not be written, or a day of the "
-            "route does not fit, `day_does_not_fit`, until the repair of WBS-4.4 B2; NFR-04). "
-            "The generation is counted for the day"
+            "route does not fit, `day_does_not_fit`, until the repair of WBS-4.4 B2; a database "
+            "error; NFR-04). No draft is stored. The generation is counted for the day once "
+            "the first LLM call was due, not when the time ran out before it"
         },
     },
 )
@@ -117,7 +126,7 @@ def plan_route(
     The checks run in `TripRequest` before this function is called, so only a valid request
     reaches it. The steps are in `app.generation.service.generate_route`.
     """
-    started = time.monotonic()  # BR-12: the LLM calls end 25 s after this (Q-77)
+    started = time.monotonic()  # BR-12: the LLM calls and the repair end 25 s after this (Q-77)
     return generate_route(
         db,
         user,

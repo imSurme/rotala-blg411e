@@ -14,7 +14,8 @@ test_generation_sessions.py.
 import logging
 import uuid
 from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -40,6 +41,7 @@ from app.generation import service
 from app.llm.call_log import DbCallRecorder
 from app.llm.route_generation import GENERATION_SECONDS
 from app.models import LlmCall, Route, RouteStop, User
+from app.saved_routes import service as saved_routes
 
 pytestmark = pytest.mark.integration
 
@@ -152,7 +154,11 @@ def test_a_valid_request_gets_201_with_the_stored_draft(
 
 
 def test_only_candidates_are_sent_and_the_accommodation_never_is(
-    app: FastAPI, api_client: TestClient, db_session: Session, headers: dict[str, str]
+    app: FastAPI,
+    api_client: TestClient,
+    db_session: Session,
+    traveler: User,
+    headers: dict[str, str],
 ) -> None:
     museums = insert_places(db_session, 4, "museum")
     insert_places(db_session, 3, "market")  # not an interest: never a candidate
@@ -166,6 +172,8 @@ def test_only_candidates_are_sent_and_the_accommodation_never_is(
     sent = " ".join(message["content"] for message in messages)
     assert "Sultanahmet" not in sent  # NFR-15
     assert "41.0055" not in sent
+    assert "28.9768" not in sent
+    assert traveler.email not in sent
     assert set(candidate_ids(messages)) == set(museums)
 
 
@@ -522,3 +530,242 @@ def test_the_llm_calls_end_25_seconds_after_the_request_started(
 
     assert plan(api_client, headers).status_code == 201
     assert deadlines == [started[0] + GENERATION_SECONDS]
+
+
+@pytest.mark.usefixtures("museums")
+def test_no_llm_call_and_no_count_when_the_time_ran_out_before_the_first_call(
+    app: FastAPI,
+    api_client: TestClient,
+    db_session: Session,
+    traveler: User,
+    headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Preparation (candidates, travel times) used up BR-12's 25 s: the client would skip every
+    # model, so the generation must not be counted (Celil's review of #129).
+    real_generate_route = service.generate_route
+
+    def started_long_ago(*args: Any, started: float, **kwargs: Any) -> Any:
+        return real_generate_route(*args, started=started - GENERATION_SECONDS, **kwargs)
+
+    monkeypatch.setattr(routes_module, "generate_route", started_long_ago)
+    llm = ScriptedLLM(route_from_prompt())
+    use_llm(app, llm)
+
+    response = plan(api_client, headers)
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": UNAVAILABLE}
+    assert llm.calls == []
+    assert counts(db_session, traveler) == (None, 0, 0)
+    assert routes_of(db_session, traveler) == 0
+
+
+# --- FR-29 across midnight: the day is read when the count is added ---------------------------
+
+# 23:59:58 and 00:00:05 in Istanbul, 18/19 December.
+BEFORE_MIDNIGHT = datetime(2026, 12, 18, 20, 59, 58, tzinfo=UTC)
+AFTER_MIDNIGHT = datetime(2026, 12, 18, 21, 0, 5, tzinfo=UTC)
+
+
+def counted_after_midnight(
+    monkeypatch: pytest.MonkeyPatch,
+    set_clock: Callable[[datetime], None],
+    meanwhile: Callable[[], None] = lambda: None,
+) -> None:
+    """The request starts at 23:59:58; the candidates are loaded by 00:00:05."""
+    set_clock(BEFORE_MIDNIGHT)
+    real_select = service.select_candidates
+
+    def select_until_midnight(*args: Any, **kwargs: Any) -> Any:
+        selected = real_select(*args, **kwargs)
+        set_clock(AFTER_MIDNIGHT)
+        meanwhile()
+        return selected
+
+    monkeypatch.setattr(service, "select_candidates", select_until_midnight)
+
+
+@pytest.mark.usefixtures("museums")
+def test_a_request_that_runs_past_midnight_counts_for_the_new_day(
+    app: FastAPI,
+    api_client: TestClient,
+    db_session: Session,
+    traveler: User,
+    headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    set_clock: Callable[[datetime], None],
+) -> None:
+    counted_after_midnight(monkeypatch, set_clock)
+    use_llm(app, ScriptedLLM(route_from_prompt()))
+
+    assert plan(api_client, headers).status_code == 201
+
+    assert counts(db_session, traveler) == (date(2026, 12, 19), 1, 0)
+
+
+@pytest.mark.usefixtures("museums")
+def test_a_request_that_runs_past_midnight_never_resets_the_new_days_count(
+    app: FastAPI,
+    api_client: TestClient,
+    db_session: Session,
+    traveler: User,
+    headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    set_clock: Callable[[datetime], None],
+) -> None:
+    # Other requests of the traveler used the new day's 5 generations at 00:00 first.
+    counted_after_midnight(
+        monkeypatch,
+        set_clock,
+        meanwhile=lambda: set_counts(db_session, traveler, date(2026, 12, 19), 5),
+    )
+    llm = ScriptedLLM(route_from_prompt())
+    use_llm(app, llm)
+
+    response = plan(api_client, headers)
+
+    assert response.status_code == 429
+    assert response.headers["Retry-After"] == str(24 * 3600 - 5)  # from 00:00:05
+    assert llm.calls == []
+    assert counts(db_session, traveler) == (date(2026, 12, 19), 5, 0)
+
+
+# --- NFR-04: a database error anywhere gives a readable 503 and stores nothing ----------------
+
+
+def broken_database(*args: Any, **kwargs: Any) -> Any:
+    raise OperationalError("UPDATE users", {}, Exception("database is gone"))
+
+
+def old_route(db_session: Session, user: User, days: int, title: str | None = None) -> uuid.UUID:
+    """A draft of `user` (saved with `title`) last changed `days` days before NOW.
+
+    `updated_at` is set when the row is inserted: a trigger sets it to now() on every UPDATE.
+    """
+    moment = NOW - timedelta(days=days)
+    route = Route(
+        user_id=user.id,
+        status="saved" if title else "draft",
+        title=title,
+        start_date=date(2026, 12, 26),
+        day_count=3,
+        budget_try=Decimal("15000.00"),
+        budget_level="mid_range",
+        pace="relaxed",
+        created_at=moment,
+        updated_at=moment,
+    )
+    db_session.add(route)
+    db_session.flush()
+    return route.id
+
+
+@pytest.mark.usefixtures("museums")
+def test_a_database_error_when_counting_gives_a_readable_503(
+    app: FastAPI,
+    api_client: TestClient,
+    db_session: Session,
+    traveler: User,
+    headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    db_session.commit()  # the test's rows stay when the endpoint rolls back
+    monkeypatch.setattr(service, "count_generation", broken_database)
+    llm = ScriptedLLM(route_from_prompt())
+    use_llm(app, llm)
+    caplog.set_level(logging.WARNING, logger="app.generation.service")
+
+    response = plan(api_client, headers)
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": UNAVAILABLE}
+    assert llm.calls == []
+    assert routes_of(db_session, traveler) == 0
+    [record] = [r for r in caplog.records if r.name == "app.generation.service"]
+    assert "OperationalError" in record.getMessage()
+    assert "database is gone" not in record.getMessage()  # the error type only
+
+
+@pytest.mark.usefixtures("museums")
+def test_a_database_error_after_the_draft_is_flushed_stores_and_deletes_nothing(
+    app: FastAPI,
+    api_client: TestClient,
+    db_session: Session,
+    traveler: User,
+    headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    expired = old_route(db_session, traveler, days=8)
+    db_session.commit()  # the test's rows stay when the endpoint rolls back
+    real_create_draft = service.create_draft
+
+    def flushed_then_broken(*args: Any, **kwargs: Any) -> Any:
+        real_create_draft(*args, **kwargs)  # deletes the expired draft and flushes the new one
+        broken_database()
+
+    monkeypatch.setattr(service, "create_draft", flushed_then_broken)
+    use_llm(app, ScriptedLLM(route_from_prompt()))
+
+    response = plan(api_client, headers)
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": UNAVAILABLE}
+    db_session.expire_all()
+    stored = db_session.scalars(select(Route.id).where(Route.user_id == traveler.id)).all()
+    assert stored == [expired]  # no new draft; the expired one is still there (NFR-05)
+
+
+def test_a_last_trip_day_past_the_calendar_gives_a_readable_503(
+    app: FastAPI,
+    api_client: TestClient,
+    db_session: Session,
+    traveler: User,
+    headers: dict[str, str],
+) -> None:
+    # Q-80 (a): TripRequest will refuse it with a 422 on start_date (Celil, WBS-3.1); until
+    # then the date overflow must not become a 500.
+    insert_places(db_session, 2, "museum")
+    db_session.commit()
+    use_llm(app, ScriptedLLM(route_from_prompt(per_day=1)))
+
+    response = plan(api_client, headers, start_date="9999-12-31", day_count=2)
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": UNAVAILABLE}
+    assert routes_of(db_session, traveler) == 0
+
+
+# --- FR-64: a generation deletes the drafts unchanged for 7 days --------------------------------
+
+
+@pytest.mark.usefixtures("museums")
+def test_a_generation_deletes_drafts_unchanged_for_7_days(
+    app: FastAPI,
+    api_client: TestClient,
+    db_session: Session,
+    traveler: User,
+    headers: dict[str, str],
+    make_user: Callable[..., Any],
+) -> None:
+    other = make_user(f"other-{uuid.uuid4().hex[:8]}@example.com")
+    expired = old_route(db_session, traveler, days=8)
+    others_expired = old_route(db_session, other, days=8)
+    recent = old_route(db_session, traveler, days=6)
+    saved = old_route(db_session, traveler, days=30, title="Old but saved")
+    use_llm(app, ScriptedLLM(route_from_prompt()))
+
+    response = plan(api_client, headers)
+
+    assert response.status_code == 201
+    db_session.expire_all()
+    remaining = set(db_session.scalars(select(Route.id)).all())
+    assert expired not in remaining
+    assert others_expired not in remaining  # every traveler's drafts (BR-07)
+    assert {recent, saved, uuid.UUID(response.json()["id"])} <= remaining
+    assert timedelta(days=7) == saved_routes.DRAFT_LIFETIME
+
+
+def test_the_generation_tests_never_reach_openrouteservice(app: FastAPI) -> None:
+    assert app.state.settings.ors_api_key is None

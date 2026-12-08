@@ -88,3 +88,14 @@ def test_the_429_says_how_many_routes_and_when_to_continue(limit: int, text: str
     assert error.status_code == 429
     assert error.detail == text
     assert error.headers == {"Retry-After": str(12 * 3600)}
+
+
+def test_the_openapi_document_declares_retry_after_and_the_default_limit() -> None:
+    from app.main import create_app
+
+    app = create_app(Settings(_env_file=None, jwt_secret_key="x" * 48))
+    answer = app.openapi()["paths"]["/api/v1/routes"]["post"]["responses"]["429"]
+
+    assert answer["headers"]["Retry-After"]["schema"]["type"] == "integer"
+    assert "ROUTE_GENERATIONS_PER_DAY" in answer["description"]
+    assert "default" in answer["description"]

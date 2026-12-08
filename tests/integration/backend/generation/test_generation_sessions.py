@@ -26,6 +26,7 @@ from tests.integration.backend.generation.support import (
 
 from app.generation import service
 from app.generation.service import get_route_completion, get_session_factory
+from app.llm.call_log import DbCallRecorder
 from app.models import LlmCall, User
 
 pytestmark = pytest.mark.integration
@@ -49,20 +50,33 @@ def _today_is_18_december(set_clock: Callable[[datetime], None]) -> None:
 
 
 @pytest.fixture
-def world(engine: Engine) -> Iterator[dict[str, Any]]:
+def recorders(monkeypatch: pytest.MonkeyPatch) -> list[DbCallRecorder]:
+    """Every call log recorder the endpoint creates, so a test deletes only their rows."""
+    created: list[DbCallRecorder] = []
+
+    def recorder(*args: Any, **kwargs: Any) -> DbCallRecorder:
+        created.append(DbCallRecorder(*args, **kwargs))
+        return created[-1]
+
+    monkeypatch.setattr(service, "DbCallRecorder", recorder)
+    return created
+
+
+@pytest.fixture
+def world(engine: Engine, recorders: list[DbCallRecorder]) -> Iterator[dict[str, Any]]:
     """A committed traveler and four museums; removed with their routes and LLM calls after."""
     with Session(engine) as session:
-        last_call = session.scalar(select(func.coalesce(func.max(LlmCall.id), 0)))
         user = User(email=f"gen-{uuid.uuid4().hex[:12]}@example.com", password_hash="x")  # noqa: S106
         session.add(user)
         session.flush()
         places = insert_places(session, 4, "museum")
         session.commit()
         user_id = user.id
-    yield {"user_id": user_id, "places": places, "last_call": last_call}
+    yield {"user_id": user_id, "places": places, "recorders": recorders}
+    call_ids = [call_id for recorder in recorders for call_id in recorder.ids]
     with engine.begin() as connection:
         connection.execute(text("DELETE FROM users WHERE id = :id"), {"id": user_id})
-        connection.execute(delete(LlmCall).where(LlmCall.id > last_call))
+        connection.execute(delete(LlmCall).where(LlmCall.id.in_(call_ids)))
         connection.execute(text("DELETE FROM places WHERE id = ANY(:ids)"), {"ids": places})
 
 
@@ -126,7 +140,10 @@ def test_a_generation_that_fails_after_the_first_llm_call_is_still_counted(
     assert stored_counts(engine, world["user_id"]) == (TODAY, 1)
     assert stored_routes(engine, world["user_id"]) == 0
     with Session(engine) as session:
-        rows = session.scalars(select(LlmCall).where(LlmCall.id > world["last_call"])).all()
+        [recorder] = world["recorders"]
+        rows = session.scalars(
+            select(LlmCall).where(LlmCall.id.in_(recorder.ids)).order_by(LlmCall.id)
+        ).all()
     assert [(row.outcome, row.route_id) for row in rows] == [("timeout", None)] * 3
     assert len(failing.calls) == 3  # the chain's three models, once
 

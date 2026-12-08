@@ -17,6 +17,7 @@ from tests.integration.backend.generation.support import (
     ScriptedLLM,
     answer,
     candidate_ids,
+    offline,
     route_from_prompt,
     share_sessions,
     use_llm,
@@ -37,6 +38,12 @@ ELENAS_TRIP: dict[str, Any] = {
     "interests": ["museum", "palace"],
     "accommodation": {"lat": 41.0055, "lon": 28.9768, "name": "Hotel in Sultanahmet"},
 }
+
+
+@pytest.fixture
+def api_settings(api_settings: Any) -> Any:
+    """No ORS key: the scenarios never call OpenRouteService."""
+    return offline(api_settings)
 
 
 @pytest.fixture

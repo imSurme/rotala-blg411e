@@ -14,18 +14,19 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from tests.integration.backend.generation.support import (
     ScriptedLLM,
     answer,
+    offline,
     rate_limited,
     route_from_prompt,
     share_sessions,
     use_llm,
 )
 
-from app.models import LlmCall
+from app.models import LlmCall, Route
 
 pytestmark = pytest.mark.integration
 
@@ -39,6 +40,12 @@ TRIP: dict[str, Any] = {
     "pace": "relaxed",
     "interests": ["museum"],
 }
+
+
+@pytest.fixture
+def api_settings(api_settings: Any) -> Any:
+    """No ORS key: the scenarios never call OpenRouteService."""
+    return offline(api_settings)
 
 
 @pytest.fixture
@@ -61,18 +68,25 @@ def elena(
 def test_SC08_invalid_llm_answers_are_asked_3_times_in_total(
     api_app: FastAPI,
     api_client: TestClient,
+    db_session: Session,
     elena: tuple[Any, dict[str, str]],
 ) -> None:
-    _, headers = elena
+    user, headers = elena
     # Given the LLM answers every request with a place that is not a candidate
     llm = ScriptedLLM(answer([999_999_001], [999_999_002]))
     use_llm(api_app, llm)
 
     # When Elena's route is generated
-    api_client.post(ROUTES, json=TRIP, headers=headers)
+    response = api_client.post(ROUTES, json=TRIP, headers=headers)
 
-    # Then the LLM was asked 3 times in total
-    assert len(llm.calls) == 3
+    # Then the LLM was asked 3 times in total: the same model again with the error (FR-25),
+    # not the next model of the chain
+    assert llm.models == [MAIN, MAIN, MAIN]
+    assert all("not valid" in messages[-1]["content"] for _, messages in llm.calls[1:])
+    # B1 stores no route without a usable answer and answers with a readable 503 (NFR-04)
+    assert response.status_code == 503
+    stored = select(func.count()).select_from(Route).where(Route.user_id == user.id)
+    assert db_session.scalar(stored) == 0
     # The remaining steps (Rotala's own ordering, "Explanations are not available for this
     # route") come with WBS-4.4 B2 (FR-26, Q-74, Q-75).
 
