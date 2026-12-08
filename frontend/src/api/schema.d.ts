@@ -155,11 +155,13 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Delete a saved route
-         * @description Delete a saved route with its stops and interests. Implements FR-62 and FR-63.
+         * Delete a saved route or a draft
+         * @description Delete a saved route or a draft with its stops and interests.
          *
-         *     The page asks for the confirmation first (WBS-9.2). FR-62 names saved routes only, so a
-         *     draft is refused until Q-65 is answered; it is deleted after 7 days without changes (FR-64).
+         *     Implements FR-15, FR-62 and FR-63.
+         *
+         *     The page asks for the confirmation first (WBS-9.2). Drafts are deleted by hand too (CR-03,
+         *     #128, Q-65); a draft nobody deletes is still removed after 7 days without changes (FR-64).
          */
         delete: operations["delete_saved_route_api_v1_routes__route_id__delete"];
         options?: never;
@@ -1170,7 +1172,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `version` is missing or not a positive integer, or the route is a draft (`route_not_saved`, until Q-65 is answered) */
+            /** @description `version` is missing or not a positive integer */
             422: {
                 headers: {
                     [name: string]: unknown;

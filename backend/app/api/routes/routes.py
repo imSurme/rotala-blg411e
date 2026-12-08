@@ -9,7 +9,7 @@ and in #71).
 - GET /api/v1/routes/{route_id}  a route as stored, with its trip and visited places (FR-60).
 - PATCH /api/v1/routes/{route_id}  `{"version", "title"}`: save a draft or rename a saved route
   (FR-59, FR-61).
-- DELETE /api/v1/routes/{route_id}?version=  delete a saved route (FR-62); 204.
+- DELETE /api/v1/routes/{route_id}?version=  delete a saved route or a draft (FR-62); 204.
 - GET /api/v1/routes/{route_id}/places/{place_id}  a visit with its place's current details
   (FR-55, #115).
 
@@ -34,7 +34,6 @@ from app.api.deps import (
     get_owned_route_or_404,
     lock_route_for_change,
 )
-from app.api.errors import field_error
 from app.saved_routes.service import (
     delete_route,
     list_routes,
@@ -59,10 +58,6 @@ router = APIRouter(
 NOT_AVAILABLE = "Route planning is not available yet."
 PLACE_NOT_FOUND = "Place not found in this route"
 MAX_PLACE_ID = 2**63 - 1  # places.id is a bigint
-DRAFT_NOT_DELETABLE = (
-    "Only a saved route can be deleted; a draft is deleted at the next route generation "
-    "after 7 days without changes"
-)
 
 _NOT_FOUND = {
     status.HTTP_404_NOT_FOUND: {
@@ -160,13 +155,12 @@ def change_title(
 @router.delete(
     "/{route_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    summary="Delete a saved route",
+    summary="Delete a saved route or a draft",
     responses={
         **_NOT_FOUND,
         **_CHANGED,
         status.HTTP_422_UNPROCESSABLE_CONTENT: {
-            "description": "`version` is missing or not a positive integer, or the route is a "
-            "draft (`route_not_saved`, until Q-65 is answered)"
+            "description": "`version` is missing or not a positive integer"
         },
     },
 )
@@ -176,14 +170,14 @@ def delete_saved_route(
     user: CurrentUser,
     db: DbSession,
 ) -> Response:
-    """Delete a saved route with its stops and interests. Implements FR-62 and FR-63.
+    """Delete a saved route or a draft with its stops and interests.
 
-    The page asks for the confirmation first (WBS-9.2). FR-62 names saved routes only, so a
-    draft is refused until Q-65 is answered; it is deleted after 7 days without changes (FR-64).
+    Implements FR-15, FR-62 and FR-63.
+
+    The page asks for the confirmation first (WBS-9.2). Drafts are deleted by hand too (CR-03,
+    #128, Q-65); a draft nobody deletes is still removed after 7 days without changes (FR-64).
     """
     route = lock_route_for_change(db, route_id, user, version)
-    if route.status != "saved":
-        raise field_error("route_id", "route_not_saved", DRAFT_NOT_DELETABLE, location="path")
     delete_route(db, route)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

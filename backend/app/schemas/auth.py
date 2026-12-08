@@ -11,7 +11,17 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 from pydantic_core import PydanticCustomError
 
 from app.auth.emails import MAX_EMAIL_LENGTH, is_valid_email, normalize_email
-from app.auth.passwords import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, is_common_password
+from app.auth.passwords import MAX_PASSWORD_LENGTH, MIN_PASSWORD_LENGTH, password_problem
+
+# The register page shows these messages as they are (Q-57 b). The types stay Pydantic's for the
+# lengths, so clients that read the type see no change.
+_PASSWORD_MESSAGES = {
+    "string_too_short": (
+        f"This password is too short: use at least {MIN_PASSWORD_LENGTH} characters"
+    ),
+    "string_too_long": f"This password is too long: use at most {MAX_PASSWORD_LENGTH} characters",
+    "password_too_common": "This password is too common",
+}
 
 
 def _valid_email(value: str) -> str:
@@ -21,9 +31,15 @@ def _valid_email(value: str) -> str:
     return email
 
 
-def _not_common(password: str) -> str:
-    if is_common_password(password):
-        raise PydanticCustomError("password_too_common", "This password is too common")
+def _password_rules(password: str) -> str:
+    """The rules of a new password, with a readable message each. Implements NFR-08, NFR-09.
+
+    The same rules as the setup command's (`password_problem`); the message never contains the
+    password (NFR-07).
+    """
+    problem = password_problem(password)
+    if problem is not None:
+        raise PydanticCustomError(problem, _PASSWORD_MESSAGES[problem])
     return password
 
 
@@ -38,13 +54,12 @@ NewEmail = Annotated[
 ]
 NewPassword = Annotated[
     str,
+    AfterValidator(_password_rules),
     Field(
-        min_length=MIN_PASSWORD_LENGTH,
-        max_length=MAX_PASSWORD_LENGTH,
         description="8 to 128 characters, no composition rules, not a common password",
+        json_schema_extra={"minLength": MIN_PASSWORD_LENGTH, "maxLength": MAX_PASSWORD_LENGTH},
         examples=["correct horse battery"],
     ),
-    AfterValidator(_not_common),
 ]
 
 
