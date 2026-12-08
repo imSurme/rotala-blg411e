@@ -50,10 +50,10 @@ def test_SC06_top_100_places_and_active_museums_have_checked_data_with_sources(
     )
     assert active_cats == set(CATEGORIES)
 
-    # @FR-03: Top 100 places (including the entire rank-100 tie group) have verified hours with
-    # source URL & check date wherever an official page publishes them, and honest osm/default
-    # fallbacks otherwise; fees are verified (with source+date), synthetic (museums only, no
-    # source), or unknown/default (no fee rows).
+    # @FR-03 (CR-02, #130): Top 100 places (including the entire rank-100 tie group) have verified
+    # hours with source URL & check date wherever an official page publishes them, and
+    # osm/default/unknown without a source URL otherwise; fees are verified (with source+date),
+    # synthetic (museums only, no source), or unknown/default (no fee rows).
     top100 = db_session.execute(
         text(
             """

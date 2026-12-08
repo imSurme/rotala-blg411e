@@ -13,21 +13,29 @@ import pytest
 from data.scripts.collect_places import (
     CATEGORIES,
     ISTANBUL_BBOX,
+    MAX_WIKIDATA_DISTANCE_KM,
     CategoryCoverage,
     CollectedPlaceRecord,
     CollectionError,
     OverpassCollector,
     RawOsmPlace,
+    WikidataAuditResult,
     WikidataCollector,
     WikidataEntity,
+    WikidataValidationIssue,
+    audit_places_wikidata,
     build_coverage_report,
     build_overpass_query,
     build_wikidata_sparql_query,
     classify_osm_tags,
     collect_istanbul_places,
     compute_osm_tag_completeness,
+    count_unchecked_wikidata_coords,
     extract_address,
     format_coverage_report,
+    format_wikidata_audit_report,
+    haversine_km,
+    labels_conflict,
     main,
     merge_osm_and_wikidata,
     normalize_http_url,
@@ -35,6 +43,8 @@ from data.scripts.collect_places import (
     parse_overpass_element,
     parse_overpass_response,
     parse_wikidata_response,
+    parse_wkt_point,
+    validate_wikidata_links,
 )
 
 # ---------------------------------------------------------------------------
@@ -502,6 +512,8 @@ def test_build_wikidata_sparql_query_includes_values() -> None:
     assert "VALUES ?item { wd:Q47476 wd:Q12506 }" in query
     assert "wikibase:sitelinks" in query
     assert "wdt:P856" in query
+    assert "wdt:P31 wd:Q5" in query
+    assert "wdt:P625" in query
 
 
 def test_build_wikidata_sparql_query_rejects_empty() -> None:
@@ -524,6 +536,7 @@ def test_parse_wikidata_response_extracts_entities() -> None:
                     "desc_tr": {"type": "literal", "value": "İstanbul'da tarihi saray"},
                     "sitelinks": {"type": "literal", "value": "88"},
                     "website": {"type": "uri", "value": "https://www.millisaraylar.gov.tr"},
+                    "coord": {"type": "literal", "value": "Point(28.9833 41.0115)"},
                 }
             ]
         }
@@ -537,6 +550,8 @@ def test_parse_wikidata_response_extracts_entities() -> None:
     assert entity.description_en == "Historic palace and museum in Istanbul, Turkey"
     assert entity.sitelinks == 88
     assert entity.official_website == "https://www.millisaraylar.gov.tr"
+    assert entity.coord_lat == pytest.approx(41.0115)
+    assert entity.coord_lon == pytest.approx(28.9833)
 
 
 def test_wikidata_collector_batches_and_caches(tmp_path: Path) -> None:
@@ -733,7 +748,9 @@ def test_merge_osm_and_wikidata_enriches_fields() -> None:
     assert 0.0 < record.osm_tag_completeness <= 1.0
 
 
-def test_collect_istanbul_places_end_to_end_and_cli(tmp_path: Path) -> None:
+def test_collect_istanbul_places_end_to_end_and_cli(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     overpass_payload = {
         "elements": [
             {
@@ -792,6 +809,10 @@ def test_collect_istanbul_places_end_to_end_and_cli(tmp_path: Path) -> None:
     assert (tmp_path / "wikidata_entities_2026-11-01.json").exists()
     assert (tmp_path / "collected_places.json").exists()
     assert (tmp_path / "coverage_report.json").exists()
+    assert (tmp_path / "wikidata_audit_report.json").exists()
+    step_out = capsys.readouterr().out
+    assert "Audited Wikidata links: 0 issue(s)" in step_out
+    assert "wikidata_audit_report.json" in step_out
 
     # Verify CLI main() runs cleanly from the populated cache without network calls
     exit_code = main(["--output-dir", str(tmp_path), "--date", "2026-11-01"])
@@ -948,3 +969,466 @@ def test_collect_istanbul_places_cache_fallback_and_incomplete_report(tmp_path: 
             client=client,
             sleep_fn=lambda _: None,
         )
+
+
+# ---------------------------------------------------------------------------
+# 8. Wikidata link validation: P31=Q5, P625 coordinate distance & label conflict (#33)
+# ---------------------------------------------------------------------------
+
+
+def test_parse_wkt_point_and_haversine_km() -> None:
+    """Issue #33: parse Wikidata P625 WKT Point(lon lat) into (lat, lon) and compute distance."""
+    assert parse_wkt_point("Point(28.9833 41.0115)") == pytest.approx((41.0115, 28.9833))
+    assert parse_wkt_point("  POINT(-73.9857 40.7484) ") == pytest.approx((40.7484, -73.9857))
+    assert parse_wkt_point(None) is None
+    assert parse_wkt_point("Polygon((0 0, 1 1, 0 0))") is None
+    assert parse_wkt_point("Point(200.0 41.0)") is None
+    assert parse_wkt_point("Point(28.9 95.0)") is None
+
+    assert haversine_km(41.0115, 28.9833, 41.0115, 28.9833) == pytest.approx(0.0, abs=1e-9)
+    # ~0.01 deg latitude is ~1.11 km (> 1 km threshold)
+    dist = haversine_km(41.0115, 28.9833, 41.0215, 28.9833)
+    assert 1.05 < dist < 1.15
+
+
+def test_labels_conflict_handles_turkish_diacritics_compounds_and_real_mismatches() -> None:
+    """Issue #33: avoid Turkish/English false positives while catching genuine label conflicts."""
+    # Matching with diacritics / spacing / language variants -> no conflict
+    assert labels_conflict(["Topkapı Sarayı"], ["Topkapı Sarayı", "Topkapi Palace"]) is False
+    assert labels_conflict(["Kapalı Çarşı"], ["Kapalıçarşı", "Grand Bazaar"]) is False
+    assert (
+        labels_conflict(["Ayasofya"], ["Ayasofya-i Kebir Cami-i Şerifi", "Hagia Sophia"]) is False
+    )
+    assert labels_conflict(["Gülhane Parkı", "Gulhane Park"], [None, "Gülhane Park"]) is False
+    # Missing Wikidata labels -> cannot assert conflict
+    assert labels_conflict(["Topkapı Sarayı"], [None, None]) is False
+    # Genuine mislinks (different entity/person/building) -> conflict
+    assert labels_conflict(["Aziz Yahya Kilisesi"], ["Aziz Georgios", "Saint George"]) is True
+    assert labels_conflict(["Sultan Ahmet Türbesi"], ["I. Ahmed", "Ahmed I"]) is True
+
+
+def test_validate_wikidata_links_flags_human_distant_coords_and_label_conflicts() -> None:
+    """Issue #33 (WBS-1.3): flag P31=Q5 humans, P625 distance > 1 km, and label conflicts."""
+    assert MAX_WIKIDATA_DISTANCE_KM == 1.0
+
+    places = [
+        RawOsmPlace(
+            osm_type="way",
+            osm_id=1,
+            name="Topkapı Sarayı",
+            category_code="palace",
+            lat=41.0115,
+            lon=28.9833,
+            wikidata_id="Q170495",
+        ),
+        RawOsmPlace(
+            osm_type="way",
+            osm_id=2,
+            name="Sultan Ahmet Türbesi",
+            category_code="historic",
+            lat=41.0063,
+            lon=28.9769,
+            wikidata_id="Q114749",
+        ),
+        RawOsmPlace(
+            osm_type="node",
+            osm_id=3,
+            name="Aziz Yahya Kilisesi",
+            category_code="place_of_worship",
+            lat=41.0255,
+            lon=28.9784,
+            wikidata_id="Q25477759",
+        ),
+    ]
+    wikidata_map = {
+        "Q170495": WikidataEntity(
+            wikidata_id="Q170495",
+            label_tr="Topkapı Sarayı",
+            label_en="Topkapi Palace",
+            coord_lat=41.0116,
+            coord_lon=28.9834,
+        ),
+        "Q114749": WikidataEntity(
+            wikidata_id="Q114749",
+            label_tr="I. Ahmed",
+            label_en="Ahmed I",
+            is_human=True,
+        ),
+        "Q25477759": WikidataEntity(
+            wikidata_id="Q25477759",
+            label_tr="Bambaşka Bir Yapı",
+            label_en="Unrelated Distant Building",
+            coord_lat=41.0600,
+            coord_lon=29.0200,
+        ),
+    }
+
+    issues = validate_wikidata_links(places, wikidata_map)
+    assert all(isinstance(item, WikidataValidationIssue) for item in issues)
+    by_pair = {(item.osm_id, item.issue_type): item for item in issues}
+
+    # Valid Topkapı Sarayı produces no issues
+    assert all(item.osm_id != 1 for item in issues)
+    # Human Q-ID is flagged
+    assert (2, "is_human") in by_pair
+    # Distant P625 (> 1 km) and label conflict are both flagged for node/3
+    assert (3, "coordinate_mismatch") in by_pair
+    assert by_pair[(3, "coordinate_mismatch")].distance_km is not None
+    assert by_pair[(3, "coordinate_mismatch")].distance_km > 1.0
+    assert (3, "label_conflict") in by_pair
+
+    md = format_wikidata_audit_report(issues)
+    assert "Q114749" in md
+    assert "Q25477759" in md
+    assert "is_human" in md
+    assert "coordinate_mismatch" in md
+    assert "label_conflict" in md
+    assert "No Wikidata link issues" in format_wikidata_audit_report([])
+
+
+def test_parse_wikidata_response_skips_dead_or_redirected_rows() -> None:
+    """PR #122 review: bare VALUES rows without metadata are omitted so dead Q-IDs are flagged."""
+    payload = {
+        "results": {
+            "bindings": [
+                {
+                    "item": {"type": "uri", "value": "http://www.wikidata.org/entity/Q999999999"},
+                    "is_human": {"type": "literal", "value": "false"},
+                },
+                {
+                    "item": {"type": "uri", "value": "http://www.wikidata.org/entity/Q123456"},
+                    "sitelinks": {"type": "literal", "value": "0"},
+                    "is_human": {"type": "literal", "value": "false"},
+                },
+            ]
+        }
+    }
+    entities = parse_wikidata_response(payload)
+    assert "Q999999999" not in entities
+    assert "Q123456" in entities
+    assert entities["Q123456"].sitelinks == 0
+
+
+def test_validate_wikidata_links_flags_not_found_and_counts_unchecked_coords() -> None:
+    """PR #122 review: separate dead Q-IDs (`not_found`) from live entities lacking P625."""
+    places = [
+        RawOsmPlace(
+            osm_type="way",
+            osm_id=1,
+            name="Topkapı Sarayı",
+            category_code="palace",
+            lat=41.0115,
+            lon=28.9833,
+            wikidata_id="Q170495",
+        ),
+        RawOsmPlace(
+            osm_type="way",
+            osm_id=2,
+            name="Sultan Ahmet Türbesi",
+            category_code="historic",
+            lat=41.0063,
+            lon=28.9769,
+            wikidata_id="Q114749",
+        ),
+        RawOsmPlace(
+            osm_type="way",
+            osm_id=3,
+            name="Bebek Parkı",
+            category_code="park",
+            lat=41.0767,
+            lon=29.0439,
+            wikidata_id="Q65219281",
+        ),
+        RawOsmPlace(
+            osm_type="node",
+            osm_id=4,
+            name="Redirected Place",
+            category_code="historic",
+            lat=41.0100,
+            lon=28.9800,
+            wikidata_id="Q999999999",
+        ),
+    ]
+    wikidata_map = {
+        "Q170495": WikidataEntity(
+            wikidata_id="Q170495",
+            label_tr="Topkapı Sarayı",
+            coord_lat=41.0115,
+            coord_lon=28.9833,
+        ),
+        "Q114749": WikidataEntity(
+            wikidata_id="Q114749",
+            label_tr="I. Ahmed",
+            is_human=True,
+        ),
+        "Q65219281": WikidataEntity(
+            wikidata_id="Q65219281",
+            label_tr="Bebek Parkı",
+            coord_lat=None,
+            coord_lon=None,
+        ),
+    }
+
+    issues = validate_wikidata_links(places, wikidata_map)
+    by_pair = {(item.osm_id, item.issue_type): item for item in issues}
+    assert (4, "not_found") in by_pair
+    assert (2, "is_human") in by_pair
+    assert all(item.osm_id != 3 for item in issues)
+    # Only live non-human entity without P625 (way/3) counts as unchecked for P625
+    assert count_unchecked_wikidata_coords(places, wikidata_map) == 1
+
+
+def test_audit_places_wikidata_and_cli_mode(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Issue #33: --audit-cleaned validates active cleaned_places.json records against SPARQL."""
+    cleaned = [
+        {
+            "osm_type": "way",
+            "osm_id": 10,
+            "name": "Topkapı Sarayı",
+            "name_en": "Topkapi Palace",
+            "category_code": "palace",
+            "lat": 41.0115,
+            "lon": 28.9833,
+            "wikidata_id": "Q170495",
+            "is_active": True,
+        },
+        {
+            "osm_type": "node",
+            "osm_id": 20,
+            "name": "Yanlış Bağlantılı Yer",
+            "name_en": None,
+            "category_code": "historic",
+            "lat": 41.0100,
+            "lon": 28.9800,
+            "wikidata_id": "Q999999",
+            "is_active": True,
+        },
+        {
+            "osm_type": "way",
+            "osm_id": 25,
+            "name": "Bebek Parkı",
+            "name_en": None,
+            "category_code": "park",
+            "lat": 41.0767,
+            "lon": 29.0439,
+            "wikidata_id": "Q65219281",
+            "is_active": True,
+        },
+        {
+            "osm_type": "node",
+            "osm_id": 26,
+            "name": "Silinmiş Kayıt",
+            "name_en": None,
+            "category_code": "historic",
+            "lat": 41.0100,
+            "lon": 28.9800,
+            "wikidata_id": "Q888888888",
+            "is_active": True,
+        },
+        {
+            "osm_type": "node",
+            "osm_id": 30,
+            "name": "Inactive Place",
+            "category_code": "museum",
+            "lat": 41.0100,
+            "lon": 28.9800,
+            "wikidata_id": "Q999999",
+            "is_active": False,
+        },
+    ]
+    wd_payload = {
+        "results": {
+            "bindings": [
+                {
+                    "item": {"value": "http://www.wikidata.org/entity/Q170495"},
+                    "label_tr": {"value": "Topkapı Sarayı"},
+                    "label_en": {"value": "Topkapi Palace"},
+                    "coord": {"value": "Point(28.9833 41.0115)"},
+                },
+                {
+                    "item": {"value": "http://www.wikidata.org/entity/Q999999"},
+                    "label_tr": {"value": "Uzak Kişi"},
+                    "label_en": {"value": "Distant Person"},
+                    "is_human": {"value": "true"},
+                    "coord": {"value": "Point(32.8597 39.9334)"},
+                },
+                {
+                    "item": {"value": "http://www.wikidata.org/entity/Q65219281"},
+                    "label_tr": {"value": "Bebek Parkı"},
+                    "sitelinks": {"value": "1"},
+                },
+            ]
+        }
+    }
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(200, json=wd_payload)
+
+    client = httpx2.Client(transport=httpx2.MockTransport(handler))
+    cache_path = tmp_path / "wikidata_entities_2026-12-04.json"
+    audit = audit_places_wikidata(
+        cleaned,
+        cache_path=cache_path,
+        use_cache=False,
+        client=client,
+        sleep_fn=lambda _: None,
+    )
+    assert isinstance(audit, WikidataAuditResult)
+    assert audit.unchecked_coords == 1
+    # Active node/20 (3 issues) + active node/26 (not_found); inactive node/30 & valid way/10 skip
+    assert {item.osm_id for item in audit.issues} == {20, 26}
+    assert {item.issue_type for item in audit.issues} == {
+        "is_human",
+        "coordinate_mismatch",
+        "label_conflict",
+        "not_found",
+    }
+
+    cleaned_file = tmp_path / "cleaned_places.json"
+    cleaned_file.write_text(json.dumps(cleaned), encoding="utf-8")
+    # Reuse the cached SPARQL file populated above via CLI --audit-cleaned
+    # Omit Q888888888 from cleaned_file for cache-only CLI check, and keep Bebek Parkı unchecked
+    cleaned_cached = [p for p in cleaned if p["osm_id"] != 26]
+    cleaned_file.write_text(json.dumps(cleaned_cached), encoding="utf-8")
+    rc = main(
+        [
+            "--output-dir",
+            str(tmp_path),
+            "--date",
+            "2026-12-04",
+            "--audit-cleaned",
+            str(cleaned_file),
+        ]
+    )
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "Q999999" in out
+    assert "coordinate_mismatch" in out
+    assert "Unchecked for P625 coordinates (no Wikidata coordinate): 1" in out
+
+
+def test_wikidata_collector_refreshes_legacy_cache_missing_p625(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """PR #122 review: legacy cache lacking P625/P31 keys must refresh, not hide mismatches."""
+    legacy_cache = tmp_path / "wikidata_entities_2026-11-01.json"
+    legacy_cache.write_text(
+        json.dumps(
+            {
+                "Q555555": {
+                    "wikidata_id": "Q555555",
+                    "label_tr": "Örnek Yer",
+                    "label_en": "Sample Place",
+                    "description_en": "place in Istanbul",
+                    "description_tr": None,
+                    "sitelinks": 10,
+                    "official_website": None,
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    calls = 0
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        nonlocal calls
+        calls += 1
+        return httpx2.Response(
+            200,
+            json={
+                "results": {
+                    "bindings": [
+                        {
+                            "item": {"value": "http://www.wikidata.org/entity/Q555555"},
+                            "label_tr": {"value": "Örnek Yer"},
+                            "label_en": {"value": "Sample Place"},
+                            "coord": {"value": "Point(29.2220 41.0115)"},  # ~20.1 km east
+                        }
+                    ]
+                }
+            },
+        )
+
+    places = [
+        {
+            "osm_type": "way",
+            "osm_id": 500,
+            "name": "Örnek Yer",
+            "category_code": "historic",
+            "lat": 41.0115,
+            "lon": 28.9833,
+            "wikidata_id": "Q555555",
+            "is_active": True,
+        }
+    ]
+    client = httpx2.Client(transport=httpx2.MockTransport(handler))
+    audit = audit_places_wikidata(
+        places,
+        cache_path=legacy_cache,
+        use_cache=True,
+        client=client,
+        sleep_fn=lambda _: None,
+    )
+    assert calls == 1
+    assert any(item.issue_type == "coordinate_mismatch" for item in audit.issues)
+    assert any(item.distance_km and item.distance_km > 19.0 for item in audit.issues)
+    refresh_out = capsys.readouterr().out
+    assert "Refreshing 1 legacy cached Wikidata" in refresh_out
+
+    # Upgraded cache now holds P625 keys, so a second run reuses it without HTTP calls
+    second = audit_places_wikidata(
+        places,
+        cache_path=legacy_cache,
+        use_cache=True,
+        client=client,
+        sleep_fn=lambda _: None,
+    )
+    assert calls == 1
+    assert second == audit
+
+    # Reporting unchecked entries when coordinates are absent
+    report_with_unchecked = format_wikidata_audit_report([], unchecked_coords=2)
+    assert "unchecked" in report_with_unchecked.lower()
+    assert "2" in report_with_unchecked
+
+
+def test_audit_places_wikidata_ignores_wikidata_populated_name_en(tmp_path: Path) -> None:
+    """PR #122 review: cleaned-data label audit must not let Wikidata-copied name_en mask errors."""
+    cache_path = tmp_path / "wikidata_entities_2026-12-07.json"
+    cache_path.write_text(
+        json.dumps(
+            {
+                "Q777777": {
+                    "wikidata_id": "Q777777",
+                    "label_tr": "Alakasız Yapı",
+                    "label_en": "Unrelated Building",
+                    "description_en": "unrelated",
+                    "description_tr": None,
+                    "sitelinks": 5,
+                    "official_website": None,
+                    "is_human": False,
+                    "coord_lat": 41.0115,
+                    "coord_lon": 28.9833,
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+    cleaned = [
+        {
+            "osm_type": "node",
+            "osm_id": 700,
+            "name": "Tarihi Çeşme",
+            # Populated from Q777777 during merge — must NOT hide the label conflict
+            "name_en": "Unrelated Building",
+            "category_code": "historic",
+            "lat": 41.0115,
+            "lon": 28.9833,
+            "wikidata_id": "Q777777",
+            "is_active": True,
+        }
+    ]
+    audit = audit_places_wikidata(cleaned, cache_path=cache_path, use_cache=True)
+    assert any(item.issue_type == "label_conflict" for item in audit.issues)
