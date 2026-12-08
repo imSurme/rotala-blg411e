@@ -72,3 +72,23 @@ def test_records_survive_a_rollback_of_the_callers_session(
         ("gemini/a", "rate_limited"),
         ("groq/b", "ok"),
     ]
+
+
+def test_the_ids_of_stored_rows_are_kept_for_linking_them_to_the_route(
+    engine: Engine, recorder: DbCallRecorder
+) -> None:
+    # WBS-4.4 (#108): the generation links its call rows to the new draft (DatabaseSchema §3.4)
+    recorder([LLMCallRecord("generate", "gemini", "gemini/a", 10, 0, 50, "invalid_output")])
+    recorder(
+        [
+            LLMCallRecord("generate", "gemini", "gemini/a", 10, 0, 50, "rate_limited"),
+            LLMCallRecord("generate", "groq", "groq/b", 10, 5, 80, "ok"),
+        ]
+    )
+
+    assert recorder.ids == [row.id for row in stored(engine)]
+    assert len(recorder.ids) == 3
+
+
+def test_a_new_recorder_has_no_ids(recorder: DbCallRecorder) -> None:
+    assert recorder.ids == []

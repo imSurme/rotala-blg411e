@@ -11,6 +11,7 @@ React (Vite) app for travelers (WBS-3.2 onwards). Requires Node.js 24, as CI, Re
 | Type check | `npm run typecheck` |
 | Lint | `npm run lint` |
 | Production build | `npm run build` |
+| Regenerate the API types | `npm run api-types` (needs uv; see CONTRIBUTING §2) |
 
 API calls go through `src/api/http.ts`. A build with `VITE_API_BASE_URL` calls the API at that
 address directly (staging, see `.env.example`); without it they go to `/api` on the page's own
