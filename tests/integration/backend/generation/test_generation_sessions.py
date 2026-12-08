@@ -32,8 +32,11 @@ from app.models import LlmCall, User
 pytestmark = pytest.mark.integration
 
 ROUTES = "/api/v1/routes"
-NOW = datetime(2026, 12, 18, 9, 0, tzinfo=UTC)
-TODAY = date(2026, 12, 18)
+# Before any real date these tests run on: the drafts are committed with the database's now() as
+# `updated_at`, and a clock fixed more than 7 days after it would let one request's
+# `create_draft` delete another's new draft as expired (FR-64).
+NOW = datetime(2026, 11, 20, 9, 0, tzinfo=UTC)
+TODAY = date(2026, 11, 20)
 TRIP: dict[str, Any] = {
     "start_date": "2026-12-21",
     "day_count": 2,
@@ -45,7 +48,7 @@ TRIP: dict[str, Any] = {
 
 
 @pytest.fixture(autouse=True)
-def _today_is_18_december(set_clock: Callable[[datetime], None]) -> None:
+def _today_is_20_november(set_clock: Callable[[datetime], None]) -> None:
     set_clock(NOW)
 
 
@@ -195,4 +198,14 @@ def test_parallel_requests_of_one_traveler_never_get_past_the_limit(
 
     assert statuses == [201, 201, 429, 429]
     assert stored_counts(engine, world["user_id"]) == (TODAY, 2)
+    assert stored_routes(engine, world["user_id"]) == 2
+
+
+def test_a_generation_keeps_the_drafts_the_traveler_just_made(
+    engine: Engine, client: TestClient, world: dict[str, Any], headers: dict[str, str]
+) -> None:
+    # FR-64 deletes drafts unchanged for 7 days only: a draft committed a moment ago stays.
+    assert client.post(ROUTES, json=TRIP, headers=headers).status_code == 201
+    assert client.post(ROUTES, json=TRIP, headers=headers).status_code == 201
+
     assert stored_routes(engine, world["user_id"]) == 2
