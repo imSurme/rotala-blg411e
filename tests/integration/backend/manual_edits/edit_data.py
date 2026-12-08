@@ -477,6 +477,9 @@ def store_elena_route(
 ) -> Route:
     """Elena's 3-day route as generation stores it, last changed three days ago.
 
+    Its total is built as FR-35 builds it (`store_route`'s default), so the route opens; every
+    edit computes it again.
+
     Day 1: Topkapı, lunch, Hagia Sophia, the hammam, dinner. Day 2: the Archaeology Museums,
     lunch, the Spice Bazaar, dinner. Day 3: Galata Tower, lunch, dinner.
     """
@@ -503,7 +506,6 @@ def store_elena_route(
         warnings=STORED_WARNINGS,
         accommodation=accommodation,
         updated_at=THREE_DAYS_AGO,
-        total_cost_try="11050.00",  # as stored; every edit computes it again
         total_travel_minutes=31,
         constraints=elena_constraints(places),
     )
