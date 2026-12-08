@@ -49,7 +49,10 @@ checks at `/health` and `/health/ready`. Open the [staging trip planner](https:/
   `ROTALA_SMOKE_PASSWORD` or is asked for, never from an argument, and the output never shows
   it. It prints each check as `OK` or `FAIL` with the reason and ends with `SMOKE OK` or
   `SMOKE FAILED`. It logs in once per run and plans no trip, so it uses none of the account's
-  daily generations.
+  daily generations. So `SMOKE OK` does not show that planning works (the LLM keys and their
+  quota); before a demo, also plan one short trip in the trip planner. A wrong password counts
+  as a failed login: after ten of them within 15 minutes, logins of that account from your
+  address are blocked for 15 minutes (NFR-11).
 - Staging is for testing: use test accounts with made-up e-mail addresses, never real personal
   data, until the registration page shows the privacy notice (NFR-16).
 - The frontend calls the API directly (`VITE_API_BASE_URL` in `render.yaml`), and the API allows
