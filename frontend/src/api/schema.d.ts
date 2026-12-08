@@ -203,6 +203,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/routes/{route_id}/visits/{place_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a visit
+         * @description Remove a visit and recalculate the route. Implements FR-50, FR-53 and BR-06.
+         *
+         *     The place moves into `removed_place_ids` and out of `required_place_ids`, so a later text
+         *     edit leaves it out (WBS-6.2). The only visit of a day cannot be removed (UC-06 A4); meal
+         *     breaks do not count.
+         */
+        delete: operations["remove_api_v1_routes__route_id__visits__place_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/{route_id}/visits/{place_id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move a visit up or down within its day
+         * @description Swap a visit with the previous or next visit of its day. Implements FR-51, FR-53, FR-43.
+         *
+         *     Meal breaks do not count and are placed again (FR-37). The new order is kept even when a
+         *     visit is now closed; it gets a warning instead (`@SC-03`).
+         */
+        post: operations["move_api_v1_routes__route_id__visits__place_id__move_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/{route_id}/visits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a found place to a day
+         * @description Add a place found with the place search to a day. Implements FR-52, FR-53, BR-01, BR-06.
+         *
+         *     The place is visited once, at its current fee, as the day's last visit (Q-67) and without an
+         *     explanation or a warning for that (Q-68); it becomes a required place and is no longer a
+         *     removed one, so a later text edit keeps it (WBS-6.2).
+         */
+        post: operations["add_api_v1_routes__route_id__visits_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/places/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search for a place to add to a route
+         * @description Active places by name or by main category, without the route's places. Implements FR-52.
+         *
+         *     A name search ignores case, Turkish letters and punctuation (`find_places_by_name`, as the
+         *     text-edit parser, Q-71); a category search orders by popularity, then id. The places already
+         *     in the route are left out before the limit, so they never take a result's place; a removed
+         *     place is not in the route and can be found again (BR-06). Inactive places are never found
+         *     (FR-65).
+         */
+        get: operations["search_places_api_v1_places_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/llm-usage": {
         parameters: {
             query?: never;
@@ -504,6 +601,36 @@ export interface components {
         PlaceActiveChange: {
             /** Is Active */
             is_active: boolean;
+        };
+        /**
+         * PlaceMatch
+         * @description An active place whose name matched a search. Implements the result of FR-52.
+         *
+         *     `district` is never empty: it is resolved from the address or the coordinates, as for
+         *     candidates (WBS-4.2).
+         */
+        PlaceMatch: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Name En */
+            name_en: string | null;
+            /** District */
+            district: string;
+            /**
+             * Category Code
+             * @enum {string}
+             */
+            category_code: "museum" | "palace" | "historic" | "place_of_worship" | "viewpoint" | "park" | "market" | "attraction";
+        };
+        /**
+         * PlaceSearchResult
+         * @description The places found; empty when nothing matches (UC-06 A2).
+         */
+        PlaceSearchResult: {
+            /** Places */
+            places: components["schemas"]["PlaceMatch"][];
         };
         /** RegisterRequest */
         RegisterRequest: {
@@ -809,6 +936,24 @@ export interface components {
             ctx?: Record<string, never>;
         };
         /**
+         * VisitAdd
+         * @description Add a found place to a day of the route. Implements FR-52.
+         */
+        VisitAdd: {
+            /**
+             * Version
+             * @description The version the change is based on
+             */
+            version: number;
+            /** Place Id */
+            place_id: number;
+            /**
+             * Day
+             * @description A day of the route, 1 to its number of days
+             */
+            day: number;
+        };
+        /**
          * VisitDetails
          * @description A visit of a route with its place's details. Implements FR-55 (UI-04).
          */
@@ -842,6 +987,22 @@ export interface components {
             website: string | null;
             hours: components["schemas"]["HoursOnDate"];
             current_fee: components["schemas"]["CurrentFee"];
+        };
+        /**
+         * VisitMove
+         * @description Move a visit one place up or down within its day. Implements FR-51.
+         */
+        VisitMove: {
+            /**
+             * Version
+             * @description The version the change is based on
+             */
+            version: number;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "up" | "down";
         };
     };
     responses: never;
@@ -1271,6 +1432,220 @@ export interface operations {
                 content?: never;
             };
             /** @description `route_id` is not a UUID or `place_id` not a positive integer */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_api_v1_routes__route_id__visits__place_id__delete: {
+        parameters: {
+            query: {
+                /** @description The version the change is based on */
+                version: number;
+            };
+            header?: never;
+            path: {
+                route_id: string;
+                /** @description The visited place's id */
+                place_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredRoute"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Route not found"}`: no route with this id is yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "This route was changed elsewhere. Reload to see the latest version."}`: `version` is not the stored version; nothing is changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `last_visit_of_day` (the only visit of its day) or `place_not_in_route` on `place_id`; `version` missing or not a positive integer; `day_does_not_fit` when the change would make a day end after 48:00 (Q-69); nothing is changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    move_api_v1_routes__route_id__visits__place_id__move_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                route_id: string;
+                /** @description The visited place's id */
+                place_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisitMove"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredRoute"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Route not found"}`: no route with this id is yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "This route was changed elsewhere. Reload to see the latest version."}`: `version` is not the stored version; nothing is changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `cannot_move` on `direction` (up on the first visit of a day, down on the last), `place_not_in_route` on `place_id`, an invalid body or another field; `day_does_not_fit` when the change would make a day end after 48:00 (Q-69); nothing is changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    add_api_v1_routes__route_id__visits_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                route_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisitAdd"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredRoute"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Route not found"}`: no route with this id is yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "This route was changed elsewhere. Reload to see the latest version."}`: `version` is not the stored version; nothing is changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `place_not_found` (unknown or inactive) or `place_already_in_route` on `place_id`; `day_out_of_range` or `day_full` (13 visits) on `day`; an invalid body or another field; `day_does_not_fit` when the change would make a day end after 48:00 (Q-69); nothing is changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    search_places_api_v1_places_search_get: {
+        parameters: {
+            query: {
+                /** @description The route the place would be added to */
+                route_id: string;
+                /** @description Name; case, Turkish letters and punctuation ignored */
+                q?: string | null;
+                /** @description Main category */
+                category?: ("museum" | "palace" | "historic" | "place_of_worship" | "viewpoint" | "park" | "market" | "attraction") | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceSearchResult"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Route not found"}`: no route with this id is yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Both or neither of `q` and `category` (`one_search` on `q`), an unknown category, a limit outside 1-20, or `route_id` missing or not a UUID */
             422: {
                 headers: {
                     [name: string]: unknown;

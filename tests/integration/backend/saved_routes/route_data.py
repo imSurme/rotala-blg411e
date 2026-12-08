@@ -76,11 +76,14 @@ def store_route(
     total_cost_try: str | None = None,
     transport_try_per_day: str = "500.00",
     total_travel_minutes: int = 20,
+    constraints: dict[str, Any] | None = None,
 ) -> Route:
     """A route of `user` with one list of stops per day, each stop one hour after the last.
 
     Without `total_cost_try`, the total is built as FR-35 builds it: the stops' known costs plus
     `transport_try_per_day` for each day (the mid-range estimate by default).
+
+    `constraints` is stored with the insert (an update afterwards would change `version`).
     """
     if total_cost_try is None:
         known = sum(
@@ -105,6 +108,7 @@ def store_route(
         warnings=list(warnings),
         total_cost_try=Decimal(total_cost_try),
         total_travel_minutes=total_travel_minutes,
+        constraints=dict(constraints or {}),
     )
     if accommodation is not None:
         name, lat, lon = accommodation

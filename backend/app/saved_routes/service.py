@@ -20,8 +20,9 @@ from operator import attrgetter
 from typing import Any
 
 from geoalchemy2 import Geometry
-from sqlalchemy import CursorResult, cast, func, select, text
+from sqlalchemy import CursorResult, cast, delete, func, select, text
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.models import Category, Place, Route, RouteInterest, RouteStop, User
 from app.route_engine.costs import load_place_fees, lookup_fee, split_total
@@ -253,6 +254,36 @@ def set_title(db: Session, route: Route, title: str) -> None:
         return
     route.status = "saved"
     route.title = title
+    db.flush()
+
+
+def replace_route_plan(
+    db: Session,
+    route: Route,
+    plan: route_format.Route,
+    constraints: Mapping[str, Any] | None = None,
+) -> None:
+    """Store a recalculated plan of a locked route: stops, totals, warnings, constraints.
+
+    Shared by the edits (WBS-7.1, and WBS-6.2 for text edits); generation (WBS-4.4) creates a new
+    draft instead. `route` comes from `lock_route_for_change`. The stops are replaced, and the
+    `routes` row is always updated, also when the totals and warnings stay the same, so `version`
+    increases by exactly one and `updated_at` moves (BR-10; the draft cleanup sees the change,
+    FR-64). `constraints` is stored when given; the caller validates it (`RouteConstraints`).
+    Flushed, not committed: the caller builds its answer first and commits once (NFR-05).
+    """
+    db.execute(delete(RouteStop).where(RouteStop.route_id == route.id))
+    db.add_all(
+        RouteStop(route_id=route.id, day_number=day.day_number, **stop.model_dump())
+        for day in plan.days
+        for stop in day.stops
+    )
+    route.total_cost_try = plan.total_cost_try
+    route.total_travel_minutes = plan.total_travel_minutes
+    route.warnings = [warning.model_dump(exclude_none=True) for warning in plan.warnings]
+    if constraints is not None:
+        route.constraints = dict(constraints)
+    flag_modified(route, "warnings")  # an UPDATE even if nothing on the row changed
     db.flush()
 
 
