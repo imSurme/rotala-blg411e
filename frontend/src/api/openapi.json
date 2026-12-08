@@ -354,8 +354,8 @@
         "tags": [
           "routes"
         ],
-        "summary": "Delete a saved route",
-        "description": "Delete a saved route with its stops and interests. Implements FR-62 and FR-63.\n\nThe page asks for the confirmation first (WBS-9.2). FR-62 names saved routes only, so a\ndraft is refused until Q-65 is answered; it is deleted after 7 days without changes (FR-64).",
+        "summary": "Delete a saved route or a draft",
+        "description": "Delete a saved route or a draft with its stops and interests.\n\nImplements FR-15, FR-62 and FR-63.\n\nThe page asks for the confirmation first (WBS-9.2). Drafts are deleted by hand too (CR-03,\n#128, Q-65); a draft nobody deletes is still removed after 7 days without changes (FR-64).",
         "operationId": "delete_saved_route_api_v1_routes__route_id__delete",
         "security": [
           {
@@ -400,7 +400,7 @@
             "description": "`{\"detail\": \"This route was changed elsewhere. Reload to see the latest version.\"}`: `version` is not the stored version; nothing is changed"
           },
           "422": {
-            "description": "`version` is missing or not a positive integer, or the route is a draft (`route_not_saved`, until Q-65 is answered)"
+            "description": "`version` is missing or not a positive integer"
           }
         }
       }
