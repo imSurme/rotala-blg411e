@@ -6,18 +6,22 @@ name means:
 
 - only active places are found (FR-65);
 - `name` and `name_en` are compared with `app.core.text.fold`, which ignores case, Turkish
-  letters and extra spaces ("suleymaniye" finds "Süleymaniye Camii");
+  letters, punctuation and extra spaces ("suleymaniye" finds "Süleymaniye Camii", "St Antoine"
+  finds "St. Antoine", Q-71);
 - exact matches (a folded name equals the folded text) come first, then partial ones (a folded
   name contains it), each by `popularity_score` descending and then `id`, so the order is fixed;
-- blank text finds nothing.
+- blank text, or text of punctuation only, finds nothing.
 
 With fewer than 2,000 places there is no name index (DatabaseSchema §7): each search reads the
 active places once and folds their names in Python. The district comes from `resolve_district`,
 as for candidates (WBS-4.2), so a clarification names districts the way the LLM sees them.
-Searching by category stays in the endpoint of WBS-7.1.
+
+The place search of a manual edit (WBS-7.1, #73) also leaves out the places already in the route
+(`exclude_ids`) before the limit, so they never take a result's place, and can search by main
+category (`find_places_by_category`). The parser's calls are unchanged.
 """
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 
 from sqlalchemy import text as sql_text
@@ -36,6 +40,18 @@ ACTIVE_PLACES_SQL = sql_text(
            popularity_score
     FROM places
     WHERE is_active
+    """
+)
+
+CATEGORY_PLACES_SQL = sql_text(
+    """
+    SELECT id, name, name_en, category_code, address,
+           ST_Y(location::geometry) AS lat, ST_X(location::geometry) AS lon,
+           popularity_score
+    FROM places
+    WHERE is_active AND category_code = :category AND NOT (id = ANY(:exclude_ids))
+    ORDER BY popularity_score DESC, id
+    LIMIT :limit
     """
 )
 
@@ -76,27 +92,55 @@ def rank_places(rows: Iterable[PlaceRow], text: str, *, limit: int) -> list[Plac
 
 
 def find_places_by_name(
-    session: Session, text: str, *, limit: int = DEFAULT_LIMIT
+    session: Session,
+    text: str,
+    *,
+    limit: int = DEFAULT_LIMIT,
+    exclude_ids: Collection[int] = (),
 ) -> list[PlaceMatch]:
     """Active places whose name or English name matches `text`, exact matches first.
 
-    Implements FR-52 (search by name, ignoring case and Turkish letters) and FR-65 (a deactivated
-    place is not found). Blank text returns an empty list without a query.
+    Implements FR-52 (search by name, ignoring case, Turkish letters and punctuation, Q-71) and
+    FR-65 (a deactivated place is not found). Blank text, or punctuation only, returns an empty
+    list without a query.
+    Places in `exclude_ids` (those already in a route, #73) are left out before the limit.
     """
     _check_limit(limit)
     if not fold(text):
         return []
-    rows = [PlaceRow(**row._mapping) for row in session.execute(ACTIVE_PLACES_SQL)]
-    return [
-        PlaceMatch(
-            id=row.id,
-            name=row.name,
-            name_en=row.name_en,
-            district=resolve_district(row.address, row.lat, row.lon),
-            category_code=row.category_code,
-        )
-        for row in rank_places(rows, text, limit=limit)
+    excluded = set(exclude_ids)
+    rows = [
+        PlaceRow(**row._mapping)
+        for row in session.execute(ACTIVE_PLACES_SQL)
+        if row.id not in excluded
     ]
+    return [_match(row) for row in rank_places(rows, text, limit=limit)]
+
+
+def find_places_by_category(
+    session: Session, category: str, *, limit: int, exclude_ids: Collection[int] = ()
+) -> list[PlaceMatch]:
+    """Active places whose main category is `category`, most popular first, then by id.
+
+    Implements the category search of FR-52 (WBS-7.1, #73) and FR-65. Extra categories are not
+    matched. Places in `exclude_ids` are left out before the limit.
+    """
+    _check_limit(limit)
+    rows = session.execute(
+        CATEGORY_PLACES_SQL,
+        {"category": category, "exclude_ids": list(exclude_ids), "limit": limit},
+    )
+    return [_match(PlaceRow(**row._mapping)) for row in rows]
+
+
+def _match(row: PlaceRow) -> PlaceMatch:
+    return PlaceMatch(
+        id=row.id,
+        name=row.name,
+        name_en=row.name_en,
+        district=resolve_district(row.address, row.lat, row.lon),
+        category_code=row.category_code,
+    )
 
 
 def _check_limit(limit: int) -> None:

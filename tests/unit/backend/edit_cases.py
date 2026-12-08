@@ -76,7 +76,8 @@ PLACES = [
 
 
 class FakeSearch:
-    """Name search that ignores case and Turkish letters, exact matches first (as FR-52)."""
+    """Name search that ignores case, Turkish letters and punctuation, exact matches first, and
+    finds nothing for text that folds to nothing (as FR-52, Q-71)."""
 
     def __init__(self, places: Sequence[Place] = PLACES) -> None:
         self.places = places
@@ -85,6 +86,8 @@ class FakeSearch:
     def __call__(self, text: str, *, limit: int) -> list[Place]:
         self.queries.append((text, limit))
         query = fold(text)
+        if not query:
+            return []
         names = [(p, {fold(p.name), fold(p.name_en or p.name)}) for p in self.places]
         exact = [p for p, n in names if query in n]
         partial = [p for p, n in names if p not in exact and any(query in x for x in n)]

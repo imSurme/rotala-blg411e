@@ -75,7 +75,7 @@ def test_422_keeps_type_field_and_message_only(app: FastAPI, client: TestClient)
     assert set(error) == {"type", "loc", "msg"}
     assert error["type"] == "string_too_short"
     assert error["loc"] == ["body", "password"]
-    assert error["msg"]
+    assert error["msg"] == "This password is too short: use at least 8 characters"
 
 
 def test_422_for_an_unknown_field_does_not_echo_its_value(app: FastAPI, client: TestClient) -> None:

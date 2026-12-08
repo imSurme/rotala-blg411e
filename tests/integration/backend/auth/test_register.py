@@ -121,16 +121,23 @@ def test_concurrent_duplicate_gets_the_same_error_not_500(
 
 
 @pytest.mark.parametrize(
-    ("length", "error_type"), [(7, "string_too_short"), (129, "string_too_long")]
+    ("length", "error_type", "message"),
+    [
+        (7, "string_too_short", "This password is too short: use at least 8 characters"),
+        (129, "string_too_long", "This password is too long: use at most 128 characters"),
+    ],
 )
 def test_register_password_of_7_or_129_characters_is_rejected(
-    api_client: TestClient, db_session: Session, length: int, error_type: str
+    api_client: TestClient, db_session: Session, length: int, error_type: str, message: str
 ) -> None:
-    response = api_client.post(REGISTER, json={"email": EMAIL, "password": password_of(length)})
+    password = password_of(length)
+    response = api_client.post(REGISTER, json={"email": EMAIL, "password": password})
 
     assert response.status_code == 422
-    (error,) = response.json()["detail"]
-    assert (error["type"], error["loc"]) == (error_type, ["body", "password"])
+    assert response.json() == {
+        "detail": [{"type": error_type, "loc": ["body", "password"], "msg": message}]
+    }
+    assert password not in response.text  # NFR-07
     assert accounts(db_session, EMAIL) == []
 
 

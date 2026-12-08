@@ -33,7 +33,8 @@ Feature: Place data
   @SC-06 @US-03 @FR-03 @FR-05
   Scenario: The top 100 places have checked data with sources
     When the checked data of the top 100 places has been loaded
-    Then each of them has opening hours with a source URL and a check date
+    Then each of them has opening hours with a source URL and a check date wherever an official page publishes them
+    And the other opening hours are marked "osm", "default" or "unknown", without a source URL
     And each of their fees has a source URL and a check date, or is marked "synthetic" or "unknown"
     And no fee marked "synthetic" or "unknown" is marked "verified"
 

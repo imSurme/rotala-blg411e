@@ -389,8 +389,8 @@
         "tags": [
           "routes"
         ],
-        "summary": "Delete a saved route",
-        "description": "Delete a saved route with its stops and interests. Implements FR-62 and FR-63.\n\nThe page asks for the confirmation first (WBS-9.2). FR-62 names saved routes only, so a\ndraft is refused until Q-65 is answered; it is deleted after 7 days without changes (FR-64).",
+        "summary": "Delete a saved route or a draft",
+        "description": "Delete a saved route or a draft with its stops and interests.\n\nImplements FR-15, FR-62 and FR-63.\n\nThe page asks for the confirmation first (WBS-9.2). Drafts are deleted by hand too (CR-03,\n#128, Q-65); a draft nobody deletes is still removed after 7 days without changes (FR-64).",
         "operationId": "delete_saved_route_api_v1_routes__route_id__delete",
         "security": [
           {
@@ -435,7 +435,7 @@
             "description": "`{\"detail\": \"This route was changed elsewhere. Reload to see the latest version.\"}`: `version` is not the stored version; nothing is changed"
           },
           "422": {
-            "description": "`version` is missing or not a positive integer, or the route is a draft (`route_not_saved`, until Q-65 is answered)",
+            "description": "`version` is missing or not a positive integer",
             "content": {
               "application/json": {
                 "schema": {
@@ -443,6 +443,384 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/routes/{route_id}/places/{place_id}": {
+      "get": {
+        "tags": [
+          "routes"
+        ],
+        "summary": "The details of a visit",
+        "description": "A visit of one of the caller's routes with its place's details. Implements FR-55, FR-15.\n\nThe planned visit and its planned cost, the place's address and website, its opening hours\non the visit date with their status and source and the visit's status (FR-34), and its\ncurrent fee for the route's visitor type with its source or \"synthetic\" (BR-01). Reading it\nchanges neither the route's `version` nor `updated_at`.",
+        "operationId": "visit_of_place_api_v1_routes__route_id__places__place_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "route_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Route Id"
+            }
+          },
+          {
+            "name": "place_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Place Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          },
+          "404": {
+            "description": "`{\"detail\": \"Route not found\"}`: no route with this id is yours; `{\"detail\": \"Place not found in this route\"}`: the route has no visit of this place"
+          },
+          "422": {
+            "description": "`route_id` is not a UUID or `place_id` not a positive integer"
+          }
+        }
+      }
+    },
+    "/api/v1/routes/{route_id}/visits/{place_id}": {
+      "delete": {
+        "tags": [
+          "manual edits"
+        ],
+        "summary": "Remove a visit",
+        "description": "Remove a visit and recalculate the route. Implements FR-50, FR-53 and BR-06.\n\nThe place moves into `removed_place_ids` and out of `required_place_ids`, so a later text\nedit leaves it out (WBS-6.2). The only visit of a day cannot be removed (UC-06 A4); meal\nbreaks do not count.",
+        "operationId": "remove_api_v1_routes__route_id__visits__place_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "route_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Route Id"
+            }
+          },
+          {
+            "name": "place_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "description": "The visited place's id",
+              "title": "Place Id"
+            },
+            "description": "The visited place's id"
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The version the change is based on",
+              "title": "Version"
+            },
+            "description": "The version the change is based on"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredRoute"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          },
+          "404": {
+            "description": "`{\"detail\": \"Route not found\"}`: no route with this id is yours"
+          },
+          "409": {
+            "description": "`{\"detail\": \"This route was changed elsewhere. Reload to see the latest version.\"}`: `version` is not the stored version; nothing is changed"
+          },
+          "422": {
+            "description": "`last_visit_of_day` (the only visit of its day) or `place_not_in_route` on `place_id`; `version` missing or not a positive integer; `day_does_not_fit` when the change would make a day end after 48:00 (Q-69); nothing is changed"
+          }
+        }
+      }
+    },
+    "/api/v1/routes/{route_id}/visits/{place_id}/move": {
+      "post": {
+        "tags": [
+          "manual edits"
+        ],
+        "summary": "Move a visit up or down within its day",
+        "description": "Swap a visit with the previous or next visit of its day. Implements FR-51, FR-53, FR-43.\n\nMeal breaks do not count and are placed again (FR-37). The new order is kept even when a\nvisit is now closed; it gets a warning instead (`@SC-03`).",
+        "operationId": "move_api_v1_routes__route_id__visits__place_id__move_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "route_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Route Id"
+            }
+          },
+          {
+            "name": "place_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "description": "The visited place's id",
+              "title": "Place Id"
+            },
+            "description": "The visited place's id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisitMove"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredRoute"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          },
+          "404": {
+            "description": "`{\"detail\": \"Route not found\"}`: no route with this id is yours"
+          },
+          "409": {
+            "description": "`{\"detail\": \"This route was changed elsewhere. Reload to see the latest version.\"}`: `version` is not the stored version; nothing is changed"
+          },
+          "422": {
+            "description": "`cannot_move` on `direction` (up on the first visit of a day, down on the last), `place_not_in_route` on `place_id`, an invalid body or another field; `day_does_not_fit` when the change would make a day end after 48:00 (Q-69); nothing is changed"
+          }
+        }
+      }
+    },
+    "/api/v1/routes/{route_id}/visits": {
+      "post": {
+        "tags": [
+          "manual edits"
+        ],
+        "summary": "Add a found place to a day",
+        "description": "Add a place found with the place search to a day. Implements FR-52, FR-53, BR-01, BR-06.\n\nThe place is visited once, at its current fee, as the day's last visit (Q-67) and without an\nexplanation or a warning for that (Q-68); it becomes a required place and is no longer a\nremoved one, so a later text edit keeps it (WBS-6.2).",
+        "operationId": "add_api_v1_routes__route_id__visits_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "route_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Route Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisitAdd"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredRoute"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          },
+          "404": {
+            "description": "`{\"detail\": \"Route not found\"}`: no route with this id is yours"
+          },
+          "409": {
+            "description": "`{\"detail\": \"This route was changed elsewhere. Reload to see the latest version.\"}`: `version` is not the stored version; nothing is changed"
+          },
+          "422": {
+            "description": "`place_not_found` (unknown or inactive) or `place_already_in_route` on `place_id`; `day_out_of_range` or `day_full` (13 visits) on `day`; an invalid body or another field; `day_does_not_fit` when the change would make a day end after 48:00 (Q-69); nothing is changed"
+          }
+        }
+      }
+    },
+    "/api/v1/places/search": {
+      "get": {
+        "tags": [
+          "places"
+        ],
+        "summary": "Search for a place to add to a route",
+        "description": "Active places by name or by main category, without the route's places. Implements FR-52.\n\nA name search ignores case, Turkish letters and punctuation (`find_places_by_name`, as the\ntext-edit parser, Q-71); a category search orders by popularity, then id. The places already\nin the route are left out before the limit, so they never take a result's place; a removed\nplace is not in the route and can be found again (BR-06). Inactive places are never found\n(FR-65).",
+        "operationId": "search_places_api_v1_places_search_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "route_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "The route the place would be added to",
+              "title": "Route Id"
+            },
+            "description": "The route the place would be added to"
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Name; case, Turkish letters and punctuation ignored",
+              "title": "Q"
+            },
+            "description": "Name; case, Turkish letters and punctuation ignored"
+          },
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "museum",
+                    "palace",
+                    "historic",
+                    "place_of_worship",
+                    "viewpoint",
+                    "park",
+                    "market",
+                    "attraction"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Main category",
+              "title": "Category"
+            },
+            "description": "Main category"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 20,
+              "minimum": 1,
+              "default": 10,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceSearchResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          },
+          "404": {
+            "description": "`{\"detail\": \"Route not found\"}`: no route with this id is yours"
+          },
+          "422": {
+            "description": "Both or neither of `q` and `category` (`one_search` on `q`), an unknown category, a limit outside 1-20, or `route_id` missing or not a UUID"
           }
         }
       }
@@ -731,6 +1109,92 @@
         "title": "AdminPlace",
         "description": "A place after an administrator's change. Implements FR-65 (Q-34)."
       },
+      "CurrentFee": {
+        "properties": {
+          "amount_try": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Try",
+            "description": "In lira; null when the fee is unknown, never 0"
+          },
+          "synthetic": {
+            "type": "boolean",
+            "title": "Synthetic",
+            "description": "Shown with the label \"synthetic\" (R3)"
+          },
+          "assumed_free": {
+            "type": "boolean",
+            "title": "Assumed Free",
+            "description": "Free by the category's default, not by a published fee (Q-53)"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url",
+            "description": "The page the fee was taken from"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "amount_try",
+          "synthetic",
+          "assumed_free",
+          "source_url",
+          "checked_at"
+        ],
+        "title": "CurrentFee",
+        "description": "The place's fee for the route's visitor type today (BR-01), with where it comes from."
+      },
+      "DayTotal": {
+        "properties": {
+          "day_number": {
+            "type": "integer",
+            "title": "Day Number"
+          },
+          "transport_try": {
+            "type": "string",
+            "title": "Transport Try",
+            "description": "The day's share of the route's transport estimate"
+          },
+          "cost_try": {
+            "type": "string",
+            "title": "Cost Try",
+            "description": "The day's known fees and meals plus its transport; with an unknown fee a lower bound, like the route's total (FR-35)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day_number",
+          "transport_try",
+          "cost_try"
+        ],
+        "title": "DayTotal",
+        "description": "One day's transport estimate and cost (FR-54)."
+      },
       "DeactivatedPlace": {
         "properties": {
           "id": {
@@ -811,6 +1275,104 @@
         ],
         "title": "FieldErrorResponse",
         "description": "The JSON body of a 422 response. Implements NFR-23."
+      },
+      "HoursInterval": {
+        "properties": {
+          "opens_minute": {
+            "type": "integer",
+            "title": "Opens Minute"
+          },
+          "closes_minute": {
+            "type": "integer",
+            "title": "Closes Minute"
+          },
+          "last_entry_minute": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Entry Minute"
+          }
+        },
+        "type": "object",
+        "required": [
+          "opens_minute",
+          "closes_minute",
+          "last_entry_minute"
+        ],
+        "title": "HoursInterval",
+        "description": "One opening interval; minutes after midnight, Istanbul time, above 1440 past midnight."
+      },
+      "HoursOnDate": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "verified",
+              "osm",
+              "default",
+              "unknown"
+            ],
+            "title": "Status",
+            "description": "`verified` or `osm`; `default` (the category's) and `unknown` hours get \"Check the opening hours before you go\""
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url",
+            "description": "Where the hours were checked, for `verified`"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          },
+          "intervals": {
+            "items": {
+              "$ref": "#/components/schemas/HoursInterval"
+            },
+            "type": "array",
+            "title": "Intervals",
+            "description": "The intervals of that weekday valid on that date, by opening time; empty when the place is closed that day or its hours are unknown. An interval of the day before that runs past midnight belongs to that day (BR-02) and is not repeated here, though `visit_status` counts it for a visit before it closes"
+          },
+          "visit_status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed",
+              "unknown"
+            ],
+            "title": "Visit Status",
+            "description": "The planned visit on that date by BR-02; unknown is never closed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "source_url",
+          "checked_at",
+          "intervals",
+          "visit_status"
+        ],
+        "title": "HoursOnDate",
+        "description": "A place's opening hours on the visit date and what they mean for the visit (FR-34)."
       },
       "LlmUsageByProvider": {
         "properties": {
@@ -981,6 +1543,75 @@
         ],
         "title": "PlaceActiveChange",
         "description": "The body of PATCH /admin/places/{place_id}: only the active state changes (FR-65).\n\n`is_active` must be a JSON boolean; unknown fields are rejected (NFR-12)."
+      },
+      "PlaceMatch": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
+          },
+          "district": {
+            "type": "string",
+            "title": "District"
+          },
+          "category_code": {
+            "type": "string",
+            "enum": [
+              "museum",
+              "palace",
+              "historic",
+              "place_of_worship",
+              "viewpoint",
+              "park",
+              "market",
+              "attraction"
+            ],
+            "title": "Category Code"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "name_en",
+          "district",
+          "category_code"
+        ],
+        "title": "PlaceMatch",
+        "description": "An active place whose name matched a search. Implements the result of FR-52.\n\n`district` is never empty: it is resolved from the address or the coordinates, as for\ncandidates (WBS-4.2)."
+      },
+      "PlaceSearchResult": {
+        "properties": {
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/PlaceMatch"
+            },
+            "type": "array",
+            "title": "Places"
+          }
+        },
+        "type": "object",
+        "required": [
+          "places"
+        ],
+        "title": "PlaceSearchResult",
+        "description": "The places found; empty when nothing matches (UC-06 A2)."
       },
       "RegisterRequest": {
         "properties": {
@@ -1414,6 +2045,19 @@
             "type": "object",
             "title": "Places",
             "description": "The visited places by `place_id`"
+          },
+          "transport_try": {
+            "type": "string",
+            "title": "Transport Try",
+            "description": "The route's transport estimate: `total_cost_try` minus the stops' known costs (FR-35)"
+          },
+          "day_totals": {
+            "items": {
+              "$ref": "#/components/schemas/DayTotal"
+            },
+            "type": "array",
+            "title": "Day Totals",
+            "description": "Per day, in day order: transport estimate and cost; the costs add up to `total_cost_try` (FR-54, NFR-28)"
           }
         },
         "type": "object",
@@ -1426,7 +2070,9 @@
           "updated_at",
           "trip",
           "route",
-          "places"
+          "places",
+          "transport_try",
+          "day_totals"
         ],
         "title": "StoredRoute",
         "description": "A route as stored, plus a warning for each visit of a place that is no longer active."
@@ -1669,6 +2315,148 @@
         ],
         "title": "TripRequest",
         "description": "A trip request. Implements FR-18, FR-19, NFR-12 and NFR-28."
+      },
+      "VisitAdd": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "The version the change is based on"
+          },
+          "place_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "minimum": 1.0,
+            "title": "Place Id"
+          },
+          "day": {
+            "type": "integer",
+            "title": "Day",
+            "description": "A day of the route, 1 to its number of days"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "place_id",
+          "day"
+        ],
+        "title": "VisitAdd",
+        "description": "Add a found place to a day of the route. Implements FR-52."
+      },
+      "VisitDetails": {
+        "properties": {
+          "place_id": {
+            "type": "integer",
+            "title": "Place Id"
+          },
+          "day_number": {
+            "type": "integer",
+            "title": "Day Number"
+          },
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "arrival_minute": {
+            "type": "integer",
+            "title": "Arrival Minute"
+          },
+          "departure_minute": {
+            "type": "integer",
+            "title": "Departure Minute"
+          },
+          "planned_cost_try": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned Cost Try",
+            "description": "The cost the visit was planned with (BR-01); null when the fee was unknown"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "website": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Website",
+            "description": "An `http(s)://` link"
+          },
+          "hours": {
+            "$ref": "#/components/schemas/HoursOnDate"
+          },
+          "current_fee": {
+            "$ref": "#/components/schemas/CurrentFee"
+          }
+        },
+        "type": "object",
+        "required": [
+          "place_id",
+          "day_number",
+          "position",
+          "date",
+          "arrival_minute",
+          "departure_minute",
+          "planned_cost_try",
+          "address",
+          "website",
+          "hours",
+          "current_fee"
+        ],
+        "title": "VisitDetails",
+        "description": "A visit of a route with its place's details. Implements FR-55 (UI-04)."
+      },
+      "VisitMove": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "The version the change is based on"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down"
+            ],
+            "title": "Direction"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "direction"
+        ],
+        "title": "VisitMove",
+        "description": "Move a visit one place up or down within its day. Implements FR-51."
       }
     },
     "securitySchemes": {
