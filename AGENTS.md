@@ -45,6 +45,8 @@ runs an agent reviews its output and is accountable for it.
   not run; do not describe them as passing.
 - If the change touches `frontend/`, also run the frontend checks CI runs, in `frontend/`:
   `npm ci`, `npm run typecheck`, `npm run lint`, `npm test` and `npm run build`.
+- If the change touches the API's routes or schemas, run `npm run api-types` in `frontend/` and
+  commit both generated files (CONTRIBUTING §2); CI fails while they are out of date.
 - When several test runs can overlap (parallel agents, worktrees), give each its own test
   database with `TEST_DATABASE_URL`. `tests/conftest.py` accepts only lower-case letters,
   digits and `_`, ending in `_test`, so write a worktree name such as `pr-84` as
