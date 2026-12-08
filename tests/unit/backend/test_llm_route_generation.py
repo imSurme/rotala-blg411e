@@ -432,6 +432,31 @@ def test_no_retry_starts_when_the_deadline_passed_during_an_invalid_answer() -> 
     assert result.fallback_reason == "no_provider"
 
 
+def test_no_third_attempt_starts_when_the_deadline_passed_during_the_second() -> None:
+    # the last retry is bound by BR-12 like the first two (Celil, second review of #109)
+    clock = FakeClock()
+    deadline = clock.now + GENERATION_SECONDS
+    answers = 0
+
+    def second_answer_is_slow() -> None:
+        nonlocal answers
+        answers += 1
+        if answers == 2:
+            clock.now = deadline + 1.0
+
+    completion = ScriptedCompletion(
+        "not json", "still not json", VALID, after_call=second_answer_is_slow
+    )
+    client = LLMClient((MAIN, FALLBACK), Recorder(), completion=completion, clock=clock)
+
+    result = generate_llm_route(TRIP, CANDIDATES, client=client, deadline=deadline)
+
+    assert len(completion.calls) == 2
+    assert result.route is None
+    assert result.attempts == 3
+    assert result.fallback_reason == "no_provider"
+
+
 def test_the_deadline_is_required_and_keyword_only() -> None:
     # Without a deadline nothing would stop the calls after BR-12's 25 s (Celil, #109)
     parameter = inspect.signature(generate_llm_route).parameters["deadline"]
