@@ -238,6 +238,7 @@ def test_wikidata_links_have_no_human_or_event_qids() -> None:
     # Issue #33 P625 audit: Sultanahmet Firuz Ağa Camii (way/132277802) uses Q2565317,
     # leaving Beyoğlu Firuzağa Camisi (way/246685201, Q127418248) active and distinct
     assert by_osm[("way", 132277802)]["wikidata_id"] == "Q2565317"
+    assert by_osm[("way", 132277802)]["description"] == "Historic mosque in Fatih, Istanbul"
     assert by_osm[("way", 132277802)]["is_active"] is True
     assert by_osm[("way", 246685201)]["wikidata_id"] == "Q127418248"
     assert by_osm[("way", 246685201)]["is_active"] is True

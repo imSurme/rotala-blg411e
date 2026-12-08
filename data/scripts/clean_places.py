@@ -110,7 +110,7 @@ _WIKIDATA_OVERRIDES: dict[tuple[str, int], dict[str, Any]] = {
     },
     ("way", 132277802): {
         "wikidata_id": "Q2565317",
-        "description": "15th-century Ottoman mosque in Fatih, Istanbul",
+        "description": "Historic mosque in Fatih, Istanbul",
         "wikidata_sitelinks": 18,
     },
     ("node", 6271751254): {

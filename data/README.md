@@ -56,10 +56,11 @@ uv run python -m data.scripts.collect_places
 uv run python -m data.scripts.collect_places --refresh
 
 # Custom output directory, collection date, and Wikidata batch size
-# Note: Since raw files are dated (e.g. overpass_places_YYYY-MM-DD.json), pass --date YYYY-MM-DD to reuse a past snapshot
+# Note: Since raw files are dated (e.g. overpass_places_YYYY-MM-DD.json), pass --date YYYY-MM-DD to reuse a past snapshot.
+# Reusing a legacy Wikidata cache lacking P31/P625 fields refreshes those entries in place; omit --date or pass today's date to keep an older snapshot file unchanged.
 uv run python -m data.scripts.collect_places --output-dir data/raw --date 2026-11-01 --batch-size 50
 
-# Audit active Wikidata links (P31=Q5 human, P625 coordinate distance > 1 km, label conflicts; Issue #33)
+# Audit active Wikidata links (P31=Q5 human, P625 coordinate distance > 1 km, label conflicts, dead Q-IDs; Issue #33)
 uv run python -m data.scripts.collect_places --audit-cleaned data/processed/cleaned_places.json
 ```
 

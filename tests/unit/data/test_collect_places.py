@@ -19,6 +19,7 @@ from data.scripts.collect_places import (
     CollectionError,
     OverpassCollector,
     RawOsmPlace,
+    WikidataAuditResult,
     WikidataCollector,
     WikidataEntity,
     WikidataValidationIssue,
@@ -29,6 +30,7 @@ from data.scripts.collect_places import (
     classify_osm_tags,
     collect_istanbul_places,
     compute_osm_tag_completeness,
+    count_unchecked_wikidata_coords,
     extract_address,
     format_coverage_report,
     format_wikidata_audit_report,
@@ -746,7 +748,9 @@ def test_merge_osm_and_wikidata_enriches_fields() -> None:
     assert 0.0 < record.osm_tag_completeness <= 1.0
 
 
-def test_collect_istanbul_places_end_to_end_and_cli(tmp_path: Path) -> None:
+def test_collect_istanbul_places_end_to_end_and_cli(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     overpass_payload = {
         "elements": [
             {
@@ -806,6 +810,9 @@ def test_collect_istanbul_places_end_to_end_and_cli(tmp_path: Path) -> None:
     assert (tmp_path / "collected_places.json").exists()
     assert (tmp_path / "coverage_report.json").exists()
     assert (tmp_path / "wikidata_audit_report.json").exists()
+    step_out = capsys.readouterr().out
+    assert "Audited Wikidata links: 0 issue(s)" in step_out
+    assert "wikidata_audit_report.json" in step_out
 
     # Verify CLI main() runs cleanly from the populated cache without network calls
     exit_code = main(["--output-dir", str(tmp_path), "--date", "2026-11-01"])
@@ -1079,6 +1086,98 @@ def test_validate_wikidata_links_flags_human_distant_coords_and_label_conflicts(
     assert "No Wikidata link issues" in format_wikidata_audit_report([])
 
 
+def test_parse_wikidata_response_skips_dead_or_redirected_rows() -> None:
+    """PR #122 review: bare VALUES rows without metadata are omitted so dead Q-IDs are flagged."""
+    payload = {
+        "results": {
+            "bindings": [
+                {
+                    "item": {"type": "uri", "value": "http://www.wikidata.org/entity/Q999999999"},
+                    "is_human": {"type": "literal", "value": "false"},
+                },
+                {
+                    "item": {"type": "uri", "value": "http://www.wikidata.org/entity/Q123456"},
+                    "sitelinks": {"type": "literal", "value": "0"},
+                    "is_human": {"type": "literal", "value": "false"},
+                },
+            ]
+        }
+    }
+    entities = parse_wikidata_response(payload)
+    assert "Q999999999" not in entities
+    assert "Q123456" in entities
+    assert entities["Q123456"].sitelinks == 0
+
+
+def test_validate_wikidata_links_flags_not_found_and_counts_unchecked_coords() -> None:
+    """PR #122 review: separate dead Q-IDs (`not_found`) from live entities lacking P625."""
+    places = [
+        RawOsmPlace(
+            osm_type="way",
+            osm_id=1,
+            name="Topkapı Sarayı",
+            category_code="palace",
+            lat=41.0115,
+            lon=28.9833,
+            wikidata_id="Q170495",
+        ),
+        RawOsmPlace(
+            osm_type="way",
+            osm_id=2,
+            name="Sultan Ahmet Türbesi",
+            category_code="historic",
+            lat=41.0063,
+            lon=28.9769,
+            wikidata_id="Q114749",
+        ),
+        RawOsmPlace(
+            osm_type="way",
+            osm_id=3,
+            name="Bebek Parkı",
+            category_code="park",
+            lat=41.0767,
+            lon=29.0439,
+            wikidata_id="Q65219281",
+        ),
+        RawOsmPlace(
+            osm_type="node",
+            osm_id=4,
+            name="Redirected Place",
+            category_code="historic",
+            lat=41.0100,
+            lon=28.9800,
+            wikidata_id="Q999999999",
+        ),
+    ]
+    wikidata_map = {
+        "Q170495": WikidataEntity(
+            wikidata_id="Q170495",
+            label_tr="Topkapı Sarayı",
+            coord_lat=41.0115,
+            coord_lon=28.9833,
+        ),
+        "Q114749": WikidataEntity(
+            wikidata_id="Q114749",
+            label_tr="I. Ahmed",
+            is_human=True,
+        ),
+        "Q65219281": WikidataEntity(
+            wikidata_id="Q65219281",
+            label_tr="Bebek Parkı",
+            coord_lat=None,
+            coord_lon=None,
+        ),
+    }
+
+    issues = validate_wikidata_links(places, wikidata_map)
+    by_pair = {(item.osm_id, item.issue_type): item for item in issues}
+    assert (4, "not_found") in by_pair
+    assert (2, "is_human") in by_pair
+    assert all(item.osm_id != 3 for item in issues)
+    # Only live non-human entity without P625 (way/3) counts as unchecked for P625
+    assert count_unchecked_wikidata_coords(places, wikidata_map) == 1
+
+
 def test_audit_places_wikidata_and_cli_mode(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -1104,6 +1203,28 @@ def test_audit_places_wikidata_and_cli_mode(
             "lat": 41.0100,
             "lon": 28.9800,
             "wikidata_id": "Q999999",
+            "is_active": True,
+        },
+        {
+            "osm_type": "way",
+            "osm_id": 25,
+            "name": "Bebek Parkı",
+            "name_en": None,
+            "category_code": "park",
+            "lat": 41.0767,
+            "lon": 29.0439,
+            "wikidata_id": "Q65219281",
+            "is_active": True,
+        },
+        {
+            "osm_type": "node",
+            "osm_id": 26,
+            "name": "Silinmiş Kayıt",
+            "name_en": None,
+            "category_code": "historic",
+            "lat": 41.0100,
+            "lon": 28.9800,
+            "wikidata_id": "Q888888888",
             "is_active": True,
         },
         {
@@ -1133,6 +1254,11 @@ def test_audit_places_wikidata_and_cli_mode(
                     "is_human": {"value": "true"},
                     "coord": {"value": "Point(32.8597 39.9334)"},
                 },
+                {
+                    "item": {"value": "http://www.wikidata.org/entity/Q65219281"},
+                    "label_tr": {"value": "Bebek Parkı"},
+                    "sitelinks": {"value": "1"},
+                },
             ]
         }
     }
@@ -1142,24 +1268,30 @@ def test_audit_places_wikidata_and_cli_mode(
 
     client = httpx2.Client(transport=httpx2.MockTransport(handler))
     cache_path = tmp_path / "wikidata_entities_2026-12-04.json"
-    issues = audit_places_wikidata(
+    audit = audit_places_wikidata(
         cleaned,
         cache_path=cache_path,
         use_cache=False,
         client=client,
         sleep_fn=lambda _: None,
     )
-    # Only active node/20 should be flagged (inactive node/30 skipped, way/10 valid)
-    assert {item.osm_id for item in issues} == {20}
-    assert {item.issue_type for item in issues} == {
+    assert isinstance(audit, WikidataAuditResult)
+    assert audit.unchecked_coords == 1
+    # Active node/20 (3 issues) + active node/26 (not_found); inactive node/30 & valid way/10 skip
+    assert {item.osm_id for item in audit.issues} == {20, 26}
+    assert {item.issue_type for item in audit.issues} == {
         "is_human",
         "coordinate_mismatch",
         "label_conflict",
+        "not_found",
     }
 
     cleaned_file = tmp_path / "cleaned_places.json"
     cleaned_file.write_text(json.dumps(cleaned), encoding="utf-8")
     # Reuse the cached SPARQL file populated above via CLI --audit-cleaned
+    # Omit Q888888888 from cleaned_file for cache-only CLI check, and keep Bebek Parkı unchecked
+    cleaned_cached = [p for p in cleaned if p["osm_id"] != 26]
+    cleaned_file.write_text(json.dumps(cleaned_cached), encoding="utf-8")
     rc = main(
         [
             "--output-dir",
@@ -1174,9 +1306,12 @@ def test_audit_places_wikidata_and_cli_mode(
     out = capsys.readouterr().out
     assert "Q999999" in out
     assert "coordinate_mismatch" in out
+    assert "Unchecked for P625 coordinates (no Wikidata coordinate): 1" in out
 
 
-def test_wikidata_collector_refreshes_legacy_cache_missing_p625(tmp_path: Path) -> None:
+def test_wikidata_collector_refreshes_legacy_cache_missing_p625(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     """PR #122 review: legacy cache lacking P625/P31 keys must refresh, not hide mismatches."""
     legacy_cache = tmp_path / "wikidata_entities_2026-11-01.json"
     legacy_cache.write_text(
@@ -1229,7 +1364,7 @@ def test_wikidata_collector_refreshes_legacy_cache_missing_p625(tmp_path: Path) 
         }
     ]
     client = httpx2.Client(transport=httpx2.MockTransport(handler))
-    issues = audit_places_wikidata(
+    audit = audit_places_wikidata(
         places,
         cache_path=legacy_cache,
         use_cache=True,
@@ -1237,8 +1372,10 @@ def test_wikidata_collector_refreshes_legacy_cache_missing_p625(tmp_path: Path) 
         sleep_fn=lambda _: None,
     )
     assert calls == 1
-    assert any(item.issue_type == "coordinate_mismatch" for item in issues)
-    assert any(item.distance_km and item.distance_km > 19.0 for item in issues)
+    assert any(item.issue_type == "coordinate_mismatch" for item in audit.issues)
+    assert any(item.distance_km and item.distance_km > 19.0 for item in audit.issues)
+    refresh_out = capsys.readouterr().out
+    assert "Refreshing 1 legacy cached Wikidata" in refresh_out
 
     # Upgraded cache now holds P625 keys, so a second run reuses it without HTTP calls
     second = audit_places_wikidata(
@@ -1249,7 +1386,7 @@ def test_wikidata_collector_refreshes_legacy_cache_missing_p625(tmp_path: Path) 
         sleep_fn=lambda _: None,
     )
     assert calls == 1
-    assert second == issues
+    assert second == audit
 
     # Reporting unchecked entries when coordinates are absent
     report_with_unchecked = format_wikidata_audit_report([], unchecked_coords=2)
@@ -1293,5 +1430,5 @@ def test_audit_places_wikidata_ignores_wikidata_populated_name_en(tmp_path: Path
             "is_active": True,
         }
     ]
-    issues = audit_places_wikidata(cleaned, cache_path=cache_path, use_cache=True)
-    assert any(item.issue_type == "label_conflict" for item in issues)
+    audit = audit_places_wikidata(cleaned, cache_path=cache_path, use_cache=True)
+    assert any(item.issue_type == "label_conflict" for item in audit.issues)
