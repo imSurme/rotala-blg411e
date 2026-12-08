@@ -9,7 +9,7 @@ import json
 from collections.abc import Sequence
 from decimal import Decimal
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, get_args
 
 import litellm
 import pytest
@@ -38,6 +38,7 @@ from app.llm.client import LLMCallRecord, LLMClient
 from app.llm.edit_parser import (
     MAX_ATTEMPTS,
     PLACE_SEARCH_ALL,
+    PLACES_IN_QUESTION,
     SUPPORTED_CHANGES,
     Clarification,
     EditClarification,
@@ -50,7 +51,7 @@ from app.llm.edit_parser import (
     parse_edit,
 )
 from app.llm.edit_prompts import MAX_REQUEST_LENGTH
-from app.schemas.candidate import RouteConstraints
+from app.schemas.candidate import CategoryCode, RouteConstraints
 
 MAIN, FALLBACK = "gemini/main", "groq/fallback"
 
@@ -179,6 +180,35 @@ def test_unclear_request_gets_the_llm_clarification_question() -> None:
     assert result == EditClarification(
         reason="llm", question="What should the new total budget be?"
     )
+    assert result.options == []  # #83: a question for a number has no options
+
+
+def test_options_of_the_llm_question_are_passed_on() -> None:
+    # #83, FR-46, UI-05: one button per option; its label is sent back as the answer (Q-62).
+    question = {
+        "kind": "clarify",
+        "question": "Which place should I remove?",
+        "options": ["Galata Tower", "Topkapı Palace"],
+    }
+
+    result, _ = run("Remove one of the places on day 1", question)
+
+    assert result == EditClarification(
+        reason="llm",
+        question="Which place should I remove?",
+        options=["Galata Tower", "Topkapı Palace"],
+    )
+
+
+def test_options_with_another_kind_are_asked_again_with_the_error() -> None:
+    result, completion = run(
+        "Book a hotel",
+        {"kind": "unsupported", "options": ["Yes"]},
+        {"kind": "unsupported"},
+    )
+
+    assert result == EditRejected(reason="unsupported")
+    assert "options" in completion.calls[1]["messages"][-1]["content"]
 
 
 @pytest.mark.parametrize(
@@ -239,6 +269,7 @@ def test_several_places_with_the_name_get_a_question_naming_their_districts() ->
     assert result.reason == "ambiguous_place"
     for district in ("Beşiktaş", "Fatih", "Üsküdar"):
         assert f"Korugan ({district})" in result.question
+    assert result.options == ["Korugan (Beşiktaş)", "Korugan (Fatih)", "Korugan (Üsküdar)"]
 
 
 def test_district_picks_one_of_several_places() -> None:
@@ -296,6 +327,18 @@ def test_the_district_question_names_each_place_and_district_once() -> None:
     assert result.reason == "ambiguous_place"
     assert result.question.count("Korugan (Çatalca)") == 1
     assert "Korugan (Beşiktaş)" in result.question
+    assert result.options == ["Korugan (Çatalca)", "Korugan (Beşiktaş)"]
+
+
+def test_the_district_question_offers_the_places_it_names() -> None:
+    # #83: at most PLACES_IN_QUESTION options, as many as the question lists.
+    search = FakeSearch(mosques("Fatih", PLACES_IN_QUESTION + 2, 600))
+
+    result, _ = run("Add the mosque", changes(add("Cami")), search=search)
+
+    assert isinstance(result, EditClarification)
+    assert result.options == [f"Cami {600 + n} (Fatih)" for n in range(PLACES_IN_QUESTION)]
+    assert all(option in result.question for option in result.options)
 
 
 def test_the_search_returns_enough_places_to_find_the_named_district() -> None:
@@ -427,6 +470,96 @@ def test_contradictory_changes_get_a_clarification_question(
     assert result.reason == "contradiction"
 
 
+@pytest.mark.parametrize(
+    ("llm_changes", "options"),
+    [
+        # Celil's review of #85: labels as travelers type them; "2,600" reads as 2.6 in Turkish
+        ([budget(2600), budget(3000)], ["2600 TL", "3000 TL"]),
+        ([budget(change=-200), budget(2600)], ["2800 TL", "2600 TL"]),
+        (
+            [{"type": "set_budget", "amount_try": "2600.50"}, budget(12500)],
+            ["2600.50 TL", "12500 TL"],
+        ),
+        ([days(3), days(4)], ["3 days", "4 days"]),
+        ([days(1), days(change=1)], ["1 day", "3 days"]),
+        ([walking(10), walking(15)], ["10 minutes", "15 minutes"]),
+        ([walking(0), walking(1)], ["No walking", "1 minute"]),
+        # Celil's review of #85: one plural label per category
+        ([weight("park", "more"), weight("park", "none")], ["More parks", "No parks"]),
+        (
+            [weight("place_of_worship", "default"), weight("place_of_worship", "more")],
+            ["Places of worship as usual", "More places of worship"],
+        ),
+        (
+            [weight("historic", "none"), weight("historic", "default")],
+            ["No historic places", "Historic places as usual"],
+        ),
+        (
+            [add("Dolmabahçe Palace", day=1), add("Dolmabahçe Palace", day=2)],
+            ["Day 1", "Day 2"],
+        ),
+        (
+            [remove("Galata Tower", place_id=101), add("Galata Tower")],
+            ["Add Galata Tower", "Remove Galata Tower"],
+        ),
+        (
+            [add("Süleymaniye Mosque"), remove("Süleymaniye Mosque")],
+            ["Add Süleymaniye Mosque", "Remove Süleymaniye Mosque"],
+        ),
+    ],
+)
+def test_contradictions_offer_the_values_given(
+    llm_changes: list[dict[str, Any]], options: list[str]
+) -> None:
+    # #83: one option per value, in the order of the request.
+    result, _ = run("contradiction", changes(*llm_changes))
+
+    assert isinstance(result, EditClarification)
+    assert result.reason == "contradiction"
+    assert result.options == options
+
+
+def test_options_of_a_stored_budget_have_no_cents() -> None:
+    # routes.budget_try is NUMERIC(10, 2), so it comes back as 3000.00 (Celil's review of #85).
+    route = ROUTE.model_copy(update={"budget_try": Decimal("3000.00")})
+
+    result, _ = run("contradiction", changes(budget(change=-200), budget(2600)), route=route)
+
+    assert isinstance(result, EditClarification)
+    assert result.options == ["2800 TL", "2600 TL"]
+
+
+EXPECTED_CATEGORY_LABELS = {
+    "museum": "museums",
+    "palace": "palaces",
+    "historic": "historic places",
+    "place_of_worship": "places of worship",
+    "viewpoint": "viewpoints",
+    "park": "parks",
+    "market": "markets",
+    "attraction": "attractions",
+}
+
+
+def test_every_category_has_a_plural_label() -> None:
+    assert set(EXPECTED_CATEGORY_LABELS) == set(get_args(CategoryCode))
+
+
+@pytest.mark.parametrize(("category", "label"), EXPECTED_CATEGORY_LABELS.items())
+def test_a_category_contradiction_names_the_category_once(category: str, label: str) -> None:
+    # Celil's review of #85: "No parks", not "No park places".
+    result, _ = run(
+        "contradiction",
+        changes(weight(category, "none"), weight(category, "default"), weight(category, "more")),
+    )
+
+    assert result == EditClarification(
+        reason="contradiction",
+        question=f"Your request gives different values for {label}. Which one do you want?",
+        options=[f"No {label}", f"{label[0].upper()}{label[1:]} as usual", f"More {label}"],
+    )
+
+
 def test_repeated_identical_changes_are_one_change() -> None:
     result, _ = run(
         "No museums, really no museums, 2600 TL",
@@ -470,6 +603,7 @@ def test_no_weight_on_every_chosen_interest_gets_a_question() -> None:
 
     assert isinstance(result, EditClarification)
     assert result.reason == "all_interests_excluded"
+    assert result.options == ["Museums", "Viewpoints", "Historic places"]  # #83: the interests
 
 
 def test_saved_zero_weights_count_for_the_interest_check() -> None:
@@ -625,7 +759,8 @@ def test_fewer_of_a_category_at_its_default_weight_gets_a_question() -> None:
 
     assert isinstance(result, EditClarification)
     assert result.reason == "category_level"
-    assert "museum" in result.question
+    assert result.question == "Should I leave out museums completely?"
+    assert result.options == ["Yes", "No"]  # #83
 
 
 @pytest.mark.parametrize("day", [5, 3, 0, -1])
@@ -638,8 +773,19 @@ def test_adding_to_a_day_the_trip_does_not_have_gets_a_question(day: int) -> Non
     assert result == EditClarification(
         reason="day_out_of_range",
         question="The trip has 2 days. Which day should Süleymaniye Mosque be added to?",
+        options=["Day 1", "Day 2"],  # #83
     )
     assert len(completion.calls) == 1
+
+
+def test_the_day_question_offers_every_day_of_the_new_day_count() -> None:
+    result, _ = run(
+        "4 days and add Süleymaniye Mosque to day 6",
+        changes(days(4), add("Süleymaniye Mosque", day=6)),
+    )
+
+    assert isinstance(result, EditClarification)
+    assert result.options == ["Day 1", "Day 2", "Day 3", "Day 4"]
 
 
 def test_budget_that_would_not_be_positive_gets_a_question() -> None:
@@ -648,6 +794,7 @@ def test_budget_that_would_not_be_positive_gets_a_question() -> None:
     assert result == EditClarification(
         reason="budget_not_positive", question="What should the new total budget be?"
     )
+    assert result.options == []  # #83: never options for a number
 
 
 def test_budget_above_what_a_route_can_store_gets_a_question() -> None:
@@ -658,8 +805,9 @@ def test_budget_above_what_a_route_can_store_gets_a_question() -> None:
 
     assert result == EditClarification(
         reason="budget_too_high",
-        question="The budget can be at most 99,999,999.99 TL. What should the new total budget be?",
+        question="The budget can be at most 99999999.99 TL. What should the new total budget be?",
     )
+    assert result.options == []
 
 
 def test_highest_budget_a_route_can_store_is_accepted() -> None:

@@ -6,6 +6,7 @@ rolled back, so tests do not see each other's rows.
 """
 
 from collections.abc import Iterator
+from datetime import date
 from typing import Any
 
 import pytest
@@ -238,6 +239,26 @@ REJECTED = [
         "role 'superuser'",
         "ck_users_role",
         "INSERT INTO users (email, password_hash, role) VALUES ('a@b.c', 'h', 'superuser')",
+    ),
+    (
+        "negative generation count (FR-29)",
+        "ck_users_generations_not_negative",
+        "UPDATE users SET usage_day = '2026-12-01', generations = -1 WHERE id = :u",
+    ),
+    (
+        "negative text-edit count (FR-29)",
+        "ck_users_text_edits_not_negative",
+        "UPDATE users SET usage_day = '2026-12-01', text_edits = -1 WHERE id = :u",
+    ),
+    (
+        "a count without the day it belongs to (FR-29)",
+        "ck_users_counts_need_day",
+        "UPDATE users SET generations = 1 WHERE id = :u",
+    ),
+    (
+        "a text-edit count without the day it belongs to (FR-29)",
+        "ck_users_counts_need_day",
+        "UPDATE users SET text_edits = 1 WHERE id = :u",
     ),
     (
         "saved route without a title",
@@ -491,6 +512,22 @@ def test_an_inactive_place_can_carry_the_administrators_mark(
         p=ids["p"],
     )
     assert scalar(conn, "SELECT count(*) FROM places WHERE is_active") == 1
+
+
+def test_a_new_user_has_no_usage_and_counts_can_be_kept_per_day(
+    conn: Connection, ids: dict[str, Any]
+) -> None:
+    """FR-29 (#92): the counts belong to `usage_day`, the Istanbul date; none before the first."""
+    usage = "SELECT usage_day, generations, text_edits FROM users WHERE id = :u"
+
+    assert tuple(run(conn, usage, u=ids["u"]).one()) == (None, 0, 0)
+
+    run(
+        conn,
+        "UPDATE users SET usage_day = '2026-12-01', generations = 5, text_edits = 20 WHERE id = :u",
+        u=ids["u"],
+    )
+    assert tuple(run(conn, usage, u=ids["u"]).one()) == (date(2026, 12, 1), 5, 20)
 
 
 def test_valid_route_data_is_accepted(conn: Connection, ids: dict[str, Any]) -> None:
