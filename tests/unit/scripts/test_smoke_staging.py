@@ -14,9 +14,9 @@ from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
-from scripts.smoke_staging import API_URL, CHECKS, OTHER_ORIGIN, WEB_URL, main, smoke_test
 
 from scripts import smoke_staging
+from scripts.smoke_staging import API_URL, CHECKS, OTHER_ORIGIN, WEB_URL, main, smoke_test
 
 EMAIL = "smoke-test@example.com"
 PASSWORD = "made-up smoke password"  # noqa: S105 - test credential

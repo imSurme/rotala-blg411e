@@ -191,9 +191,9 @@ def delete_saved_route(
             "description": f'`{{"detail": "{ROUTE_NOT_FOUND}"}}`: no route with this id is yours; '
             f'`{{"detail": "{PLACE_NOT_FOUND}"}}`: the route has no visit of this place'
         },
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {
-            "description": "`route_id` is not a UUID or `place_id` not a positive integer"
-        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
+            "`route_id` is not a UUID or `place_id` not an integer from 1 to 2^63 - 1"
+        ),
     },
 )
 def visit_of_place(

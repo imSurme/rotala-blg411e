@@ -21,7 +21,7 @@ from app.api.deps import (
     DbSession,
     get_owned_route_or_404,
 )
-from app.api.errors import field_error
+from app.api.errors import field_error, field_error_response
 from app.models import RouteStop
 from app.places import find_places_by_category, find_places_by_name
 from app.schemas.place import PlaceMatch
@@ -56,10 +56,10 @@ class PlaceSearchResult(BaseModel):
         status.HTTP_404_NOT_FOUND: {
             "description": f'`{{"detail": "{ROUTE_NOT_FOUND}"}}`: no route with this id is yours'
         },
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {
-            "description": "Both or neither of `q` and `category` (`one_search` on `q`), an "
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
+            "Both or neither of `q` and `category` (`one_search` on `q`), an "
             "unknown category, a limit outside 1-20, or `route_id` missing or not a UUID"
-        },
+        ),
     },
 )
 def search_places(

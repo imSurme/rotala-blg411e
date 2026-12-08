@@ -501,7 +501,14 @@
             "description": "`{\"detail\": \"Route not found\"}`: no route with this id is yours; `{\"detail\": \"Place not found in this route\"}`: the route has no visit of this place"
           },
           "422": {
-            "description": "`route_id` is not a UUID or `place_id` not a positive integer"
+            "description": "`route_id` is not a UUID or `place_id` not an integer from 1 to 2^63 - 1",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -577,7 +584,14 @@
             "description": "`{\"detail\": \"This route was changed elsewhere. Reload to see the latest version.\"}`: `version` is not the stored version; nothing is changed"
           },
           "422": {
-            "description": "`last_visit_of_day` (the only visit of its day) or `place_not_in_route` on `place_id`; `version` missing or not a positive integer; `day_does_not_fit` when the change would make a day end after 48:00 (Q-69); nothing is changed"
+            "description": "`last_visit_of_day` (the only visit of its day) or `place_not_in_route` on `place_id`; `version` missing or not a positive integer; `day_does_not_fit` when the change would make a day end after 48:00 (Q-69); nothing is changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -651,7 +665,14 @@
             "description": "`{\"detail\": \"This route was changed elsewhere. Reload to see the latest version.\"}`: `version` is not the stored version; nothing is changed"
           },
           "422": {
-            "description": "`cannot_move` on `direction` (up on the first visit of a day, down on the last), `place_not_in_route` on `place_id`, an invalid body or another field; `day_does_not_fit` when the change would make a day end after 48:00 (Q-69); nothing is changed"
+            "description": "`cannot_move` on `direction` (up on the first visit of a day, down on the last), `place_not_in_route` on `place_id`, an invalid body or another field; `day_does_not_fit` when the change would make a day end after 48:00 (Q-69); nothing is changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -712,7 +733,14 @@
             "description": "`{\"detail\": \"This route was changed elsewhere. Reload to see the latest version.\"}`: `version` is not the stored version; nothing is changed"
           },
           "422": {
-            "description": "`place_not_found` (unknown or inactive) or `place_already_in_route` on `place_id`; `day_out_of_range` or `day_full` (13 visits) on `day`; an invalid body or another field; `day_does_not_fit` when the change would make a day end after 48:00 (Q-69); nothing is changed"
+            "description": "`place_not_found` (unknown or inactive) or `place_already_in_route` on `place_id`; `day_out_of_range` or `day_full` (13 visits) on `day`; an invalid body or another field; `day_does_not_fit` when the change would make a day end after 48:00 (Q-69); nothing is changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -820,7 +848,14 @@
             "description": "`{\"detail\": \"Route not found\"}`: no route with this id is yours"
           },
           "422": {
-            "description": "Both or neither of `q` and `category` (`one_search` on `q`), an unknown category, a limit outside 1-20, or `route_id` missing or not a UUID"
+            "description": "Both or neither of `q` and `category` (`one_search` on `q`), an unknown category, a limit outside 1-20, or `route_id` missing or not a UUID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
           }
         }
       }
