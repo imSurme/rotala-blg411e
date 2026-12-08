@@ -193,3 +193,20 @@ def test_SC04_confirming_the_deletion_deletes_a_saved_route(
     # Then "Old plan" is no longer in her list
     assert response.status_code == 204
     assert titles(api_client, headers) == []
+
+
+def test_SC04_confirming_the_deletion_deletes_a_draft(
+    api_client: TestClient, db_session: Session, make_user: Callable[..., Any]
+) -> None:
+    # Given Elena has a draft route
+    elena = make_user(**ELENA)
+    draft = store_route(db_session, elena, [[LUNCH]])
+    headers = log_in(api_client)
+    row = api_client.get(ROUTES, headers=headers).json()["drafts"][0]
+
+    # When she chooses to delete the draft and confirms
+    response = api_client.delete(f"{ROUTES}/{draft.id}?version={row['version']}", headers=headers)
+
+    # Then the draft is no longer in her list of drafts
+    assert response.status_code == 204
+    assert api_client.get(ROUTES, headers=headers).json()["drafts"] == []
