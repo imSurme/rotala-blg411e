@@ -1,5 +1,5 @@
 import { WarningCircleIcon } from '@phosphor-icons/react'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 
 import { SOMETHING_WENT_WRONG } from '@/api/http'
 import type { MyRoutes, RouteSummary, RoutesResult } from '@/api/savedRoutes'
@@ -18,22 +18,16 @@ type ListState =
   | { status: 'failed'; message: string }
   | { status: 'ready'; routes: MyRoutes }
 
-/** A refusal the page shows above the lists; a change made elsewhere offers a reload (FR-63). */
-interface Problem {
-  message: string
-  reload: boolean
-}
-
 /**
  * UI-07 "My routes": the traveler's saved routes and drafts, each most recently changed first,
- * with the start date, the number of days and the last change; drafts carry the 7-day note. A
- * saved route can be renamed, or deleted after a confirmation; a change based on an outdated
- * version gets the API's message and a reload. Drafts are not renamed or deleted here (FR-62
- * names saved routes, Q-65). Implements FR-60, FR-61, FR-62, FR-63 and US-24.
+ * with the start date, the number of days and the last change in Istanbul time; drafts carry the
+ * 7-day note. A saved route can be renamed, or deleted after a confirmation. A refusal shows in
+ * the card that was changed; one for a route changed or deleted elsewhere offers a reload. Drafts
+ * are not renamed or deleted here (FR-62 names saved routes, Q-65). Implements FR-60, FR-61,
+ * FR-62, FR-63, NFR-31 and US-24.
  */
 export function MyRoutesPage({ load, rename, remove, onPlanTrip }: MyRoutesPageProps) {
   const [list, setList] = useState<ListState>({ status: 'loading' })
-  const [problem, setProblem] = useState<Problem>()
   const [generation, setGeneration] = useState(0)
 
   useEffect(() => {
@@ -51,34 +45,19 @@ export function MyRoutesPage({ load, rename, remove, onPlanTrip }: MyRoutesPageP
   }, [load, generation])
 
   function reload() {
-    setProblem(undefined)
     setList({ status: 'loading' })
     setGeneration((value) => value + 1)
   }
 
-  /** Applies the answer to a change: the list again on success, else the refusal. */
+  /** A change that went through shows the list again; a refusal stays with its card. */
   function settle(result: SubmitResult): SubmitResult {
     if (result.ok) reload()
-    else if (!result.loginNeeded && result.message) {
-      setProblem({ message: result.message, reload: !!result.conflict })
-    }
     return result
   }
 
   return (
     <main className="page routes-page">
       <h1>My routes</h1>
-
-      {problem && (
-        <div role="alert" className="form-error routes-problem">
-          <span>{problem.message}</span>
-          {problem.reload && (
-            <button type="button" className="inline-link" onClick={reload}>
-              Reload
-            </button>
-          )}
-        </div>
-      )}
 
       {list.status === 'loading' && (
         <p role="status" className="hint">
@@ -114,6 +93,7 @@ export function MyRoutesPage({ load, rename, remove, onPlanTrip }: MyRoutesPageP
                     route={route}
                     rename={async (title) => settle(await rename(route, title))}
                     remove={async () => settle(await remove(route))}
+                    onReload={reload}
                   />
                 ))}
               </ul>
@@ -143,22 +123,73 @@ interface SavedRouteCardProps {
   route: RouteSummary
   rename: (title: string) => Promise<SubmitResult>
   remove: () => Promise<SubmitResult>
+  onReload: () => void
 }
 
-/** A saved route with "Rename" and "Delete"; each opens its own small form inside the card. */
-function SavedRouteCard({ route, rename, remove }: SavedRouteCardProps) {
+/** A refusal shown in its card; a route changed or deleted elsewhere offers a reload (FR-63). */
+interface Problem {
+  message: string
+  reload: boolean
+}
+
+type Mode = 'view' | 'renaming' | 'confirming'
+
+/**
+ * A saved route with "Rename" and "Delete"; each opens its own small form inside the card. The
+ * focus moves into the form (the title field, or Cancel of the confirmation) and back to the
+ * button that opened it when the form closes without a change, so keyboard and screen reader
+ * users stay at the card (NFR-20).
+ */
+function SavedRouteCard({ route, rename, remove, onReload }: SavedRouteCardProps) {
   const title = route.title ?? 'Saved route'
-  const [mode, setMode] = useState<'view' | 'renaming' | 'confirming'>('view')
+  const [mode, setMode] = useState<Mode>('view')
   const [draftTitle, setDraftTitle] = useState(title)
   const [titleError, setTitleError] = useState<string>()
+  const [problem, setProblem] = useState<Problem>()
   const [busy, setBusy] = useState(false)
+  const renameButton = useRef<HTMLButtonElement>(null)
+  const deleteButton = useRef<HTMLButtonElement>(null)
+  const keepButton = useRef<HTMLButtonElement>(null)
+  // The button to focus once the actions are shown again; it is not mounted while a form is open.
+  const returnTo = useRef<'rename' | 'delete' | null>(null)
+
+  useEffect(() => {
+    if (mode === 'confirming') keepButton.current?.focus()
+    if (mode === 'view' && returnTo.current) {
+      ;(returnTo.current === 'rename' ? renameButton : deleteButton).current?.focus()
+      returnTo.current = null
+    }
+  }, [mode])
+
+  function open(next: Mode) {
+    setProblem(undefined)
+    setMode(next)
+  }
+
+  /** Closes the form and puts the focus back on the button that opened it. */
+  function close() {
+    returnTo.current = mode === 'renaming' ? 'rename' : 'delete'
+    setMode('view')
+    setDraftTitle(title)
+    setTitleError(undefined)
+  }
 
   async function run(change: () => Promise<SubmitResult>) {
     setBusy(true)
     const result = await change()
     setBusy(false)
-    if (!result.ok && result.fieldErrors.title) setTitleError(result.fieldErrors.title)
-    else if (!result.ok) setMode('view')
+    if (result.ok) return
+    if (result.fieldErrors.title) {
+      setTitleError(result.fieldErrors.title)
+      return
+    }
+    if (!result.loginNeeded) {
+      setProblem({
+        message: result.message ?? SOMETHING_WENT_WRONG,
+        reload: !!(result.conflict || result.notFound),
+      })
+    }
+    close()
   }
 
   function submitTitle(event: FormEvent<HTMLFormElement>) {
@@ -166,25 +197,36 @@ function SavedRouteCard({ route, rename, remove }: SavedRouteCardProps) {
     void run(() => rename(draftTitle.trim()))
   }
 
-  function cancel() {
-    setMode('view')
-    setDraftTitle(title)
-    setTitleError(undefined)
-  }
-
   return (
     <li className="route-card" aria-label={title}>
       <RouteHeading title={title} route={route} />
 
+      {problem && (
+        <div role="alert" className="form-error routes-problem">
+          <span>{problem.message}</span>
+          {problem.reload && (
+            <button type="button" className="inline-link" onClick={onReload}>
+              Reload
+            </button>
+          )}
+        </div>
+      )}
+
       {mode === 'view' && (
         <div className="route-actions">
-          <button type="button" className="chip-button" onClick={() => setMode('renaming')}>
+          <button
+            ref={renameButton}
+            type="button"
+            className="chip-button"
+            onClick={() => open('renaming')}
+          >
             Rename
           </button>
           <button
+            ref={deleteButton}
             type="button"
             className="chip-button chip-danger"
-            onClick={() => setMode('confirming')}
+            onClick={() => open('confirming')}
           >
             Delete
           </button>
@@ -220,7 +262,7 @@ function SavedRouteCard({ route, rename, remove }: SavedRouteCardProps) {
             >
               Save
             </button>
-            <button type="button" className="chip-button" onClick={cancel} disabled={busy}>
+            <button type="button" className="chip-button" onClick={close} disabled={busy}>
               Cancel
             </button>
           </div>
@@ -239,7 +281,13 @@ function SavedRouteCard({ route, rename, remove }: SavedRouteCardProps) {
             >
               Delete route
             </button>
-            <button type="button" className="chip-button" onClick={cancel} disabled={busy}>
+            <button
+              ref={keepButton}
+              type="button"
+              className="chip-button"
+              onClick={close}
+              disabled={busy}
+            >
               Cancel
             </button>
           </div>
@@ -249,19 +297,38 @@ function SavedRouteCard({ route, rename, remove }: SavedRouteCardProps) {
   )
 }
 
-const changedFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' })
+/** Days and times are Istanbul's, whatever the device's time zone (NFR-31). */
+const TIME_ZONE = 'Europe/Istanbul'
+const dayKey = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, dateStyle: 'short' })
+const dayMonth = new Intl.DateTimeFormat('en-GB', {
+  timeZone: TIME_ZONE,
+  day: 'numeric',
+  month: 'short',
+})
+const dayMonthYear = new Intl.DateTimeFormat('en-GB', {
+  timeZone: TIME_ZONE,
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+})
+
+/** "today", "24 Nov", or "30 Dec 2025" for another year; saved routes never expire (FR-64). */
+function changedOn(updatedAt: string, now = new Date()): string {
+  const changed = new Date(updatedAt)
+  const [day, today] = [dayKey.format(changed), dayKey.format(now)]
+  if (day === today) return 'today'
+  return (day.slice(0, 4) === today.slice(0, 4) ? dayMonth : dayMonthYear).format(changed)
+}
 
 /** The title, the dates with the number of days, and when the route last changed (FR-60). */
 function RouteHeading({ title, route }: { title: string; route: RouteSummary }) {
   const days = `${route.day_count} ${route.day_count === 1 ? 'day' : 'days'}`
   const dates = dateRange(route.start_date, route.day_count)
-  const changed = new Date(route.updated_at)
-  const today = new Date().toDateString() === changed.toDateString()
   return (
     <div className="route-heading">
       <h3>{title}</h3>
       <p className="hint">{dates ? `${dates} · ${days}` : days}</p>
-      <p className="hint">Changed {today ? 'today' : changedFormat.format(changed)}</p>
+      <p className="hint">Changed {changedOn(route.updated_at)}</p>
     </div>
   )
 }

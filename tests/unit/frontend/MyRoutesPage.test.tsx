@@ -4,7 +4,7 @@
  */
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { RouteSummary, RoutesResult } from '@/api/savedRoutes'
 import { MyRoutesPage } from '@/routes/MyRoutesPage'
@@ -29,6 +29,21 @@ const OLD_PLAN = route({
 })
 const DRAFT = route({ start_date: '2027-01-02', day_count: 1, updated_at: '2026-11-25T12:00:00Z' })
 const CHANGED = 'This route was changed elsewhere. Reload to see the latest version.'
+const CONFLICT: SubmitResult = { ok: false, fieldErrors: {}, message: CHANGED, conflict: true }
+const NOT_FOUND: SubmitResult = {
+  ok: false,
+  fieldErrors: {},
+  message: 'Route not found',
+  notFound: true,
+}
+
+// "Today" is fixed, and the tests run in UTC (vite.config.ts), where a day can differ from
+// Istanbul's, so the page has to use Istanbul time itself (NFR-31).
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-11-26T09:00:00Z'))
+})
+afterEach(() => vi.useRealTimers())
 
 type Load = () => Promise<RoutesResult>
 type Change = (route: RouteSummary, title: string) => Promise<SubmitResult>
@@ -191,19 +206,93 @@ describe('MyRoutesPage', () => {
     )
   })
 
-  it('asks to reload when the route was changed elsewhere, and reloads (FR-63)', async () => {
-    const { load, user } = setup({
-      remove: vi
-        .fn<Remove>()
-        .mockResolvedValue({ ok: false, fieldErrors: {}, message: CHANGED, conflict: true }),
-    })
+  it('shows a refusal inside the changed card, and Reload shows the latest list (FR-63)', async () => {
+    const load = vi
+      .fn<Load>()
+      .mockResolvedValueOnce({ ok: true, routes: { saved: [CULTURAL, OLD_PLAN], drafts: [] } })
+      .mockResolvedValueOnce({
+        ok: true,
+        routes: {
+          saved: [CULTURAL, { ...OLD_PLAN, title: 'Old plan, kept', version: 2 }],
+          drafts: [],
+        },
+      })
+    const { user } = setup({ load, remove: vi.fn<Remove>().mockResolvedValue(CONFLICT) })
     await user.click((await card('Old plan')).getByRole('button', { name: 'Delete' }))
     await user.click((await card('Old plan')).getByRole('button', { name: 'Delete route' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(CHANGED)
-    await user.click(screen.getByRole('button', { name: 'Reload' }))
+    const changed = await card('Old plan')
+    expect(await changed.findByRole('alert')).toHaveTextContent(CHANGED)
+    expect(changed.getByRole('button', { name: 'Delete' })).toHaveFocus()
+    expect((await card('Cultural Istanbul')).queryByRole('alert')).not.toBeInTheDocument()
+    await user.click(changed.getByRole('button', { name: 'Reload' }))
 
-    expect(load).toHaveBeenCalledTimes(2)
-    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+    expect(await screen.findByRole('listitem', { name: 'Old plan, kept' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('shows a refused rename in its card and closes the title field (FR-63)', async () => {
+    const { user } = setup({ rename: vi.fn<Change>().mockResolvedValue(CONFLICT) })
+    await user.click((await card('Cultural Istanbul')).getByRole('button', { name: 'Rename' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    const changed = await card('Cultural Istanbul')
+    expect(await changed.findByRole('alert')).toHaveTextContent(CHANGED)
+    expect(screen.queryByRole('textbox', { name: 'Title' })).not.toBeInTheDocument()
+    expect(changed.getByRole('button', { name: 'Rename' })).toHaveFocus()
+  })
+
+  it('offers Reload for a route deleted elsewhere, which takes it off the list (FR-60, UC-07)', async () => {
+    const load = vi
+      .fn<Load>()
+      .mockResolvedValueOnce({ ok: true, routes: { saved: [CULTURAL, OLD_PLAN], drafts: [] } })
+      .mockResolvedValueOnce({ ok: true, routes: { saved: [CULTURAL], drafts: [] } })
+    const { user } = setup({ load, rename: vi.fn<Change>().mockResolvedValue(NOT_FOUND) })
+    await user.click((await card('Old plan')).getByRole('button', { name: 'Rename' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    expect(await (await card('Old plan')).findByRole('alert')).toHaveTextContent('Route not found')
+    await user.click((await card('Old plan')).getByRole('button', { name: 'Reload' }))
+
+    await waitFor(() =>
+      expect(screen.queryByRole('listitem', { name: 'Old plan' })).not.toBeInTheDocument(),
+    )
+    expect(screen.getByRole('listitem', { name: 'Cultural Istanbul' })).toBeInTheDocument()
+  })
+
+  it('moves the focus into the confirmation and back to the button that opened it (NFR-20)', async () => {
+    const { user } = setup()
+    const oldPlan = await card('Old plan')
+
+    await user.click(oldPlan.getByRole('button', { name: 'Delete' }))
+    expect(oldPlan.getByRole('button', { name: 'Cancel' })).toHaveFocus()
+    await user.click(oldPlan.getByRole('button', { name: 'Cancel' }))
+    expect(oldPlan.getByRole('button', { name: 'Delete' })).toHaveFocus()
+
+    await user.click(oldPlan.getByRole('button', { name: 'Rename' }))
+    await user.click(oldPlan.getByRole('button', { name: 'Cancel' }))
+    expect(oldPlan.getByRole('button', { name: 'Rename' })).toHaveFocus()
+  })
+
+  it('says when each route changed in Istanbul time, with the year when it is not this one (NFR-31)', async () => {
+    setup({
+      load: vi.fn<Load>().mockResolvedValue({
+        ok: true,
+        routes: {
+          saved: [
+            // 01:00 on 26 November in Istanbul, the day the test runs.
+            route({ title: 'Changed after midnight', updated_at: '2026-11-25T22:00:00Z' }),
+            // 01:30 on 25 November in Istanbul, still 24 November in UTC.
+            route({ title: 'Changed late', updated_at: '2026-11-24T22:30:00Z' }),
+            route({ title: 'Changed last year', updated_at: '2025-12-30T10:00:00Z' }),
+          ],
+          drafts: [],
+        },
+      }),
+    })
+
+    expect((await card('Changed after midnight')).getByText('Changed today')).toBeInTheDocument()
+    expect((await card('Changed late')).getByText('Changed 25 Nov')).toBeInTheDocument()
+    expect((await card('Changed last year')).getByText('Changed 30 Dec 2025')).toBeInTheDocument()
   })
 })

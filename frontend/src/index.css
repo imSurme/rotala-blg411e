@@ -668,6 +668,8 @@ p {
 .route-card {
   display: grid;
   gap: 12px;
+  /* A title of 200 characters without spaces must not widen the page (NFR-19). */
+  overflow-wrap: anywhere;
   padding: 16px;
   border: 1px solid var(--line);
   border-radius: var(--radius-m);
@@ -682,7 +684,6 @@ p {
   margin: 0;
   font-size: 1.0625rem;
   font-weight: 650;
-  overflow-wrap: anywhere;
 }
 
 .route-actions {
