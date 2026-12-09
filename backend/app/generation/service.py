@@ -1,0 +1,279 @@
+"""Route generation behind POST /api/v1/routes, without the repair (WBS-4.4 B1, #108).
+
+The steps of UC-03 for one trip request:
+
+1. Refuse early when the traveler has no generation left today (FR-29).
+2. Select the candidates (WBS-4.2, Deniz); fewer than the trip has days give no route and a
+   422 on `interests` (FR-22, Q-76): no LLM call, nothing counted.
+3. Load the candidates' hours, fees, visit and travel times (`load_place_data`, Mustafa) and
+   commit the travel-time cache at once, so no lock is held during the LLM calls.
+4. Count the generation in its own committed session, just before the first LLM call (FR-29),
+   for the Istanbul day of that moment. If preparing took the whole time of BR-12, nothing is
+   counted and the answer is a 503: the LLM could not be asked any more.
+5. Ask the LLM (`generate_llm_route`, FR-24, FR-25, BR-12); every call is logged (FR-28).
+6. Build and check the route (`validate_route`, FR-30 to FR-37); violations stay as warnings.
+7. Give each visit the explanation the LLM wrote for its place (Q-78).
+8. Store it as a draft (`create_draft`, Celil; FR-27, FR-64), link the generation's
+   `llm_calls` rows to it and commit once (NFR-05).
+
+B1 has no repair and no FR-26 route yet. Until B2 (PO decision of 5 Dec), no usable LLM answer
+(`no_provider`, `invalid_output`), a call log that cannot be written and a day that does not fit
+(FR-36) each end in a readable 503 (NFR-04): no draft, the day's count stays, and the calls
+already logged keep `route_id` null. A database error in any step, or a trip whose last day is
+past the last date Python can hold (Q-80), is a readable 503 too: the request's transaction is
+rolled back, so no draft is stored and no expired draft is deleted (UC-03 E1, NFR-05).
+"""
+
+import contextlib
+import logging
+import time
+import uuid
+from collections.abc import Callable, Sequence
+from datetime import datetime
+from typing import Any
+
+import litellm
+from fastapi import HTTPException, status
+from sqlalchemy import update
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
+
+from app.api.errors import field_error
+from app.candidates.selection import select_candidates, to_prompt_candidate_dict
+from app.core import clock
+from app.core.clock import today_in_istanbul
+from app.core.config import Settings
+from app.db.session import get_sessionmaker
+from app.generation.usage import count_generation, daily_limit_reached, has_generations_left
+from app.llm.call_log import DbCallRecorder
+from app.llm.client import route_client
+from app.llm.prompts import PromptCandidate, TripPreferences
+from app.llm.route_generation import GENERATION_SECONDS, generate_llm_route
+from app.models import LlmCall, User
+from app.route_engine.costs import day_plan_costs
+from app.route_engine.distance import Coordinate, ors_client_from_settings
+from app.route_engine.load import daily_load_limit
+from app.route_engine.timeline import day_plan_times
+from app.route_engine.validate import TripRules, load_place_data, validate_route
+from app.route_engine.warning_codes import DAY_DOES_NOT_FIT
+from app.saved_routes.service import create_draft
+from app.schemas.candidate import CandidateQueryParams
+from app.schemas.llm_route import LLMRoute
+from app.schemas.route import Route
+from app.schemas.stored_route import StoredRoute
+from app.schemas.trip import TripRequest
+
+logger = logging.getLogger(__name__)
+
+SessionFactory = Callable[[], Session]
+Completion = Callable[..., Any]
+
+ROUTE_UNAVAILABLE = "Rotala could not plan a route right now. Please try again in a few minutes."
+
+
+def get_session_factory() -> SessionFactory:
+    """Sessions for what is committed apart from the request: the day's count and the LLM call
+    log (FR-29, FR-28). Replaced in tests."""
+    return get_sessionmaker()
+
+
+def get_route_completion() -> Completion:
+    """The LLM call (`litellm.completion`). Tests replace it, so they never call a real LLM."""
+    return litellm.completion
+
+
+def generate_route(
+    db: Session,
+    user: User,
+    trip: TripRequest,
+    *,
+    settings: Settings,
+    sessions: SessionFactory,
+    completion: Completion,
+    started: float,
+    now: datetime,
+) -> StoredRoute:
+    """Generate a route for `trip`, store it as a draft of `user` and return it.
+
+    Implements FR-22, FR-24 to FR-29, FR-64, NFR-04 and NFR-05 (Q-55, Q-76, Q-77, Q-78, Q-80).
+    `started` is the `time.monotonic()` value when the request started: the LLM calls and the
+    whole repair end `GENERATION_SECONDS` after it (BR-12, Q-77). `now` is the UTC time when the
+    request started, for the early check of the daily limit and the 7 days of FR-64; the count
+    itself takes the Istanbul day at the moment it is added. Raises HTTPException: 422
+    `too_few_places`, 429 at the daily limit and 503 when no route can be stored (B1, see the
+    module docstring), also on any database error, after rolling back.
+    """
+    try:
+        return _generate_route(
+            db,
+            user,
+            trip,
+            settings=settings,
+            sessions=sessions,
+            completion=completion,
+            started=started,
+            now=now,
+        )
+    except (SQLAlchemyError, OverflowError) as error:  # 422, 429 and 503 pass through as they are
+        with contextlib.suppress(SQLAlchemyError):  # a lost connection is rolled back anyway
+            db.rollback()
+        logger.warning("Route generation stopped: %s", type(error).__name__)
+        raise _unavailable() from None
+
+
+def _generate_route(
+    db: Session,
+    user: User,
+    trip: TripRequest,
+    *,
+    settings: Settings,
+    sessions: SessionFactory,
+    completion: Completion,
+    started: float,
+    now: datetime,
+) -> StoredRoute:
+    limit = settings.route_generations_per_day
+    if not has_generations_left(user, today_in_istanbul(now), limit=limit):
+        raise daily_limit_reached(limit, now)
+
+    candidates = select_candidates(db, _candidate_query(trip, settings))
+    if len(candidates) < trip.day_count:
+        raise field_error(
+            "interests",
+            "too_few_places",
+            f"Too few places match your interests for a {trip.day_count}-day trip. "
+            "Choose more interests or fewer days.",
+        )
+    data = load_place_data(
+        db,
+        [candidate.id for candidate in candidates],
+        ors=ors_client_from_settings(settings),
+        accommodation=(
+            None
+            if trip.accommodation is None
+            else Coordinate(lat=trip.accommodation.lat, lon=trip.accommodation.lon)
+        ),
+    )
+    db.commit()  # the travel-time cache (FR-31), before the LLM calls
+
+    deadline = started + GENERATION_SECONDS
+    if time.monotonic() >= deadline:  # no LLM call could start: do not spend the count
+        logger.warning("Route generation stopped: no time left for the LLM after preparing")
+        raise _unavailable()
+    counted_at = clock.utcnow()  # the day of the count, also when the request began before 00:00
+    if not count_generation(sessions, user.id, today=today_in_istanbul(counted_at), limit=limit):
+        raise daily_limit_reached(limit, counted_at)
+
+    recorder = DbCallRecorder(sessions)
+    try:
+        result = generate_llm_route(
+            _preferences(trip),
+            [PromptCandidate(**to_prompt_candidate_dict(c)) for c in candidates],
+            client=route_client(settings, recorder, completion=completion),
+            deadline=deadline,
+        )
+    except SQLAlchemyError as error:  # the call log could not be written (FR-28)
+        logger.warning(
+            "Route generation stopped: the LLM call log could not be written (%s)",
+            type(error).__name__,
+        )
+        raise _unavailable() from None
+    if result.route is None:
+        logger.warning(
+            "Route generation stored no route: %s after %d attempt(s); "
+            "Rotala's own route (FR-26) comes with WBS-4.4 B2",
+            result.fallback_reason,
+            result.attempts,
+        )
+        raise _unavailable()
+
+    checked = validate_route(
+        [[stop.place_id for stop in day.stops] for day in result.route.days],
+        data,
+        _rules(trip, settings),
+    )
+    if checked.route is None:
+        days = sorted({w.day for w in checked.warnings if w.code == DAY_DOES_NOT_FIT and w.day})
+        logger.warning(
+            "Route generation stored no route: day_does_not_fit on day %s; "
+            "the repair (FR-39) comes with WBS-4.4 B2",
+            ", ".join(str(day) for day in days) or "unknown",
+        )
+        raise _unavailable()
+
+    plan = with_explanations(checked.route, result.route)
+    stored = create_draft(db, user, trip, plan, now=now)
+    _link_calls(db, recorder.ids, stored.id)
+    db.commit()
+    return stored
+
+
+def with_explanations(route: Route, answer: LLMRoute) -> Route:
+    """`route` with each visit's explanation from the LLM's answer, matched by place. Implements
+    FR-24 (Q-78).
+
+    An explanation belongs to its place, so it stays when the route engine moves the visit.
+    Meal breaks, and places the LLM did not choose, have none.
+    """
+    explanations = {stop.place_id: stop.explanation for day in answer.days for stop in day.stops}
+    days = [
+        day.model_copy(
+            update={
+                "stops": [
+                    stop.model_copy(update={"explanation": explanations.get(stop.place_id)})
+                    if stop.kind == "visit"
+                    else stop
+                    for stop in day.stops
+                ]
+            }
+        )
+        for day in route.days
+    ]
+    return route.model_copy(update={"days": days})
+
+
+def _candidate_query(trip: TripRequest, settings: Settings) -> CandidateQueryParams:
+    accommodation = trip.accommodation
+    return CandidateQueryParams(
+        interests=list(trip.interests),
+        visitor_type=trip.visitor_type,
+        accommodation_lon=None if accommodation is None else accommodation.lon,
+        accommodation_lat=None if accommodation is None else accommodation.lat,
+        eur_try_rate=settings.eur_try_rate,
+    )
+
+
+def _preferences(trip: TripRequest) -> TripPreferences:
+    """Only what the prompt may carry (NFR-15): no accommodation, budget or visitor type."""
+    return TripPreferences(
+        start_date=trip.start_date,
+        day_count=trip.day_count,
+        interests=list(trip.interests),
+        pace=trip.pace,
+        budget_level=trip.budget_level,
+    )
+
+
+def _rules(trip: TripRequest, settings: Settings) -> TripRules:
+    return TripRules(
+        start_date=trip.start_date,
+        visitor_type=trip.visitor_type,
+        budget_try=trip.budget_try,
+        plan=day_plan_costs(settings, trip.budget_level),
+        eur_try_rate=settings.eur_try_rate,
+        load_limit=daily_load_limit(settings, trip.pace),
+        times=day_plan_times(settings),
+    )
+
+
+def _link_calls(db: Session, call_ids: Sequence[int], route_id: uuid.UUID) -> None:
+    """Set `llm_calls.route_id` of the generation's calls to the new draft (DatabaseSchema §3.4).
+
+    In the caller's transaction, so the link and the draft are committed together.
+    """
+    if call_ids:
+        db.execute(update(LlmCall).where(LlmCall.id.in_(call_ids)).values(route_id=route_id))
+
+
+def _unavailable() -> HTTPException:
+    return HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=ROUTE_UNAVAILABLE)

@@ -50,7 +50,7 @@ SELECT COALESCE(
    WHERE f.place_id = p.id AND f.visitor_type IN (:visitor_type, 'standard')
    ORDER BY f.visitor_type = 'standard'
    LIMIT 1),
-  c.default_fee_try) AS fee_try
+  CASE WHEN p.fee_status <> 'unknown' THEN c.default_fee_try END) AS fee_try
 FROM places p JOIN categories c ON c.code = p.category_code
 WHERE p.id = :place_id
 """
@@ -162,6 +162,15 @@ def data(conn: Connection) -> dict[str, Any]:
     run(fee, p=ids["Topkapı Sarayı"], v="foreign", a=2750, c="TRY")
     run(fee, p=ids["Topkapı Sarayı"], v="standard", a=600, c="TRY")
     run(fee, p=ids["Galata Kulesi"], v="foreign", a=30, c="EUR")
+    # Q-59: Gülhane Parkı has no fee rows and the status the loader writes for it, 'default', so it
+    # takes the park default 0; a paid park marked 'unknown' stays unknown although that default
+    # is 0. Only 'unknown' suppresses the category fallback; own fee rows always win.
+    run("UPDATE places SET fee_status = 'default' WHERE id = :g", g=ids["Gülhane Parkı"])
+    ids["Paid park"] = run(
+        "INSERT INTO places (osm_type, osm_id, name, category_code, location, fee_status)"
+        " VALUES ('way', 9, 'Paid park', 'park',"
+        " ST_SetSRID(ST_MakePoint(28.9900, 41.0200), 4326)::geography, 'unknown') RETURNING id"
+    ).scalar_one()
 
     user = run(
         "INSERT INTO users (email, password_hash) VALUES ('u@example.com', 'h') RETURNING id"
@@ -230,6 +239,7 @@ def test_hours_check(
         ("Galata Kulesi", "foreign", "1670.10"),  # EUR 30 at 55.67
         ("Galata Kulesi", "citizen", None),  # no row, category default null = unknown
         ("Gülhane Parkı", "foreign", "0.00"),  # category default 0 = free
+        ("Paid park", "foreign", None),  # Q-59: fee_status unknown, not the park's 0
     ],
 )
 def test_fee_try(

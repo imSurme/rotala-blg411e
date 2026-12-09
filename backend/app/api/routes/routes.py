@@ -2,14 +2,17 @@
 and in #71).
 
 - POST /api/v1/routes  a trip request; 422 names each invalid field (FR-19); 401 without a
-  login. A valid request gets 501 until generation is built (WBS-4.4), which then answers 201
-  with the generated draft route and adds its own errors (FR-22, FR-29, UC-03 A6).
+  login. A valid request is generated and answered with 201 and the stored draft (WBS-4.4,
+  FR-27); generation adds 422 `too_few_places` (FR-22), 429 at the daily limit (FR-29) and 503
+  when no route can be planned (NFR-04).
 - GET /api/v1/routes  "My routes": saved routes and drafts, each most recently changed first
   (FR-60).
 - GET /api/v1/routes/{route_id}  a route as stored, with its trip and visited places (FR-60).
 - PATCH /api/v1/routes/{route_id}  `{"version", "title"}`: save a draft or rename a saved route
   (FR-59, FR-61).
-- DELETE /api/v1/routes/{route_id}?version=  delete a saved route (FR-62); 204.
+- DELETE /api/v1/routes/{route_id}?version=  delete a saved route or a draft (FR-62); 204.
+- GET /api/v1/routes/{route_id}/places/{place_id}  a visit with its place's current details
+  (FR-55, #115).
 
 One endpoint takes the trip request and generates the route (Q-55, answered by İbrahim on
 18 Nov), so a request is checked once and sent once. Another user's route gets the same 404 as
@@ -17,23 +20,40 @@ an unknown one (FR-15); a change based on another version than the stored one ge
 changes nothing (FR-63).
 """
 
+import time
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response, status
 
 from app.api.deps import (
     NOT_AUTHENTICATED,
     ROUTE_CHANGED,
     ROUTE_NOT_FOUND,
+    AppSettings,
     CurrentUser,
     DbSession,
     get_owned_route_or_404,
     lock_route_for_change,
 )
-from app.api.errors import field_error
-from app.saved_routes.service import delete_route, list_routes, set_title, stored_route
-from app.schemas.stored_route import MyRoutes, StoredRoute, TitleChange
+from app.api.errors import field_error_response
+from app.core import clock
+from app.generation.service import (
+    ROUTE_UNAVAILABLE,
+    Completion,
+    SessionFactory,
+    generate_route,
+    get_route_completion,
+    get_session_factory,
+)
+from app.saved_routes.service import (
+    delete_route,
+    list_routes,
+    set_title,
+    stored_route,
+    visit_details,
+)
+from app.schemas.stored_route import MyRoutes, StoredRoute, TitleChange, VisitDetails
 from app.schemas.trip import TripRequest
 
 router = APIRouter(
@@ -47,11 +67,8 @@ router = APIRouter(
     },
 )
 
-NOT_AVAILABLE = "Route planning is not available yet."
-DRAFT_NOT_DELETABLE = (
-    "Only a saved route can be deleted; a draft is deleted at the next route generation "
-    "after 7 days without changes"
-)
+PLACE_NOT_FOUND = "Place not found in this route"
+MAX_PLACE_ID = 2**63 - 1  # places.id is a bigint
 
 _NOT_FOUND = {
     status.HTTP_404_NOT_FOUND: {
@@ -68,24 +85,64 @@ _CHANGED = {
 
 @router.post(
     "",
-    status_code=status.HTTP_501_NOT_IMPLEMENTED,
+    status_code=status.HTTP_201_CREATED,
     summary="Plan a route from a trip request",
-    response_description=f'Until WBS-4.4: `{{"detail": "{NOT_AVAILABLE}"}}`',
+    response_description="The generated route, stored as a draft of the caller (FR-27)",
     responses={
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {
-            "description": "One error per invalid field, e.g. `start_date_in_past`, "
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
+            "One error per invalid field, e.g. `start_date_in_past`, "
             "`day_count_out_of_range`, `budget_not_positive`, `interests_empty`, "
-            "`accommodation_outside_istanbul`; no submitted value is echoed"
+            "`accommodation_outside_istanbul`; no submitted value is echoed. "
+            "`too_few_places` on `interests`: fewer places match the interests than the trip "
+            "has days, so no route is planned and nothing is counted (FR-22, Q-76)"
+        ),
+        status.HTTP_429_TOO_MANY_REQUESTS: {
+            "description": "The daily limit of route generations is reached (FR-29). The limit "
+            "is the setting `ROUTE_GENERATIONS_PER_DAY`; with its default of 5: "
+            '`{"detail": "You have planned 5 routes today. You can plan again after midnight, '
+            'Istanbul time."}`',
+            "headers": {
+                "Retry-After": {
+                    "description": "Seconds until midnight in Istanbul, when the count starts "
+                    "again",
+                    "schema": {"type": "integer", "minimum": 1},
+                }
+            },
+        },
+        status.HTTP_503_SERVICE_UNAVAILABLE: {
+            "description": f'`{{"detail": "{ROUTE_UNAVAILABLE}"}}`: no route could be planned '
+            "now (no usable LLM answer, the call log could not be written, or a day of the "
+            "route does not fit, `day_does_not_fit`, until the repair of WBS-4.4 B2; a database "
+            "error; NFR-04). No draft is stored. The generation is counted for the day once "
+            "the first LLM call was due, not when the time ran out before it"
         },
     },
 )
-def plan_route(body: TripRequest, user: CurrentUser) -> None:
-    """Check a trip request. Implements FR-18 and FR-19.
+def plan_route(
+    body: TripRequest,
+    user: CurrentUser,
+    db: DbSession,
+    settings: AppSettings,
+    sessions: Annotated[SessionFactory, Depends(get_session_factory)],
+    completion: Annotated[Completion, Depends(get_route_completion)],
+) -> StoredRoute:
+    """Generate a route for a trip request and store it as a draft. Implements FR-18, FR-19,
+    FR-22 and FR-24 to FR-29 (Q-55).
 
     The checks run in `TripRequest` before this function is called, so only a valid request
-    reaches it. Route generation (WBS-4.4) starts here; until then nothing is stored.
+    reaches it. The steps are in `app.generation.service.generate_route`.
     """
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail=NOT_AVAILABLE)
+    started = time.monotonic()  # BR-12: the LLM calls and the repair end 25 s after this (Q-77)
+    return generate_route(
+        db,
+        user,
+        body,
+        settings=settings,
+        sessions=sessions,
+        completion=completion,
+        started=started,
+        now=clock.utcnow(),
+    )
 
 
 @router.get("", summary="My routes: saved routes and drafts")
@@ -103,7 +160,7 @@ def my_routes(user: CurrentUser, db: DbSession) -> MyRoutes:
     summary="Open a route",
     responses={
         **_NOT_FOUND,
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {"description": "`route_id` is not a UUID"},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response("`route_id` is not a UUID"),
     },
 )
 def open_route(route_id: uuid.UUID, user: CurrentUser, db: DbSession) -> StoredRoute:
@@ -123,10 +180,10 @@ def open_route(route_id: uuid.UUID, user: CurrentUser, db: DbSession) -> StoredR
     responses={
         **_NOT_FOUND,
         **_CHANGED,
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {
-            "description": "The title is empty or longer than 200 characters after trimming, "
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
+            "The title is empty or longer than 200 characters after trimming, "
             "`version` is missing or not a positive integer, or the body has another field"
-        },
+        ),
     },
 )
 def change_title(
@@ -149,14 +206,13 @@ def change_title(
 @router.delete(
     "/{route_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    summary="Delete a saved route",
+    summary="Delete a saved route or a draft",
     responses={
         **_NOT_FOUND,
         **_CHANGED,
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {
-            "description": "`version` is missing or not a positive integer, or the route is a "
-            "draft (`route_not_saved`, until Q-65 is answered)"
-        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
+            "`version` is missing or not a positive integer"
+        ),
     },
 )
 def delete_saved_route(
@@ -165,13 +221,47 @@ def delete_saved_route(
     user: CurrentUser,
     db: DbSession,
 ) -> Response:
-    """Delete a saved route with its stops and interests. Implements FR-62 and FR-63.
+    """Delete a saved route or a draft with its stops and interests.
 
-    The page asks for the confirmation first (WBS-9.2). FR-62 names saved routes only, so a
-    draft is refused until Q-65 is answered; it is deleted after 7 days without changes (FR-64).
+    Implements FR-15, FR-62 and FR-63.
+
+    The page asks for the confirmation first (WBS-9.2). Drafts are deleted by hand too (CR-03,
+    #128, Q-65); a draft nobody deletes is still removed after 7 days without changes (FR-64).
     """
     route = lock_route_for_change(db, route_id, user, version)
-    if route.status != "saved":
-        raise field_error("route_id", "route_not_saved", DRAFT_NOT_DELETABLE, location="path")
     delete_route(db, route)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get(
+    "/{route_id}/places/{place_id}",
+    summary="The details of a visit",
+    responses={
+        status.HTTP_404_NOT_FOUND: {
+            "description": f'`{{"detail": "{ROUTE_NOT_FOUND}"}}`: no route with this id is yours; '
+            f'`{{"detail": "{PLACE_NOT_FOUND}"}}`: the route has no visit of this place'
+        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
+            "`route_id` is not a UUID or `place_id` not an integer from 1 to 2^63 - 1"
+        ),
+    },
+)
+def visit_of_place(
+    route_id: uuid.UUID,
+    place_id: Annotated[int, Path(ge=1, le=MAX_PLACE_ID)],
+    user: CurrentUser,
+    db: DbSession,
+    settings: AppSettings,
+) -> VisitDetails:
+    """A visit of one of the caller's routes with its place's details. Implements FR-55, FR-15.
+
+    The planned visit and its planned cost, the place's address and website, its opening hours
+    on the visit date with their status and source and the visit's status (FR-34), and its
+    current fee for the route's visitor type with its source or "synthetic" (BR-01). Reading it
+    changes neither the route's `version` nor `updated_at`.
+    """
+    route = get_owned_route_or_404(db, route_id, user, lock_for_reading=True)
+    try:
+        return visit_details(db, route, place_id, settings.eur_try_rate)
+    except LookupError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=PLACE_NOT_FOUND) from None

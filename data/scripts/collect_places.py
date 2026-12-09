@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import time
+import unicodedata
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -58,6 +60,81 @@ DEFAULT_USER_AGENT: str = (
 )
 
 _WIKIDATA_QID_RE = re.compile(r"Q[1-9][0-9]*")
+_REQUIRED_WIKIDATA_CACHE_KEYS: tuple[str, ...] = ("is_human", "coord_lat", "coord_lon")
+_WKT_POINT_RE = re.compile(
+    r"^\s*Point\(\s*([+-]?\d+(?:\.\d+)?)\s+([+-]?\d+(?:\.\d+)?)\s*\)\s*$",
+    re.IGNORECASE,
+)
+MAX_WIKIDATA_DISTANCE_KM: float = 1.0
+_EARTH_RADIUS_KM: float = 6371.0
+_LABEL_STOPWORDS: frozenset[str] = frozenset(
+    {
+        "and",
+        "aziz",
+        "bahce",
+        "bahcesi",
+        "basilica",
+        "bazaar",
+        "buyuk",
+        "cami",
+        "camii",
+        "camisi",
+        "carsi",
+        "carsisi",
+        "castle",
+        "cathedral",
+        "church",
+        "efendi",
+        "eski",
+        "fortress",
+        "garden",
+        "haci",
+        "hamam",
+        "hamami",
+        "han",
+        "hani",
+        "hisar",
+        "hisari",
+        "in",
+        "istanbul",
+        "kale",
+        "kalesi",
+        "kilise",
+        "kilisesi",
+        "kucuk",
+        "kule",
+        "kulesi",
+        "market",
+        "mescid",
+        "mescidi",
+        "mescit",
+        "meydan",
+        "meydani",
+        "monastery",
+        "mosque",
+        "museum",
+        "muze",
+        "muzesi",
+        "of",
+        "palace",
+        "park",
+        "parki",
+        "pasa",
+        "saint",
+        "saray",
+        "sarayi",
+        "square",
+        "st",
+        "sultan",
+        "the",
+        "tomb",
+        "tower",
+        "turbe",
+        "turbesi",
+        "ve",
+        "yeni",
+    }
+)
 _RETRYABLE_STATUS_CODES: frozenset[int] = frozenset({408, 429, 500, 502, 503, 504})
 
 _WORSHIP_BUILDINGS: frozenset[str] = frozenset(
@@ -132,6 +209,31 @@ class WikidataEntity(BaseModel):
     sitelinks: int = Field(default=0, ge=0)
     official_website: str | None = None
     is_human: bool = False
+    coord_lat: float | None = None
+    coord_lon: float | None = None
+
+
+class WikidataValidationIssue(BaseModel):
+    """Flagged Wikidata link anomaly (P31=Q5, P625 distance > 1 km, label conflict, or dead Q-ID).
+
+    Implements T-01 (WBS-1.3, FR-03, Issue #33).
+    """
+
+    osm_type: Literal["node", "way", "relation"]
+    osm_id: int = Field(gt=0)
+    place_name: str
+    wikidata_id: str
+    issue_type: Literal["is_human", "coordinate_mismatch", "label_conflict", "not_found"]
+    detail: str
+    distance_km: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class WikidataAuditResult:
+    """Result of auditing active place Wikidata links against SPARQL (Issue #33)."""
+
+    issues: list[WikidataValidationIssue]
+    unchecked_coords: int = 0
 
 
 class CollectedPlaceRecord(BaseModel):
@@ -506,9 +608,10 @@ def build_wikidata_sparql_query(wikidata_ids: Sequence[str]) -> str:
     """Build a Wikidata SPARQL query for a batch of Q-IDs.
 
     Fetches Turkish/English labels, descriptions, sitelink count (`wikibase:sitelinks`),
-    and official website (`wdt:P856`).
+    official website (`wdt:P856`), human instance check (`wdt:P31 wd:Q5`), and coordinate
+    location (`wdt:P625`).
 
-    Implements T-01 (WBS-1.1, D-01).
+    Implements T-01 (WBS-1.1, WBS-1.3, D-01, Issue #33).
     """
     valid_ids = [qid for qid in (normalize_wikidata_id(x) for x in wikidata_ids) if qid]
     if not valid_ids:
@@ -516,17 +619,259 @@ def build_wikidata_sparql_query(wikidata_ids: Sequence[str]) -> str:
 
     values_clause = " ".join(f"wd:{qid}" for qid in valid_ids)
     return (
-        "SELECT ?item ?label_tr ?label_en ?desc_tr ?desc_en ?sitelinks ?website ?is_human WHERE {\n"
+        "SELECT ?item ?label_tr ?label_en ?desc_tr ?desc_en ?sitelinks ?website "
+        "?is_human ?coord WHERE {\n"
         f"  VALUES ?item {{ {values_clause} }}\n"
         "  BIND(EXISTS { ?item wdt:P31 wd:Q5 } AS ?is_human)\n"
         "  OPTIONAL { ?item wikibase:sitelinks ?sitelinks . }\n"
         "  OPTIONAL { ?item wdt:P856 ?website . }\n"
+        "  OPTIONAL { ?item wdt:P625 ?coord . }\n"
         '  OPTIONAL { ?item rdfs:label ?label_tr FILTER(LANG(?label_tr) = "tr") }\n'
         '  OPTIONAL { ?item rdfs:label ?label_en FILTER(LANG(?label_en) = "en") }\n'
         '  OPTIONAL { ?item schema:description ?desc_tr FILTER(LANG(?desc_tr) = "tr") }\n'
         '  OPTIONAL { ?item schema:description ?desc_en FILTER(LANG(?desc_en) = "en") }\n'
         "}"
     )
+
+
+def parse_wkt_point(wkt: str | None) -> tuple[float, float] | None:
+    """Parse a Wikidata `wdt:P625` WKT `Point(lon lat)` literal into `(lat, lon)` (Issue #33)."""
+    if not wkt or not isinstance(wkt, str):
+        return None
+    match = _WKT_POINT_RE.match(wkt)
+    if not match:
+        return None
+    lon = float(match.group(1))
+    lat = float(match.group(2))
+    if not (-90.0 <= lat <= 90.0 and -180.0 <= lon <= 180.0):
+        return None
+    return (lat, lon)
+
+
+def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Return great-circle distance in kilometers between two WGS84 points (Issue #33)."""
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlam = math.radians(lon2 - lon1)
+    a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlam / 2) ** 2
+    return 2.0 * _EARTH_RADIUS_KM * math.atan2(math.sqrt(a), math.sqrt(max(0.0, 1.0 - a)))
+
+
+def _fold_label(text: str) -> tuple[set[str], str]:
+    folded = text.replace("İ", "i").replace("I", "i").replace("ı", "i").lower()
+    ascii_text = "".join(
+        ch for ch in unicodedata.normalize("NFKD", folded) if unicodedata.category(ch) != "Mn"
+    )
+    all_tokens = [tok for tok in re.findall(r"[a-z0-9]+", ascii_text) if len(tok) >= 2]
+    meaningful = {tok for tok in all_tokens if tok not in _LABEL_STOPWORDS}
+    tokens = meaningful if meaningful else set(all_tokens)
+    compact = "".join(all_tokens)
+    return tokens, compact
+
+
+def labels_conflict(
+    osm_names: Sequence[str | None],
+    wikidata_labels: Sequence[str | None],
+) -> bool:
+    """Return True when OSM names and Wikidata labels share no meaningful tokens (Issue #33)."""
+    osm_folded = [_fold_label(name) for name in osm_names if name and name.strip()]
+    wd_folded = [_fold_label(lbl) for lbl in wikidata_labels if lbl and lbl.strip()]
+    osm_folded = [(t, c) for t, c in osm_folded if t]
+    wd_folded = [(t, c) for t, c in wd_folded if t]
+    if not osm_folded or not wd_folded:
+        return False
+
+    for osm_tokens, osm_compact in osm_folded:
+        for wd_tokens, wd_compact in wd_folded:
+            if osm_tokens & wd_tokens:
+                return False
+            if (
+                len(osm_compact) >= 4
+                and len(wd_compact) >= 4
+                and (osm_compact in wd_compact or wd_compact in osm_compact)
+            ):
+                return False
+    return True
+
+
+def validate_wikidata_links(
+    osm_places: Sequence[RawOsmPlace],
+    wikidata_map: Mapping[str, WikidataEntity],
+    *,
+    max_distance_km: float = MAX_WIKIDATA_DISTANCE_KM,
+) -> list[WikidataValidationIssue]:
+    """Audit linked Wikidata entities for P31=Q5, P625 distance > 1 km, and label conflicts.
+
+    Implements T-01 (WBS-1.3, FR-03, Issue #33).
+    """
+    issues: list[WikidataValidationIssue] = []
+    for place in osm_places:
+        if not place.wikidata_id:
+            continue
+        wd = wikidata_map.get(place.wikidata_id)
+        if wd is None:
+            issues.append(
+                WikidataValidationIssue(
+                    osm_type=place.osm_type,
+                    osm_id=place.osm_id,
+                    place_name=place.name,
+                    wikidata_id=place.wikidata_id,
+                    issue_type="not_found",
+                    detail=(
+                        "Wikidata item not found via SPARQL (deleted, redirected, or unknown Q-ID)"
+                    ),
+                )
+            )
+            continue
+
+        if wd.is_human:
+            issues.append(
+                WikidataValidationIssue(
+                    osm_type=place.osm_type,
+                    osm_id=place.osm_id,
+                    place_name=place.name,
+                    wikidata_id=wd.wikidata_id,
+                    issue_type="is_human",
+                    detail="Wikidata item has P31=Q5 (human); unlinked during merge",
+                )
+            )
+
+        if wd.coord_lat is not None and wd.coord_lon is not None:
+            dist_km = haversine_km(place.lat, place.lon, wd.coord_lat, wd.coord_lon)
+            if dist_km > max_distance_km:
+                issues.append(
+                    WikidataValidationIssue(
+                        osm_type=place.osm_type,
+                        osm_id=place.osm_id,
+                        place_name=place.name,
+                        wikidata_id=wd.wikidata_id,
+                        issue_type="coordinate_mismatch",
+                        detail=(
+                            f"Wikidata P625 is {dist_km:.2f} km from OSM "
+                            f"(limit {max_distance_km:.1f} km)"
+                        ),
+                        distance_km=round(dist_km, 3),
+                    )
+                )
+
+        if labels_conflict([place.name, place.name_en], [wd.label_tr, wd.label_en]):
+            wd_desc = " / ".join(lbl for lbl in (wd.label_tr, wd.label_en) if lbl)
+            issues.append(
+                WikidataValidationIssue(
+                    osm_type=place.osm_type,
+                    osm_id=place.osm_id,
+                    place_name=place.name,
+                    wikidata_id=wd.wikidata_id,
+                    issue_type="label_conflict",
+                    detail=f"OSM '{place.name}' conflicts with Wikidata '{wd_desc}'",
+                )
+            )
+    return issues
+
+
+def count_unchecked_wikidata_coords(
+    osm_places: Sequence[RawOsmPlace],
+    wikidata_map: Mapping[str, WikidataEntity],
+) -> int:
+    """Count live non-human linked places lacking Wikidata P625 coordinates (#33)."""
+    unchecked = 0
+    for place in osm_places:
+        if not place.wikidata_id:
+            continue
+        wd = wikidata_map.get(place.wikidata_id)
+        if wd is not None and not wd.is_human and (wd.coord_lat is None or wd.coord_lon is None):
+            unchecked += 1
+    return unchecked
+
+
+def format_wikidata_audit_report(
+    issues: Sequence[WikidataValidationIssue],
+    *,
+    unchecked_coords: int = 0,
+) -> str:
+    """Format Wikidata link validation findings as Markdown (Issue #33)."""
+    if not issues:
+        if unchecked_coords > 0:
+            return (
+                f"No Wikidata link issues detected "
+                f"({unchecked_coords} linked place(s) unchecked for P625 coordinates)."
+            )
+        return "No Wikidata link issues detected."
+    lines = [
+        "| OSM Key | Place | Wikidata ID | Issue | Detail |",
+        "|---|---|---|---|---|",
+    ]
+    for item in issues:
+        lines.append(
+            f"| `{item.osm_type}/{item.osm_id}` | {item.place_name} | `{item.wikidata_id}` "
+            f"| `{item.issue_type}` | {item.detail} |"
+        )
+    if unchecked_coords > 0:
+        lines.append(
+            f"\nUnchecked for P625 coordinates (no Wikidata coordinate): {unchecked_coords}"
+        )
+    return "\n".join(lines)
+
+
+def _places_to_audit_osm(places: Sequence[Mapping[str, Any]]) -> list[RawOsmPlace]:
+    """Build `RawOsmPlace` items for auditing using only independent OSM names (#33, #122).
+
+    `cleaned_places.json` may carry a `name_en` copied from Wikidata during merge, so `name_en`
+    is taken only from `raw_tags` (`name:en` / `int_name`) when present and otherwise omitted.
+    """
+    osm_places: list[RawOsmPlace] = []
+    for raw in places:
+        if raw.get("is_active") is False:
+            continue
+        qid = normalize_wikidata_id(raw.get("wikidata_id"))
+        if qid is None:
+            continue
+        raw_tags = raw.get("raw_tags")
+        independent_name_en: str | None = None
+        if isinstance(raw_tags, Mapping):
+            osm_en = (raw_tags.get("name:en") or raw_tags.get("int_name") or "").strip()
+            independent_name_en = osm_en[:200] if osm_en else None
+        osm_places.append(
+            RawOsmPlace(
+                osm_type=raw["osm_type"],
+                osm_id=int(raw["osm_id"]),
+                name=str(raw["name"])[:200],
+                name_en=independent_name_en,
+                category_code=str(raw.get("category_code") or "historic"),
+                lat=float(raw["lat"]),
+                lon=float(raw["lon"]),
+                wikidata_id=qid,
+            )
+        )
+    return osm_places
+
+
+def audit_places_wikidata(
+    places: Sequence[Mapping[str, Any]],
+    *,
+    cache_path: Path,
+    use_cache: bool = True,
+    batch_size: int = 50,
+    max_distance_km: float = MAX_WIKIDATA_DISTANCE_KM,
+    client: httpx2.Client | None = None,
+    sleep_fn: Callable[[float], None] = time.sleep,
+) -> WikidataAuditResult:
+    """Audit active place records (e.g. `cleaned_places.json`) against Wikidata SPARQL.
+
+    Implements T-01 (WBS-1.3, FR-03, Issue #33).
+    """
+    osm_places = _places_to_audit_osm(places)
+    collector = WikidataCollector(
+        cache_path=cache_path,
+        batch_size=batch_size,
+        client=client,
+        sleep_fn=sleep_fn,
+    )
+    qids = [p.wikidata_id for p in osm_places if p.wikidata_id is not None]
+    wikidata_map = collector.collect(qids, use_cache=use_cache)
+    issues = validate_wikidata_links(osm_places, wikidata_map, max_distance_km=max_distance_km)
+    unchecked_coords = count_unchecked_wikidata_coords(osm_places, wikidata_map)
+    return WikidataAuditResult(issues=issues, unchecked_coords=unchecked_coords)
 
 
 def parse_wikidata_response(payload: Mapping[str, Any]) -> dict[str, WikidataEntity]:
@@ -562,6 +907,15 @@ def parse_wikidata_response(payload: Mapping[str, Any]) -> dict[str, WikidataEnt
         desc_tr = _binding_str(row, "desc_tr")
         website = normalize_http_url(_binding_str(row, "website"))
         is_human = (_binding_str(row, "is_human") or "").lower() == "true"
+        coord = parse_wkt_point(_binding_str(row, "coord"))
+
+        # `VALUES ?item` always emits a row even for deleted or redirected Q-IDs, where every
+        # optional binding (including `wikibase:sitelinks`) is absent. Omit those phantom rows so
+        # dead links surface as `not_found` during validation (#33, #122).
+        if not is_human and not any(
+            (sitelinks_str, label_tr, label_en, desc_tr, desc_en, website, coord)
+        ):
+            continue
 
         existing = entities.get(qid)
         if existing is None:
@@ -574,15 +928,19 @@ def parse_wikidata_response(payload: Mapping[str, Any]) -> dict[str, WikidataEnt
                 sitelinks=sitelinks,
                 official_website=website,
                 is_human=is_human,
+                coord_lat=coord[0] if coord is not None else None,
+                coord_lon=coord[1] if coord is not None else None,
             )
         else:
-            # Merge additional bindings (e.g. multiple P856 website statements)
+            # Merge additional bindings (e.g. multiple P856 website or P625 coord statements)
             if existing.official_website is None and website is not None:
                 existing.official_website = website
             if sitelinks > existing.sitelinks:
                 existing.sitelinks = sitelinks
             if is_human:
                 existing.is_human = True
+            if existing.coord_lat is None and coord is not None:
+                existing.coord_lat, existing.coord_lon = coord
 
     return entities
 
@@ -643,14 +1001,23 @@ class WikidataCollector:
             return {}
 
         cached: dict[str, WikidataEntity] = {}
+        stale_count = 0
         if use_cache and self.cache_path.exists():
             raw_cached = json.loads(self.cache_path.read_text(encoding="utf-8"))
             if isinstance(raw_cached, Mapping):
-                cached = {
-                    qid: WikidataEntity.model_validate(data)
-                    for qid, data in raw_cached.items()
-                    if isinstance(data, Mapping)
-                }
+                for qid, data in raw_cached.items():
+                    if not isinstance(data, Mapping):
+                        continue
+                    if all(key in data for key in _REQUIRED_WIKIDATA_CACHE_KEYS):
+                        cached[qid] = WikidataEntity.model_validate(data)
+                    else:
+                        stale_count += 1
+        if stale_count > 0:
+            print(
+                f"  -> Refreshing {stale_count} legacy cached Wikidata entries lacking "
+                f"P31/P625 fields in {self.cache_path.name}...",
+                flush=True,
+            )
 
         missing_ids = [qid for qid in unique_ids if qid not in cached]
         if not missing_ids and use_cache:
@@ -932,6 +1299,7 @@ def collect_istanbul_places(
     wikidata_cache = output_dir / f"wikidata_entities_{date_str}.json"
     combined_output = output_dir / "collected_places.json"
     report_output = output_dir / "coverage_report.json"
+    audit_output = output_dir / "wikidata_audit_report.json"
     used_cached_fallback = False
 
     print("[1/3] Collecting Istanbul OSM places via Overpass...", flush=True)
@@ -980,6 +1348,15 @@ def collect_istanbul_places(
         )
 
     print("[3/3] Merging OSM and Wikidata records...", flush=True)
+    wikidata_issues = validate_wikidata_links(osm_places, wikidata_map)
+    audit_output.write_text(
+        json.dumps([item.model_dump() for item in wikidata_issues], ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    print(
+        f"      Audited Wikidata links: {len(wikidata_issues)} issue(s) -> {audit_output}",
+        flush=True,
+    )
     records = merge_osm_and_wikidata(osm_places, wikidata_map)
     combined_output.write_text(
         json.dumps([r.model_dump() for r in records], ensure_ascii=False, indent=2),
@@ -1029,7 +1406,30 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=None,
         help="Collection date in YYYY-MM-DD format for raw cache filenames (default: today UTC)",
     )
+    parser.add_argument(
+        "--audit-cleaned",
+        type=Path,
+        default=None,
+        help="Audit active Wikidata links in a cleaned_places.json file against SPARQL (#33)",
+    )
     args = parser.parse_args(list(argv) if argv is not None else None)
+
+    if args.audit_cleaned is not None:
+        date_str = (args.date or datetime.now(UTC).date()).isoformat()
+        raw_places = json.loads(args.audit_cleaned.read_text(encoding="utf-8"))
+        audit = audit_places_wikidata(
+            raw_places,
+            cache_path=args.output_dir / f"wikidata_entities_{date_str}.json",
+            use_cache=not args.refresh,
+            batch_size=args.batch_size,
+        )
+        print(
+            format_wikidata_audit_report(
+                audit.issues,
+                unchecked_coords=audit.unchecked_coords,
+            )
+        )
+        return 0
 
     records = collect_istanbul_places(
         output_dir=args.output_dir,

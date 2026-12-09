@@ -1,9 +1,10 @@
-"""Stored routes as the API answers them, and the title change (WBS-9.1, issue #71).
+"""Stored routes as the API answers them, the title change and a visit's details (#71, #115).
 
 A stored route is built from its rows, not checked against the trip request, because a saved
 trip may start in the past. `route` is the agreed route format of app.schemas.route (WBS-4.1),
 unchanged. `places` names every visited place, active or not, so the route view and the map work
-on any device (UC-07 step 6). The trip's `constraints` stay internal.
+on any device (UC-07 step 6). The trip's `constraints` stay internal. `transport_try` and
+`day_totals` follow from the stored stops and total (FR-54), so the page adds no amounts itself.
 """
 
 import uuid
@@ -15,6 +16,8 @@ from pydantic_core import PydanticCustomError
 
 from app.schemas.route import Money, Route
 from app.schemas.trip import BudgetLevel, CategoryCode, Pace, VisitorType
+
+HoursStatus = Literal["verified", "osm", "default", "unknown"]  # places.hours_status
 
 MAX_TITLE_LENGTH = 200  # routes.title, BR-09
 
@@ -85,6 +88,17 @@ class StoredPlace(BaseModel):
     is_active: bool
 
 
+class DayTotal(BaseModel):
+    """One day's transport estimate and cost (FR-54)."""
+
+    day_number: int
+    transport_try: Money = Field(description="The day's share of the route's transport estimate")
+    cost_try: Money = Field(
+        description="The day's known fees and meals plus its transport; with an unknown fee a "
+        "lower bound, like the route's total (FR-35)"
+    )
+
+
 class StoredRoute(BaseModel):
     """A route as stored, plus a warning for each visit of a place that is no longer active."""
 
@@ -97,6 +111,14 @@ class StoredRoute(BaseModel):
     trip: StoredTrip
     route: Route
     places: dict[int, StoredPlace] = Field(description="The visited places by `place_id`")
+    transport_try: Money = Field(
+        description="The route's transport estimate: `total_cost_try` minus the stops' known "
+        "costs (FR-35)"
+    )
+    day_totals: list[DayTotal] = Field(
+        description="Per day, in day order: transport estimate and cost; the costs add up to "
+        "`total_cost_try` (FR-54, NFR-28)"
+    )
 
 
 class TitleChange(BaseModel):
@@ -106,3 +128,61 @@ class TitleChange(BaseModel):
 
     version: Annotated[StrictInt, Field(ge=1, description="The version the change is based on")]
     title: Title
+
+
+class HoursInterval(BaseModel):
+    """One opening interval; minutes after midnight, Istanbul time, above 1440 past midnight."""
+
+    opens_minute: int
+    closes_minute: int
+    last_entry_minute: int | None
+
+
+class HoursOnDate(BaseModel):
+    """A place's opening hours on the visit date and what they mean for the visit (FR-34)."""
+
+    status: HoursStatus = Field(
+        description="`verified` or `osm`; `default` (the category's) and `unknown` hours get "
+        '"Check the opening hours before you go"'
+    )
+    source_url: str | None = Field(description="Where the hours were checked, for `verified`")
+    checked_at: date | None
+    intervals: list[HoursInterval] = Field(
+        description="The intervals of that weekday valid on that date, by opening time; empty "
+        "when the place is closed that day or its hours are unknown. An interval of the day "
+        "before that runs past midnight belongs to that day (BR-02) and is not repeated here, "
+        "though `visit_status` counts it for a visit before it closes"
+    )
+    visit_status: Literal["open", "closed", "unknown"] = Field(
+        description="The planned visit on that date by BR-02; unknown is never closed"
+    )
+
+
+class CurrentFee(BaseModel):
+    """The place's fee for the route's visitor type today (BR-01), with where it comes from."""
+
+    amount_try: Money | None = Field(description="In lira; null when the fee is unknown, never 0")
+    synthetic: bool = Field(description='Shown with the label "synthetic" (R3)')
+    assumed_free: bool = Field(
+        description="Free by the category's default, not by a published fee (Q-53)"
+    )
+    source_url: str | None = Field(description="The page the fee was taken from")
+    checked_at: date | None
+
+
+class VisitDetails(BaseModel):
+    """A visit of a route with its place's details. Implements FR-55 (UI-04)."""
+
+    place_id: int
+    day_number: int
+    position: int
+    date: date
+    arrival_minute: int
+    departure_minute: int
+    planned_cost_try: Money | None = Field(
+        description="The cost the visit was planned with (BR-01); null when the fee was unknown"
+    )
+    address: str | None
+    website: str | None = Field(description="An `http(s)://` link")
+    hours: HoursOnDate
+    current_fee: CurrentFee
