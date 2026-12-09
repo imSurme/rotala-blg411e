@@ -63,6 +63,17 @@ class StraightLine:
     walking_kmh: float = 5.0
     driving_kmh: float = 25.0  # city traffic
 
+    def __post_init__(self) -> None:
+        """The same rules as the settings: finite values, a detour of at least 1 and speeds
+        above 0, so an estimate never divides by zero or overflows (review of #94)."""
+        values = (self.detour, self.walking_kmh, self.driving_kmh)
+        if not all(math.isfinite(v) for v in values):
+            raise ValueError(f"StraightLine values must be finite, got {values}")
+        if self.detour < 1 or self.walking_kmh <= 0 or self.driving_kmh <= 0:
+            raise ValueError(
+                f"StraightLine needs a detour of at least 1 and speeds above 0, got {values}"
+            )
+
     def kmh(self, mode: Mode) -> float:
         """The speed of a mode in km/h: walking or driving (BR-11, FR-32)."""
         return self.walking_kmh if mode == "walking" else self.driving_kmh

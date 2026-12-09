@@ -120,6 +120,14 @@ def test_straight_line_estimate_uses_the_detour_factor_and_mode_speed(
     assert estimate.duration_seconds == round(meters / (kmh * 1000 / 3600))
 
 
+@pytest.fixture(autouse=True)
+def no_straight_line_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`Settings(_env_file=None)` still reads the shell; a set STRAIGHT_LINE_* must not leak in
+    (review of #94)."""
+    for name in ("STRAIGHT_LINE_DETOUR", "STRAIGHT_LINE_WALKING_KMH", "STRAIGHT_LINE_DRIVING_KMH"):
+        monkeypatch.delenv(name, raising=False)
+
+
 def test_the_straight_line_values_are_br_11s() -> None:
     """BR-11 (Q-22): the straight-line distance x 1.3, walking 5 km/h, driving 25 km/h."""
     assert StraightLine(detour=1.3, walking_kmh=5.0, driving_kmh=25.0) == BR_11_STRAIGHT_LINE
@@ -158,6 +166,26 @@ def test_impossible_straight_line_values_are_rejected(
     monkeypatch.setenv(name, value)
     with pytest.raises(ValueError, match=name.lower()):
         Settings(_env_file=None)
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"detour": 0.9},
+        {"detour": math.inf},
+        {"walking_kmh": 0.0},
+        {"walking_kmh": math.nan},
+        {"driving_kmh": -25.0},
+        {"driving_kmh": math.inf},
+    ],
+)
+def test_impossible_straight_line_values_are_refused_also_when_built_directly(
+    values: dict[str, float],
+) -> None:
+    """The same rules as the settings, so a direct `StraightLine` never divides by zero or
+    overflows (review of #94)."""
+    with pytest.raises(ValueError, match="StraightLine"):
+        StraightLine(**values)
 
 
 @pytest.mark.parametrize("mode", ["walking", "driving"])
