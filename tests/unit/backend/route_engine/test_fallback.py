@@ -13,7 +13,7 @@ import pytest
 
 from app.route_engine.costs import DayPlanCosts, FeeRow, PlaceFees
 from app.route_engine.distance import TravelEstimate
-from app.route_engine.fallback import own_route
+from app.route_engine.fallback import RequiredPlacesDoNotFitError, own_route
 from app.route_engine.hours import OpeningInterval, PlaceHours
 from app.route_engine.timeline import TravelTimes
 from app.route_engine.validate import PlaceData, TripRules, validate_route
@@ -107,12 +107,34 @@ def test_required_places_come_first_and_are_never_left_out() -> None:
     assert all(day for day in days)
 
 
-def test_a_required_place_outside_the_candidates_is_planned_too() -> None:
-    d = data(line(6))
+def test_a_required_place_that_is_not_a_candidate_is_not_planned() -> None:
+    """FR-23 (review of #127): an inactive required place is not a candidate; the caller reports
+    it (FR-41), so the own route neither plans it nor needs its data."""
+    d = data(line(5))  # no data for place 6
 
-    days = own_route([1, 2, 3, 4, 5], d, rules(), 1, required={6})
+    days = own_route([1, 2, 3, 4, 5], d, rules(), 1, required={2, 6})
 
-    assert 6 in days[0]
+    assert 6 not in [p for day in days for p in day]
+    assert days[0][0] == 2
+
+
+def test_a_required_place_goes_where_it_still_fits() -> None:
+    """Review of #127, limit 300: 1 (150 minutes, at 0), 2 (145, at -15), 3 (100, at 50), all
+    required. After 1, the nearest required place 2 would make 310, but 3 still fits (300); so
+    day 1 is 1-3 and day 2 is 2, not 1 and 2-3 (310, overloaded)."""
+    d = data({1: 0, 2: -15, 3: 50}, minutes={1: 150, 2: 145, 3: 100})
+
+    days = own_route([1, 2, 3], d, rules(load_limit=300), 2, required={1, 2, 3})
+
+    assert days == [[1, 3], [2]]
+
+
+def test_more_required_places_than_the_days_can_hold_is_a_capacity_error() -> None:
+    """BR-04 (review of #127): 14 required places on a 1-day trip; distinct from too few places."""
+    d = data(line(14, step=0), minutes=5)
+
+    with pytest.raises(RequiredPlacesDoNotFitError, match="13"):
+        own_route(list(range(1, 15)), d, rules(load_limit=2000), 1, required=set(range(1, 15)))
 
 
 def test_every_day_keeps_a_visit_when_there_are_just_enough_candidates() -> None:
@@ -160,5 +182,26 @@ def test_required_places_take_the_room_of_a_day_before_nearer_candidates() -> No
     d = data({1: 0, 2: 5, 3: 100})
 
     days = own_route([1, 2, 3], d, rules(load_limit=230), 1, required={1, 3})
+
+    assert days == [[1, 3]]
+
+
+def test_a_required_place_that_fits_no_day_goes_where_the_load_stays_least() -> None:
+    """Limit 300: 1 (200 minutes, at 0), 2 (190, at 35), 3 (100, at 5), all required. Place 3 fits
+    neither day, so it goes to day 1, which it brings to 305, not to day 2, the lighter day now,
+    which it would bring to 320."""
+    d = data({1: 0, 2: 35, 3: 5}, minutes={1: 200, 2: 190, 3: 100})
+
+    days = own_route([1, 2, 3], d, rules(load_limit=300), 2, required={1, 2, 3})
+
+    assert days == [[1, 3], [2]]
+
+
+def test_a_day_goes_on_with_the_nearest_candidate_that_still_fits() -> None:
+    """Limit 300: after 1 (150 minutes, at 0), the nearest candidate 2 (160, at 1) would make 311,
+    but 3 (100, at 10) still fits (260), so the day is not closed after 1."""
+    d = data({1: 0, 2: 1, 3: 10}, minutes={1: 150, 2: 160, 3: 100})
+
+    days = own_route([1, 2, 3], d, rules(load_limit=300), 1, required=set())
 
     assert days == [[1, 3]]

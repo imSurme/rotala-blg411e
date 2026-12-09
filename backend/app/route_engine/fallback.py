@@ -11,8 +11,10 @@ so (`EXPLANATIONS_UNAVAILABLE`, Q-75).
   (nearest neighbor, legs chosen as in the timeline, FR-33), while the day's visits and travel
   stay within the pace's daily load (FR-36) and it has at most 13 visits (BR-04). Every later day
   keeps at least one place. While a required place is left, only required places are added.
-- **Required places are never left out:** one that fits no day goes to the day with the least
-  load that has room; the repair and the checks then report the overload (FR-39, FR-40).
+- **Required places are never left out:** a day goes on with the nearest place that still fits
+  its load, and a required place that fits no day goes to the day whose load stays the least
+  with it; the repair and the checks then report the overload (FR-39, FR-40). A required place
+  that is not a candidate (no longer active) is the caller's to report (FR-23, FR-41).
 
 Opening hours are not looked at here: the repair moves or replaces closed visits (FR-34, FR-39),
 and the reordering orders each day (FR-38).
@@ -27,6 +29,10 @@ from app.schemas.route import MAX_DAYS
 MAX_VISITS_PER_DAY = 13  # BR-04
 
 
+class RequiredPlacesDoNotFitError(ValueError):
+    """More required places than the trip's days can hold at 13 visits a day (BR-04)."""
+
+
 def own_route(
     candidates: Sequence[int],
     data: PlaceData,
@@ -37,18 +43,23 @@ def own_route(
 ) -> list[list[int]]:
     """The visits of each day built from the candidates. Implements FR-26 (FR-23, BR-04, FR-36).
 
-    `candidates` are best first; `data` must cover them and the required places. Raises
+    `candidates` are best first and `data` must cover them. Only the required places among the
+    candidates are planned: one that is not a candidate (no longer active, FR-23) is left to the
+    caller, which keeps the traveler's whole required set and reports it (FR-41). Raises
     ValueError for a day count outside 1 to 7 or fewer places than days (FR-22 gives no route
-    then).
+    then), and `RequiredPlacesDoNotFitError` when the required candidates are more than 13 a day.
     """
     if not 1 <= day_count <= MAX_DAYS:
         raise ValueError(f"day_count must be 1 to {MAX_DAYS} (BR-04), got {day_count}")
-    ranked = [p for p in candidates if p in required]
-    ranked += sorted(required - set(candidates))
-    ranked += candidates
-    order = list(dict.fromkeys(ranked))
+    order = list(dict.fromkeys([*(p for p in candidates if p in required), *candidates]))
     if len(order) < day_count:
         raise ValueError(f"fewer places ({len(order)}) than days ({day_count}) (FR-22)")
+    planned_required = {p for p in order if p in required}
+    if len(planned_required) > MAX_VISITS_PER_DAY * day_count:
+        raise RequiredPlacesDoNotFitError(
+            f"{len(planned_required)} required places do not fit {day_count} day(s) of "
+            f"{MAX_VISITS_PER_DAY} visits (BR-04)"
+        )
 
     def load(day: list[int]) -> int:
         visits = sum(data.visit_minutes[p] for p in day)
@@ -65,16 +76,18 @@ def own_route(
         while len(day) < MAX_VISITS_PER_DAY and len(left) > later_days:
             pool = [p for p in left if p in required] or left
             if not day:
-                place = pool[0]  # the best place left
+                place: int | None = pool[0]  # the best place left
             else:
-                place = min(pool, key=lambda p: (leg(day[-1], p), order.index(p)))
-                if load([*day, place]) > rules.load_limit:
+                # the nearest place that still fits; the nearest alone may not (review of #127)
+                nearest = sorted(pool, key=lambda p: (leg(day[-1], p), order.index(p)))
+                place = next((p for p in nearest if load([*day, p]) <= rules.load_limit), None)
+                if place is None:
                     break
             day.append(place)
             left.remove(place)
         days.append(day)
 
-    for place in [p for p in left if p in required]:  # never leave a required place out
+    for place in [p for p in left if p in planned_required]:  # never leave a required place out
         room = [day for day in days if len(day) < MAX_VISITS_PER_DAY]
-        min(room, key=load).append(place)
+        min(room, key=lambda day: load([*day, place])).append(place)  # least load after it
     return days
