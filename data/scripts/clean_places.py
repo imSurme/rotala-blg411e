@@ -195,8 +195,11 @@ _PAID_FEE_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
     }
 )
 
-# Non-public terraces, closed restoration venues, non-place nodes, and unlinked duplicate/spam pins
-# (Issues #40 & #55; palace sub-parts are intentionally left unchanged pending Q-54).
+# Non-public terraces, closed restoration venues, non-place nodes, unlinked duplicate/spam pins,
+# and palace sub-parts visited on the parent palace ticket (Issues #40, #44, #55; Q-54, FR-02,
+# FR-22). Parent palaces and separately listed verified museums (e.g. Milli Saraylar Resim
+# Müzesi, Saray Koleksiyonları Müzesi, Dolmabahçe Saat Müzesi, Aya İrini, İstanbul Arkeoloji
+# Müzeleri) stay active.
 _DEACTIVATED_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
     {
         ("node", 5120269825),  # Agora hotel terrace (private hotel terrace)
@@ -224,6 +227,30 @@ _DEACTIVATED_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
         ("node", 9909824529),  # Unlinked duplicate node of Orhan Kemal Müzesi
         ("node", 5244801843),  # Unlinked duplicate node of Marmara Üniv. Cumhuriyet Müzesi
         ("node", 3400112453),  # Unlinked duplicate node of Yedikule Zindanları
+        # Palace sub-parts visited on the parent ticket (Q-54, #44)
+        ("way", 175516451),  # Dolmabahçe Sarayı Selamlık Bölümü
+        ("way", 263949137),  # Dolmabahçe Sarayı Harem Bölümü
+        ("way", 263949162),  # Dolmabahçe Sarayı Muayede Salonu
+        ("way", 914394417),  # Dolmabahçe Sarayı İç Hazine Dairesi
+        ("node", 13084855510),  # Dolmabahçe Sarayı Deniz Kapısı
+        ("way", 1423624917),  # Camlı Köşk (inside Dolmabahçe Palace complex)
+        ("way", 61736405),  # Beylerbeyi Sarayı Selamlık Sahil Köşkü
+        ("way", 61736406),  # Beylerbeyi Sarayı Haremlik Sahil Köşkü
+        ("way", 401282988),  # Sarı Köşk (Üsküdar, inside Beylerbeyi Palace garden)
+        ("way", 1209843521),  # Mermer Köşk (inside Beylerbeyi Palace complex)
+        ("way", 1209845848),  # Ahır Köşkü (inside Beylerbeyi Palace complex)
+        ("way", 335364925),  # Bâb-ı Hümâyûn (Imperial Gate of Topkapı Palace)
+        ("way", 1272160893),  # Gülhane Kapısı (Sur-ı Sultani northern gate of Topkapı Palace)
+        ("node", 13357454659),  # Hasbahçe Kapısı (Sur-ı Sultani northern gate of Topkapı Palace)
+        ("way", 261826733),  # Beşir Ağa Camii (inside Topkapı Palace Second Courtyard)
+        ("way", 261824325),  # Sofa-i Hümâyûn Camii (inside Topkapı Palace Fourth Courtyard)
+        ("way", 1272157516),  # SARNIÇ CISTERN (inside Topkapı Palace Second/Third Courtyard)
+        ("way", 324022454),  # Büyük Mabeyn Köşkü (inside Yıldız Palace complex)
+        ("way", 324173876),  # Set Köşkü (inside Yıldız Palace complex)
+        ("way", 326354955),  # Şehir Müzesi (inside Yıldız Palace complex)
+        ("way", 326370631),  # Saray Tiyatrosu ve Sahne Sanatları Müzesi (inside Yıldız Palace)
+        ("way", 349521414),  # Edebiyat Müzesi (inside Yıldız Palace complex)
+        ("way", 327560146),  # Şale Kasrı (visited on Yıldız Palace ticket)
     }
 )
 
