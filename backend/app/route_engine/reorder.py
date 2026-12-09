@@ -119,13 +119,23 @@ def reorder_day(
         return day_travel_minutes(order, data.travel, rules)
 
     def acceptable(order: Sequence[int]) -> bool:
+        # While no order fits the day, there are no closed visits to compare with: a shorter
+        # order that fits is taken even with a closed visit, and the repair (FR-39) deals with
+        # it. From then on, that order's closed visits are the baseline (review of #125).
         closed = _closed(order, day, data, rules, cache)
-        # When the original order does not fit the day, there are no closed visits to compare
-        # with: any shorter order that fits is taken, even with a closed visit, and the repair
-        # (FR-39) deals with that visit.
         return closed is not None and (allowed is None or closed <= allowed)
 
+    def time_left() -> bool:
+        return deadline is None or clock() < deadline
+
     best, best_cost = original, cost(original)
+
+    def take(order: list[int]) -> None:
+        nonlocal best, best_cost, allowed
+        if allowed is None:
+            allowed = _closed(order, day, data, rules, cache)
+        best, best_cost = order, cost(order)
+
     # legs from the accommodation in both modes, as the timeline needs them
     has_start = bool(data.travel.walking_from_start) and bool(data.travel.driving_from_start)
     # from the accommodation only one start; without, `day_travel_minutes` of [v] is 0 for all
@@ -133,9 +143,9 @@ def reorder_day(
     for first in firsts:
         order = _nearest_neighbor(original, first, data.travel, rules)
         if cost(order) < best_cost and acceptable(order):
-            best, best_cost = order, cost(order)
+            take(order)
 
-    while deadline is None or clock() < deadline:
+    while time_left():
         moves = sorted(
             (
                 (cost(order), index, order)
@@ -147,12 +157,23 @@ def reorder_day(
             ),
             key=lambda move: (move[0], move[1]),
         )
-        improved = next(
-            (order for c, _, order in moves if c < best_cost and acceptable(order)), None
-        )
+        improved = None
+        for c, _, order in moves:
+            if c >= best_cost:
+                break  # sorted: no shorter order is left
+            # R-04 (review of #125): no validation starts after the deadline, and an order whose
+            # validation ends after it is not taken
+            if not time_left():
+                return best
+            fits = acceptable(order)
+            if not time_left():
+                return best
+            if fits:
+                improved = order
+                break
         if improved is None:
             break
-        best, best_cost = improved, cost(improved)
+        take(improved)
     return best
 
 
