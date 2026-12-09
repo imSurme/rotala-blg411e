@@ -181,8 +181,9 @@ def open_route(route_id: uuid.UUID, user: CurrentUser, db: DbSession) -> StoredR
         **_NOT_FOUND,
         **_CHANGED,
         status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
-            "The title is empty or longer than 200 characters after trimming, "
-            "`version` is missing or not a positive integer, or the body has another field"
+            "The title is empty or longer than 200 characters after trimming, has no visible "
+            "character (`title_not_visible`), `version` is missing or not a positive integer, "
+            "or the body has another field"
         ),
     },
 )
@@ -191,10 +192,10 @@ def change_title(
 ) -> StoredRoute:
     """Save a draft under a title, or rename a saved route. Implements FR-59, FR-61 and FR-63.
 
-    The title is trimmed and has 1-200 characters (BR-09). A real change increases `version`
-    by one; the same title again on a saved route changes nothing. The answer is built while
-    the route is still locked and the change is committed after it, so a failure changes
-    nothing and the answer shows the state that was saved.
+    The title is trimmed, has 1-200 characters and at least one visible one (BR-09). A real
+    change increases `version` by one; the same title again on a saved route changes nothing.
+    The answer is built while the route is still locked and the change is committed after it,
+    so a failure changes nothing and the answer shows the state that was saved.
     """
     route = lock_route_for_change(db, route_id, user, body.version)
     set_title(db, route, body.title)
