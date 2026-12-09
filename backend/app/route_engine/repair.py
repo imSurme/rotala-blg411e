@@ -30,8 +30,9 @@ repaired (FR-53); the caller does not call this module for them.
   has an unknown or repeated place, or the wrong number of days or visits, is ignored. A usable
   answer is reordered and repaired like the route, and kept only if it is better by FR-40.
   Building the prompt and calling the LLM is the caller's job (WBS-4.4).
-- **Time (BR-12, R-04):** after `deadline` (a `clock()` value; by default 25 s after the start)
-  no further route is tried and the LLM is not asked; the best route so far is returned. A route
+- **Time (BR-12, R-04, Q-77):** `deadline` is the caller's (a `clock()` value) and has no
+  default. After it no further route is checked or reordered and the LLM is not asked; the best
+  route checked so far is returned (second review of #95). A route
   of 3 to 7 days of 6 visits is repaired in 1 to 2 s on a laptop (28 Nov). A day is built once
   per repair (`DayCache`) for all the routes it validates; the reordering builds each day as day
   1 (its own cache entries), so those are built once more.
