@@ -60,7 +60,6 @@ from app.route_engine.warning_codes import (
 from app.schemas.route import RouteWarning
 
 MAX_LLM_CORRECTIONS = 2  # BR-12
-DEADLINE_SECONDS = 25.0  # BR-12: then Rotala keeps its own ordering
 MAX_VISITS_PER_DAY = 13  # BR-04
 # Candidates tried per visit for a budget or day violation, best first (FR-22's order), so that a
 # full 7-day route stays within BR-12's time; a closed visit may get any candidate.
@@ -94,32 +93,27 @@ def repair_route(
     required: set[int],
     candidates: Sequence[int],
     correct: Correct | None = None,
-    deadline: float | None = None,
+    deadline: float,
     clock: Callable[[], float] = time.monotonic,
 ) -> Repair:
     """Reorder and repair a route; keep the best one found. Implements FR-38 to FR-40 (BR-12).
 
     `required` are the traveler's required places; `candidates` are the places that may replace a
-    visit, best first (FR-22). `data` must cover the visits and the candidates. Without a
-    `deadline`, the repair stops `DEADLINE_SECONDS` after it starts (BR-12), so it never runs
-    unbounded; the caller passes the deadline of the whole generation or edit.
+    visit, best first (FR-22). `data` must cover the visits and the candidates. `deadline` is
+    the caller's (a `clock()` value): the LLM calls and the whole repair end then (BR-12, Q-77).
+    The given route is always checked; after the deadline no other check starts and the best
+    route checked so far is returned (second review of #95).
     """
-    if deadline is None:
-        deadline = clock() + DEADLINE_SECONDS
     search = _Search(data, rules, required, candidates, deadline, clock)
     best = search.repair(search.evaluate(visits_by_day))
     calls = 0
     allowed = {p for day in visits_by_day for p in day} | set(candidates)
-    while (
-        correct is not None
-        and calls < MAX_LLM_CORRECTIONS
-        and best.validation.violations > 0
-        and search.time_left()
-    ):
+    while correct is not None and calls < MAX_LLM_CORRECTIONS and best.validation.violations > 0:
+        seconds_left = search.deadline - clock()
+        if seconds_left <= 0:
+            break
         answer = correct(
-            [day[:] for day in best.visits],
-            list(best.validation.warnings),
-            search.deadline - clock(),
+            [day[:] for day in best.visits], list(best.validation.warnings), seconds_left
         )
         calls += 1
         if not search.time_left():  # the answer came too late (BR-12)
@@ -192,17 +186,25 @@ class _Search:
 
     def evaluate(self, visits: Sequence[Sequence[int]]) -> _State:
         """The state of the visits after reordering each day (FR-38), unless that is worse."""
-        plain = self.state(visits)
-        reordered = self.state(
-            reorder_route(
-                plain.visits,
-                self.data,
-                self.rules,
-                deadline=self.deadline,
-                clock=self.clock,
-                cache=self.cache,
-            )
+        return self._reordered(self.state(visits))
+
+    def _reordered(self, plain: _State) -> _State:
+        """Reorder a checked route's days (FR-38) while time is left. No check starts after the
+        deadline, and a reordering that ends after it is not used (R-04, second review of #95).
+        """
+        if not self.time_left():
+            return plain
+        order = reorder_route(
+            plain.visits,
+            self.data,
+            self.rules,
+            deadline=self.deadline,
+            clock=self.clock,
+            cache=self.cache,
         )
+        if not self.time_left():
+            return plain
+        reordered = self.state(order)
         return reordered if reordered.key <= plain.key else plain
 
     # --- the repair loop ----------------------------------------------------------------------
@@ -221,7 +223,7 @@ class _Search:
             )
             if found is None:
                 break
-            state = self.evaluate(found.visits)
+            state = self._reordered(found)  # `found` is checked already
             if state.key < best.key:
                 best = state
         return best
@@ -252,10 +254,12 @@ class _Search:
             if _size(warning, state, self.rules) is None:
                 continue
             current = state
-            while self.time_left():
+            while True:
                 size = _size(warning, current, self.rules)
-                if size is None:  # the violation is gone
+                if size is None:  # the violation is gone, also when the time is up now
                     return current if current.key[:3] < state.key[:3] else None
+                if not self.time_left():
+                    break
                 step = self._smaller(current, warning, size, kinds)
                 if step is None:
                     break

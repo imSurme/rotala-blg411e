@@ -10,6 +10,7 @@ warnings (Q-37, WBS-5.3d), and "Travel times are estimated when the routing serv
 (FR-32) belongs to WBS-5.1.
 """
 
+import time
 from collections.abc import Callable, Sequence
 from datetime import date
 from decimal import Decimal
@@ -356,7 +357,7 @@ def test_SC01_no_place_is_planned_on_a_day_it_is_closed(
     assert PLACE_CLOSED in {w.code for w in validate_route(planned, data, rules).warnings}
 
     # When the route is validated and repaired
-    result = repair_route(planned, data, rules, required=set(), candidates=[])
+    result = repair_route(planned, data, rules, required=set(), candidates=[], deadline=_deadline())
 
     # Then Topkapı Palace is not planned on Tuesday 2026-12-29
     assert topkapi not in result.visits_by_day[0]
@@ -390,9 +391,16 @@ def test_SC01_no_day_is_planned_beyond_the_daily_load_of_the_pace(
     assert day_load_minutes(before.route.days[0]) == 380
 
     # When the route is validated and repaired
-    result = repair_route(planned, data, rules, required=set(), candidates=shorter)
+    result = repair_route(
+        planned, data, rules, required=set(), candidates=shorter, deadline=_deadline()
+    )
 
     # Then no day has more than 300 minutes of visits and travel
     assert result.validation.route is not None
     assert all(day_load_minutes(day) <= 300 for day in result.validation.route.days)
     assert DAY_OVERLOADED not in {w.code for w in result.validation.warnings}
+
+
+def _deadline() -> float:
+    """The caller's deadline, as the generation endpoint gives it (BR-12, Q-77)."""
+    return time.monotonic() + 25

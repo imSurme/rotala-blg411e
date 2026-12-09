@@ -6,17 +6,20 @@ unused candidate, or removes such a visit; it may ask the LLM for a correction, 
 FR-40's order of goals.
 """
 
+import math
 from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal
 from itertools import count
+from typing import Any
 
 import pytest
 
+from app.route_engine import repair as repair_module
 from app.route_engine.costs import DayPlanCosts, FeeRow, PlaceFees
 from app.route_engine.distance import TravelEstimate
 from app.route_engine.hours import OpeningInterval, PlaceHours
-from app.route_engine.repair import Repair, repair_route
+from app.route_engine.repair import Repair
 from app.route_engine.timeline import TravelTimes
 from app.route_engine.validate import PlaceData, TripRules
 from app.route_engine.warning_codes import (
@@ -34,6 +37,12 @@ PLAN = DayPlanCosts(Decimal("800.00"), Decimal("1200.00"), Decimal("500.00"))  #
 OPEN = PlaceHours("osm", "park", tuple(OpeningInterval(d, 0, 1440) for d in range(7)))
 SUNDAY_ONLY = PlaceHours("verified", "museum", (OpeningInterval(6, 0, 1440),))
 MONDAY_ONLY = PlaceHours("verified", "museum", (OpeningInterval(0, 0, 1440),))
+
+
+def repair_route(*args: Any, deadline: float = math.inf, **kwargs: Any) -> Repair:
+    """The repair with no time limit unless a test gives one; the caller's deadline is required
+    (Q-77)."""
+    return repair_module.repair_route(*args, deadline=deadline, **kwargs)
 
 
 def leg(minutes: int) -> TravelEstimate:
@@ -602,18 +611,13 @@ def test_the_search_stops_whenever_the_time_runs_out_and_keeps_the_best_so_far(
     assert result.llm_calls == 0
 
 
-def test_without_a_deadline_the_repair_stops_after_br_12s_25_seconds() -> None:
-    """BR-12: the repair never runs unbounded; a clock 25 s on stops it before the first step."""
-    readings = iter([100.0])
-
-    def clock() -> float:
-        return next(readings, 125.0)
-
+def test_the_caller_must_give_the_deadline() -> None:
+    """Q-77 (a): the LLM calls and the whole repair end at the caller's deadline; there is no
+    default of the repair's own."""
     d = data([1, 9, 5], hours={9: MONDAY_ONLY})
 
-    result = repair_route([[1, 9]], d, rules(), required=set(), candidates=[5], clock=clock)
-
-    assert places(result) == [1, 9]
+    with pytest.raises(TypeError, match="deadline"):
+        repair_module.repair_route([[1, 9]], d, rules(), required=set(), candidates=[5])  # type: ignore[call-arg]
 
 
 def test_the_repaired_route_uses_each_place_once_and_only_known_places() -> None:
@@ -629,3 +633,103 @@ def test_the_repaired_route_uses_each_place_once_and_only_known_places() -> None
     assert len(found) == len(set(found))
     assert set(found) <= set(ids)
     assert all(day for day in result.visits_by_day)
+
+
+# --- the deadline at every point of the search (BR-12, R-04; second review of #95) -------------
+
+
+class LateClock:
+    """Reads 0 for the first `early` readings and 100 afterwards; `peek` reads without counting."""
+
+    def __init__(self, early: int) -> None:
+        self.early = early
+        self.reads = 0
+
+    def __call__(self) -> float:
+        self.reads += 1
+        return self.peek()
+
+    def peek(self) -> float:
+        return 0.0 if self.reads <= self.early else 100.0
+
+
+@pytest.mark.parametrize("early", range(1, 60))
+def test_the_llm_is_never_asked_with_no_time_left(early: int) -> None:
+    """The seconds left are read once, right before the call, and a call with none is skipped."""
+    clock = LateClock(early)
+    asked: list[float] = []
+
+    def correct(
+        visits: list[list[int]], warnings: list[RouteWarning], seconds_left: float
+    ) -> list[list[int]]:
+        asked.append(seconds_left)
+        return SWAPPED
+
+    repair_route(
+        FULL, stuck(), rules(), required=ALL, candidates=[], correct=correct,
+        deadline=50.0, clock=clock,
+    )  # fmt: skip
+
+    assert all(seconds > 0 for seconds in asked)
+
+
+@pytest.mark.parametrize("early", range(1, 80))
+def test_no_route_is_checked_after_the_deadline_but_the_first(
+    early: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only the given route is always checked; after the deadline no other check and no
+    reordering starts."""
+    clock = LateClock(early)
+    started: list[float] = []
+    original = repair_module.validate_route
+
+    def counting(*args: object, **kwargs: object) -> object:
+        started.append(clock.peek())
+        return original(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(repair_module, "validate_route", counting)
+    reorder = repair_module.reorder_route
+    reordered: list[float] = []
+
+    def timed_reorder(*args: object, **kwargs: object) -> object:
+        reordered.append(clock.peek())
+        return reorder(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(repair_module, "reorder_route", timed_reorder)
+    d = data([1, 9, 5, 6], hours={9: MONDAY_ONLY})
+
+    repair_route(
+        [[1, 9]], d, rules(), required=set(), candidates=[5, 6], deadline=50.0, clock=clock
+    )
+
+    assert all(time < 50.0 for time in started[1:])
+    assert all(time < 50.0 for time in reordered)  # no reordering starts after it either
+
+
+@pytest.mark.parametrize("early", range(1, 120))
+def test_a_budget_repair_found_before_the_deadline_is_kept(
+    early: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Two paid visits must both be replaced (2,500 + 600 > 2,700). Once a checked route without
+    BUDGET_EXCEEDED is found, the result has none, wherever the deadline falls."""
+    clock = LateClock(early)
+    found: list[bool] = []
+    original = repair_module.validate_route
+
+    def recording(*args: object, **kwargs: object) -> object:
+        result = original(*args, **kwargs)  # type: ignore[arg-type]
+        found.append(
+            result.route is not None and BUDGET_EXCEEDED not in {w.code for w in result.warnings}
+        )
+        return result
+
+    monkeypatch.setattr(repair_module, "validate_route", recording)
+    d = data([1, 2, 3, 4, 5], fees={1: fee("300.00"), 2: fee("300.00")})
+
+    result = repair_route(
+        [[1, 2, 3]], d, rules(budget="2700.00"), required=set(), candidates=[4, 5],
+        deadline=50.0, clock=clock,
+    )  # fmt: skip
+
+    if any(found):
+        assert BUDGET_EXCEEDED not in codes(result)

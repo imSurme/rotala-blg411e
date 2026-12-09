@@ -6,6 +6,7 @@ a warning" (FR-40; WBS-5.3, #52). Fees come from the database (`load_place_fees`
 traveler sees for a warning code is the frontend's (WBS-8.x); here the code is checked.
 """
 
+import time
 from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
@@ -127,7 +128,9 @@ def test_SC05_a_route_over_budget_is_repaired_with_free_places(
     assert validate_route(planned, data, rules).total_try == Decimal("3250.00")
 
     # When the route is validated and repaired
-    result = repair_route(planned, data, rules, required=set(), candidates=candidates)
+    result = repair_route(
+        planned, data, rules, required=set(), candidates=candidates, deadline=_deadline()
+    )
 
     # Then the total cost is at most 3000 TL
     assert result.validation.total_try is not None
@@ -146,7 +149,7 @@ def test_SC05_a_budget_that_cannot_be_met_gives_a_warning(
     data = load_place_data(db_session, [p for d in planned for p in d], ors=None)
 
     # When the route is validated and repaired
-    result = repair_route(planned, data, rules, required=set(), candidates=[])
+    result = repair_route(planned, data, rules, required=set(), candidates=[], deadline=_deadline())
 
     # Then the route keeps its meal breaks
     route = result.validation.route
@@ -155,3 +158,8 @@ def test_SC05_a_budget_that_cannot_be_met_gives_a_warning(
         assert [s.label for s in day.stops if s.kind == "meal"] == ["Lunch", "Dinner"]
     # And it shows "Your budget does not cover the meal and transport estimates"
     assert BUDGET_BELOW_ESTIMATES in {w.code for w in result.validation.warnings}
+
+
+def _deadline() -> float:
+    """The caller's deadline, as the generation endpoint gives it (BR-12, Q-77)."""
+    return time.monotonic() + 25
