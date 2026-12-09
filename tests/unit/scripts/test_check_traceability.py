@@ -8,6 +8,7 @@ repository.
 from pathlib import Path
 
 import pytest
+
 from scripts.check_traceability import (
     MAP,
     Link,
@@ -234,3 +235,24 @@ def test_every_test_of_the_real_map_exists() -> None:
     tests = acceptance_tests()
 
     assert [link.test for links in MAP.values() for link in links if link.test not in tests] == []
+
+
+def test_a_test_linked_only_to_a_renamed_scenario_shows_as_unmapped(
+    repo: tuple[Path, Path],
+) -> None:
+    """Review of #124: the entry is stale, and its test is listed with the unmapped tests too."""
+    renamed = {
+        key: links
+        for key, links in FIXTURE_MAP.items()
+        if key[1] != "An unknown fee makes the total a lower bound"
+    }
+    renamed[("validation.feature", "An unknown fee makes the total at least a lower bound")] = (
+        Link("test_SC01_validation.py::test_SC01_unknown_fee"),
+    )
+
+    report = trace(parse_features(repo[0]), acceptance_tests(repo[1]), renamed)
+
+    assert report.stale_entries == [
+        ("validation.feature", "An unknown fee makes the total at least a lower bound")
+    ]
+    assert "test_SC01_validation.py::test_SC01_unknown_fee" in report.unmapped_tests

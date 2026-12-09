@@ -165,7 +165,8 @@ def trace(
         links = tuple(mapping.get((scenario.feature, scenario.title), ()))
         rows.append(Row(scenario, links, tuple(link for link in links if link.test in tests)))
     known = {(s.feature, s.title) for s in scenarios}
-    mapped = {link.test for links in mapping.values() for link in links}
+    # a test linked only to a scenario that no longer exists is unmapped too (review of #124)
+    mapped = {link.test for key, links in mapping.items() if key in known for link in links}
     return Report(
         rows=rows,
         unmapped_tests=sorted(tests - mapped),
@@ -204,175 +205,176 @@ _S04 = "test_SC04_saved_routes.py::"
 _P06 = "test_SC06_place_data.py::"
 _T05 = "test_SC05_trip_request.py::"
 _D07 = "test_SC07_administration.py::"
+_G01 = "test_SC01_route_generation.py::"
+_G08 = "test_SC08_route_generation.py::"
+_M03 = "test_SC03_manual_editing.py::"
+
+
+def _one(test: str, partial: str | None = None) -> tuple[Link, ...]:
+    return (Link(test, partial),)
+
 
 MAP: dict[tuple[str, str], tuple[Link, ...]] = {
     # accounts.feature
-    (
-        "accounts.feature",
-        "A guest registers and is logged in as a traveler",
-    ): (Link(_A01 + "test_SC01_a_guest_registers_and_is_logged_in_as_a_traveler"),),
-    (
-        "accounts.feature",
-        "A registration with an extra field is rejected",
-    ): (Link(_A01 + "test_SC01_a_registration_with_an_extra_field_is_rejected"),),
-    (
-        "accounts.feature",
-        "An e-mail address can have only one account",
-    ): (Link(_A01 + "test_SC01_an_email_address_can_have_only_one_account"),),
-    (
-        "accounts.feature",
-        "A common password is rejected",
-    ): (Link(_A01 + "test_SC01_a_common_password_is_rejected"),),
-    (
-        "accounts.feature",
-        "A failed login does not reveal which value was wrong",
-    ): (Link(_A04 + "test_SC04_a_failed_login_does_not_reveal_which_value_was_wrong"),),
-    (
-        "accounts.feature",
-        "An access token expires after 60 minutes",
-    ): (Link(_A04 + "test_SC04_an_access_token_expires_after_60_minutes"),),
-    (
-        "accounts.feature",
-        "Route operations need a login",
-    ): (Link(_A04 + "test_SC04_route_operations_need_a_login"),),
-    (
-        "accounts.feature",
-        "A traveler cannot open another traveler's route",
-    ): (Link(_A04 + "test_SC04_a_traveler_cannot_open_another_travelers_route"),),
-    (
-        "accounts.feature",
-        "Deleting the account deletes the traveler's routes and access",
-    ): (Link(_A04 + "test_SC04_deleting_the_account_deletes_the_travelers_routes_and_access"),),
+    ("accounts.feature", "A guest registers and is logged in as a traveler"): _one(
+        _A01 + "test_SC01_a_guest_registers_and_is_logged_in_as_a_traveler"
+    ),
+    ("accounts.feature", "A registration with an extra field is rejected"): _one(
+        _A01 + "test_SC01_a_registration_with_an_extra_field_is_rejected"
+    ),
+    ("accounts.feature", "An e-mail address can have only one account"): _one(
+        _A01 + "test_SC01_an_email_address_can_have_only_one_account"
+    ),
+    ("accounts.feature", "A common password is rejected"): _one(
+        _A01 + "test_SC01_a_common_password_is_rejected"
+    ),
+    ("accounts.feature", "A failed login does not reveal which value was wrong"): _one(
+        _A04 + "test_SC04_a_failed_login_does_not_reveal_which_value_was_wrong"
+    ),
+    ("accounts.feature", "An access token expires after 60 minutes"): _one(
+        _A04 + "test_SC04_an_access_token_expires_after_60_minutes"
+    ),
+    ("accounts.feature", "Route operations need a login"): _one(
+        _A04 + "test_SC04_route_operations_need_a_login"
+    ),
+    ("accounts.feature", "A traveler cannot open another traveler's route"): _one(
+        _A04 + "test_SC04_a_traveler_cannot_open_another_travelers_route"
+    ),
+    ("accounts.feature", "Deleting the account deletes the traveler's routes and access"): _one(
+        _A04 + "test_SC04_deleting_the_account_deletes_the_travelers_routes_and_access"
+    ),
     # administration.feature
     (
         "administration.feature",
         "A deactivated place is no longer planned and is flagged in saved routes",
-    ): (
-        Link(
-            _D07 + "test_SC07_a_deactivated_place_is_no_longer_planned",
-            partial="the place search step and the page's text come later (WBS-7.1, WBS-8.1)",
-        ),
+    ): _one(
+        _D07 + "test_SC07_a_deactivated_place_is_no_longer_planned",
+        "the API steps; the page's text for PLACE_INACTIVE comes later (WBS-8.1)",
     ),
-    (
-        "administration.feature",
-        "A traveler cannot use administrator operations",
-    ): (Link(_D07 + "test_SC07_a_traveler_cannot_use_administrator_operations"),),
-    (
-        "administration.feature",
-        "A later data load keeps a deactivated place inactive",
-    ): (Link(_D07 + "test_SC07_a_later_data_load_keeps_a_deactivated_place_inactive"),),
+    ("administration.feature", "A traveler cannot use administrator operations"): _one(
+        _D07 + "test_SC07_a_traveler_cannot_use_administrator_operations"
+    ),
+    ("administration.feature", "A later data load keeps a deactivated place inactive"): _one(
+        _D07 + "test_SC07_a_later_data_load_keeps_a_deactivated_place_inactive"
+    ),
+    # manual_editing.feature
+    ("manual_editing.feature", "Moving a visit up keeps the traveler's order"): _one(
+        _M03 + "test_SC03_moving_a_visit_up_keeps_the_travelers_order"
+    ),
+    ("manual_editing.feature", "A search without Turkish letters finds a place"): _one(
+        _M03 + "test_SC03_a_search_without_turkish_letters_finds_a_place"
+    ),
+    ("manual_editing.feature", "The API rejects removing the last visit of a day"): _one(
+        _M03 + "test_SC03_the_api_rejects_removing_the_last_visit_of_a_day"
+    ),
     # place_data.feature
     (
         "place_data.feature",
         "The loaded database has at least 300 active places across all eight categories",
-    ): (Link(_P06 + "test_SC06_top_100_places_and_active_museums_have_checked_data_with_sources"),),
+    ): _one(_P06 + "test_SC06_top_100_places_and_active_museums_have_checked_data_with_sources"),
+    ("place_data.feature", "Loading the same data twice creates no duplicates"): _one(
+        _P06 + "test_SC06_loading_same_data_twice_creates_no_duplicates"
+    ),
+    ("place_data.feature", "A place missing from a complete run is deactivated"): _one(
+        _P06 + "test_SC06_place_missing_from_complete_run_is_deactivated"
+    ),
+    ("place_data.feature", "A place missing from an incomplete run stays active"): _one(
+        _P06 + "test_SC06_place_missing_from_incomplete_run_stays_active"
+    ),
+    ("place_data.feature", "The top 100 places have checked data with sources"): _one(
+        _P06 + "test_SC06_top_100_places_and_active_museums_have_checked_data_with_sources",
+        "only a source URL and a check date of verified hours are required; the other hours'"
+        " marks and the fees' sources are not checked",
+    ),
+    ("place_data.feature", "The Google check lists differences without storing Google data"): _one(
+        "test_SC06_google_check.py::"
+        "test_SC06_google_check_lists_differences_without_storing_google_data"
+    ),
+    # route_generation.feature
+    ("route_generation.feature", "Elena gets a 3-day route made only of database places"): _one(
+        _G01 + "test_SC01_elena_gets_a_3_day_route_made_only_of_database_places"
+    ),
+    ("route_generation.feature", "Fewer matching places than trip days give no route"): _one(
+        _G01 + "test_SC01_fewer_matching_places_than_trip_days_give_no_route"
+    ),
+    ("route_generation.feature", "The daily limit of route generations is reached"): _one(
+        "test_SC05_route_generation.py::test_SC05_the_daily_limit_of_route_generations_is_reached"
+    ),
     (
-        "place_data.feature",
-        "Loading the same data twice creates no duplicates",
-    ): (Link(_P06 + "test_SC06_loading_same_data_twice_creates_no_duplicates"),),
+        "route_generation.feature",
+        "Invalid LLM answers are retried and then replaced by Rotala's own ordering",
+    ): _one(
+        _G08 + "test_SC08_invalid_llm_answers_are_asked_3_times_in_total",
+        "the retries; the own ordering and its notice come in WBS-4.4 B2 (Q-74, Q-75)",
+    ),
+    ("route_generation.feature", "An LLM day with more than 13 visits is not accepted"): _one(
+        _G01 + "test_SC01_an_llm_day_with_more_than_13_visits_is_not_accepted"
+    ),
     (
-        "place_data.feature",
-        "A place missing from a complete run is deactivated",
-    ): (Link(_P06 + "test_SC06_place_missing_from_complete_run_is_deactivated"),),
-    (
-        "place_data.feature",
-        "A place missing from an incomplete run stays active",
-    ): (Link(_P06 + "test_SC06_place_missing_from_incomplete_run_stays_active"),),
-    (
-        "place_data.feature",
-        "The top 100 places have checked data with sources",
-    ): (Link(_P06 + "test_SC06_top_100_places_and_active_museums_have_checked_data_with_sources"),),
-    (
-        "place_data.feature",
-        "The Google check lists differences without storing Google data",
-    ): (
-        Link(
-            "test_SC06_google_check.py::"
-            "test_SC06_google_check_lists_differences_without_storing_google_data"
-        ),
+        "route_generation.feature",
+        "The fallback provider is used when the main provider is rate-limited",
+    ): _one(
+        _G08 + "test_SC08_the_fallback_provider_is_used_when_the_main_provider_is_rate_limited"
     ),
     # saved_routes.feature
-    (
-        "saved_routes.feature",
-        "Elena saves her route and opens it on her phone",
-    ): (Link(_S04 + "test_SC04_elena_saves_her_route_and_opens_it_on_her_phone"),),
-    (
-        "saved_routes.feature",
-        "Saved routes are listed with the most recently changed first",
-    ): (Link(_S04 + "test_SC04_saved_routes_are_listed_with_the_most_recently_changed_first"),),
-    (
-        "saved_routes.feature",
-        "A change from an outdated tab is rejected",
-    ): (
-        Link(
-            _S04 + "test_SC04_a_change_from_an_outdated_tab_is_rejected",
-            partial="a rename stands for the edits of WBS-6.2 and WBS-7.1",
-        ),
+    ("saved_routes.feature", "Elena saves her route and opens it on her phone"): _one(
+        _S04 + "test_SC04_elena_saves_her_route_and_opens_it_on_her_phone"
+    ),
+    ("saved_routes.feature", "Saved routes are listed with the most recently changed first"): _one(
+        _S04 + "test_SC04_saved_routes_are_listed_with_the_most_recently_changed_first"
+    ),
+    ("saved_routes.feature", "A change from an outdated tab is rejected"): _one(
+        _S04 + "test_SC04_a_change_from_an_outdated_tab_is_rejected"
     ),
     (
         "saved_routes.feature",
         "Old drafts are deleted at the next generation, saved routes are kept",
-    ): (
-        Link(
-            _S04 + "test_SC04_old_drafts_are_deleted_at_the_next_generation_saved_routes_are_kept",
-            partial="the cleanup is called as generation will call it (WBS-4.4)",
-        ),
+    ): _one(
+        _S04 + "test_SC04_old_drafts_are_deleted_at_the_next_generation_saved_routes_are_kept",
+        "the cleanup is called as generation will call it (WBS-4.4)",
     ),
-    (
-        "saved_routes.feature",
-        "Confirming the deletion deletes a saved route",
-    ): (Link(_S04 + "test_SC04_confirming_the_deletion_deletes_a_saved_route"),),
+    ("saved_routes.feature", "Confirming the deletion deletes a saved route"): _one(
+        _S04 + "test_SC04_confirming_the_deletion_deletes_a_saved_route"
+    ),
+    ("saved_routes.feature", "Confirming the deletion deletes a draft"): _one(
+        _S04 + "test_SC04_confirming_the_deletion_deletes_a_draft"
+    ),
     # trip_request.feature
     (
         "trip_request.feature",
         "An invalid trip request is rejected with a message for the field",
-    ): (Link(_T05 + "test_SC05_an_invalid_trip_request_is_rejected_with_a_message_for_the_field"),),
-    (
-        "trip_request.feature",
-        "Entered values are kept after a rejection",
-    ): (
-        Link(
-            _T05 + "test_SC05_entered_values_are_kept_after_a_rejection",
-            partial="the API's answer; the form itself is tested in WBS-3.2",
-        ),
+    ): _one(_T05 + "test_SC05_an_invalid_trip_request_is_rejected_with_a_message_for_the_field"),
+    ("trip_request.feature", "Entered values are kept after a rejection"): _one(
+        _T05 + "test_SC05_entered_values_are_kept_after_a_rejection",
+        "the API's answer; the form itself is tested in WBS-3.2",
     ),
     # validation.feature
-    (
-        "validation.feature",
-        "A visit must fit inside one opening interval",
-    ): (Link(_V01 + "test_SC01_a_visit_must_fit_inside_one_opening_interval"),),
-    (
-        "validation.feature",
-        "Unknown opening hours give a warning, not a closed visit",
-    ): (Link(_V01 + "test_SC01_unknown_opening_hours_give_a_warning_not_a_closed_visit"),),
-    (
-        "validation.feature",
-        "The fee for the traveler's visitor type is used",
-    ): (Link(_V05 + "test_SC05_the_fee_for_the_travelers_visitor_type_is_used"),),
-    (
-        "validation.feature",
-        "An unknown fee makes the total a lower bound",
-    ): (Link(_V01 + "test_SC01_an_unknown_fee_makes_the_total_a_lower_bound"),),
+    ("validation.feature", "A visit must fit inside one opening interval"): _one(
+        _V01 + "test_SC01_a_visit_must_fit_inside_one_opening_interval"
+    ),
+    ("validation.feature", "Unknown opening hours give a warning, not a closed visit"): _one(
+        _V01 + "test_SC01_unknown_opening_hours_give_a_warning_not_a_closed_visit"
+    ),
+    ("validation.feature", "The fee for the traveler's visitor type is used"): _one(
+        _V05 + "test_SC05_the_fee_for_the_travelers_visitor_type_is_used"
+    ),
+    ("validation.feature", "An unknown fee makes the total a lower bound"): _one(
+        _V01 + "test_SC01_an_unknown_fee_makes_the_total_a_lower_bound",
+        "the cost check alone; the recalculation after a manual edit and the 'at least' text"
+        " are not tested",
+    ),
     (
         "validation.feature",
         "Every day has a lunch and a dinner break with the estimates of the budget level",
-    ): (
-        Link(
-            _V01 + "test_SC01_every_day_has_a_lunch_and_a_dinner_break"
-            "_with_the_estimates_of_the_budget_level"
-        ),
+    ): _one(
+        _V01 + "test_SC01_every_day_has_a_lunch_and_a_dinner_break"
+        "_with_the_estimates_of_the_budget_level",
+        "the timeline is built directly; generating the route is not tested",
     ),
-    (
-        "validation.feature",
-        "Validating a route again does not add meal breaks",
-    ): (
-        Link(
-            _V01 + "test_SC01_validating_a_route_again_does_not_add_meal_breaks",
-            partial="rebuilding a day gives the same meals; validating a stored route is #80",
-        ),
+    ("validation.feature", "Validating a route again does not add meal breaks"): _one(
+        _V01 + "test_SC01_validating_a_route_again_does_not_add_meal_breaks"
     ),
 }
-
 
 if __name__ == "__main__":
     raise SystemExit(main())
