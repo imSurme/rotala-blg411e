@@ -2,8 +2,9 @@
 and in #71).
 
 - POST /api/v1/routes  a trip request; 422 names each invalid field (FR-19); 401 without a
-  login. A valid request gets 501 until generation is built (WBS-4.4), which then answers 201
-  with the generated draft route and adds its own errors (FR-22, FR-29, UC-03 A6).
+  login. A valid request is generated and answered with 201 and the stored draft (WBS-4.4,
+  FR-27); generation adds 422 `too_few_places` (FR-22), 429 at the daily limit (FR-29) and 503
+  when no route can be planned (NFR-04).
 - GET /api/v1/routes  "My routes": saved routes and drafts, each most recently changed first
   (FR-60).
 - GET /api/v1/routes/{route_id}  a route as stored, with its trip and visited places (FR-60).
@@ -19,10 +20,11 @@ an unknown one (FR-15); a change based on another version than the stored one ge
 changes nothing (FR-63).
 """
 
+import time
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Path, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response, status
 
 from app.api.deps import (
     NOT_AUTHENTICATED,
@@ -35,6 +37,15 @@ from app.api.deps import (
     lock_route_for_change,
 )
 from app.api.errors import field_error_response
+from app.core import clock
+from app.generation.service import (
+    ROUTE_UNAVAILABLE,
+    Completion,
+    SessionFactory,
+    generate_route,
+    get_route_completion,
+    get_session_factory,
+)
 from app.saved_routes.service import (
     delete_route,
     list_routes,
@@ -56,7 +67,6 @@ router = APIRouter(
     },
 )
 
-NOT_AVAILABLE = "Route planning is not available yet."
 PLACE_NOT_FOUND = "Place not found in this route"
 MAX_PLACE_ID = 2**63 - 1  # places.id is a bigint
 
@@ -75,24 +85,64 @@ _CHANGED = {
 
 @router.post(
     "",
-    status_code=status.HTTP_501_NOT_IMPLEMENTED,
+    status_code=status.HTTP_201_CREATED,
     summary="Plan a route from a trip request",
-    response_description=f'Until WBS-4.4: `{{"detail": "{NOT_AVAILABLE}"}}`',
+    response_description="The generated route, stored as a draft of the caller (FR-27)",
     responses={
         status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
             "One error per invalid field, e.g. `start_date_in_past`, "
             "`day_count_out_of_range`, `budget_not_positive`, `interests_empty`, "
-            "`accommodation_outside_istanbul`; no submitted value is echoed"
+            "`accommodation_outside_istanbul`; no submitted value is echoed. "
+            "`too_few_places` on `interests`: fewer places match the interests than the trip "
+            "has days, so no route is planned and nothing is counted (FR-22, Q-76)"
         ),
+        status.HTTP_429_TOO_MANY_REQUESTS: {
+            "description": "The daily limit of route generations is reached (FR-29). The limit "
+            "is the setting `ROUTE_GENERATIONS_PER_DAY`; with its default of 5: "
+            '`{"detail": "You have planned 5 routes today. You can plan again after midnight, '
+            'Istanbul time."}`',
+            "headers": {
+                "Retry-After": {
+                    "description": "Seconds until midnight in Istanbul, when the count starts "
+                    "again",
+                    "schema": {"type": "integer", "minimum": 1},
+                }
+            },
+        },
+        status.HTTP_503_SERVICE_UNAVAILABLE: {
+            "description": f'`{{"detail": "{ROUTE_UNAVAILABLE}"}}`: no route could be planned '
+            "now (no usable LLM answer, the call log could not be written, or a day of the "
+            "route does not fit, `day_does_not_fit`, until the repair of WBS-4.4 B2; a database "
+            "error; NFR-04). No draft is stored. The generation is counted for the day once "
+            "the first LLM call was due, not when the time ran out before it"
+        },
     },
 )
-def plan_route(body: TripRequest, user: CurrentUser) -> None:
-    """Check a trip request. Implements FR-18 and FR-19.
+def plan_route(
+    body: TripRequest,
+    user: CurrentUser,
+    db: DbSession,
+    settings: AppSettings,
+    sessions: Annotated[SessionFactory, Depends(get_session_factory)],
+    completion: Annotated[Completion, Depends(get_route_completion)],
+) -> StoredRoute:
+    """Generate a route for a trip request and store it as a draft. Implements FR-18, FR-19,
+    FR-22 and FR-24 to FR-29 (Q-55).
 
     The checks run in `TripRequest` before this function is called, so only a valid request
-    reaches it. Route generation (WBS-4.4) starts here; until then nothing is stored.
+    reaches it. The steps are in `app.generation.service.generate_route`.
     """
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail=NOT_AVAILABLE)
+    started = time.monotonic()  # BR-12: the LLM calls and the repair end 25 s after this (Q-77)
+    return generate_route(
+        db,
+        user,
+        body,
+        settings=settings,
+        sessions=sessions,
+        completion=completion,
+        started=started,
+        now=clock.utcnow(),
+    )
 
 
 @router.get("", summary="My routes: saved routes and drafts")

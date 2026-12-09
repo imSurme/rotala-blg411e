@@ -98,6 +98,8 @@ class Settings(BaseSettings):
     meal_minutes: int = Field(default=60, gt=0)
     # Longest walk of a leg in minutes; a traveler can only lower it (FR-33, BR-13).
     walking_limit_minutes: int = Field(default=20, gt=0, le=20)
+    # Route generations per traveler and Istanbul calendar day (FR-29, Q-30; WBS-4.4).
+    route_generations_per_day: int = Field(default=5, gt=0)
 
     @field_validator("database_url")
     @classmethod

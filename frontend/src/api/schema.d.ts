@@ -124,10 +124,11 @@ export interface paths {
         put?: never;
         /**
          * Plan a route from a trip request
-         * @description Check a trip request. Implements FR-18 and FR-19.
+         * @description Generate a route for a trip request and store it as a draft. Implements FR-18, FR-19,
+         *     FR-22 and FR-24 to FR-29 (Q-55).
          *
          *     The checks run in `TripRequest` before this function is called, so only a valid request
-         *     reaches it. Route generation (WBS-4.4) starts here; until then nothing is stored.
+         *     reaches it. The steps are in `app.generation.service.generate_route`.
          */
         post: operations["plan_route_api_v1_routes_post"];
         delete?: never;
@@ -1229,6 +1230,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description The generated route, stored as a draft of the caller (FR-27) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredRoute"];
+                };
+            };
             /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
             401: {
                 headers: {
@@ -1236,7 +1246,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description One error per invalid field, e.g. `start_date_in_past`, `day_count_out_of_range`, `budget_not_positive`, `interests_empty`, `accommodation_outside_istanbul`; no submitted value is echoed */
+            /** @description One error per invalid field, e.g. `start_date_in_past`, `day_count_out_of_range`, `budget_not_positive`, `interests_empty`, `accommodation_outside_istanbul`; no submitted value is echoed. `too_few_places` on `interests`: fewer places match the interests than the trip has days, so no route is planned and nothing is counted (FR-22, Q-76) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1245,14 +1255,21 @@ export interface operations {
                     "application/json": components["schemas"]["FieldErrorResponse"];
                 };
             };
-            /** @description Until WBS-4.4: `{"detail": "Route planning is not available yet."}` */
-            501: {
+            /** @description The daily limit of route generations is reached (FR-29). The limit is the setting `ROUTE_GENERATIONS_PER_DAY`; with its default of 5: `{"detail": "You have planned 5 routes today. You can plan again after midnight, Istanbul time."}` */
+            429: {
+                headers: {
+                    /** @description Seconds until midnight in Istanbul, when the count starts again */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Rotala could not plan a route right now. Please try again in a few minutes."}`: no route could be planned now (no usable LLM answer, the call log could not be written, or a day of the route does not fit, `day_does_not_fit`, until the repair of WBS-4.4 B2; a database error; NFR-04). No draft is stored. The generation is counted for the day once the first LLM call was due, not when the time ran out before it */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": unknown;
-                };
+                content?: never;
             };
         };
     };
