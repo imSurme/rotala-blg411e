@@ -34,6 +34,7 @@ from app.api.deps import (
     get_owned_route_or_404,
     lock_route_for_change,
 )
+from app.api.errors import field_error_response
 from app.saved_routes.service import (
     delete_route,
     list_routes,
@@ -78,11 +79,11 @@ _CHANGED = {
     summary="Plan a route from a trip request",
     response_description=f'Until WBS-4.4: `{{"detail": "{NOT_AVAILABLE}"}}`',
     responses={
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {
-            "description": "One error per invalid field, e.g. `start_date_in_past`, "
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
+            "One error per invalid field, e.g. `start_date_in_past`, "
             "`day_count_out_of_range`, `budget_not_positive`, `interests_empty`, "
             "`accommodation_outside_istanbul`; no submitted value is echoed"
-        },
+        ),
     },
 )
 def plan_route(body: TripRequest, user: CurrentUser) -> None:
@@ -109,7 +110,7 @@ def my_routes(user: CurrentUser, db: DbSession) -> MyRoutes:
     summary="Open a route",
     responses={
         **_NOT_FOUND,
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {"description": "`route_id` is not a UUID"},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response("`route_id` is not a UUID"),
     },
 )
 def open_route(route_id: uuid.UUID, user: CurrentUser, db: DbSession) -> StoredRoute:
@@ -129,10 +130,10 @@ def open_route(route_id: uuid.UUID, user: CurrentUser, db: DbSession) -> StoredR
     responses={
         **_NOT_FOUND,
         **_CHANGED,
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {
-            "description": "The title is empty or longer than 200 characters after trimming, "
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
+            "The title is empty or longer than 200 characters after trimming, "
             "`version` is missing or not a positive integer, or the body has another field"
-        },
+        ),
     },
 )
 def change_title(
@@ -159,9 +160,9 @@ def change_title(
     responses={
         **_NOT_FOUND,
         **_CHANGED,
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {
-            "description": "`version` is missing or not a positive integer"
-        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
+            "`version` is missing or not a positive integer"
+        ),
     },
 )
 def delete_saved_route(
@@ -190,9 +191,9 @@ def delete_saved_route(
             "description": f'`{{"detail": "{ROUTE_NOT_FOUND}"}}`: no route with this id is yours; '
             f'`{{"detail": "{PLACE_NOT_FOUND}"}}`: the route has no visit of this place'
         },
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {
-            "description": "`route_id` is not a UUID or `place_id` not a positive integer"
-        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
+            "`route_id` is not a UUID or `place_id` not an integer from 1 to 2^63 - 1"
+        ),
     },
 )
 def visit_of_place(

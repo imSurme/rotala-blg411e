@@ -30,7 +30,7 @@ from app.api.deps import (
     RoutingClient,
     lock_route_for_change,
 )
-from app.api.errors import field_error
+from app.api.errors import field_error, field_error_response
 from app.manual_edits.service import (
     DayDoesNotFitError,
     EditRefusedError,
@@ -78,11 +78,11 @@ TOO_LONG = (
     "/{route_id}/visits/{place_id}",
     summary="Remove a visit",
     responses={
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {
-            "description": "`last_visit_of_day` (the only visit of its day) or "
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
+            "`last_visit_of_day` (the only visit of its day) or "
             "`place_not_in_route` on `place_id`; `version` missing or not a positive integer; "
             + TOO_LONG
-        }
+        )
     },
 )
 def remove(
@@ -117,11 +117,11 @@ def remove(
     "/{route_id}/visits/{place_id}/move",
     summary="Move a visit up or down within its day",
     responses={
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {
-            "description": "`cannot_move` on `direction` (up on the first visit of a day, down "
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
+            "`cannot_move` on `direction` (up on the first visit of a day, down "
             "on the last), `place_not_in_route` on `place_id`, an invalid body or another "
             "field; " + TOO_LONG
-        }
+        )
     },
 )
 def move(
@@ -152,11 +152,11 @@ def move(
     "/{route_id}/visits",
     summary="Add a found place to a day",
     responses={
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {
-            "description": "`place_not_found` (unknown or inactive) or `place_already_in_route` "
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
+            "`place_not_found` (unknown or inactive) or `place_already_in_route` "
             "on `place_id`; `day_out_of_range` or `day_full` (13 visits) on `day`; an invalid "
             "body or another field; " + TOO_LONG
-        }
+        )
     },
 )
 def add(
