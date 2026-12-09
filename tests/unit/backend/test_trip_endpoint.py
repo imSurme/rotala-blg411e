@@ -12,14 +12,14 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from app.api.deps import get_current_user
+from app.api.routes import routes as routes_module
 from app.db.session import get_db
 
 ROUTES = "/api/v1/routes"
-NOT_AVAILABLE = "Route planning is not available yet."
 
 VALID: dict[str, Any] = {
     "start_date": "2026-12-20",
@@ -42,22 +42,47 @@ def _today_is_18_december(set_clock: Callable[[datetime], None]) -> None:
 def logged_in(app: FastAPI) -> None:
     traveler = SimpleNamespace(id=uuid.uuid4(), role="traveler", is_active=True)
     app.dependency_overrides[get_current_user] = lambda: traveler
-    app.dependency_overrides[get_db] = lambda: None  # no query runs before generation exists
+    app.dependency_overrides[get_db] = lambda: None  # generation is replaced where it would run
+
+
+@pytest.fixture
+def generation(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
+    """Route generation replaced by a stand-in that records the trip and answers 503.
+
+    Generation itself, with the database and a scripted LLM, is tested in
+    tests/integration/backend/generation/ (WBS-4.4).
+    """
+    received: list[Any] = []
+
+    def stand_in(db: Any, user: Any, trip: Any, **kwargs: Any) -> None:
+        received.append(trip)
+        raise HTTPException(status_code=503, detail="stand-in")
+
+    monkeypatch.setattr(routes_module, "generate_route", stand_in)
+    return received
 
 
 @pytest.mark.usefixtures("logged_in")
-def test_a_valid_request_gets_501_until_generation_exists(client: TestClient) -> None:
+def test_a_valid_request_is_passed_to_route_generation(
+    client: TestClient, generation: list[Any]
+) -> None:
     response = client.post(ROUTES, json=VALID)
 
-    assert response.status_code == 501
-    assert response.json() == {"detail": NOT_AVAILABLE}
+    assert response.status_code == 503
+    [trip] = generation
+    assert (trip.day_count, trip.interests) == (3, ["museum", "palace", "historic"])
+    assert trip.accommodation.name == "Hotel in Taksim"
 
 
 @pytest.mark.usefixtures("logged_in")
-def test_a_request_with_only_the_required_fields_gets_501(client: TestClient) -> None:
+def test_a_request_with_only_the_required_fields_is_passed_with_the_defaults(
+    client: TestClient, generation: list[Any]
+) -> None:
     body = {key: VALID[key] for key in VALID if key not in {"visitor_type", "accommodation"}}
 
-    assert client.post(ROUTES, json=body).status_code == 501
+    assert client.post(ROUTES, json=body).status_code == 503
+    [trip] = generation
+    assert (trip.visitor_type, trip.accommodation) == ("foreign", None)
 
 
 @pytest.mark.usefixtures("logged_in")
@@ -202,7 +227,8 @@ def test_the_openapi_document_describes_the_request_and_its_answers(app: FastAPI
     operation = app.openapi()["paths"][ROUTES]["post"]
 
     assert operation["requestBody"]["required"] is True
-    assert {"422", "501"} <= set(operation["responses"])
+    assert {"201", "422", "429", "503"} <= set(operation["responses"])
+    assert "501" not in operation["responses"]
     schema = app.openapi()["components"]["schemas"]["TripRequest"]
     assert set(schema["required"]) == {
         "start_date",

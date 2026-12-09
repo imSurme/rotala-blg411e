@@ -1,3 +1,4 @@
+import type { PostBody } from '@/api/contract'
 import { fieldErrorsFrom422 } from '@/api/fieldErrors'
 import {
   CONNECTION_FAILED,
@@ -8,6 +9,8 @@ import {
 } from '@/api/http'
 import type { SubmitResult } from '@/trip/types'
 
+const DELETE_URL = '/api/v1/account/delete'
+
 /**
  * Deletes the caller's account after the password is confirmed (`POST /api/v1/account/delete`,
  * contract in #22). A wrong password is named next to the field (422); an administrator account
@@ -15,7 +18,8 @@ import type { SubmitResult } from '@/trip/types'
  * unexpected success code is never shown as one. Implements FR-17.
  */
 export async function deleteAccount(password: string, token: string | null): Promise<SubmitResult> {
-  const response = await postJson('/api/v1/account/delete', { password }, token)
+  const confirmation: PostBody<typeof DELETE_URL> = { password }
+  const response = await postJson(DELETE_URL, confirmation, token)
   if (!response) return { ok: false, fieldErrors: {}, message: CONNECTION_FAILED }
   if (response.status === 204) return { ok: true }
   if (response.status === 401) return { ok: false, fieldErrors: {}, loginNeeded: true }

@@ -903,11 +903,80 @@ def test_adding_a_longer_name_with_a_route_id_adds_the_other_place() -> None:
     assert result == accepted(add_places=[PlaceAddition(place_id=107)])
 
 
-@pytest.mark.parametrize("name", ["Galata Kulesi'ni", "Galata Kulesi\u2019ni", "galata kulesini"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Galata Kulesi'ni",
+        "Galata Kulesi\u2019ni",
+        "Galata Kulesi\u2018ni",  # a left quote typed as the apostrophe
+        "galata kulesini",
+        "Galata-Kulesi'ni",  # Q-71: punctuation inside the name as well
+    ],
+)
 def test_removal_still_matches_a_name_with_a_turkish_suffix(name: str) -> None:
     result, _ = run("Remove it", changes(remove(name)))
 
     assert result == accepted(remove_place_ids=[101])
+
+
+def test_a_suffix_after_a_closing_parenthesis_still_matches() -> None:
+    """Q-71 review (#84): a catalog name ending in ")" keeps its suffix attached."""
+    kasr = Place(301, "Ihlamur Kasrı (Merasim Köşkü)", None, "Beşiktaş")
+    route = ROUTE.model_copy(update={"places": [route_place(GALATA, 1), route_place(kasr, 1)]})
+
+    result, _ = run(
+        "Remove it", changes(remove("Ihlamur Kasrı (Merasim Köşkü)\u2019nü")), route=route
+    )
+
+    assert result == accepted(remove_place_ids=[301])
+
+
+def test_a_name_of_punctuation_only_matches_no_route_place() -> None:
+    """Q-71 review (#84): a name or alias that folds to nothing is not a name at all."""
+    dash = Place(302, "Galata", "-", "Beyoğlu")
+    route = ROUTE.model_copy(update={"places": [route_place(dash, 1)]})
+
+    result, _ = run("Remove Topkapi", changes(remove("Topkapi")), route=route)
+
+    assert result == accepted(notices=[EditNotice(code="place_not_in_route", place_name="Topkapi")])
+
+
+def test_a_district_of_punctuation_only_matches_no_district() -> None:
+    """Q-71 review (#84): as before Q-71, a district with no letters names no route place."""
+    result, _ = run("Remove it", changes(remove("Galata Kulesi", district="---")))
+
+    assert result == accepted(
+        notices=[EditNotice(code="place_not_in_route", place_name="Galata Kulesi")]
+    )
+
+
+def test_a_removal_named_by_punctuation_only_is_not_in_the_route() -> None:
+    """Q-71 review (#84): a name that folds to nothing names no route place."""
+    result, _ = run("Remove ---", changes(remove("---")))
+
+    assert result == accepted(notices=[EditNotice(code="place_not_in_route", place_name="---")])
+
+
+def test_an_addition_named_by_punctuation_only_is_an_unknown_place() -> None:
+    """Q-71 review (#84): the search finds nothing for it, so it matches no place at all."""
+    search = FakeSearch()
+
+    result, _ = run("Add ---", changes(add("---")), search=search)
+
+    assert result == EditRejected(reason="unknown_place", place_name="---")
+
+
+def test_a_removal_in_a_district_of_punctuation_only_is_no_contradiction() -> None:
+    """Q-71 review (#84): that district names no place, so the addition stands."""
+    result, _ = run(
+        "Add Korugan in Fatih and remove Korugan in ---",
+        changes(add("Korugan", district="Fatih"), remove("Korugan", district="---")),
+    )
+
+    assert result == accepted(
+        notices=[EditNotice(code="place_not_in_route", place_name="Korugan")],
+        add_places=[PlaceAddition(place_id=202)],
+    )
 
 
 def test_route_id_of_a_place_in_another_district_is_not_the_addition() -> None:

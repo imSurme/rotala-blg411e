@@ -1,11 +1,9 @@
 """Acceptance tests: the @SC-07 scenarios of tests/acceptance/features/administration.feature.
 
-Covered here (WBS-2.2, #23 PR C; WBS-9.1, #72): FR-16, FR-65, FR-60 and, from CR-01 (#61),
-FR-06. Completed later:
-- "A deactivated place is no longer planned and is flagged in saved routes": "the place search
-  does not find it" needs the place search (WBS-7.1, #70). The sentence "This place is currently
-  not available" is the page's text for the `PLACE_INACTIVE` warning (WBS-8.1, WBS-9.2); the API
-  step is tested here.
+Covered here (WBS-2.2, #23 PR C; WBS-9.1, #72; WBS-7.1, #73): FR-16, FR-65, FR-60, FR-52 and,
+from CR-01 (#61), FR-06. Completed later: in "A deactivated place is no longer planned and is
+flagged in saved routes", the sentence "This place is currently not available" is the page's text
+for the `PLACE_INACTIVE` warning (WBS-8.1, WBS-9.2); the API step is tested here.
 """
 
 from datetime import UTC, datetime
@@ -25,6 +23,7 @@ pytestmark = pytest.mark.integration
 
 PLACES = "/api/v1/admin/places"
 ROUTES = "/api/v1/routes"
+SEARCH = "/api/v1/places/search"
 
 
 def add_museum(db_session: Session, name: str, osm_id: int) -> int:
@@ -42,6 +41,17 @@ def add_museum(db_session: Session, name: str, osm_id: int) -> int:
 def candidate_ids(db_session: Session) -> list[int]:
     params = CandidateQueryParams(interests=["museum"], eur_try_rate="50")
     return [candidate.id for candidate in select_candidates(db_session, params)]
+
+
+def found_ids(api_client: TestClient, token: str, route_id: Any, **search: str) -> list[int]:
+    """The places the manual-edit search finds for `route_id`, by name (`q`) or `category`."""
+    response = api_client.get(
+        SEARCH,
+        params={"route_id": str(route_id), **search},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 200
+    return [place["id"] for place in response.json()["places"]]
 
 
 def test_SC07_a_deactivated_place_is_no_longer_planned(
@@ -62,6 +72,12 @@ def test_SC07_a_deactivated_place_is_no_longer_planned(
     route = store_route(
         db_session, elena, [[visit(other), visit(museum_b), LUNCH]], title="Old city"
     )
+    # The search leaves out the places already in the route, so it is run from a draft of hers
+    # without "Museum B"; before the deactivation it finds the place by name and by category.
+    draft = store_route(db_session, elena, [[visit(other), LUNCH]])
+    elena_token = issue_token(elena.id)
+    assert museum_b in found_ids(api_client, elena_token, draft.id, q="Museum B")
+    assert museum_b in found_ids(api_client, elena_token, draft.id, category="museum")
 
     # When Zeynep deactivates "Museum B" through the API
     set_clock(datetime(2026, 12, 1, 6, 30, tzinfo=UTC))
@@ -76,11 +92,13 @@ def test_SC07_a_deactivated_place_is_no_longer_planned(
     candidates = candidate_ids(db_session)
     assert museum_b not in candidates
     assert other in candidates
-    # (The place search, WBS-7.1, comes later.)
+    # And the place search does not find "Museum B", by name or by category
+    assert museum_b not in found_ids(api_client, elena_token, draft.id, q="Museum B")
+    assert museum_b not in found_ids(api_client, elena_token, draft.id, category="museum")
     # And Elena's saved route shows "This place is currently not available" at "Museum B":
     # the API flags that visit; the page turns the code into the sentence (WBS-9.2).
     opened = api_client.get(
-        f"{ROUTES}/{route.id}", headers={"Authorization": f"Bearer {issue_token(elena.id)}"}
+        f"{ROUTES}/{route.id}", headers={"Authorization": f"Bearer {elena_token}"}
     ).json()
     assert opened["route"]["warnings"] == [{"code": "PLACE_INACTIVE", "day": 1, "position": 2}]
     assert opened["places"][str(museum_b)]["is_active"] is False
