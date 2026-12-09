@@ -8,13 +8,17 @@ nearest neighbor and then 2-opt; an optimal order is not required.
   Legs are directed, so a reversed part of the day is measured again, never assumed equal.
 - **Never longer, never closed:** an order is taken only when its travel time is shorter and its
   timeline closes no visit that was not already closed in the original order (FR-34, BR-02) and
-  still fits the day (`DAY_DOES_NOT_FIT`). Otherwise the original order stays, so for the same
-  visits the travel time after reordering is never longer than before.
+  still fits the day (`DAY_DOES_NOT_FIT`). When the original order does not fit the day, the
+  first shorter order that fits is taken even with a closed visit (the repair deals with it,
+  FR-39), and its closed visits are the baseline from then on (review of #125). Otherwise the
+  original order stays, so for the same visits the travel time after reordering is never longer
+  than before.
 - **Nearest neighbor** starts at the accommodation, or, without one, at each visit in turn; ties
   go to the visit that came first in the original order. **2-opt** then reverses the part of the
   day that shortens it most, until no reversal helps.
-- **R-04:** after `deadline` (a `clock()` value), no 2-opt step starts; nearest neighbor still
-  runs, as the plan's fallback.
+- **R-04:** after `deadline` (a `clock()` value), no 2-opt check starts, and an order whose check
+  ends after it is not taken (review of #125); nearest neighbor still runs, as the plan's
+  fallback.
 
 Meal breaks are not reordered: the timeline places them again for every order (FR-37).
 """
