@@ -299,3 +299,34 @@ def test_day_travel_follows_the_walking_limit() -> None:
     d = data(TravelTimes(walking, driving))
 
     assert minutes([1, 2], d) == 6
+
+
+def test_once_an_order_fits_no_later_order_closes_a_visit() -> None:
+    """FR-38 (review of #125): 4-5-3-1-2 ends after 48:00, so it has no closed visits to compare
+    with. Once a shorter order fits with every visit open, a later 2-opt move must not close
+    place 4, open on Saturdays from 14:00 to 15:30 only; both 735-minute orders below exist, and
+    only the one that keeps 4 open may be taken."""
+    at = {1: 220, 2: 855, 3: 515, 4: 500, 5: 955}
+    museum = PlaceHours("verified", "museum", (OpeningInterval(5, 840, 930),))
+    d = data(line(at, start=None), hours={4: museum})
+    assert validate_route([[4, 5, 3, 1, 2]], d, RULES).route is None
+
+    order = reorder_day([4, 5, 3, 1, 2], SATURDAY, d, RULES)
+
+    assert closed_places([order], d) == set()
+    assert minutes(order, d) == 735
+
+
+@pytest.mark.parametrize("early_readings", [1, 2])
+def test_an_order_whose_check_ends_after_the_deadline_is_not_taken(early_readings: int) -> None:
+    """R-04 (review of #125): the clock reads 0 for the first readings and 10 afterwards, past the
+    deadline of 5: with 1, time is up before the shorter 1-3-2-4 is checked; with 2, it runs out
+    while that order is checked. Either way the nearest-neighbor order is kept."""
+    readings = iter([0.0] * early_readings)
+    d = data(line(TRAP))
+
+    order = reorder_day(
+        [4, 3, 2, 1], SATURDAY, d, RULES, deadline=5.0, clock=lambda: next(readings, 10.0)
+    )
+
+    assert order == [1, 2, 3, 4]
