@@ -151,7 +151,7 @@ def cultural_istanbul(db_session: Session, elena: Any, places: dict[str, int]) -
         ],
         accommodation=("Hotel in Sultanahmet", 41.0055, 28.9768),
         updated_at=THREE_DAYS_AGO,
-        total_cost_try="1950.00",
+        total_cost_try="2950.00",  # 1,950 of fees and meals + 2 * 500 transport (FR-35)
         total_travel_minutes=35,
     )
 
@@ -373,7 +373,7 @@ def test_opening_a_route_returns_it_as_it_was_stored(
                 },
                 {"day_number": 2, "stops": [stop_json(1, "visit", place_id=archaeology)]},
             ],
-            "total_cost_try": "1950.00",
+            "total_cost_try": "2950.00",
             "total_travel_minutes": 35,
             "warnings": [
                 {"code": "PRAYER_TIMES", "day": 1, "position": 3},
@@ -407,6 +407,11 @@ def test_opening_a_route_returns_it_as_it_was_stored(
                 "is_active": True,
             },
         },
+        "transport_try": "1000.00",
+        "day_totals": [
+            {"day_number": 1, "transport_try": "500.00", "cost_try": "2450.00"},
+            {"day_number": 2, "transport_try": "500.00", "cost_try": "500.00"},
+        ],
     }
 
 
@@ -710,22 +715,58 @@ def test_deleting_without_a_valid_version_gets_422_on_the_query(
     assert stored(db_session, cultural_istanbul.id) is not None
 
 
-def test_a_draft_is_not_deleted_by_hand_until_q65_is_answered(
+def test_deleting_a_draft_removes_it_with_its_stops_and_interests(
     api_client: TestClient, db_session: Session, draft: Any, as_elena: dict[str, str]
 ) -> None:
+    # CR-03 (#128, Q-65): a draft is deleted by hand like a saved route (FR-62).
+    assert count(db_session, "route_stops", draft.id) == 1
+    assert count(db_session, "route_interests", draft.id) == 1
+
     response = api_client.delete(f"{route_url(draft.id)}?version=1", headers=as_elena)
 
-    assert response.status_code == 422
-    assert [(error["loc"], error["type"]) for error in response.json()["detail"]] == [
-        (["path", "route_id"], "route_not_saved")
-    ]
-    assert stored(db_session, draft.id) == ("draft", None, 1, THREE_DAYS_AGO)
+    assert (response.status_code, response.content) == (204, b"")
+    assert stored(db_session, draft.id) is None
+    assert count(db_session, "route_stops", draft.id) == 0
+    assert count(db_session, "route_interests", draft.id) == 0
+    assert api_client.get(ROUTES, headers=as_elena).json()["drafts"] == []
 
 
-def test_an_outdated_version_of_a_draft_gets_409_before_the_draft_rule(
-    api_client: TestClient, db_session: Session, draft: Any, as_elena: dict[str, str]
+@pytest.mark.parametrize("sent", [1, 3])
+def test_deleting_another_version_of_a_draft_gets_409_and_keeps_it(
+    api_client: TestClient,
+    db_session: Session,
+    draft: Any,
+    as_elena: dict[str, str],
+    sent: int,
 ) -> None:
-    response = api_client.delete(f"{route_url(draft.id)}?version=2", headers=as_elena)
+    # The draft was changed elsewhere (version 2), e.g. by a manual edit in another tab.
+    db_session.execute(text("UPDATE routes SET version = 2 WHERE id = :id"), {"id": draft.id})
+    db_session.expire(draft)
+    before = stored(db_session, draft.id)
+
+    response = api_client.delete(f"{route_url(draft.id)}?version={sent}", headers=as_elena)
 
     assert (response.status_code, response.json()) == (409, ROUTE_CHANGED)
-    assert stored(db_session, draft.id) is not None
+    assert stored(db_session, draft.id) == before
+    assert count(db_session, "route_stops", draft.id) == 1
+    assert count(db_session, "route_interests", draft.id) == 1
+
+
+def test_a_draft_of_another_user_gets_the_same_404_and_is_kept(
+    api_client: TestClient,
+    db_session: Session,
+    draft: Any,
+    make_user: Callable[..., Any],
+    issue_token: Callable[..., str],
+) -> None:
+    caner = make_user("caner@example.com")
+
+    # A wrong version too: ownership is checked first, so a 409 never reveals the draft.
+    response = api_client.delete(
+        f"{route_url(draft.id)}?version=99", headers=bearer(issue_token(caner.id))
+    )
+
+    assert (response.status_code, response.json()) == (404, ROUTE_NOT_FOUND)
+    assert stored(db_session, draft.id) == ("draft", None, 1, THREE_DAYS_AGO)
+    assert count(db_session, "route_stops", draft.id) == 1
+    assert count(db_session, "route_interests", draft.id) == 1

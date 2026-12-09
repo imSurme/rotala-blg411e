@@ -32,7 +32,7 @@
       "prompt": "a3f64920887c"
     },
     {
-      "case_id": "butceyi-2600-tl-ye-dusur",
+      "case_id": "butceyi-2600-tlye-dusur",
       "text": "Bütçeyi 2600 TL'ye düşür",
       "answers": [
         "{\"kind\":\"changes\",\"changes\":[{\"type\":\"set_budget\",\"amount_try\":2600}]}"
@@ -122,7 +122,7 @@
       "prompt": "a3f64920887c"
     },
     {
-      "case_id": "i-don-t-want-to-walk-more-than-15",
+      "case_id": "i-dont-want-to-walk-more-than-15-minutes",
       "text": "I don't want to walk more than 15 minutes",
       "answers": [
         "{\"kind\":\"changes\",\"changes\":[{\"type\":\"set_max_walking\",\"minutes\":15}]}"
@@ -222,7 +222,7 @@
       "prompt": "a3f64920887c"
     },
     {
-      "case_id": "suleymaniye-camii-ni-1--gune-ekle",
+      "case_id": "suleymaniye-camiini-1-gune-ekle",
       "text": "Suleymaniye Camii'ni 1. güne ekle",
       "answers": [
         "{\"kind\":\"changes\",\"changes\":[{\"type\":\"add_place\",\"place_name\":\"Suleymaniye Camii\",\"day\":1}]}"
@@ -262,7 +262,7 @@
       "prompt": "a3f64920887c"
     },
     {
-      "case_id": "galata-kulesi-ni-cikar",
+      "case_id": "galata-kulesini-cikar",
       "text": "Galata Kulesi'ni çıkar",
       "answers": [
         "{\"kind\":\"changes\",\"changes\":[{\"type\":\"remove_place\",\"place_name\":\"Galata Kulesi\",\"place_id\":101}]}"
@@ -292,7 +292,7 @@
       "prompt": "a3f64920887c"
     },
     {
-      "case_id": "less-walking--at-most-10-minutes--and",
+      "case_id": "less-walking-at-most-10-minutes-and-add-suleymaniye",
       "text": "Less walking, at most 10 minutes, and add Süleymaniye Mosque to day 3 of a 3-day trip",
       "answers": [
         "{\"kind\":\"changes\",\"changes\":[{\"type\":\"set_max_walking\",\"minutes\":10},{\"type\":\"set_day_count\",\"days\":3},{\"type\":\"add_place\",\"place_name\":\"Süleymaniye Mosque\",\"district\":\"Fatih\",\"day\":3}]}"
@@ -302,7 +302,7 @@
       "prompt": "a3f64920887c"
     },
     {
-      "case_id": "butceyi-2500-yap-ve-dolmabahce-sarayi-ni-ekle",
+      "case_id": "butceyi-2500-yap-ve-dolmabahce-sarayini-ekle",
       "text": "Bütçeyi 2500 yap ve Dolmabahçe Sarayı'nı ekle",
       "answers": [
         "{\"kind\":\"changes\",\"changes\":[{\"type\":\"set_budget\",\"amount_try\":2500},{\"type\":\"add_place\",\"place_name\":\"Dolmabahçe Sarayı\"}]}"
@@ -342,7 +342,7 @@
       "prompt": "a3f64920887c"
     },
     {
-      "case_id": "1--gunden-bir-yeri-cikar",
+      "case_id": "1-gunden-bir-yeri-cikar",
       "text": "1. günden bir yeri çıkar",
       "answers": [
         "{\"kind\":\"clarify\",\"question\":\"Which place from day 1 would you like to remove?\",\"options\":[\"Galata Tower\",\"Topkapı Palace\"]}"
@@ -382,7 +382,7 @@
       "prompt": "a3f64920887c"
     },
     {
-      "case_id": "taksim-de-bir-otel-ayarla",
+      "case_id": "taksimde-bir-otel-ayarla",
       "text": "Taksim'de bir otel ayarla",
       "answers": [
         "{\"kind\":\"unsupported\"}"
@@ -522,7 +522,7 @@
       "prompt": "a3f64920887c"
     },
     {
-      "case_id": "3-days--or-4-days",
+      "case_id": "3-days-or-4-days",
       "text": "3 days, or 4 days",
       "answers": [
         "{\"kind\":\"changes\",\"changes\":[{\"type\":\"set_day_count\",\"days\":3},{\"type\":\"set_day_count\",\"days\":4}]}"
@@ -552,7 +552,7 @@
       "prompt": "a3f64920887c"
     },
     {
-      "case_id": "no-museums--viewpoints-or-historic-places",
+      "case_id": "no-museums-viewpoints-or-historic-places",
       "text": "No museums, viewpoints or historic places",
       "answers": [
         "{\"kind\":\"changes\",\"changes\":[{\"type\":\"set_category_weight\",\"category\":\"museum\",\"level\":\"none\"},{\"type\":\"set_category_weight\",\"category\":\"viewpoint\",\"level\":\"none\"},{\"type\":\"set_category_weight\",\"category\":\"historic\",\"level\":\"none\"}]}"
