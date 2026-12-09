@@ -1,9 +1,9 @@
 """Acceptance tests: the @SC-04 scenarios of tests/acceptance/features/saved_routes.feature.
 
 Covered here (WBS-9.1, #71): the API steps of FR-59 to FR-64; "A change from an outdated tab
-is rejected" removes and moves a visit with the manual edits (WBS-7.1, #73). Completed later:
-- "Old drafts are deleted at the next generation": generating a route is WBS-4.4, which calls
-  the cleanup in `POST /api/v1/routes` (Q-55); here the cleanup is called as generation will.
+is rejected" removes and moves a visit with the manual edits (WBS-7.1, #73); "Old drafts are
+deleted at the next generation" generates a route through `POST /api/v1/routes` (WBS-4.4, Q-55)
+with a scripted LLM. Completed later:
 - "Cancelling the confirmation keeps a saved route" and the note on drafts are page steps of
   "My routes" (WBS-9.2): cancelling sends no request.
 """
@@ -13,20 +13,37 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+from tests.integration.backend.generation.support import (
+    ScriptedLLM,
+    insert_places,
+    offline,
+    route_from_prompt,
+    share_sessions,
+    use_llm,
+)
 from tests.integration.backend.manual_edits.edit_data import FakeOrs, ors_client
 from tests.integration.backend.saved_routes.route_data import LUNCH, add_place, store_route, visit
 
-from app.api.deps import get_ors_client
-from app.saved_routes.service import delete_expired_drafts
+from app.api.deps import get_app_settings, get_ors_client
 
 pytestmark = pytest.mark.integration
 
 LOGIN = "/api/v1/auth/login"
 ROUTES = "/api/v1/routes"
 ELENA = {"email": "elena@example.com", "password": "correct horse battery"}
+NOW = datetime(2026, 12, 18, 9, 0, tzinfo=UTC)  # the app's clock in the FR-64 scenario
+ONE_DAY_TRIP: dict[str, Any] = {
+    "start_date": "2026-12-18",
+    "day_count": 1,
+    "budget_try": "6000.00",
+    "budget_level": "mid_range",
+    "pace": "normal",
+    "interests": ["museum"],
+}
 
 
 def bearer(token: str) -> dict[str, str]:
@@ -161,23 +178,39 @@ def test_SC04_a_change_from_an_outdated_tab_is_rejected(
 
 
 def test_SC04_old_drafts_are_deleted_at_the_next_generation_saved_routes_are_kept(
-    api_client: TestClient, db_session: Session, make_user: Callable[..., Any]
+    api_app: FastAPI,
+    api_client: TestClient,
+    api_settings: Any,
+    db_session: Session,
+    make_user: Callable[..., Any],
+    issue_token: Callable[..., str],
+    set_clock: Callable[[datetime], None],
 ) -> None:
     # Given Elena has a draft unchanged for 8 days, a draft unchanged for 6 days
     # and a saved route unchanged for 30 days
+    set_clock(NOW)
     elena = make_user(**ELENA)
-    now = datetime.now(UTC)
     eight, six, thirty = (
         store_route(
-            db_session, elena, [[LUNCH]], title=title, updated_at=now - timedelta(days=days)
+            db_session, elena, [[LUNCH]], title=title, updated_at=NOW - timedelta(days=days)
         )
         for title, days in [(None, 8), (None, 6), ("Old plan", 30)]
     )
 
-    # When any traveler generates a new route (the cleanup that generation runs, WBS-4.4)
-    delete_expired_drafts(db_session, now)
+    # When any traveler generates a new route: here another traveler, through the endpoint
+    murat = make_user("murat@example.com")
+    insert_places(db_session, 2, "museum")
+    api_app.dependency_overrides[get_app_settings] = lambda: offline(api_settings)
+    share_sessions(api_app, db_session)
+    use_llm(api_app, ScriptedLLM(route_from_prompt()))
+    generated = api_client.post(ROUTES, json=ONE_DAY_TRIP, headers=bearer(issue_token(murat.id)))
+    assert generated.status_code == 201
 
-    # Then the draft unchanged for 8 days no longer exists
+    # Then the draft unchanged for 8 days no longer exists, in the database too
+    stored = db_session.execute(
+        text("SELECT id FROM routes WHERE user_id = :u"), {"u": elena.id}
+    ).scalars()
+    assert set(stored) == {six.id, thirty.id}
     my_routes = api_client.get(ROUTES, headers=log_in(api_client)).json()
     assert str(eight.id) not in {row["id"] for row in my_routes["drafts"]}
     # And the draft unchanged for 6 days and the saved route still exist

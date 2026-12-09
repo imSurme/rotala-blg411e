@@ -3,7 +3,9 @@
 Field names follow the `routes` table (DatabaseSchema §3.3); Istanbul is the only city, so there
 is no city field. Unknown fields are rejected (NFR-12). Each FR-19 rule has its own error `type`
 and the message of `@SC-05`; every other error keeps Pydantic's `type` (`missing`,
-`literal_error`, `decimal_max_places`, ...). The API keeps the first error of each field and
+`literal_error`, `decimal_max_places`, ...). A trip whose last day would be after 9999-12-31
+gets `start_date_too_late` on `start_date`, a guard against impossible dates (Q-80 (a)), not
+an FR-19 rule. The API keeps the first error of each field and
 never echoes the submitted values (`app/api/errors.py`), so the accommodation never comes back
 in an error (NFR-15).
 
@@ -26,9 +28,10 @@ from pydantic import (
     StrictFloat,
     StrictInt,
     StringConstraints,
+    ValidationError,
     model_validator,
 )
-from pydantic_core import PydanticCustomError
+from pydantic_core import InitErrorDetails, PydanticCustomError
 
 from app.core import clock
 from app.geo.istanbul import is_in_istanbul
@@ -90,7 +93,10 @@ def _no_nul(name: str) -> str:
 StartDate = Annotated[
     IsoDate,  # only YYYY-MM-DD
     AfterValidator(_not_in_past),
-    Field(description="Not before today in Istanbul time", examples=["2026-12-18"]),
+    Field(
+        description="Not before today in Istanbul time; the trip's last day not after 9999-12-31",
+        examples=["2026-12-18"],
+    ),
 ]
 DayCount = Annotated[
     StrictInt,
@@ -143,7 +149,7 @@ class Accommodation(BaseModel):
 
 
 class TripRequest(BaseModel):
-    """A trip request. Implements FR-18, FR-19, NFR-12 and NFR-28."""
+    """A trip request. Implements FR-18, FR-19, NFR-12 and NFR-28 (Q-80)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -155,6 +161,33 @@ class TripRequest(BaseModel):
     visitor_type: VisitorType = "foreign"
     interests: Interests
     accommodation: Accommodation | None = None
+
+    @model_validator(mode="after")
+    def _last_day_exists(self) -> Self:
+        """Refuse a trip whose last day is after `date.max`. Implements Q-80 (a).
+
+        A guard against impossible dates, not an FR-19 rule: 9999-12-31 with 2 days would
+        otherwise overflow in the generation. It runs only when every field is valid. The error
+        names `start_date` (FR-19: each invalid field is named), so it is raised as a
+        `ValidationError` with that `loc`: a `PydanticCustomError` raised here would name the
+        whole body.
+        """
+        if (date.max - self.start_date).days < self.day_count - 1:
+            raise ValidationError.from_exception_data(
+                type(self).__name__,
+                [
+                    InitErrorDetails(
+                        type=PydanticCustomError(
+                            "start_date_too_late",
+                            "Choose an earlier start date: the trip cannot end after "
+                            f"{date.max.isoformat()}",
+                        ),
+                        loc=("start_date",),
+                        input=self.start_date,
+                    )
+                ],
+            )
+        return self
 
     @model_validator(mode="before")
     @classmethod
