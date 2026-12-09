@@ -444,8 +444,27 @@ def get_travel_matrix(
     if not missing:
         return result
 
-    origins = list(dict.fromkeys(o for o, _ in missing))
-    destinations = list(dict.fromkeys(d for _, d in missing))
+    # One request per side of the water, so that no crossing goes to ORS (review of #126).
+    new: dict[tuple[int, int], TravelEstimate] = {}
+    for side in (False, True):
+        pairs = [(o, d) for o, d in missing if on_island[o] == side]
+        if pairs:
+            new |= _routed(pairs, coordinates, mode, client, straight_line)
+    _store(session, new, mode)
+    result.update(new)
+    return result
+
+
+def _routed(
+    pairs: Sequence[tuple[int, int]],
+    coordinates: dict[int, Coordinate],
+    mode: Mode,
+    client: OrsClient | None,
+    straight_line: StraightLine,
+) -> dict[tuple[int, int], TravelEstimate]:
+    """The pairs from one ORS matrix request; a pair ORS cannot answer is an estimate (FR-32)."""
+    origins = list(dict.fromkeys(o for o, _ in pairs))
+    destinations = list(dict.fromkeys(d for _, d in pairs))
     involved = list(dict.fromkeys([*origins, *destinations]))
     index = {place_id: i for i, place_id in enumerate(involved)}
     rows = _ask_ors(
@@ -454,20 +473,15 @@ def get_travel_matrix(
         [index[o] for o in origins],
         [index[d] for d in destinations],
         mode,
-        len(missing),
+        len(pairs),
     )
     row_of = {o: i for i, o in enumerate(origins)}
     column_of = {d: i for i, d in enumerate(destinations)}
-
-    new: dict[tuple[int, int], TravelEstimate] = {}
-    for o, d in missing:
-        answer = rows[row_of[o]][column_of[d]] if rows is not None else None
-        new[(o, d)] = answer or straight_line_estimate(
-            coordinates[o], coordinates[d], mode, straight_line
-        )
-    _store(session, new, mode)
-    result.update(new)
-    return result
+    return {
+        (o, d): (rows[row_of[o]][column_of[d]] if rows is not None else None)
+        or straight_line_estimate(coordinates[o], coordinates[d], mode, straight_line)
+        for o, d in pairs
+    }
 
 
 def _store(session: Session, legs: dict[tuple[int, int], TravelEstimate], mode: Mode) -> None:

@@ -553,3 +553,43 @@ def test_legs_between_the_accommodation_and_the_islands_are_estimates(
     asked = {(origin, destination) for origin, destination in fake.requested_pairs()}
     assert ((ACCOMMODATION.lon, ACCOMMODATION.lat), (BUYUKADA.lon, BUYUKADA.lat)) not in asked
     assert ((BUYUKADA.lon, BUYUKADA.lat), lonlat(0)) not in asked
+
+
+HEYBELIADA = Coordinate(lat=40.8770, lon=29.0920)
+
+
+@pytest.fixture
+def second_island(conn: Connection) -> int:
+    return conn.execute(
+        text(
+            "INSERT INTO places (osm_type, osm_id, name, category_code, location)"
+            " VALUES ('node', 98, 'Heybeliada Ruhban Okulu', 'historic',"
+            " ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography) RETURNING id"
+        ),
+        {"lat": HEYBELIADA.lat, "lon": HEYBELIADA.lon},
+    ).scalar_one()
+
+
+def test_mainland_and_island_pairs_go_to_ors_in_separate_requests(
+    session: Session, conn: Connection, ids: list[int], island: int, second_island: int
+) -> None:
+    """Review of #126: with two mainland and two island places, no request mixes the groups, so
+    no crossing goes to ORS; the pairs inside each group are still routed."""
+    fake = FakeOrs()
+    places = [ids[0], ids[1], island, second_island]
+
+    matrix = get_travel_matrix(session, places, "walking", ors(fake))
+
+    island_points = {(BUYUKADA.lon, BUYUKADA.lat), (HEYBELIADA.lon, HEYBELIADA.lat)}
+    for call in fake.calls:
+        points = {tuple(point) for point in call["payload"]["locations"]}
+        assert points <= island_points or not points & island_points
+    assert len(fake.calls) == 2
+    assert matrix[(ids[0], ids[1])].source == "ors"
+    assert matrix[(island, second_island)].source == "ors"
+    for mainland in ids[:2]:
+        for on_island in (island, second_island):
+            assert matrix[(mainland, on_island)].estimated
+            assert matrix[(on_island, mainland)].estimated
+            assert (mainland, on_island) not in cached(conn)
+            assert (on_island, mainland) not in cached(conn)
