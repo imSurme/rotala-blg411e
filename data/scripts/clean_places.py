@@ -88,9 +88,10 @@ _FEE_NUMERIC_RE = re.compile(
 )
 
 
-# Known OSM Wikidata tag corrections identified during PR #17 & WBS-1.3 (#55) audits:
+# Known OSM Wikidata tag corrections identified during PR #17, WBS-1.3 (#55) & #33 P625 audits:
 # - node/1620494633 ("Hatice Turhan Sultan Türbesi"): person Q621548 -> tomb Q66537010.
 # - way/103953125 ("Sultan Ahmet Türbesi"): person Q114749 (Ahmed I) -> tomb Q55698720.
+# - way/132277802 ("Firuz Ağa Camii", Fatih): Beyoğlu Firuz Ağa Mescidi Q127418248 -> Q2565317.
 # - node/6271751254 ("Aziz Yahya Kilisesi"): mislinked Q25477759 -> None.
 # - node/13313649957 ("Gezi Parkı olaylarının gerçekleştiği yer"): protests event Q13410316 -> None.
 # - node/12002547773 ("File Market"): retail company Q112228237 -> None.
@@ -106,6 +107,11 @@ _WIKIDATA_OVERRIDES: dict[tuple[str, int], dict[str, Any]] = {
         "wikidata_id": "Q55698720",
         "description": "Ottoman imperial tomb in Fatih, Istanbul",
         "wikidata_sitelinks": 8,
+    },
+    ("way", 132277802): {
+        "wikidata_id": "Q2565317",
+        "description": "Historic mosque in Fatih, Istanbul",
+        "wikidata_sitelinks": 18,
     },
     ("node", 6271751254): {
         "wikidata_id": None,

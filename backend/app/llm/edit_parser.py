@@ -102,8 +102,8 @@ class PlaceMatch(Protocol):
 
 
 class PlaceLookup(Protocol):
-    """Active places whose name or English name matches `text`, ignoring case and Turkish
-    letters, exact matches first (FR-52). WBS-6.2 binds the database session, e.g.
+    """Active places whose name or English name matches `text`, ignoring case, Turkish letters
+    and punctuation (Q-71), exact matches first (FR-52). WBS-6.2 binds the database session, e.g.
     `partial(find_places_by_name, session)` as proposed on #56.
     """
 
@@ -352,7 +352,8 @@ class _Named(Protocol):
 
 
 def _names(place: _Named) -> set[str]:
-    return {fold(n) for n in (place.name, place.name_en) if n}
+    """The folded names; one that folds to nothing (punctuation only, Q-71) is no name."""
+    return {folded for n in (place.name, place.name_en) if n and (folded := fold(n))}
 
 
 def _place_label(place: _Named) -> str:
@@ -368,7 +369,12 @@ def _distinct_labels(places: Sequence[_Named]) -> list[str]:
 
 
 def _district_matches(district: str | None, place_district: str) -> bool:
-    return not district or fold(district) in fold(place_district)
+    """No district matches every place; a district of punctuation only (Q-71 folds it to
+    nothing) matches none, as before Q-71."""
+    if not district:
+        return True
+    wanted = fold(district)
+    return bool(wanted) and wanted in fold(place_district)
 
 
 def _in_district[P: _Named](places: Sequence[P], district: str | None) -> list[P]:

@@ -25,5 +25,8 @@ export default defineConfig({
     include: ['**/*.test.{ts,tsx}'],
     environment: 'jsdom',
     setupFiles: ['./vitest.setup.ts'],
+    // Tests expect API paths on the page's own origin, whatever a local .env or the shell sets;
+    // http.test.ts sets an API address where it needs one.
+    env: { VITE_API_BASE_URL: '' },
   },
 })

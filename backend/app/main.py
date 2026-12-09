@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
 from app.api.errors import validation_error_handler
-from app.api.routes import account, admin, auth, health, routes
+from app.api.routes import account, admin, auth, health, places, routes, visits
 from app.auth.throttle import LoginThrottle
 from app.core.config import Settings, get_settings
 
@@ -31,6 +31,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_credentials=False,  # tokens travel in the Authorization header, not cookies
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
+        # Cross-origin, the page sees only safelisted headers; a 429 tells the wait (NFR-11).
+        expose_headers=["Retry-After"],
     )
     app.state.settings = settings  # read by app.api.deps.get_app_settings
     app.state.login_throttle = LoginThrottle()  # one per process (NFR-11)
@@ -40,6 +42,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth.router, prefix=API_V1_PREFIX)
     app.include_router(account.router, prefix=API_V1_PREFIX)
     app.include_router(routes.router, prefix=API_V1_PREFIX)
+    app.include_router(visits.router, prefix=API_V1_PREFIX)
+    app.include_router(places.router, prefix=API_V1_PREFIX)
     app.include_router(admin.router, prefix=API_V1_PREFIX)
     return app
 

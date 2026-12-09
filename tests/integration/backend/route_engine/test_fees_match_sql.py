@@ -126,8 +126,7 @@ def test_fee_status_unknown_means_an_unknown_fee_not_the_category_default(
 ) -> None:
     """Q-59 (PO, 18 Nov): a paid viewpoint marked `unknown` must not count as the park's 0 TL.
 
-    The SQL of §3.7 (b) still falls back to the category default here; Q-59 updates it in the
-    schema document (Celil), so this case is checked on its own.
+    The SQL of §3.7 (b) agrees since DatabaseSchema v1.5 (#40): both give an unknown fee.
     """
     place = conn.execute(
         text(
@@ -138,9 +137,13 @@ def test_fee_status_unknown_means_an_unknown_fee_not_the_category_default(
     ).scalar_one()
 
     fee = lookup_fee(load_place_fees(session, [place])[place], "foreign", Decimal("40"))
+    sql_fee = conn.execute(
+        text(FEE_TRY), {"place_id": place, "visitor_type": "foreign", "eur_try_rate": Decimal("40")}
+    ).scalar_one()
 
     assert fee.amount_try is None
     assert not fee.assumed_free
+    assert sql_fee is None
 
 
 def test_load_place_fees_reads_the_fee_status(session: Session, ids: dict[str, int]) -> None:

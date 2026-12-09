@@ -19,3 +19,7 @@
 *.xlsx binary
 *.docx binary
 *.pptx binary
+
+# Generated from the API (`npm run api-types` in frontend/); GitHub folds them in PR diffs.
+frontend/src/api/openapi.json linguist-generated=true
+frontend/src/api/schema.d.ts linguist-generated=true

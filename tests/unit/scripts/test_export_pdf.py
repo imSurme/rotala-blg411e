@@ -1,0 +1,423 @@
+"""Unit tests for `scripts/export_pdf.py` (WBS-11.1, #102).
+
+These cover the parts that need neither the markdown package nor Microsoft Edge, so they run
+everywhere, CI included: output names, the image check, headings, the print page, word and
+section counts, and how `main` stops on a missing input, image, package or Edge, keeping the
+previous export when a run fails. The real export with
+Edge and pdftotext is in `tests/integration/scripts/test_export_pdf_cli.py`.
+"""
+
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from scripts.export_pdf import (
+    ExportError,
+    count_words,
+    headings_of,
+    main,
+    missing_images,
+    outputs_for,
+    page_html,
+    section_counts,
+)
+
+MODULE = "scripts.export_pdf"
+
+
+@pytest.fixture
+def ready(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A one-heading document whose export needs no markdown, Edge or pdftotext."""
+    document = tmp_path / "Doc.md"
+    document.write_text("# Doc\n", encoding="utf-8")
+    edge = tmp_path / "msedge.exe"
+    edge.write_bytes(b"")
+    monkeypatch.setenv("EDGE", str(edge))
+    monkeypatch.setattr(f"{MODULE}.render_markdown", lambda text: "<h1>Doc</h1>")
+    monkeypatch.setattr(f"{MODULE}.shutil.which", lambda name: name)  # CI has no pdftotext
+    return document
+
+
+def test_outputs_are_named_after_the_document(tmp_path: Path) -> None:
+    outputs = outputs_for(Path("docs") / "DesignSpec.md", tmp_path)
+
+    assert outputs.pdf == tmp_path / "DesignSpec.pdf"
+    assert outputs.html == tmp_path / "DesignSpec.html"
+    assert outputs.txt == tmp_path / "DesignSpec.txt"
+
+
+def test_a_missing_local_image_is_reported_with_its_source_and_resolved_path(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "img").mkdir()
+    (tmp_path / "img" / "there.png").write_bytes(b"png")
+    body = '<p><img alt="a" src="img/there.png"></p><p><img alt="b" src="img/missing.png"></p>'
+
+    assert missing_images(body, tmp_path) == [
+        ("img/missing.png", (tmp_path / "img" / "missing.png").resolve())
+    ]
+
+
+def test_images_resolve_from_the_document_folder_not_the_working_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = tmp_path / "docs"
+    (folder / "img").mkdir(parents=True)
+    (folder / "img" / "flow.png").write_bytes(b"png")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+
+    assert missing_images('<img src="img/flow.png">', folder) == []
+    assert missing_images('<img src="img/flow.png">', elsewhere) != []
+
+
+def test_percent_encoded_names_query_and_fragment_resolve_to_the_file(tmp_path: Path) -> None:
+    (tmp_path / "my diagram.png").write_bytes(b"png")
+
+    assert missing_images('<img src="my%20diagram.png?raw=true#top">', tmp_path) == []
+
+
+def test_remote_and_inline_images_are_not_checked(tmp_path: Path) -> None:
+    body = (
+        '<img src="https://example.com/a.png">'
+        '<img src="http://example.com/b.png">'
+        '<img src="data:image/png;base64,iVBORw0KGgo=">'
+    )
+
+    assert missing_images(body, tmp_path) == []
+
+
+def test_a_windows_drive_path_is_checked_as_a_file(tmp_path: Path) -> None:
+    # Edge on Windows reads "Z:/..." as a drive, not as a URL scheme "z".
+    assert missing_images('<img src="Z:/nope/x.png">', tmp_path) == [
+        ("Z:/nope/x.png", Path("Z:/nope/x.png"))
+    ]
+
+
+def test_a_windows_drive_path_is_decoded_like_a_url(tmp_path: Path) -> None:
+    src = "Z:/my%20docs/x.png?v=1#top"
+
+    assert missing_images(f'<img src="{src}">', tmp_path) == [(src, Path("Z:/my docs/x.png"))]
+
+
+def test_a_root_relative_path_is_checked_on_the_document_drive(tmp_path: Path) -> None:
+    src = "/no-such-rotala-image.png"
+
+    assert missing_images(f'<img src="{src}">', tmp_path) == [
+        (src, Path(tmp_path.resolve().anchor) / "no-such-rotala-image.png")
+    ]
+
+
+def test_a_malformed_remote_address_is_not_a_local_image(tmp_path: Path) -> None:
+    assert missing_images('<img src="http://[">', tmp_path) == []
+
+
+def test_headings_one_to_four_come_as_plain_text_in_document_order() -> None:
+    body = (
+        "<h1>Design Spec</h1><p>x</p>"
+        '<h2 id="21">2.1 <code>FR-01</code> <em>Log in</em> &amp; out</h2>'
+        "<h3>3.1 Data</h3><h4>A\n  wrapped heading</h4><h5>Not counted</h5>"
+    )
+
+    assert headings_of(body) == [
+        "Design Spec",
+        "2.1 FR-01 Log in & out",
+        "3.1 Data",
+        "A wrapped heading",
+    ]
+
+
+def test_the_print_page_is_a4_with_the_document_folder_as_image_base(tmp_path: Path) -> None:
+    folder = tmp_path / "güz docs"
+    folder.mkdir()
+
+    html = page_html("<h1>T</h1>", folder)
+
+    assert "@page { size: A4;" in html
+    assert f'<base href="{folder.resolve().as_uri()}/">' in html
+    assert "<body><h1>T</h1></body>" in html
+
+
+def test_the_print_page_keeps_table_headers_off_later_pages_and_has_no_document_rules(
+    tmp_path: Path,
+) -> None:
+    html = page_html("", tmp_path)
+
+    # Repeated headers would make the count depend on where the pages break.
+    assert "thead { display: table-row-group; }" in html
+    assert "tr { break-inside: avoid; }" in html
+    for rule in ("1-introduction", "level-2-validate-route", "RequirementsAnalysis"):
+        assert rule not in html
+
+
+def test_words_are_counted_like_wc_across_lines_and_pages() -> None:
+    assert count_words("Section one\r\nAlpha beta.\r\n\r\n\fSection two\r\n") == 6
+    assert count_words("") == 0
+
+
+@pytest.mark.parametrize(
+    ("text", "words"),
+    [
+        ("a\u00a0b", 2),  # no-break space separates
+        ("a\u2009b", 1),  # thin space does not
+        ("a\u202fb", 1),  # narrow no-break space does not
+        ("a\u3000b", 1),  # ideographic space does not
+        ("a\x1cb", 1),  # nor do the ASCII separators that Python treats as space
+        ("a\vb\tc", 3),
+    ],
+)
+def test_word_boundaries_are_those_of_git_for_windows_wc(text: str, words: int) -> None:
+    # Measured with `wc -w` (GNU coreutils 8.32 in Git for Windows) on UTF-8 input.
+    assert count_words(text) == words
+
+
+def test_section_counts_use_the_same_word_boundaries_as_the_total() -> None:
+    text = "One\nfirst\u2009half\nTwo\nsecond\u00a0part\n"
+
+    sections, _ = section_counts(text, ["One", "Two"])
+
+    assert sections == [("One", 2), ("Two", 3)]
+    assert sum(words for _, words in sections) == count_words(text)
+
+
+def test_sections_split_the_words_at_their_headings() -> None:
+    text = "Cover page words\nSection one\nAlpha beta gamma\n\fSection two\nDelta epsilon\n"
+
+    sections, not_found = section_counts(text, ["Section one", "Section two"])
+
+    assert sections == [
+        ("(before the first heading)", 3),
+        ("Section one", 5),
+        ("Section two", 4),
+    ]
+    assert sum(words for _, words in sections) == count_words(text)
+    assert not_found == []
+
+
+def test_a_heading_wrapped_over_two_lines_is_still_found() -> None:
+    text = "Intro\nA rather long\nheading here\nbody words\n"
+
+    sections, _ = section_counts(text, ["Intro", "A rather long heading here"])
+
+    assert sections == [("Intro", 1), ("A rather long heading here", 7)]
+
+
+def test_a_heading_matches_whole_lines_before_the_same_words_inside_a_paragraph() -> None:
+    # pdftotext puts a heading on lines of its own; "Results" occurs inside a sentence first.
+    text = "Method\nwe show Results later\nResults\nfour words in here\n"
+
+    sections, _ = section_counts(text, ["Method", "Results"])
+
+    assert sections == [("Method", 5), ("Results", 5)]
+
+
+def test_repeated_headings_are_found_in_order_after_the_previous_one() -> None:
+    text = "A\nOverview\nx\nB\nOverview\ny z\n"
+
+    sections, _ = section_counts(text, ["A", "Overview", "B", "Overview"])
+
+    assert sections == [("A", 1), ("Overview", 2), ("B", 1), ("Overview", 3)]
+
+
+def test_a_heading_missing_from_the_pdf_text_is_reported_and_its_words_stay_above() -> None:
+    text = "One\nalpha\nTwo\nbeta gamma\n"
+
+    sections, not_found = section_counts(text, ["One", "Ghost", "Two"])
+
+    assert sections == [("One", 2), ("Two", 3)]
+    assert not_found == ["Ghost"]
+
+
+def test_main_stops_when_the_input_does_not_exist(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    missing = tmp_path / "Nope.md"
+
+    assert main([str(missing), str(tmp_path / "out")]) == 1
+    assert str(missing) in capsys.readouterr().err
+
+
+def test_main_stops_before_printing_when_a_local_image_is_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    document = tmp_path / "Doc.md"
+    document.write_text("# Doc\n\n![flow](img/flow.png)\n", encoding="utf-8")
+    monkeypatch.setattr(
+        f"{MODULE}.render_markdown", lambda text: '<h1>Doc</h1><p><img src="img/flow.png"></p>'
+    )
+
+    def never(*args: object, **kwargs: object) -> None:
+        raise AssertionError("Edge must not run when an image is missing")
+
+    monkeypatch.setattr(f"{MODULE}.print_pdf", never)
+
+    assert main([str(document), str(tmp_path / "out")]) == 1
+    err = capsys.readouterr().err
+    assert "img/flow.png" in err
+    assert str((tmp_path / "img" / "flow.png").resolve()) in err
+    assert not (tmp_path / "out" / "Doc.pdf").exists()
+
+
+def test_main_says_how_to_add_markdown_when_it_is_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    document = tmp_path / "Doc.md"
+    document.write_text("# Doc\n", encoding="utf-8")
+    monkeypatch.setitem(sys.modules, "markdown", None)  # import markdown now fails
+
+    assert main([str(document), str(tmp_path / "out")]) == 1
+    assert "uv run --with markdown" in capsys.readouterr().err
+
+
+def test_main_names_a_document_that_is_not_utf8(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    document = tmp_path / "Doc.md"
+    document.write_bytes(b"# Caf\xe9\n")
+
+    assert main([str(document), str(tmp_path / "out")]) == 1
+    err = capsys.readouterr().err
+    assert str(document) in err
+    assert "UTF-8" in err
+
+
+def test_a_byte_order_mark_is_not_passed_on_to_markdown(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Notepad saves UTF-8 with a BOM, which would turn the first heading into a paragraph.
+    document = tmp_path / "Doc.md"
+    document.write_bytes(b"\xef\xbb\xbf# Doc\n")
+    seen = []
+
+    def record(text: str) -> str:
+        seen.append(text)
+        raise ExportError("stop here")
+
+    monkeypatch.setattr(f"{MODULE}.render_markdown", record)
+
+    assert main([str(document), str(tmp_path / "out")]) == 1
+    assert seen == ["# Doc\n"]
+
+
+def test_main_looks_edge_up_on_path_like_the_original_script(
+    ready: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    on_path = tmp_path / "bin" / "msedge.exe"
+    on_path.parent.mkdir()
+    on_path.write_bytes(b"")
+    monkeypatch.setenv("EDGE", "msedge")
+    monkeypatch.setattr(
+        f"{MODULE}.shutil.which", lambda name: str(on_path) if name == "msedge" else name
+    )
+    used = []
+
+    def record(page: Path, pdf: Path, edge: Path) -> None:
+        used.append(edge)
+        raise ExportError("stop here")
+
+    monkeypatch.setattr(f"{MODULE}.print_pdf", record)
+
+    assert main([str(ready), str(tmp_path / "out")]) == 1
+    assert used == [on_path]
+
+
+def test_a_successful_export_writes_the_three_files_and_no_staging_folder(
+    ready: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "out"
+    monkeypatch.setattr(f"{MODULE}.print_pdf", lambda page, pdf, edge: pdf.write_bytes(b"%PDF new"))
+    monkeypatch.setattr(f"{MODULE}.pdf_text", lambda pdf, tool: "Doc\nthree more words\n")
+
+    assert main([str(ready), str(out)]) == 0
+    assert sorted(p.name for p in out.iterdir()) == ["Doc.html", "Doc.pdf", "Doc.txt"]
+    assert (out / "Doc.pdf").read_bytes() == b"%PDF new"
+    assert (out / "Doc.txt").read_text(encoding="utf-8") == "Doc\nthree more words\n"
+    assert "<base href=" in (out / "Doc.html").read_text(encoding="utf-8")
+    assert capsys.readouterr().out == "TOTAL 4\n     4  Doc\n"
+
+
+def test_a_relative_output_folder_reaches_edge_as_an_absolute_path(
+    ready: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    targets = []
+
+    def record(page: Path, pdf: Path, edge: Path) -> None:
+        targets.append(pdf)
+        raise ExportError("stop here")
+
+    monkeypatch.setattr(f"{MODULE}.print_pdf", record)
+
+    assert main([str(ready), "out"]) == 1
+    assert targets[0].is_absolute()
+    assert targets[0].parent.parent == (tmp_path / "out").resolve()
+
+
+def test_a_failed_export_keeps_the_previous_files(
+    ready: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "Doc.pdf").write_bytes(b"%PDF old")
+    (out / "Doc.txt").write_text("old", encoding="utf-8")
+
+    def fail(page: Path, pdf: Path, edge: Path) -> None:
+        raise ExportError("Edge did not write the PDF")
+
+    monkeypatch.setattr(f"{MODULE}.print_pdf", fail)
+
+    assert main([str(ready), str(out)]) == 1
+    assert sorted(p.name for p in out.iterdir()) == ["Doc.pdf", "Doc.txt"]
+    assert (out / "Doc.pdf").read_bytes() == b"%PDF old"
+
+
+def test_an_output_that_cannot_be_replaced_is_reported_without_a_traceback(
+    ready: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "out"
+    (out / "Doc.pdf").mkdir(parents=True)  # stands in for a PDF that a viewer keeps open
+    monkeypatch.setattr(f"{MODULE}.print_pdf", lambda page, pdf, edge: pdf.write_bytes(b"%PDF"))
+    monkeypatch.setattr(f"{MODULE}.pdf_text", lambda pdf, tool: "Doc\n")
+
+    assert main([str(ready), str(out)]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("export_pdf: ")
+    assert str(out / "Doc.pdf") in err
+
+
+def test_main_reports_an_edge_that_does_not_finish_in_time(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    document = tmp_path / "Doc.md"
+    document.write_text("# Doc\n", encoding="utf-8")
+    edge = tmp_path / "msedge.exe"
+    edge.write_bytes(b"")
+    monkeypatch.setenv("EDGE", str(edge))
+    monkeypatch.setattr(f"{MODULE}.render_markdown", lambda text: "<h1>Doc</h1>")
+
+    def hang(args: list[str], **kwargs: object) -> None:
+        raise subprocess.TimeoutExpired(args, 120)
+
+    monkeypatch.setattr(f"{MODULE}.shutil.which", lambda name: name)  # CI has no pdftotext
+    monkeypatch.setattr(f"{MODULE}.subprocess.run", hang)
+
+    assert main([str(document), str(tmp_path / "out")]) == 1
+    assert "Edge did not finish within 120 s" in capsys.readouterr().err
+
+
+def test_main_names_the_edge_path_and_the_variable_when_edge_is_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    document = tmp_path / "Doc.md"
+    document.write_text("# Doc\n", encoding="utf-8")
+    monkeypatch.setattr(f"{MODULE}.render_markdown", lambda text: "<h1>Doc</h1>")
+    no_edge = tmp_path / "no" / "msedge.exe"
+    monkeypatch.setenv("EDGE", str(no_edge))
+
+    assert main([str(document), str(tmp_path / "out")]) == 1
+    err = capsys.readouterr().err
+    assert str(no_edge) in err
+    assert "EDGE" in err
