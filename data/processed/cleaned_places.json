@@ -48001,7 +48001,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": false,
+    "is_active": true,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -48055,8 +48055,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -48075,7 +48092,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": false,
+    "is_active": true,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -48129,8 +48146,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 300.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 120.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -48305,7 +48339,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": false,
+    "is_active": true,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -48359,8 +48393,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 300.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 120.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -59495,7 +59546,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": false,
+    "is_active": true,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -59549,8 +59600,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",

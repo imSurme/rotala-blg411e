@@ -422,15 +422,16 @@ def test_processed_cleaned_places_artifact_complies_with_all_schema_constraints(
         assert place["is_active"] is False
         assert place["fee_status"] != "default"
 
-    # Q-54 (#44, FR-02, FR-22): palace sub-parts visited on the parent ticket are deactivated,
-    # while parent palaces and standalone separate-entrance museums stay active.
+    # Q-54 (#44, FR-02, FR-22): palace sub-parts visited on the parent ticket and palace gates
+    # (a gate, not a visit of its own) are deactivated, while parent palaces, separately listed
+    # verified museums, and Yıldız museums not confirmed on the Yıldız Sarayı ticket stay active.
     deactivated_palace_subparts = [
         # Dolmabahçe Palace complex (parent: way/24826707)
         ("way", 175516451),  # Dolmabahçe Sarayı Selamlık Bölümü
         ("way", 263949137),  # Dolmabahçe Sarayı Harem Bölümü
         ("way", 263949162),  # Dolmabahçe Sarayı Muayede Salonu
         ("way", 914394417),  # Dolmabahçe Sarayı İç Hazine Dairesi
-        ("node", 13084855510),  # Dolmabahçe Sarayı Deniz Kapısı
+        ("node", 13084855510),  # Dolmabahçe Sarayı Deniz Kapısı (a gate, not a visit of its own)
         ("way", 1423624917),  # Camlı Köşk
         # Beylerbeyi Palace complex (parent: way/61736367)
         ("way", 61736405),  # Beylerbeyi Sarayı Selamlık Sahil Köşkü
@@ -438,20 +439,16 @@ def test_processed_cleaned_places_artifact_complies_with_all_schema_constraints(
         ("way", 401282988),  # Sarı Köşk (Üsküdar)
         ("way", 1209843521),  # Mermer Köşk
         ("way", 1209845848),  # Ahır Köşkü
-        # Topkapı Palace paid-interior sub-parts & Sur-ı Sultani gates (parent: way/335415778)
-        ("way", 335364925),  # Bâb-ı Hümâyûn
-        ("way", 1272160893),  # Gülhane Kapısı (Sur-ı Sultani northern palace gate)
-        ("node", 13357454659),  # Hasbahçe Kapısı (Sur-ı Sultani northern palace gate)
+        # Topkapı Palace gates (a gate, not a visit of its own) & paid-interior sub-parts
+        ("way", 335364925),  # Bâb-ı Hümâyûn (a gate, not a visit of its own)
+        ("way", 1272160893),  # Gülhane Kapısı (a gate, not a visit of its own)
+        ("node", 13357454659),  # Hasbahçe Kapısı (a gate, not a visit of its own)
         ("way", 261826733),  # Beşir Ağa Camii (inside Topkapı Second Courtyard)
         ("way", 261824325),  # Sofa-i Hümâyûn Camii (inside Topkapı Fourth Courtyard)
         ("way", 1272157516),  # SARNIÇ CISTERN (inside Topkapı Second/Third Courtyard)
-        # Yıldız Palace complex (parent: node/4477143891)
+        # Yıldız Palace pavilions (parent: node/4477143891)
         ("way", 324022454),  # Büyük Mabeyn Köşkü
         ("way", 324173876),  # Set Köşkü
-        ("way", 326354955),  # Şehir Müzesi
-        ("way", 326370631),  # Saray Tiyatrosu ve Sahne Sanatları Müzesi
-        ("way", 349521414),  # Edebiyat Müzesi
-        ("way", 327560146),  # Şale Kasrı (visited on Yıldız Sarayı ticket)
     ]
     for osm_key in deactivated_palace_subparts:
         assert osm_key not in by_osm, f"Palace sub-part {osm_key} must be inactive (Q-54)"
@@ -469,6 +466,10 @@ def test_processed_cleaned_places_artifact_complies_with_all_schema_constraints(
         ("way", 103339339),  # Çinili Köşk
         ("way", 103339340),  # Eski Şark Eserleri Müzesi
         ("node", 4477143891),  # Yıldız Sarayı
+        ("way", 326354955),  # Şehir Müzesi (not confirmed on Yıldız Sarayı ticket)
+        ("way", 326370631),  # Saray Tiyatrosu ve Sahne Sanatları Müzesi (unconfirmed on ticket)
+        ("way", 349521414),  # Edebiyat Müzesi (not confirmed on Yıldız Sarayı ticket)
+        ("way", 327560146),  # Şale Kasrı (not confirmed on Yıldız Sarayı ticket)
     ]
     for osm_key in active_palaces_and_separate_museums:
         assert osm_key in by_osm, f"Parent palace or separate museum {osm_key} must stay active"
@@ -582,6 +583,14 @@ def test_clean_places_deactivates_palace_subparts_without_synthetic_fees() -> No
         },
         {
             "osm_type": "way",
+            "osm_id": 324022454,
+            "name": "Büyük Mabeyn Köşkü",
+            "category_code": "museum",
+            "lat": 41.0494,
+            "lon": 29.0114,
+        },
+        {
+            "osm_type": "way",
             "osm_id": 327560146,
             "name": "Şale Kasrı",
             "category_code": "museum",
@@ -594,7 +603,8 @@ def test_clean_places_deactivates_palace_subparts_without_synthetic_fees() -> No
     by_id = {p["osm_id"]: p for p in cleaned}
 
     assert by_id[24826707]["is_active"] is True
-    for subpart_id in (175516451, 261824325, 327560146):
+    assert by_id[327560146]["is_active"] is True
+    for subpart_id in (175516451, 261824325, 324022454):
         assert by_id[subpart_id]["is_active"] is False
         assert by_id[subpart_id]["fees"] == []
         assert by_id[subpart_id]["fee_status"] != "synthetic"
