@@ -5,9 +5,8 @@ is no city field. Unknown fields are rejected (NFR-12). Each FR-19 rule has its 
 and the message of `@SC-05`; every other error keeps Pydantic's `type` (`missing`,
 `literal_error`, `decimal_max_places`, ...). A trip whose last day would be after 9999-12-31
 gets `start_date_too_late` on `start_date`, a guard against impossible dates (Q-80 (a)), not
-an FR-19 rule. The API keeps the first error of each field and
-never echoes the submitted values (`app/api/errors.py`), so the accommodation never comes back
-in an error (NFR-15).
+an FR-19 rule. The API keeps the first error of each field and never echoes the submitted
+values (`app/api/errors.py`), so the accommodation never comes back in an error (NFR-15).
 
 A top-level field sent as `null` counts as left out: a required field gets `missing` and
 `visitor_type` its default. `interests` left out, `null` or `[]` all get `interests_empty`.
