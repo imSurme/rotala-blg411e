@@ -33,6 +33,8 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 
 ---
 
+<div style="break-before: page"></div>
+
 ## 2. System Requirements
 
 ### 2.1 Functional Requirements
@@ -118,9 +120,11 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 - **BR-08 Roles.** Registration creates `traveler` only; only the CLI setup command adds admins (e-mail and password from environment variables) or removes them.
 - **BR-09 Text.** Max lengths: 200 characters (names, titles, labels, LLM explanations), 1,000 (descriptions, stored explanations), 254 (e-mail); required names, titles and explanations are non-empty; empty optional text becomes null.
 - **BR-10 Versions.** Each route change increments `version`; change requests carry base `version` (FR-63).
-- **BR-11 Day settings** (configurable): day window, daily load per pace, meal and transport estimates per budget level, walking limit and the daily quotas (FR-29); values in `RequirementsSpec.md` BR-11.
+- **BR-11 Day settings.** Configurable: day window, daily load per pace, meal and transport estimates per budget level, walking limit and the daily quotas (FR-29); values in `RequirementsSpec.md` BR-11.
 - **BR-12 LLM budget.** At most 3 attempts per generation or edit, each trying main (Gemini 3.5 Flash Lite) → fallback (Groq `openai/gpt-oss-120b`) → generation-only backup (Gemini 3.8 Flash). 10 s per-call timeout; at most 2 repair calls (FR-39); after 25 s Rotala orders itself, and edit parsing stops at 15 s (Q-63); all calls logged (FR-28).
 - **BR-13 Edit cases.** Changes apply atomically (NFR-05). Contradictions, ambiguity, missing values (Q-60), a day the trip lacks and all interests set to none get a question; unknown places and day counts outside 1–7 change nothing (Q-61). Walking limits above 20 min, adding a place already in the route or removing one not in it are skipped and reported. "Less" moves a preferred category to the default, otherwise asks (Q-64); fewer days drop trailing days, rescheduling their required places where possible; answers return with their question and original request (Q-62).
+
+<div style="break-before: page"></div>
 
 ### 2.2 Non-functional Requirements
 
@@ -256,6 +260,8 @@ Primary LLM rate-limits Elena; Rotala falls back and returns her route seconds l
 | US-24 | SC-04 | WBS-9.2 | As a traveler, I want one list to open, rename or delete trips, so plans stay organized. | FR-60–FR-62 |
 | – | – | WBS-4.1, WBS-10.1–WBS-10.5, WBS-11.1–WBS-11.3 | No user story: route format, testing, CI/CD, deployment, release, project management and docs (optional WBS-12.1–WBS-14.1 omitted). | – |
 
+<div style="break-before: page"></div>
+
 ### 3.3 Use Case Diagrams
 
 UML notation: «actor» primary actors, «system» external systems, ovals use cases, lines associations, dotted arrows «include».
@@ -296,6 +302,8 @@ Travelers view stops and maps (UC-04, UT-09) and manage trips (UC-07).
 
 The pipeline (UC-09, UC-10) runs outside the app; admins deactivate closed places via API (UC-11).
 
+<div style="break-before: page"></div>
+
 ### 3.4 Use Cases
 
 Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at step 2 and resumes at step 1; "→end" ends the use case.
@@ -324,9 +332,13 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
     1. Guest submits e-mail and password.
     2. System validates input (FR-10).
     3. System saves `traveler` account with password hash only, logs guest in and opens "New trip".
-- **Alternative flows:** **A1 (2→1 or UC-02):** Taken e-mail (login link) or invalid input (keeps e-mail) (FR-09, FR-10).
-- **Exception flows:** **E1 (3→end):** Service unavailable prompts retry.
+- **Alternative flows:**
+    - **A1 (2→1 or UC-02):** Taken e-mail (login link) or invalid input (keeps e-mail) (FR-09, FR-10).
+- **Exception flows:**
+    - **E1 (3→end):** Service unavailable prompts retry.
 - **Post-condition:** Logged-in traveler; errors create none.
+
+<div style="break-before: page"></div>
 
 #### 3.4.3 UC-02 — Log in and log out
 
@@ -337,8 +349,12 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
     2. System verifies them, logs login time, issues 60-min token and opens target page or "My routes".
     3. User logs out.
     4. System clears browser token and opens login.
-- **Alternative flows:** **A1 (2→1 or end):** Wrong credentials return generic error (→1); repeated failures lock the account–IP pair (→end; NFR-11). **A2 (after 2→1):** Expired token re-login returns to page. **A3 (3→4):** Password-confirmed account deletion (FR-17, BR-08).
-- **Exception flows:** **E1 (2→end):** Service unavailable prompts retry.
+- **Alternative flows:**
+    - **A1 (2→1 or end):** Wrong credentials return generic error (→1); repeated failures lock the account–IP pair (→end; NFR-11).
+    - **A2 (after 2→1):** Expired token re-login returns to page.
+    - **A3 (3→4):** Password-confirmed account deletion (FR-17, BR-08).
+- **Exception flows:**
+    - **E1 (2→end):** Service unavailable prompts retry.
 - **Post-condition:** Own routes reachable; errors issue no token.
 
 #### 3.4.4 UC-03 — Plan a trip route
@@ -350,9 +366,16 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
     2. System validates input, shows progress, blocks duplicate submissions and picks candidates.
     3. System requests LLM ordering and explanations (no personal data) and checks format.
     4. System validates and repairs (UC-08), saves draft, purges drafts unchanged for 7 days and opens UC-04.
-- **Alternative flows:** **A1 (2→1 or 3):** Invalid input (values kept) or fewer matches than days (→1); otherwise under 30, all are used (→3) (FR-19, FR-20, FR-22). **A2 (3→4):** LLM failure retries, falls back or orders unexplained (FR-25, FR-26). **A3 (2→end):** Daily limit states reset time.
-- **Exception flows:** **E1 (2–4→end):** Plain error, no draft (NFR-05). **E2 (1 or 2→1):** Expired token runs UC-02 A2, then resubmits.
+- **Alternative flows:**
+    - **A1 (2→1 or 3):** Invalid input (values kept) or fewer matches than days (→1); otherwise under 30, all are used (→3) (FR-19, FR-20, FR-22).
+    - **A2 (3→4):** LLM failure retries, falls back or orders unexplained (FR-25, FR-26).
+    - **A3 (2→end):** Daily limit states reset time.
+- **Exception flows:**
+    - **E1 (2–4→end):** Plain error, no draft (NFR-05).
+    - **E2 (1 or 2→1):** Expired token runs UC-02 A2, then resubmits.
 - **Post-condition:** Candidate-only draft saved; LLM calls logged (FR-28).
+
+<div style="break-before: page"></div>
 
 #### 3.4.5 UC-04 — View route and map
 
@@ -363,8 +386,13 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
     2. System maps numbered visits, accommodation and OSM credit.
     3. Traveler picks a day or stop.
     4. System shows that day or stop details.
-- **Alternative flows:** **A1 (1→2):** Inactive stop flagged. **A2 (2→3):** Missing tiles keep list usable. **A3 (1→2):** Phone stacks views (NFR-19).
-- **Exception flows:** **E1 (1→end):** Missing or unowned shows "Route not found". **E2 (1→1):** Logged out opens UC-02.
+- **Alternative flows:**
+    - **A1 (1→2):** Inactive stop flagged.
+    - **A2 (2→3):** Missing tiles keep list usable.
+    - **A3 (1→2):** Phone stacks views (NFR-19).
+- **Exception flows:**
+    - **E1 (1→end):** Missing or unowned shows "Route not found".
+    - **E2 (1→1):** Logged out opens UC-02.
 - **Post-condition:** Viewed; no changes.
 
 #### 3.4.6 UC-05 — Edit route in natural language
@@ -376,9 +404,15 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
     2. System masks e-mails and phone numbers and parses supported edits.
     3. System persists edits, replans and validates (UC-08).
     4. System saves new version and summarizes changes.
-- **Alternative flows:** **A1 (2→2 or end):** Unclear asks clarification (→2); unsupported lists edits or unknown place offers search (→end) (FR-46, BR-13). **A2 (3→4):** Low budget warns.
-- **Exception flows:** **E1 (4→end):** Stale version prompts reload. **E2 (2→end):** LLM outage suggests manual edit.
+- **Alternative flows:**
+    - **A1 (2→2 or end):** Unclear asks clarification (→2); unsupported lists edits or unknown place offers search (→end) (FR-46, BR-13).
+    - **A2 (3→4):** Low budget warns.
+- **Exception flows:**
+    - **E1 (4→end):** Stale version prompts reload.
+    - **E2 (2→end):** LLM outage suggests manual edit.
 - **Post-condition:** New version stored; else unchanged.
+
+<div style="break-before: page"></div>
 
 #### 3.4.7 UC-06 — Edit route manually
 
@@ -388,8 +422,12 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
     1. Traveler removes or reorders visits or adds a place found by name or category.
     2. System recalculates times, meals, totals and warnings keeping order (UC-08).
     3. System saves new version and shows updated day and map.
-- **Alternative flows:** **A1 (1→1 or end):** Moves past a day's ends are disabled; only-visit removal is disabled and refused (hint: text edit); empty search retries (→1) or cancels (→end). **A2 (2→3):** Violations warn without reordering (FR-53).
-- **Exception flows:** **E1 (3→end):** Stale version prompts reload. **E2 (2→3):** Routing down marks estimates (FR-32).
+- **Alternative flows:**
+    - **A1 (1→1 or end):** Moves past a day's ends are disabled; only-visit removal is disabled and refused (hint: text edit); empty search retries (→1) or cancels (→end).
+    - **A2 (2→3):** Violations warn without reordering (FR-53).
+- **Exception flows:**
+    - **E1 (3→end):** Stale version prompts reload.
+    - **E2 (2→3):** Routing down marks estimates (FR-32).
 - **Post-condition:** Regenerations keep additions and exclude removals.
 
 #### 3.4.8 UC-07 — Save and manage routes
@@ -401,9 +439,17 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
     2. System validates 1–200 characters and saves.
     3. Traveler opens "My routes".
     4. System lists saved routes and drafts (FR-60); chosen route opens as stored (UC-04).
-- **Alternative flows:** **A1 (2→1):** Invalid title. **A2 (4→end):** Empty list links to "New trip". **A3 (4→4):** Rename, or confirmed delete (drafts too). **A4 (1→3 or end):** Saved-route edits auto-save.
-- **Exception flows:** **E1 (2, A3→end):** Stale version prompts reload. **E2 (4→end):** Another user's route shows "Route not found".
+- **Alternative flows:**
+    - **A1 (2→1):** Invalid title.
+    - **A2 (4→end):** Empty list links to "New trip".
+    - **A3 (4→4):** Rename, or confirmed delete (drafts too).
+    - **A4 (1→3 or end):** Saved-route edits auto-save.
+- **Exception flows:**
+    - **E1 (2, A3→end):** Stale version prompts reload.
+    - **E2 (4→end):** Another user's route shows "Route not found".
 - **Post-condition:** Saved routes persist until deleted.
+
+<div style="break-before: page"></div>
 
 #### 3.4.9 UC-08 — Validate and repair route
 
@@ -414,8 +460,11 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
     2. System places meals and builds timeline (FR-30, FR-37).
     3. System checks hours, cost, load and window (FR-34–FR-36).
     4. System reorders and repairs generated or text-edited routes within BR-12 time and records warnings (FR-38–FR-42).
-- **Alternative flows:** **A1 (1→2):** Routing down marks straight-line estimates (FR-32). **A2 (4→end):** Manual edit or unrepairable keeps order or best route with warnings (FR-40, FR-41, FR-53).
-- **Exception flows:** **E1 (1 or 3→end):** Database error leaves route unchanged (NFR-05).
+- **Alternative flows:**
+    - **A1 (1→2):** Routing down marks straight-line estimates (FR-32).
+    - **A2 (4→end):** Manual edit or unrepairable keeps order or best route with warnings (FR-40, FR-41, FR-53).
+- **Exception flows:**
+    - **E1 (1 or 3→end):** Database error leaves route unchanged (NFR-05).
 - **Post-condition:** Times, meals, totals and warnings agree.
 
 #### 3.4.10 UC-09 — Collect and load place data
@@ -427,9 +476,14 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
     2. System fetches Overpass and Wikidata snapshots with completeness report.
     3. System filters to Istanbul, deduplicates Wikidata IDs and normalizes fields.
     4. System upserts places, applies defaults (FR-04), deactivates missing places in complete categories (FR-06), keeps admin deactivations (FR-65) and prints counts.
-- **Alternative flows:** **A1 (2→3, 4→4):** Cached fallback or rejected record skips deactivation for affected categories (FR-06). **A2 (4→end):** Identical reload changes nothing.
-- **Exception flows:** **E1 (4→end):** Database error rolls back.
+- **Alternative flows:**
+    - **A1 (2→3, 4→4):** Cached fallback or rejected record skips deactivation for affected categories (FR-06).
+    - **A2 (4→end):** Identical reload changes nothing.
+- **Exception flows:**
+    - **E1 (4→end):** Database error rolls back.
 - **Post-condition:** At least 300 active places across eight categories; states kept.
+
+<div style="break-before: page"></div>
 
 #### 3.4.11 UC-10 — Verify place hours and fees
 
@@ -440,8 +494,13 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
     2. System stores verified data and dual `foreign` and `citizen` museum fees (FR-03, FR-05).
     3. Maintainer runs Google Places check (FR-07).
     4. System lists differing hours or closures without storing Google data (NFR-30).
-- **Alternative flows:** **A1 (1→2):** Unpublished museum fee uses `synthetic` dual fees without URL (FR-05). **A2 (3→end):** Quota hit lists unchecked places. **A3 (1, 4→2 or UC-11):** Closure marked inactive in the manual file or sent to UC-11. **A4 (1→2):** Unpublished hours stay `osm`, `default` or `unknown` (FR-03).
-- **Exception flows:** **E1 (2→1):** Verified data without URL or date rejected.
+- **Alternative flows:**
+    - **A1 (1→2):** Unpublished museum fee uses `synthetic` dual fees without URL (FR-05).
+    - **A2 (3→end):** Quota hit lists unchecked places.
+    - **A3 (1, 4→2 or UC-11):** Closure marked inactive in the manual file or sent to UC-11.
+    - **A4 (1→2):** Unpublished hours stay `osm`, `default` or `unknown` (FR-03).
+- **Exception flows:**
+    - **E1 (2→1):** Verified data without URL or date rejected.
 - **Post-condition:** Top-100 verified where published; museums have dual fees; no Google data stored.
 
 #### 3.4.12 UC-11 — Administer places and LLM usage
@@ -453,11 +512,16 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
     2. System excludes it from candidates and search; routes with it warn on open.
     3. Admin requests LLM usage.
     4. System returns daily counts and token totals by provider and outcome.
-- **Alternative flows:** **A1 (1→3 or end):** Reactivate from admin-deactivated list (Q-48). **A2 (4→end):** Empty days return zeros.
-- **Exception flows:** **E1 (1, 3→end):** Logged-in non-admin gets HTTP 403.
+- **Alternative flows:**
+    - **A1 (1→3 or end):** Reactivate from admin-deactivated list (Q-48).
+    - **A2 (4→end):** Empty days return zeros.
+- **Exception flows:**
+    - **E1 (1, 3→end):** Logged-in non-admin gets HTTP 403.
 - **Post-condition:** State as chosen; data loads keep deactivations; no personal data shown.
 
 ---
+
+<div style="break-before: page"></div>
 
 ## 4. User Interface Model
 
@@ -473,6 +537,8 @@ Mobile-first responsive web app (admin operations are API-only, FR-65, FR-66). E
 | UI-06 | Manual edit and place search | US-19, US-20 | WBS-7.2 | FR-50–FR-53, FR-57, FR-63; UC-06 |
 | UI-07 | Save route and My routes | US-23, US-24 | WBS-9.1, WBS-9.2 | FR-59–FR-63; UC-07 |
 | UI-08 | Account | US-05 | WBS-2.3 | FR-13, FR-17; UC-02 |
+
+<div style="break-before: page"></div>
 
 ### 4.1 UI-01 — Log in and register
 
@@ -494,9 +560,9 @@ Mobile-first responsive web app (admin operations are API-only, FR-65, FR-66). E
 
 ### 4.3 UI-03 — Route view: days and map
 
-![UI-03 Route view on a phone](images/ui/ui-03-route.png)
+<img src="images/ui/ui-03-route.png" alt="UI-03 Route view on a phone" width="85%">
 
-![UI-03 Route view on a desktop](images/ui/ui-03-route-desktop.png)
+<img src="images/ui/ui-03-route-desktop.png" alt="UI-03 Route view on a desktop" width="85%">
 
 - **Purpose:** Day list and map for travelers (stacked on phones, side-by-side on desktop).
 - **Components:** Day tabs (switch day); cost, travel time, remaining budget; numbered map with accommodation and OSM credit; tappable stops and meals with times, legs ("estimated"), costs ("free" or "unknown"), reasons, warnings.
@@ -550,6 +616,8 @@ Mobile-first responsive web app (admin operations are API-only, FR-65, FR-66). E
 
 ---
 
+<div style="break-before: page"></div>
+
 ## 5. Flow Diagrams
 
 ### 5.1 General Data Model
@@ -602,25 +670,31 @@ Level 0 shows Rotala with §3.1's nine actors: guests exchange credentials for t
 
 ![DFD Level 1](images/dfd/level-1.png)
 
+<div style="break-before: page"></div>
+
 Level 1 has seven processes: 1.0 loads and verifies places (UC-09, UC-10), 2.0 plans drafts (UC-03), 3.0 applies text and manual edits (UC-05, UC-06), 4.0 validates and repairs planned and edited routes (UC-08; LLM correction on failing generated or text-edited routes, FR-39; warns only on manual edits, FR-53), 5.0 shows and manages routes in D2 (UC-04, UC-07), 6.0 manages accounts (UC-01, UC-02) and 7.0 administers places and LLM usage (UC-11).
 
 D1–D5 map to §5.1's 11 tables (D1: 5 place tables; D2: `routes`, `route_interests`, `route_stops`; D3: `users`; D4: `travel_times`; D5: `llm_calls`). Grouped flows: *credentials* = register or login; *edit request* = versioned edit or search returning *edit reply* (question, matches, summary, conflict or limit); *route request* = open, list, save, rename or delete; *admin request* = search, list deactivated, toggle or LLM usage; *planning notice* = field error, limit or too few places; *edited itinerary* carries edit kind; *daily usage* = a traveler's generations and text edits per Istanbul day, updated at the first LLM call (FR-29). Prompts omit account data and accommodation; edit prompts mask e-mails and phone numbers (NFR-15); D3 access checks (FR-14–FR-16) are omitted.
 
 #### 5.3.3 Level 2
 
-##### Level 2 — 1.0 Manage place data
+**Level 2 — 1.0 Manage place data**
 
 ![DFD Level 2 of 1.0 Manage place data](images/dfd/level-2-place-data.png)
 
 Balances **1.0** with Level 1: **1.1** queries UT-07, passing *raw places & coverage report* to **1.2**, which overlays *verified top-100 hours & fees* and museum fees (FR-03, FR-05) into *cleaned places & completeness flags*. **1.3** reads *category defaults & admin-deactivation flags* from D1, upserts places (FR-04, FR-06, FR-65) and emits *load & coverage summary*. **1.4** checks *stored top-place hours* against UT-08 for *hours discrepancy list* (FR-07, NFR-30).
 
-##### Level 2 — 2.0 Plan route
+<div style="break-before: page"></div>
+
+**Level 2 — 2.0 Plan route**
 
 ![DFD Level 2 of 2.0 Plan route](images/dfd/level-2-plan-route.png)
 
 Balances **2.0** with Level 1: **2.1** validates UT-02's *trip request* (FR-19) and checks the traveler's limit in D3 *daily usage* (FR-29), returning *planning notice* or passing *checked trip request*. **2.2** reads D1 *active places*, filters and ranks (FR-22, FR-23), returning *planning notice* or sending *candidates* and *trip values* to 2.3. **2.3** updates D3 *daily usage*, calls UT-05 (*route prompt* and *proposed itinerary*, FR-24, FR-25, BR-12), logs *LLM call record* to D5 (FR-28) and sends *draft itinerary* and *candidates* to 4.0. **2.4** writes 4.0's *checked route* to D2 (*draft route*, *expired-draft deletion*, FR-27, FR-64).
 
-##### Level 2 — 4.0 Validate and repair route
+<div style="break-before: page"></div>
+
+**Level 2 — 4.0 Validate and repair route**
 
 ![DFD Level 2 of 4.0 Validate and repair route](images/dfd/level-2-validate-route.png)
 
