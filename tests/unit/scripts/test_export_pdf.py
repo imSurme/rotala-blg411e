@@ -11,6 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -496,8 +497,15 @@ class FakeEdge:
     Each poll of `print_pdf` brings the PDF to the next of `states` (None: not there yet).
     """
 
-    def __init__(self, monkeypatch: pytest.MonkeyPatch, code: int, *states: bytes | None) -> None:
+    def __init__(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        code: int,
+        *states: bytes | None,
+        running: float = 0.0,
+    ) -> None:
         self.code = code
+        self.running = running  # seconds until msedge.exe itself returns
         self.states = iter(states)
         self.clock = 0.0
         self.profile_kept: list[bool] = []
@@ -507,6 +515,7 @@ class FakeEdge:
         )
 
     def run(self, args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        self.clock += self.running
         options = dict(arg.split("=", 1) for arg in args if "=" in arg)
         self.pdf, self.profile = Path(options["--print-to-pdf"]), Path(options["--user-data-dir"])
         return subprocess.CompletedProcess(args, self.code, stdout="", stderr="")
@@ -523,8 +532,9 @@ def test_print_pdf_waits_for_an_edge_that_returns_before_it_has_written_the_pdf(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # In some shells msedge.exe exits 0 at once and a detached Edge process does the printing.
-    whole = b"%PDF-1.4\nhalf whole\n%%EOF\n"
-    edge = FakeEdge(monkeypatch, 0, None, b"", b"%PDF-1.4\nhalf", b"%PDF-1.4\nhalf", whole)
+    half = b"%PDF-1.4\n" + b"half of the pages " * 50
+    whole = half + b"and the rest\n%%EOF\n"
+    edge = FakeEdge(monkeypatch, 0, None, b"", half, half, whole)
     pdf = tmp_path / "Doc.pdf"
 
     print_pdf(tmp_path / "Doc.html", pdf, Path("msedge.exe"))
@@ -533,16 +543,36 @@ def test_print_pdf_waits_for_an_edge_that_returns_before_it_has_written_the_pdf(
     assert edge.profile_kept == [True] * 5  # Edge uses its profile until the PDF is whole
 
 
+def test_print_pdf_waits_while_edge_has_the_pdf_locked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    edge = FakeEdge(monkeypatch, 0, b"%PDF-1.4\n%%EOF\n")
+    pdf = tmp_path / "Doc.pdf"
+    real_open = Path.open
+
+    def locked_for_a_second(path: Path, *args: Any, **kwargs: Any) -> Any:
+        if path == pdf and args == ("rb",) and edge.clock < 1:
+            raise PermissionError(13, "The process cannot access the file")
+        return real_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", locked_for_a_second)
+
+    print_pdf(tmp_path / "Doc.html", pdf, Path("msedge.exe"))
+
+    assert edge.clock == pytest.approx(1, abs=0.1)
+
+
+@pytest.mark.parametrize("running", [0, 100])
 @pytest.mark.parametrize("states", [(), (b"",), (b"%PDF-1.4\nhalf",)])
 def test_print_pdf_gives_up_when_the_pdf_is_not_complete_in_time(
-    states: tuple[bytes, ...], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    states: tuple[bytes, ...], running: float, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    edge = FakeEdge(monkeypatch, 0, *states)
+    edge = FakeEdge(monkeypatch, 0, *states, running=running)
 
     with pytest.raises(ExportError, match=r"Edge did not write .*Doc\.pdf"):
         print_pdf(tmp_path / "Doc.html", tmp_path / "Doc.pdf", Path("msedge.exe"))
 
-    assert edge.clock == pytest.approx(120, abs=0.1)
+    assert edge.clock == pytest.approx(120, abs=0.1)  # Edge's own run counts too
 
 
 def test_print_pdf_does_not_wait_after_an_edge_error(
