@@ -61,8 +61,17 @@ function setup({
   remove?: ReturnType<typeof vi.fn<Remove>>
 } = {}) {
   const onPlanTrip = vi.fn()
-  render(<MyRoutesPage load={load} rename={rename} remove={remove} onPlanTrip={onPlanTrip} />)
-  return { load, rename, remove, onPlanTrip, user: userEvent.setup() }
+  const onOpen = vi.fn()
+  render(
+    <MyRoutesPage
+      load={load}
+      rename={rename}
+      remove={remove}
+      onPlanTrip={onPlanTrip}
+      onOpen={onOpen}
+    />,
+  )
+  return { load, rename, remove, onPlanTrip, onOpen, user: userEvent.setup() }
 }
 
 const saved = () => within(screen.getByRole('region', { name: 'Saved routes' }))
@@ -294,5 +303,17 @@ describe('MyRoutesPage', () => {
     expect((await card('Changed after midnight')).getByText('Changed today')).toBeInTheDocument()
     expect((await card('Changed late')).getByText('Changed 25 Nov')).toBeInTheDocument()
     expect((await card('Changed last year')).getByText('Changed 30 Dec 2025')).toBeInTheDocument()
+  })
+
+  it('opens a saved route or a draft in the route view (UC-07, UC-04)', async () => {
+    const { onOpen, user } = setup()
+
+    await user.click((await card('Cultural Istanbul')).getByRole('button', { name: 'Open' }))
+    await user.click(
+      within(screen.getByRole('listitem', { name: 'Draft' })).getByRole('button', { name: 'Open' }),
+    )
+
+    expect(onOpen).toHaveBeenNthCalledWith(1, CULTURAL.id)
+    expect(onOpen).toHaveBeenNthCalledWith(2, DRAFT.id)
   })
 })

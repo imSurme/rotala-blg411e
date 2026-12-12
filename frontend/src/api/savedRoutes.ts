@@ -17,6 +17,20 @@ export type RouteSummary = components['schemas']['RouteSummary']
 /** The traveler's saved routes and drafts (`MyRoutes` in the API's schema). */
 export type MyRoutes = components['schemas']['MyRoutes']
 
+/** A stop of a day: a visit to a place or a meal break. Minutes count from midnight of the trip
+ * day (above 1440 is the next night); `cost_try` is lira as a decimal string, null when unknown. */
+export type RouteStop = components['schemas']['RouteStop']
+
+/** A finding as a code, for a stop (`day` and `position`), a day (`day`) or the route. */
+export type RouteWarning = components['schemas']['RouteWarning']
+
+export type StoredPlace = components['schemas']['StoredPlace']
+
+/** A route as stored, with its trip and the places it visits by `place_id` (#71). */
+export type StoredRoute = components['schemas']['StoredRoute']
+
+export type RouteResult = { ok: true; route: StoredRoute } | Extract<SubmitResult, { ok: false }>
+
 export type RoutesResult = { ok: true; routes: MyRoutes } | Extract<SubmitResult, { ok: false }>
 
 /**
@@ -71,17 +85,53 @@ export async function listRoutes(token: string | null): Promise<RoutesResult> {
   return { ok: false, fieldErrors: {}, message: SOMETHING_WENT_WRONG }
 }
 
-/** Gives a saved route a new title, based on the version shown. Implements FR-61 and FR-63. */
+/** A route as stored, for the route view. Implements FR-60 and FR-15 ("Route not found"). */
+export async function openRoute(id: string, token: string | null): Promise<RouteResult> {
+  const response = await request('GET', `${ROUTES_URL}/${id}`, { token })
+  return response?.ok ? storedRouteOf(response) : failure(response)
+}
+
+/** The route in a successful answer. */
+async function storedRouteOf(response: Response): Promise<RouteResult> {
+  const route = (await readJson(response)) as StoredRoute | null
+  return route && typeof route.id === 'string' && Array.isArray(route.route?.days)
+    ? { ok: true, route }
+    : { ok: false, fieldErrors: {}, message: SOMETHING_WENT_WRONG }
+}
+
+/** Sets the title of a route, based on the version shown (FR-63). */
+function setTitle(
+  route: { id: string; version: number },
+  title: string,
+  token: string | null,
+): Promise<Response | null> {
+  return request('PATCH', `${ROUTES_URL}/${route.id}`, {
+    body: { version: route.version, title },
+    token,
+  })
+}
+
+/** Gives a saved route a new title. Implements FR-61 and FR-63. */
 export async function renameRoute(
   route: RouteSummary,
   title: string,
   token: string | null,
 ): Promise<SubmitResult> {
-  const response = await request('PATCH', `${ROUTES_URL}/${route.id}`, {
-    body: { version: route.version, title },
-    token,
-  })
+  const response = await setTitle(route, title, token)
   return response?.ok ? { ok: true } : failure(response)
+}
+
+/**
+ * Saves a draft under a title, so it is kept until the traveler deletes it; the answer is the
+ * saved route. Implements FR-59 and FR-63.
+ */
+export async function saveDraft(
+  route: { id: string; version: number },
+  title: string,
+  token: string | null,
+): Promise<RouteResult> {
+  const response = await setTitle(route, title, token)
+  return response?.ok ? storedRouteOf(response) : failure(response)
 }
 
 /** Deletes a saved route, based on the version shown. Implements FR-62 and FR-63. */

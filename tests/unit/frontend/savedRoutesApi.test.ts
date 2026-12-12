@@ -5,7 +5,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { CONNECTION_FAILED, SOMETHING_WENT_WRONG } from '@/api/http'
-import { deleteRoute, listRoutes, renameRoute, type RouteSummary } from '@/api/savedRoutes'
+import {
+  deleteRoute,
+  listRoutes,
+  openRoute,
+  renameRoute,
+  saveDraft,
+  type RouteSummary,
+} from '@/api/savedRoutes'
+
+import { STORED } from './storedRoute'
 
 function stubFetch(response: Response | Error) {
   const fetchMock = vi.fn<typeof fetch>()
@@ -151,5 +160,62 @@ describe('deleteRoute', () => {
       fieldErrors: {},
       message: 'Only a saved route can be deleted',
     })
+  })
+})
+
+describe('openRoute', () => {
+  it('gets one stored route with the token (FR-60)', async () => {
+    const fetchMock = stubFetch(json(200, STORED))
+
+    expect(await openRoute(STORED.id, 'the-token')).toEqual({ ok: true, route: STORED })
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe(`/api/v1/routes/${STORED.id}`)
+    expect(init?.method).toBe('GET')
+    expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer the-token')
+  })
+
+  it('shows a plain message for an answer without days, instead of failing on the page', async () => {
+    stubFetch(json(200, { id: STORED.id, status: 'saved', title: 'Cultural Istanbul' }))
+
+    expect(await openRoute(STORED.id, 't')).toEqual({
+      ok: false,
+      fieldErrors: {},
+      message: SOMETHING_WENT_WRONG,
+    })
+  })
+
+  it('says "Route not found" for a route that is not the traveler\'s (FR-15)', async () => {
+    stubFetch(json(404, { detail: 'Route not found' }))
+
+    expect(await openRoute(CULTURAL.id, 't')).toEqual({
+      ok: false,
+      fieldErrors: {},
+      message: 'Route not found',
+      notFound: true,
+    })
+  })
+})
+
+describe('saveDraft', () => {
+  it('saves a draft under a title with its version and answers with the saved route (FR-59)', async () => {
+    const saved = { ...STORED, title: 'Cultural Istanbul', version: 5 }
+    const fetchMock = stubFetch(json(200, saved))
+
+    expect(await saveDraft({ id: STORED.id, version: 4 }, 'Cultural Istanbul', 't')).toEqual({
+      ok: true,
+      route: saved,
+    })
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe(`/api/v1/routes/${STORED.id}`)
+    expect(init?.method).toBe('PATCH')
+    expect(JSON.parse(String(init?.body))).toEqual({ version: 4, title: 'Cultural Istanbul' })
+  })
+
+  it('marks a draft changed or deleted elsewhere for a reload (FR-63)', async () => {
+    stubFetch(json(409, { detail: CHANGED }))
+    expect(await saveDraft(STORED, 'x', 't')).toMatchObject({ ok: false, conflict: true })
+
+    stubFetch(json(404, { detail: 'Route not found' }))
+    expect(await saveDraft(STORED, 'x', 't')).toMatchObject({ ok: false, notFound: true })
   })
 })

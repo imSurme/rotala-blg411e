@@ -1,13 +1,22 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 
 import { deleteAccount } from '@/api/account'
 import { logIn, register } from '@/api/auth'
-import { deleteRoute, listRoutes, renameRoute, type RouteSummary } from '@/api/savedRoutes'
+import {
+  deleteRoute,
+  listRoutes,
+  openRoute,
+  renameRoute,
+  saveDraft,
+  type RouteSummary,
+  type StoredRoute,
+} from '@/api/savedRoutes'
 import { submitTripRequest } from '@/api/trips'
 import { AccountPage } from '@/auth/AccountPage'
 import { AuthPage, type AuthMode } from '@/auth/AuthPage'
 import { clearSession, saveSession, useSession, withSession } from '@/auth/session'
 import { MyRoutesPage } from '@/routes/MyRoutesPage'
+import { RouteView } from '@/routes/RouteView'
 import { TripForm } from '@/trip/TripForm'
 import type { SubmitResult, TripRequest } from '@/trip/types'
 
@@ -33,6 +42,8 @@ const renameSaved = async (route: RouteSummary, title: string) =>
   (await withSession((token) => renameRoute(route, title, token))).result
 const deleteSaved = async (route: RouteSummary) =>
   (await withSession((token) => deleteRoute(route, token))).result
+const saveRoute = async (route: StoredRoute, title: string) =>
+  (await withSession((token) => saveDraft(route, title, token))).result
 
 /**
  * The app shell: the login page while there is no session, then the trip form, "My routes"
@@ -53,6 +64,12 @@ export default function App() {
   const [view, setView] = useState<View>('trip')
   const [formOwner, setFormOwner] = useState<string | null>(session?.userId ?? null)
   const [accountDeleted, setAccountDeleted] = useState(false)
+  // The route open in the route view, inside "My routes".
+  const [openId, setOpenId] = useState<string | null>(null)
+  const loadOpenRoute = useCallback(
+    async () => (await withSession((token) => openRoute(openId ?? '', token))).result,
+    [openId],
+  )
   if (session && session.userId !== formOwner) setFormOwner(session.userId)
   if (session && accountDeleted) setAccountDeleted(false)
 
@@ -66,6 +83,7 @@ export default function App() {
     clearSession()
     setFormOwner(null)
     setView('trip')
+    setOpenId(null)
   }
 
   async function deleteMyAccount(password: string): Promise<SubmitResult> {
@@ -73,6 +91,7 @@ export default function App() {
     if (current && result.ok) {
       setFormOwner(null)
       setView('trip')
+      setOpenId(null)
       setAccountDeleted(true)
       clearSession()
     }
@@ -100,7 +119,10 @@ export default function App() {
                 type="button"
                 className="link-button"
                 aria-current={view === page.view ? 'page' : undefined}
-                onClick={() => setView(page.view)}
+                onClick={() => {
+                  setView(page.view)
+                  setOpenId(null)
+                }}
               >
                 {page.label}
               </button>
@@ -111,13 +133,22 @@ export default function App() {
       {!session && (
         <AuthPage submit={authenticate} onAuthenticated={handleAuthenticated} notice={notice} />
       )}
-      {session && view === 'routes' && (
+      {session && view === 'routes' && openId && (
+        <RouteView
+          key={`${session.userId}:${openId}`}
+          load={loadOpenRoute}
+          save={saveRoute}
+          onBack={() => setOpenId(null)}
+        />
+      )}
+      {session && view === 'routes' && !openId && (
         <MyRoutesPage
           key={session.userId}
           load={loadRoutes}
           rename={renameSaved}
           remove={deleteSaved}
           onPlanTrip={() => setView('trip')}
+          onOpen={setOpenId}
         />
       )}
       {session && view === 'account' && (

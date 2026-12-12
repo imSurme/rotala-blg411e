@@ -11,6 +11,8 @@ interface MyRoutesPageProps {
   rename: (route: RouteSummary, title: string) => Promise<SubmitResult>
   remove: (route: RouteSummary) => Promise<SubmitResult>
   onPlanTrip: () => void
+  /** Opens a route in the route view (UC-04). */
+  onOpen: (id: string) => void
 }
 
 type ListState =
@@ -23,10 +25,10 @@ type ListState =
  * with the start date, the number of days and the last change in Istanbul time; drafts carry the
  * 7-day note. A saved route can be renamed, or deleted after a confirmation. A refusal shows in
  * the card that was changed; one for a route changed or deleted elsewhere offers a reload. Drafts
- * are not renamed or deleted here (FR-62 names saved routes, Q-65). Implements FR-60, FR-61,
- * FR-62, FR-63, NFR-31 and US-24.
+ * are not renamed or deleted here (FR-62 names saved routes, Q-65). "Open" leads to the route
+ * view. Implements FR-60, FR-61, FR-62, FR-63, NFR-31 and US-24.
  */
-export function MyRoutesPage({ load, rename, remove, onPlanTrip }: MyRoutesPageProps) {
+export function MyRoutesPage({ load, rename, remove, onPlanTrip, onOpen }: MyRoutesPageProps) {
   const [list, setList] = useState<ListState>({ status: 'loading' })
   const [generation, setGeneration] = useState(0)
 
@@ -94,6 +96,7 @@ export function MyRoutesPage({ load, rename, remove, onPlanTrip }: MyRoutesPageP
                     rename={async (title) => settle(await rename(route, title))}
                     remove={async () => settle(await remove(route))}
                     onReload={reload}
+                    onOpen={() => onOpen(route.id)}
                   />
                 ))}
               </ul>
@@ -108,6 +111,15 @@ export function MyRoutesPage({ load, rename, remove, onPlanTrip }: MyRoutesPageP
                 {list.routes.drafts.map((route) => (
                   <li key={route.id} className="route-card" aria-label="Draft">
                     <RouteHeading title="Draft" route={route} />
+                    <div className="route-actions">
+                      <button
+                        type="button"
+                        className="chip-button chip-primary"
+                        onClick={() => onOpen(route.id)}
+                      >
+                        Open
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -124,6 +136,7 @@ interface SavedRouteCardProps {
   rename: (title: string) => Promise<SubmitResult>
   remove: () => Promise<SubmitResult>
   onReload: () => void
+  onOpen: () => void
 }
 
 /** A refusal shown in its card; a route changed or deleted elsewhere offers a reload (FR-63). */
@@ -140,7 +153,7 @@ type Mode = 'view' | 'renaming' | 'confirming'
  * button that opened it when the form closes without a change, so keyboard and screen reader
  * users stay at the card (NFR-20).
  */
-function SavedRouteCard({ route, rename, remove, onReload }: SavedRouteCardProps) {
+function SavedRouteCard({ route, rename, remove, onReload, onOpen }: SavedRouteCardProps) {
   const title = route.title ?? 'Saved route'
   const [mode, setMode] = useState<Mode>('view')
   const [draftTitle, setDraftTitle] = useState(title)
@@ -214,6 +227,9 @@ function SavedRouteCard({ route, rename, remove, onReload }: SavedRouteCardProps
 
       {mode === 'view' && (
         <div className="route-actions">
+          <button type="button" className="chip-button chip-primary" onClick={onOpen}>
+            Open
+          </button>
           <button
             ref={renameButton}
             type="button"
