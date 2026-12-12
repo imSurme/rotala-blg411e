@@ -19,6 +19,13 @@ from fastapi import HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app.schemas.errors import FieldErrorResponse
+
+
+def field_error_response(description: str) -> dict[str, str | type[FieldErrorResponse]]:
+    """Document a route's 422 body with its endpoint-specific description. Implements NFR-23."""
+    return {"description": description, "model": FieldErrorResponse}
+
 
 async def validation_error_handler(request: Request, exc: Exception) -> JSONResponse:
     """422 for invalid requests: one error per field, without the submitted values.

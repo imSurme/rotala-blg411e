@@ -9,7 +9,7 @@ The password goes in the body, never in the URL, so the operation is a POST.
 from fastapi import APIRouter, HTTPException, Response, status
 
 from app.api.deps import ClientIp, CurrentUser, DbSession, Throttle
-from app.api.errors import field_error, too_many_attempts
+from app.api.errors import field_error, field_error_response, too_many_attempts
 from app.auth.passwords import verify_password
 from app.auth.service import ROLE_ADMIN, delete_account
 from app.schemas.auth import AccountDeletionRequest
@@ -27,9 +27,9 @@ TOO_MANY_WRONG_PASSWORDS = "Too many wrong passwords. Try again in {wait}."
     summary="Delete my account and all my routes",
     responses={
         status.HTTP_403_FORBIDDEN: {"description": ADMIN_DELETION},
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {
-            "description": "The password is wrong (`password_incorrect`) or the body is invalid"
-        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
+            "The password is wrong (`password_incorrect`) or the body is invalid"
+        ),
         status.HTTP_429_TOO_MANY_REQUESTS: {
             "description": "10 wrong passwords or failed logins for this account from this IP "
             "within 15 minutes; `Retry-After` gives the seconds to wait"
