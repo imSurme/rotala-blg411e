@@ -205,3 +205,14 @@ def test_a_day_goes_on_with_the_nearest_candidate_that_still_fits() -> None:
     days = own_route([1, 2, 3], d, rules(load_limit=300), 1, required=set())
 
     assert days == [[1, 3]]
+
+
+def test_fourteen_required_places_fit_two_days() -> None:
+    """Review of #127: the capacity is 13 a day, so 14 required places on 2 days are planned
+    without an error, each day within 13."""
+    d = data(line(14, step=0), minutes=5)
+
+    days = own_route(list(range(1, 15)), d, rules(load_limit=2000), 2, required=set(range(1, 15)))
+
+    assert sorted(p for day in days for p in day) == list(range(1, 15))
+    assert all(1 <= len(day) <= 13 for day in days)

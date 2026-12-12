@@ -43,9 +43,9 @@ def own_route(
 ) -> list[list[int]]:
     """The visits of each day built from the candidates. Implements FR-26 (FR-23, BR-04, FR-36).
 
-    `candidates` are best first and `data` must cover them. Only the required places among the
-    candidates are planned: one that is not a candidate (no longer active, FR-23) is left to the
-    caller, which keeps the traveler's whole required set and reports it (FR-41). Raises
+    `candidates` are best first and `data` must cover them. Of the required places, only those
+    among the candidates are planned: one that is not a candidate (no longer active, FR-23) is
+    left to the caller, which keeps the traveler's whole required set and reports it (FR-41). Raises
     ValueError for a day count outside 1 to 7 or fewer places than days (FR-22 gives no route
     then), and `RequiredPlacesDoNotFitError` when the required candidates are more than 13 a day.
     """
