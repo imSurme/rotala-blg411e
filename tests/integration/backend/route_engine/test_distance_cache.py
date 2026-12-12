@@ -468,3 +468,128 @@ def test_a_hanging_ors_costs_one_timeout_per_validation(
     assert len(fake.calls) == 1
     legs = [*walking.values(), *driving.values(), *walk_legs.values(), *drive_legs.values()]
     assert all(leg.estimated for leg in legs if leg.duration_seconds > 0)
+
+
+# --- Princes' Islands (FR-22, Q-38, Q-79) ------------------------------------------------------
+# A leg between the islands and the mainland is a ferry; ORS knows only walking and driving, so
+# such a leg is always a straight-line estimate, marked estimated (FR-22, FR-32).
+
+BUYUKADA = Coordinate(lat=40.8580, lon=29.1200)
+
+
+@pytest.fixture
+def island(conn: Connection) -> int:
+    return conn.execute(
+        text(
+            "INSERT INTO places (osm_type, osm_id, name, category_code, location)"
+            " VALUES ('node', 99, 'Aya Yorgi', 'historic',"
+            " ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography) RETURNING id"
+        ),
+        {"lat": BUYUKADA.lat, "lon": BUYUKADA.lon},
+    ).scalar_one()
+
+
+def test_legs_to_and_from_the_islands_are_straight_line_estimates(
+    session: Session, conn: Connection, ids: list[int], island: int
+) -> None:
+    fake = FakeOrs()
+
+    matrix = get_travel_matrix(session, [ids[0], ids[1], island], "walking", ors(fake))
+
+    assert matrix[(ids[0], island)] == straight_line_estimate(coordinate(0), BUYUKADA, "walking")
+    assert matrix[(island, ids[1])] == straight_line_estimate(BUYUKADA, coordinate(1), "walking")
+    assert matrix[(ids[0], island)].estimated
+    assert matrix[(ids[0], ids[1])].source == "ors"
+    # ORS is asked only for the mainland pairs
+    asked = {point for pair in fake.requested_pairs() for point in pair}
+    assert (BUYUKADA.lon, BUYUKADA.lat) not in asked
+    # the matrix request is a grid, so ORS also gets each mainland place to itself
+    assert {pair for pair in fake.requested_pairs() if pair[0] != pair[1]} == {
+        (lonlat(0), lonlat(1)),
+        (lonlat(1), lonlat(0)),
+    }
+    # an island leg is never stored as a travel time
+    assert (ids[0], island) not in cached(conn)
+    assert (island, ids[1]) not in cached(conn)
+
+
+def test_a_stored_ors_time_of_an_island_leg_is_not_used(
+    session: Session, conn: Connection, ids: list[int], island: int
+) -> None:
+    insert_cached(conn, ids[0], island, 600, "ors")
+    fake = FakeOrs()
+
+    matrix = get_travel_matrix(session, [ids[0], island], "walking", ors(fake))
+
+    assert matrix[(ids[0], island)] == straight_line_estimate(coordinate(0), BUYUKADA, "walking")
+    assert fake.calls == []
+
+
+def test_island_legs_use_the_given_straight_line_values(
+    session: Session, ids: list[int], island: int
+) -> None:
+    matrix = get_travel_matrix(
+        session, [ids[0], island], "driving", ors(FakeOrs()), straight_line=SLOW
+    )
+
+    assert matrix[(island, ids[0])] == straight_line_estimate(
+        BUYUKADA, coordinate(0), "driving", SLOW
+    )
+
+
+def test_legs_between_the_accommodation_and_the_islands_are_estimates(
+    session: Session, conn: Connection, ids: list[int], island: int
+) -> None:
+    fake = FakeOrs()
+
+    from_mainland = get_travel_from_point(
+        session, ACCOMMODATION, [ids[0], island], "walking", ors(fake)
+    )
+    from_island = get_travel_from_point(session, BUYUKADA, [ids[0], island], "walking", ors(fake))
+
+    assert from_mainland[island] == straight_line_estimate(ACCOMMODATION, BUYUKADA, "walking")
+    assert from_mainland[ids[0]].source == "ors"
+    assert from_island[ids[0]] == straight_line_estimate(BUYUKADA, coordinate(0), "walking")
+    asked = {(origin, destination) for origin, destination in fake.requested_pairs()}
+    assert ((ACCOMMODATION.lon, ACCOMMODATION.lat), (BUYUKADA.lon, BUYUKADA.lat)) not in asked
+    assert ((BUYUKADA.lon, BUYUKADA.lat), lonlat(0)) not in asked
+
+
+HEYBELIADA = Coordinate(lat=40.8770, lon=29.0920)
+
+
+@pytest.fixture
+def second_island(conn: Connection) -> int:
+    return conn.execute(
+        text(
+            "INSERT INTO places (osm_type, osm_id, name, category_code, location)"
+            " VALUES ('node', 98, 'Heybeliada Ruhban Okulu', 'historic',"
+            " ST_SetSRID(ST_MakePoint(:lon, :lat), 4326)::geography) RETURNING id"
+        ),
+        {"lat": HEYBELIADA.lat, "lon": HEYBELIADA.lon},
+    ).scalar_one()
+
+
+def test_mainland_and_island_pairs_go_to_ors_in_separate_requests(
+    session: Session, conn: Connection, ids: list[int], island: int, second_island: int
+) -> None:
+    """Review of #126: with two mainland and two island places, no request mixes the groups, so
+    no crossing goes to ORS; the pairs inside each group are still routed."""
+    fake = FakeOrs()
+    places = [ids[0], ids[1], island, second_island]
+
+    matrix = get_travel_matrix(session, places, "walking", ors(fake))
+
+    island_points = {(BUYUKADA.lon, BUYUKADA.lat), (HEYBELIADA.lon, HEYBELIADA.lat)}
+    for call in fake.calls:
+        points = {tuple(point) for point in call["payload"]["locations"]}
+        assert points <= island_points or not points & island_points
+    assert len(fake.calls) == 2
+    assert matrix[(ids[0], ids[1])].source == "ors"
+    assert matrix[(island, second_island)].source == "ors"
+    for mainland in ids[:2]:
+        for on_island in (island, second_island):
+            assert matrix[(mainland, on_island)].estimated
+            assert matrix[(on_island, mainland)].estimated
+            assert (mainland, on_island) not in cached(conn)
+            assert (on_island, mainland) not in cached(conn)
