@@ -19,6 +19,7 @@ from app.route_engine.distance import (
     OrsClient,
     OrsCooldown,
     OrsUnavailableError,
+    StraightLine,
     TravelEstimate,
     _store,
     get_travel_from_point,
@@ -419,6 +420,30 @@ def test_legs_from_the_accommodation_fall_back_to_straight_line(
 
     assert legs[ids[1]] == straight_line_estimate(ACCOMMODATION, coordinate(1), "driving")
     assert cached(conn, "driving") == {}
+
+
+SLOW = StraightLine(detour=2.0, walking_kmh=2.5, driving_kmh=10.0)
+
+
+def test_the_matrix_uses_the_given_straight_line_values(
+    session: Session, conn: Connection, ids: list[int]
+) -> None:
+    """BR-11 values from the settings reach the fallback (FR-32)."""
+    matrix = get_travel_matrix(session, ids[:2], "driving", None, straight_line=SLOW)
+
+    expected = straight_line_estimate(coordinate(0), coordinate(1), "driving", SLOW)
+    assert matrix[(ids[0], ids[1])] == expected
+    assert cached(conn, "driving")[(ids[0], ids[1])][0] == expected.duration_seconds
+
+
+def test_legs_from_the_accommodation_use_the_given_straight_line_values(
+    session: Session, ids: list[int]
+) -> None:
+    legs = get_travel_from_point(
+        session, ACCOMMODATION, ids[:1], "walking", None, straight_line=SLOW
+    )
+
+    assert legs[ids[0]] == straight_line_estimate(ACCOMMODATION, coordinate(0), "walking", SLOW)
 
 
 def test_no_places_from_the_accommodation_needs_no_request(session: Session) -> None:

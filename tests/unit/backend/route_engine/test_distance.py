@@ -15,16 +15,16 @@ from pydantic import SecretStr
 
 from app.core.config import Settings
 from app.route_engine.distance import (
-    DRIVING_KMH,
-    STRAIGHT_LINE_DETOUR,
-    WALKING_KMH,
+    BR_11_STRAIGHT_LINE,
     Coordinate,
     OrsClient,
     OrsUnavailableError,
+    StraightLine,
     TravelEstimate,
     haversine_meters,
     ors_client_from_settings,
     straight_line_estimate,
+    straight_line_from_settings,
 )
 
 API_KEY = "test-key-not-real-123"
@@ -104,15 +104,98 @@ def test_haversine_is_symmetric_and_zero_for_the_same_point() -> None:
     assert haversine_meters(GALATA, GALATA) == 0
 
 
-@pytest.mark.parametrize(("mode", "kmh"), [("walking", WALKING_KMH), ("driving", DRIVING_KMH)])
+@pytest.mark.parametrize(
+    ("mode", "kmh"),
+    [("walking", BR_11_STRAIGHT_LINE.walking_kmh), ("driving", BR_11_STRAIGHT_LINE.driving_kmh)],
+)
 def test_straight_line_estimate_uses_the_detour_factor_and_mode_speed(
     mode: str, kmh: float
 ) -> None:
     estimate = straight_line_estimate(SULTANAHMET, TAKSIM, mode)  # type: ignore[arg-type]
 
-    meters = haversine_meters(SULTANAHMET, TAKSIM) * STRAIGHT_LINE_DETOUR
+    meters = haversine_meters(SULTANAHMET, TAKSIM) * BR_11_STRAIGHT_LINE.detour
     assert estimate.source == "straight_line"
     assert estimate.estimated
+    assert estimate.distance_meters == round(meters)
+    assert estimate.duration_seconds == round(meters / (kmh * 1000 / 3600))
+
+
+@pytest.fixture(autouse=True)
+def no_straight_line_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`Settings(_env_file=None)` still reads the shell; a set STRAIGHT_LINE_* must not leak in
+    (review of #94)."""
+    for name in ("STRAIGHT_LINE_DETOUR", "STRAIGHT_LINE_WALKING_KMH", "STRAIGHT_LINE_DRIVING_KMH"):
+        monkeypatch.delenv(name, raising=False)
+
+
+def test_the_straight_line_values_are_br_11s() -> None:
+    """BR-11 (Q-22): the straight-line distance x 1.3, walking 5 km/h, driving 25 km/h."""
+    assert StraightLine(detour=1.3, walking_kmh=5.0, driving_kmh=25.0) == BR_11_STRAIGHT_LINE
+    assert straight_line_from_settings(Settings(_env_file=None)) == BR_11_STRAIGHT_LINE
+
+
+def test_the_straight_line_values_come_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("STRAIGHT_LINE_DETOUR", "1.5")
+    monkeypatch.setenv("STRAIGHT_LINE_WALKING_KMH", "4.5")
+    monkeypatch.setenv("STRAIGHT_LINE_DRIVING_KMH", "20")
+
+    assert straight_line_from_settings(Settings(_env_file=None)) == StraightLine(1.5, 4.5, 20.0)
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("STRAIGHT_LINE_DETOUR", "0.9"),  # streets are never shorter than the straight line
+        ("STRAIGHT_LINE_WALKING_KMH", "0"),
+        ("STRAIGHT_LINE_DRIVING_KMH", "0"),  # a division by zero (review of #94)
+        ("STRAIGHT_LINE_DRIVING_KMH", "-25"),
+        # an infinite or undefined value overflows or gives a leg of 0 minutes (review of #94)
+        ("STRAIGHT_LINE_DETOUR", "inf"),
+        ("STRAIGHT_LINE_WALKING_KMH", "inf"),
+        ("STRAIGHT_LINE_DRIVING_KMH", "inf"),
+        ("STRAIGHT_LINE_DETOUR", "nan"),
+        ("STRAIGHT_LINE_WALKING_KMH", "nan"),
+        ("STRAIGHT_LINE_DRIVING_KMH", "nan"),
+    ],
+)
+def test_impossible_straight_line_values_are_rejected(
+    monkeypatch: pytest.MonkeyPatch, name: str, value: str
+) -> None:
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ValueError, match=name.lower()):
+        Settings(_env_file=None)
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        {"detour": 0.9},
+        {"detour": math.inf},
+        {"walking_kmh": 0.0},
+        {"walking_kmh": math.nan},
+        {"driving_kmh": -25.0},
+        {"driving_kmh": math.inf},
+    ],
+)
+def test_impossible_straight_line_values_are_refused_also_when_built_directly(
+    values: dict[str, float],
+) -> None:
+    """The same rules as the settings, so a direct `StraightLine` never divides by zero or
+    overflows (review of #94)."""
+    with pytest.raises(ValueError, match="StraightLine"):
+        StraightLine(**values)
+
+
+@pytest.mark.parametrize("mode", ["walking", "driving"])
+def test_straight_line_estimate_uses_the_given_values(mode: str) -> None:
+    values = StraightLine(detour=2.0, walking_kmh=4.0, driving_kmh=40.0)
+    kmh = {"walking": 4.0, "driving": 40.0}[mode]
+
+    estimate = straight_line_estimate(SULTANAHMET, TAKSIM, mode, values)  # type: ignore[arg-type]
+
+    meters = haversine_meters(SULTANAHMET, TAKSIM) * 2.0
     assert estimate.distance_meters == round(meters)
     assert estimate.duration_seconds == round(meters / (kmh * 1000 / 3600))
 
