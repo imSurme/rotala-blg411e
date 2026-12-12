@@ -23,6 +23,7 @@ dev = [
     "httpx2>=2.16",
     "pytest>=9.2",
     "pytest-cov>=7.1",
+    "pyyaml>=6.0.3",
     "ruff>=0.17",
 ]
 # Data pipeline (data/scripts). Install with `uv sync --group data`.
@@ -54,7 +55,7 @@ select = [
 "backend/migrations/versions/**" = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["app", "data"]
+known-first-party = ["app", "data", "scripts"]
 
 [tool.pytest.ini_options]
 pythonpath = ["backend", "."]

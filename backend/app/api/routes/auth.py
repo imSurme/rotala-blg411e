@@ -10,7 +10,7 @@ token, and a copied token stays valid until it expires (FR-13).
 from fastapi import APIRouter, HTTPException, status
 
 from app.api.deps import AppSettings, ClientIp, DbSession, Throttle
-from app.api.errors import field_error, too_many_attempts
+from app.api.errors import field_error, field_error_response, too_many_attempts
 from app.auth.service import EmailTakenError, authenticate, register_user
 from app.auth.tokens import ACCESS_TOKEN_LIFETIME, create_access_token
 from app.core.config import Settings
@@ -29,10 +29,10 @@ TOO_MANY_FAILED_LOGINS = "Too many failed logins. Try again in {wait}."
     status_code=status.HTTP_201_CREATED,
     summary="Register as a traveler and log in",
     responses={
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {
-            "description": "A field is invalid, the address has an account (`email_taken`), "
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
+            "A field is invalid, the address has an account (`email_taken`), "
             "or the password is too short, too long or too common (`password_too_common`)"
-        }
+        ),
     },
 )
 def register(body: RegisterRequest, db: DbSession, settings: AppSettings) -> TokenResponse:
@@ -51,6 +51,7 @@ def register(body: RegisterRequest, db: DbSession, settings: AppSettings) -> Tok
         status.HTTP_401_UNAUTHORIZED: {
             "description": "E-mail address or password is incorrect (the same answer for both)"
         },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response("The request body is invalid"),
         status.HTTP_429_TOO_MANY_REQUESTS: {
             "description": "10 failed logins for this address from this IP within 15 minutes; "
             "`Retry-After` gives the seconds to wait"

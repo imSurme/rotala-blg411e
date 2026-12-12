@@ -23,6 +23,7 @@ from app.auth.tokens import InvalidAccessTokenError, decode_access_token
 from app.core.config import Settings
 from app.db.session import get_db
 from app.models import Route, User
+from app.route_engine.distance import OrsClient, ors_client_from_settings
 
 logger = logging.getLogger(__name__)
 
@@ -126,6 +127,18 @@ def get_login_throttle(request: Request) -> LoginThrottle:
 
 
 Throttle = Annotated[LoginThrottle, Depends(get_login_throttle)]
+
+
+def get_ors_client(settings: AppSettings) -> OrsClient | None:
+    """The routing client of the edits (WBS-7.1), or None without an API key (estimates only).
+
+    Built per request from the settings with the shared pause after a failure (#25); tests
+    replace it with a client whose HTTP call is a fake, so they never call ORS (R-08).
+    """
+    return ors_client_from_settings(settings)
+
+
+RoutingClient = Annotated[OrsClient | None, Depends(get_ors_client)]
 
 
 def get_owned_route_or_404(
