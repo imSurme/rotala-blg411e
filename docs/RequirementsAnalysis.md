@@ -21,7 +21,7 @@
 |---|---|---|---|---|---|
 | 1.0 | 2026-11-29 | Group enAI | §1–§3 | Updated | Condensed RequirementsSpec v1.1 (rationale and full verification stay there); CR-01 (#61); Q-48, Q-52, Q-53, Q-59–Q-64, Q-66; optional T-12–T-14 omitted |
 | 1.0 | 2026-11-29 | Group enAI | §4, §5 | Added | User Interface Model and Flow Diagrams |
-| 1.1 | 2026-12-12 | Celil Aslan | §1–§3, §5.1 | Updated | Spec v1.4 (CR-02–CR-04) |
+| 1.1 | 2026-12-12 | Celil Aslan | §1–§3, §5.1 | Updated | Spec v1.4 (CR-02–CR-04); schema v1.6 |
 
 ---
 
@@ -41,7 +41,7 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 |---|---|---|---|---|---|
 | FR-01 | T-01 | D-01 | Rotala **shall** store each place's names, main and extra categories, coordinates, visit duration, hours (seasons, last entry), fees, status and source. | Must | `@SC-06` |
 | FR-02 | T-01 | D-01 | Rotala **shall** hold at least 300 active Istanbul places across eight categories (museum, palace, historic, worship, viewpoint, park, market, attraction). | Must | `@SC-06` |
-| FR-03 | T-01 | D-01 | Top-100 places (by sitelinks and OSM completeness) **shall** have officially checked hours and fees with URL and date where published, else `osm`, `default`, `synthetic` (fees, FR-05) or `unknown`. | Must | `@SC-06` |
+| FR-03 | T-01 | D-01 | Top-100 places (by sitelinks and OSM completeness) **shall** have officially checked hours and fees with URL and date where published, else `osm`, `default`, `synthetic` (museum fees, FR-05) or `unknown`. | Must | `@SC-06` |
 | FR-04 | T-01 | D-01 | Without place-specific hours or fees, Rotala **shall** apply its category `default`, or mark `unknown` (never closed or free). | Must | Integration test |
 | FR-05 | T-01 | D-01 | Active `museum` places (main or extra category) **shall** have foreign and citizen fees, sourced or `synthetic` without a URL. | Must | `@SC-06` |
 | FR-06 | T-01 | D-01 | Re-runs **shall not** duplicate places; runs **shall** deactivate missing places unless their category failed, used cache or had rejected records (reported), keeping and counting admin-deactivated places (FR-65). | Must | `@SC-06`, `@SC-07` |
@@ -436,7 +436,7 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
 - **Goal:** Verify top-100 data and flag drift · **Actors:** UT-04; UT-08 · **Tasks:** T-01 · **FRs:** FR-03, FR-05, FR-07
 - **Pre-condition:** Places loaded (UC-09).
 - **Main:**
-    1. Maintainer enters official hours and fees with URLs and dates.
+    1. Maintainer enters officially published hours and fees with URLs and dates.
     2. System stores verified data and dual `foreign` and `citizen` museum fees (FR-03, FR-05).
     3. Maintainer runs Google Places check (FR-07).
     4. System lists differing hours or closures without storing Google data (NFR-30).
@@ -449,7 +449,7 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
 - **Goal:** Deactivate closed places and inspect usage · **Actors:** UT-03 · **Tasks:** T-02 (T-01, T-11) · **FRs:** FR-16, FR-60, FR-65, FR-66
 - **Pre-condition:** Logged in as `admin` (BR-08).
 - **Main:**
-    1. Admin finds a place by name via API docs (no admin UI) and deactivates it.
+    1. Admin finds a place by name via API docs and deactivates it.
     2. System excludes it from candidates and search; routes with it warn on open.
     3. Admin requests LLM usage.
     4. System returns daily counts and token totals by provider and outcome.
