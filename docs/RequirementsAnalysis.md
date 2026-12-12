@@ -21,7 +21,7 @@
 |---|---|---|---|---|---|
 | 1.0 | 2026-11-29 | Group enAI | §1–§3 | Updated | Condensed RequirementsSpec v1.1 (rationale and full verification stay there); CR-01 (#61); Q-48, Q-52, Q-53, Q-59–Q-64, Q-66; optional T-12–T-14 omitted |
 | 1.0 | 2026-11-29 | Group enAI | §4, §5 | Added | User Interface Model and Flow Diagrams |
-| 1.1 | 2026-12-12 | Celil Aslan | §1–§3, §5.1 | Updated | Spec v1.4 (CR-02–CR-04); schema v1.6 |
+| 1.1 | 2026-12-12 | Celil Aslan | §1–§4, §5.1 | Updated | Spec v1.4 (CR-02–CR-04); schema v1.6 |
 
 ---
 
@@ -231,7 +231,7 @@ Primary LLM rate-limits Elena; Rotala falls back and returns her route seconds l
 |---|---|---|---|---|
 | US-01 | SC-06 | WBS-1.1 | As a data maintainer, I want eight categorized place sets with coverage reports, so routes use real places. | FR-01–FR-02 |
 | US-02 | SC-06 | WBS-1.2 | As a data maintainer, I want idempotent loads keeping admin deactivations, so the database stays consistent. | FR-01, FR-04, FR-06 |
-| US-03 | SC-01, SC-06 | WBS-1.3 | As a traveler, I want officially verified top-place hours and fees, so I trust my plan. | FR-03, FR-05 |
+| US-03 | SC-01, SC-06 | WBS-1.3 | As a traveler, I want officially checked top-place hours and fees, so I trust my plan. | FR-03, FR-05 |
 | US-04 | SC-06 | WBS-1.4 | As a data maintainer, I want a non-persistent Google Places check, so I spot hours drift. | FR-07 |
 | – | – | WBS-2.1 | No user story: internal schema and migrations. | – |
 | US-05 | SC-01, SC-04 | WBS-2.2 | As a traveler, I want an account, so only I access my routes. | FR-08–FR-12, FR-14–FR-15, FR-17 |
@@ -535,7 +535,7 @@ Mobile-first responsive web app (admin operations are API-only, FR-65, FR-66). E
 ![UI-07 Save route and My routes](images/ui/ui-07-my-routes.png)
 
 - **Purpose:** "Save route" sheet and saved and drafts list for travelers.
-- **Components:** Title input; per route: start date, days, updated time, "Open", "Rename", "Delete"; 7-day draft note.
+- **Components:** Title input; per route: start date, days, updated time, "Open", "Rename" (saved), "Delete"; 7-day draft note.
 - **Navigation:** "Save" from UI-03 or "My routes" → save, rename, delete or tap "Open" → UI-03.
 - **States:** Delete confirmation; empty state links to trip form; stale-version reload (FR-63).
 
