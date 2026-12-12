@@ -11,6 +11,7 @@ from decimal import Decimal
 
 import pytest
 
+from app.route_engine import reorder as reorder_module
 from app.route_engine.costs import DayPlanCosts, FeeRow, PlaceFees
 from app.route_engine.distance import TravelEstimate
 from app.route_engine.hours import OpeningInterval, PlaceHours
@@ -303,9 +304,9 @@ def test_day_travel_follows_the_walking_limit() -> None:
 
 def test_once_an_order_fits_no_later_order_closes_a_visit() -> None:
     """FR-38 (review of #125): 4-5-3-1-2 ends after 48:00, so it has no closed visits to compare
-    with. Once a shorter order fits with every visit open, a later 2-opt move must not close
-    place 4, open on Saturdays from 14:00 to 15:30 only; both 735-minute orders below exist, and
-    only the one that keeps 4 open may be taken."""
+    with. Once a shorter order fits (nearest neighbor finds one; its closed visits are the
+    baseline), a later move must not close place 4, open on Saturdays from 14:00 to 15:30 only:
+    both 735-minute orders exist, and only the one that keeps 4 open may be taken."""
     at = {1: 220, 2: 855, 3: 515, 4: 500, 5: 955}
     museum = PlaceHours("verified", "museum", (OpeningInterval(5, 840, 930),))
     d = data(line(at, start=None), hours={4: museum})
@@ -330,3 +331,63 @@ def test_an_order_whose_check_ends_after_the_deadline_is_not_taken(early_reading
     )
 
     assert order == [1, 2, 3, 4]
+
+
+def test_a_baseline_set_by_a_2_opt_step_is_kept() -> None:
+    """Review of #125: with an accommodation (at 0) nearest neighbor runs once, and neither its
+    order (2,240 minutes) nor the original (2,790) fits 48:00, so 2-opt finds the first order that
+    fits; its closed visits become the baseline. Later moves must not add to them: without that,
+    1-5 and 3 were closed too. Place 3 opens on Saturdays from 12:00 to 14:00; visits after
+    midnight are closed. Found by comparing the code with and without the baseline on random days.
+    """
+    at = {1: -90, 2: -350, 3: 430, 4: -905, 5: -60}
+    lunch_only = PlaceHours("verified", "museum", (OpeningInterval(5, 720, 840),))
+    d = data(line(at, start=0), hours={3: lunch_only})
+    original = [4, 2, 3, 1, 5]
+    assert validate_route([original], d, RULES).route is None
+    first_nearest = reorder_module._nearest_neighbor(original, None, d.travel, RULES)
+    assert validate_route([first_nearest], d, RULES).route is None
+
+    order = reorder_day(original, SATURDAY, d, RULES)
+
+    assert closed_places([order], d) == {(1, 2), (1, 3), (1, 4)}
+    assert minutes(order, d) <= minutes(original, d)
+
+
+@pytest.mark.parametrize("early", range(1, 150))
+def test_no_check_starts_after_the_deadline_in_the_2_opt_sweep(
+    early: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """R-04 (review of #125): time passes while orders are priced and sorted, not only when the
+    clock is read. Every timeline check of the 2-opt sweep must start before the deadline; the
+    checks of the original order and of nearest neighbor run in any case (R-04's fallback)."""
+    ticks = [0]
+
+    def clock() -> float:
+        ticks[0] += 1
+        return 0.0 if ticks[0] <= early else 100.0
+
+    started: list[tuple[bool, float]] = []
+    sweeping = [False]
+    original_cost = reorder_module.day_travel_minutes
+    original_closed = reorder_module._closed
+
+    def priced(*args: object, **kwargs: object) -> int:
+        ticks[0] += 1  # pricing takes time too
+        return original_cost(*args, **kwargs)  # type: ignore[arg-type]
+
+    def checked(*args: object, **kwargs: object) -> object:
+        started.append((sweeping[0], 0.0 if ticks[0] <= early else 100.0))
+        return original_closed(*args, **kwargs)  # type: ignore[arg-type]
+
+    def first_clock_read() -> float:
+        sweeping[0] = True  # the sweep starts at the first clock reading
+        return clock()
+
+    monkeypatch.setattr(reorder_module, "day_travel_minutes", priced)
+    monkeypatch.setattr(reorder_module, "_closed", checked)
+    d = data(line(TRAP))
+
+    reorder_day([4, 3, 2, 1], SATURDAY, d, RULES, deadline=50.0, clock=first_clock_read)
+
+    assert all(time < 50.0 for in_sweep, time in started if in_sweep)
