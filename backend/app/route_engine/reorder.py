@@ -111,8 +111,10 @@ def reorder_day(
 ) -> list[int]:
     """The day's visits in an order with no longer travel time and no new closed visit.
 
-    Implements FR-38 (R-04). `day` is the date of the day (for the opening hours); `cache` is
-    `build_timeline`'s, for one `data` and `rules`.
+    Implements FR-38 (R-04). `day` is the date of the day (for the opening hours). When the
+    original order does not fit the day, the first shorter order that fits may have closed visits;
+    those are the baseline from then on (review of #125).
+    `cache` is `build_timeline`'s, for one `data` and `rules`.
     """
     original = list(visits)
     if len(original) < 2:
@@ -122,22 +124,27 @@ def reorder_day(
     def cost(order: Sequence[int]) -> int:
         return day_travel_minutes(order, data.travel, rules)
 
-    def acceptable(order: Sequence[int]) -> bool:
-        # While no order fits the day, there are no closed visits to compare with: a shorter
-        # order that fits is taken even with a closed visit, and the repair (FR-39) deals with
-        # it. From then on, that order's closed visits are the baseline (review of #125).
+    def check(order: Sequence[int]) -> set[int] | None:
+        """The order's closed visits when it may be taken; None when it may not.
+
+        While no order fits the day, there are no closed visits to compare with: a shorter order
+        that fits is taken even with a closed visit, and the repair (FR-39) deals with it. From
+        then on, that order's closed visits are the baseline (review of #125).
+        """
         closed = _closed(order, day, data, rules, cache)
-        return closed is not None and (allowed is None or closed <= allowed)
+        if closed is None or (allowed is not None and not closed <= allowed):
+            return None
+        return closed
 
     def time_left() -> bool:
         return deadline is None or clock() < deadline
 
     best, best_cost = original, cost(original)
 
-    def take(order: list[int]) -> None:
+    def take(order: list[int], closed: set[int]) -> None:
         nonlocal best, best_cost, allowed
         if allowed is None:
-            allowed = _closed(order, day, data, rules, cache)
+            allowed = closed  # checked already: no second timeline (review of #125)
         best, best_cost = order, cost(order)
 
     # legs from the accommodation in both modes, as the timeline needs them
@@ -146,8 +153,8 @@ def reorder_day(
     firsts: list[int | None] = [None] if has_start else list(original)
     for first in firsts:
         order = _nearest_neighbor(original, first, data.travel, rules)
-        if cost(order) < best_cost and acceptable(order):
-            take(order)
+        if cost(order) < best_cost and (closed := check(order)) is not None:
+            take(order, closed)
 
     while time_left():
         moves = sorted(
@@ -161,23 +168,23 @@ def reorder_day(
             ),
             key=lambda move: (move[0], move[1]),
         )
-        improved = None
+        improved: tuple[list[int], set[int]] | None = None
         for c, _, order in moves:
             if c >= best_cost:
                 break  # sorted: no shorter order is left
-            # R-04 (review of #125): no validation starts after the deadline, and an order whose
-            # validation ends after it is not taken
+            # R-04 (review of #125): no check starts after the deadline, and an order whose check
+            # ends after it is not taken
             if not time_left():
                 return best
-            fits = acceptable(order)
+            closed = check(order)
             if not time_left():
                 return best
-            if fits:
-                improved = order
+            if closed is not None:
+                improved = (order, closed)
                 break
         if improved is None:
             break
-        take(improved)
+        take(*improved)
     return best
 
 
