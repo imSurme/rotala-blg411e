@@ -31,8 +31,10 @@ repaired (FR-53); the caller does not call this module for them.
   answer is reordered and repaired like the route, and kept only if it is better by FR-40.
   Building the prompt and calling the LLM is the caller's job (WBS-4.4).
 - **Time (BR-12, R-04, Q-77):** `deadline` is the caller's (a `clock()` value) and has no
-  default. After it no further route is checked or reordered and the LLM is not asked; the best
-  route checked so far is returned (second review of #95). A route
+  default. After it no further route is checked and no day is reordered, and the LLM is not
+  asked. The best route by FR-40 is returned among those taken and those a move or replacement
+  checked, so a shorter route checked just before the cutoff is not lost (second review of #95);
+  a route with a visit removed counts only when it ends a violation. A route
   of 3 to 7 days of 6 visits is repaired in 1 to 2 s on a laptop (28 Nov). A day is built once
   per repair (`DayCache`) for all the routes it validates; the reordering builds each day as day
   1 (its own cache entries), so those are built once more.
@@ -44,12 +46,13 @@ format has a place reference in warnings (Q-37).
 import time
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
+from datetime import timedelta
 from decimal import Decimal
 from typing import Literal
 
 from app.route_engine.costs import lookup_fee
 from app.route_engine.load import day_load_minutes
-from app.route_engine.reorder import day_travel_minutes, reorder_route
+from app.route_engine.reorder import day_travel_minutes, reorder_day
 from app.route_engine.timeline import DayCache
 from app.route_engine.validate import VIOLATIONS, PlaceData, TripRules, Validation, validate_route
 from app.route_engine.warning_codes import (
@@ -160,6 +163,9 @@ class _Search:
         self.deadline = deadline
         self.clock = clock
         self.cache: DayCache = {}
+        # the best route by FR-40 among those a move or replacement step checked, also when the
+        # step was not taken, so that the cutoff does not lose it (second review of #95)
+        self.spare: _State | None = None
 
     def time_left(self) -> bool:
         return self.clock() < self.deadline
@@ -190,19 +196,23 @@ class _Search:
         return self._reordered(self.state(visits))
 
     def _reordered(self, plain: _State) -> _State:
-        """Reorder a checked route's days (FR-38) while time is left. No check starts after the
-        deadline, and a reordering that ends after it is not used (R-04, second review of #95).
+        """Reorder a checked route's days (FR-38) while time is left, day by day. No day's
+        reordering and no check starts after the deadline, and a reordering that ends after it is
+        not used (R-04, second review of #95).
         """
-        if not self.time_left():
-            return plain
-        order = reorder_route(
-            plain.visits,
-            self.data,
-            self.rules,
-            deadline=self.deadline,
-            clock=self.clock,
-            cache=self.cache,
-        )
+        order = [list(day) for day in plain.visits]
+        for index, visits in enumerate(plain.visits):
+            if not self.time_left():
+                return plain
+            order[index] = reorder_day(
+                visits,
+                self.rules.start_date + timedelta(days=index),
+                self.data,
+                self.rules,
+                deadline=self.deadline,
+                clock=self.clock,
+                cache=self.cache,
+            )
         if not self.time_left():
             return plain
         reordered = self.state(order)
@@ -227,6 +237,8 @@ class _Search:
             state = self._reordered(found)  # `found` is checked already
             if state.key < best.key:
                 best = state
+        if self.spare is not None and self.spare.key < best.key:
+            best = self.spare
         return best
 
     def _step(self, state: _State, kind: Kind, *, shorter: bool = False) -> _State | None:
@@ -241,9 +253,14 @@ class _Search:
             if warning.code in VIOLATIONS
             for days in self._neighbors(state, warning, kind)
         )
+        checked = list(self._states(visits))
+        if kind != "remove":  # a move or replacement may be kept for its travel alone (FR-40)
+            for n in checked:
+                if n.key[:3] <= state.key[:3] and (self.spare is None or n.key < self.spare.key):
+                    self.spare = n
         better = [
             n
-            for n in self._states(visits)
+            for n in checked
             if n.key[:3] < state.key[:3]
             or (shorter and n.key[:3] == state.key[:3] and n.key[3] < state.key[3])
         ]

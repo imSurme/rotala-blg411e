@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 
+from app.route_engine import reorder as reorder_module
 from app.route_engine import repair as repair_module
 from app.route_engine.costs import DayPlanCosts, FeeRow, PlaceFees
 from app.route_engine.distance import TravelEstimate
@@ -558,7 +559,7 @@ def test_a_route_with_more_required_places_beats_one_with_fewer_violations() -> 
 
 
 def test_after_the_deadline_nothing_is_repaired_and_the_llm_is_not_asked() -> None:
-    """BR-12: after 25 s Rotala keeps its own ordering."""
+    """BR-12: after the caller's deadline Rotala keeps its own ordering (Q-77)."""
 
     def correct(
         visits: list[list[int]], warnings: list[RouteWarning], seconds_left: float
@@ -673,37 +674,88 @@ def test_the_llm_is_never_asked_with_no_time_left(early: int) -> None:
     assert all(seconds > 0 for seconds in asked)
 
 
-@pytest.mark.parametrize("early", range(1, 80))
+@pytest.mark.parametrize("early", range(1, 120))
 def test_no_route_is_checked_after_the_deadline_but_the_first(
     early: int, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Only the given route is always checked; after the deadline no other check and no
-    reordering starts."""
+    """Only the given route is always checked; after the deadline no other check and no day's
+    reordering starts. Each check and each day's reordering takes time (second review of #95),
+    and the route has two days, so a reordering that runs out during day 1 must not start day 2."""
     clock = LateClock(early)
     started: list[float] = []
     original = repair_module.validate_route
 
     def counting(*args: object, **kwargs: object) -> object:
         started.append(clock.peek())
+        clock.reads += 1  # a check takes time
         return original(*args, **kwargs)  # type: ignore[arg-type]
 
     monkeypatch.setattr(repair_module, "validate_route", counting)
-    reorder = repair_module.reorder_route
+    reorder_one_day = reorder_module.reorder_day
     reordered: list[float] = []
 
-    def timed_reorder(*args: object, **kwargs: object) -> object:
+    def timed_day(*args: object, **kwargs: object) -> object:
         reordered.append(clock.peek())
-        return reorder(*args, **kwargs)  # type: ignore[arg-type]
+        clock.reads += 1  # reordering a day takes time
+        return reorder_one_day(*args, **kwargs)  # type: ignore[arg-type]
 
-    monkeypatch.setattr(repair_module, "reorder_route", timed_reorder)
-    d = data([1, 9, 5, 6], hours={9: MONDAY_ONLY})
+    monkeypatch.setattr(reorder_module, "reorder_day", timed_day)
+    monkeypatch.setattr(repair_module, "reorder_day", timed_day, raising=False)
+    d = data([1, 2, 3, 4, 9, 5, 6], hours={9: MONDAY_ONLY})
 
     repair_route(
-        [[1, 9]], d, rules(), required=set(), candidates=[5, 6], deadline=50.0, clock=clock
-    )
+        [[1, 9], [2, 3, 4]], d, rules(), required=set(), candidates=[5, 6], deadline=50.0,
+        clock=clock,
+    )  # fmt: skip
 
     assert all(time < 50.0 for time in started[1:])
-    assert all(time < 50.0 for time in reordered)  # no reordering starts after it either
+    assert all(time < 50.0 for time in reordered)  # no day's reordering starts after it either
+
+
+@pytest.mark.parametrize("early", range(1, 60))
+def test_a_shorter_route_checked_before_the_deadline_is_not_lost(
+    early: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FR-40 at the cutoff (second review of #95): the budget cannot be met, and replacing the
+    paid place 2 (20 minutes away) with the free place 3 (1 minute away) keeps the violations and
+    cuts the travel. Once that route is checked, the result never travels longer, wherever the
+    deadline falls. A route with a visit removed does not count: a visit is never removed only
+    to save travel."""
+    clock = LateClock(early)
+    checked: list[tuple[int, int, int]] = []  # (visits, violations, travel) of each built route
+    original = repair_module.validate_route
+
+    def recording(*args: object, **kwargs: object) -> object:
+        result = original(*args, **kwargs)  # type: ignore[arg-type]
+        clock.reads += 1  # a check takes time
+        if result.route is not None:
+            visits = sum(s.kind == "visit" for day in result.route.days for s in day.stops)
+            checked.append((visits, result.violations, result.route.total_travel_minutes))
+        return result
+
+    monkeypatch.setattr(repair_module, "validate_route", recording)
+    at = {1: 0, 2: 20, 3: 1}
+    legs = {(a, b): leg(abs(x - y)) for a, x in at.items() for b, y in at.items()}
+    d = PlaceData(
+        hours=dict.fromkeys(at, OPEN),
+        fees={1: fee("0.00"), 2: fee("300.00"), 3: fee("0.00")},
+        visit_minutes=dict.fromkeys(at, 60),
+        travel=TravelTimes(walking=legs, driving=legs),
+    )
+
+    result = repair_route(
+        [[1, 2]], d, rules(budget="2000.00"), required=set(), candidates=[3], deadline=50.0,
+        clock=clock,
+    )  # fmt: skip
+
+    assert result.validation.route is not None
+    shortest = min(
+        (travel for visits, violations, travel in checked
+         if visits == 2 and violations == result.validation.violations),
+        default=None,
+    )  # fmt: skip
+    if shortest is not None:
+        assert result.validation.route.total_travel_minutes <= shortest
 
 
 @pytest.mark.parametrize("early", range(1, 120))
