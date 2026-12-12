@@ -25,7 +25,7 @@ from app.admin.places import (
     set_place_active,
 )
 from app.api.deps import AdminUser, DbSession
-from app.api.errors import field_error
+from app.api.errors import field_error, field_error_response
 from app.schemas.admin import AdminPlace, DeactivatedPlace, LlmUsageReport, PlaceActiveChange
 from app.schemas.dates import IsoDate
 
@@ -46,12 +46,12 @@ PlaceId = Annotated[int, Path(ge=1, le=BIGINT_MAX, description="The place's ID")
     summary="LLM requests and tokens per Istanbul day",
     responses={
         status.HTTP_403_FORBIDDEN: {"description": "The user is not an administrator"},
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {
-            "description": "`from` or `to` is missing or not a date in the format YYYY-MM-DD "
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
+            "`from` or `to` is missing or not a date in the format YYYY-MM-DD "
             "(`missing`, `date_parsing`), `from` is after `to` "
             f"(`date_range_reversed`), or the range is longer than {MAX_DAYS} days "
             "(`date_range_too_long`)"
-        },
+        ),
     },
 )
 def get_llm_usage(
@@ -80,6 +80,9 @@ def get_llm_usage(
         status.HTTP_409_CONFLICT: {
             "description": "The reactivation would give two active places the same Wikidata ID"
         },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
+            "The place ID or request body is invalid"
+        ),
     },
 )
 def update_place(
@@ -105,10 +108,9 @@ def update_place(
     summary="Places an administrator deactivated",
     responses={
         status.HTTP_403_FORBIDDEN: {"description": "The user is not an administrator"},
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {
-            "description": "`deactivated` is missing (`missing`) or not true "
-            "(`value_not_supported`)"
-        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
+            "`deactivated` is missing (`missing`) or not true (`value_not_supported`)"
+        ),
     },
 )
 def list_deactivated_places(

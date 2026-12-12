@@ -1,5 +1,7 @@
 """Listing, opening, saving and deleting a traveler's routes, and the draft cleanup (WBS-9.1, #71).
 
+Also the details of one visit (FR-55, #115): the place's current data next to the stored visit.
+
 The routes passed in were loaded by owner (`get_owned_route_or_404`, `lock_route_for_change`), so
 these functions never see another traveler's route (FR-15). The draft cleanup is the one query
 across all owners (FR-64).
@@ -12,25 +14,35 @@ adds a warning when the route is opened; it is never stored, so opening a route 
 import typing
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta
+from decimal import Decimal
 from itertools import groupby
 from operator import attrgetter
 from typing import Any
 
 from geoalchemy2 import Geometry
-from sqlalchemy import CursorResult, cast, func, select, text
+from sqlalchemy import CursorResult, cast, delete, func, select, text
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.models import Category, Place, Route, RouteInterest, RouteStop, User
+from app.route_engine.costs import load_place_fees, lookup_fee, split_total
+from app.route_engine.hours import classify_visit, load_place_hours
 from app.route_engine.warning_codes import PLACE_INACTIVE
 from app.schemas import route as route_format
 from app.schemas.stored_route import (
+    CurrentFee,
+    DayTotal,
+    HoursInterval,
+    HoursOnDate,
     MyRoutes,
     RouteSummary,
     StoredAccommodation,
     StoredPlace,
     StoredRoute,
     StoredTrip,
+    VisitDetails,
 )
+from app.schemas.trip import TripRequest
 
 DRAFT_LIFETIME = timedelta(days=7)  # BR-07
 
@@ -92,7 +104,9 @@ def stored_route(db: Session, route: Route) -> StoredRoute:
     (`get_owned_route_or_404(..., lock_for_reading=True)` or `lock_route_for_change`).
 
     Every day from 1 to `day_count` has a visit (FR-50), so a stored route that does not is an
-    error (500), never a route with a day left out.
+    error (500), never a route with a day left out. The transport estimate and the day totals come
+    from the stored stops and total (`split_total`, FR-54); a total that FR-35 did not build is an
+    error too.
     """
     stops = db.scalars(
         select(RouteStop)
@@ -113,6 +127,13 @@ def stored_route(db: Session, route: Route) -> StoredRoute:
     warnings += [
         warning for warning in inactive_place_warnings(days, places) if warning not in warnings
     ]
+    plan = route_format.Route(
+        days=days,
+        total_cost_try=route.total_cost_try,
+        total_travel_minutes=route.total_travel_minutes,
+        warnings=warnings,
+    )
+    totals = split_total(plan)
     return StoredRoute(
         id=route.id,
         status=route.status,
@@ -130,13 +151,82 @@ def stored_route(db: Session, route: Route) -> StoredRoute:
             interests=_interests(db, route),
             accommodation=_accommodation(db, route),
         ),
-        route=route_format.Route(
-            days=days,
-            total_cost_try=route.total_cost_try,
-            total_travel_minutes=route.total_travel_minutes,
-            warnings=warnings,
-        ),
+        route=plan,
         places=places,
+        transport_try=totals.transport_try,
+        day_totals=[
+            DayTotal(
+                day_number=day.day_number, transport_try=day.transport_try, cost_try=day.cost_try
+            )
+            for day in totals.days
+        ],
+    )
+
+
+def visit_details(db: Session, route: Route, place_id: int, eur_try_rate: Decimal) -> VisitDetails:
+    """The visit of `place_id` in `route` with the place's current data. Implements FR-55.
+
+    A place is visited at most once in a route (the `Route` validator), so `place_id` names the
+    visit. Next to the stored visit and its planned cost (BR-01) come the place's address and
+    website, its opening hours on the visit date with their status and source and the visit's
+    status by FR-34, and its current fee for the route's visitor type by BR-01, with its source
+    or the label synthetic. Everything comes from our database; nothing from Google (NFR-30).
+    Raises LookupError when the route has no visit of the place. The caller holds a lock on the
+    route's row, as for `stored_route`.
+    """
+    stop = db.scalar(
+        select(RouteStop).where(
+            RouteStop.route_id == route.id,
+            RouteStop.kind == "visit",
+            RouteStop.place_id == place_id,
+        )
+    )
+    if stop is None:
+        raise LookupError(f"route {route.id} has no visit of place {place_id}")
+    place = db.get_one(Place, place_id)
+    visit_date = route.start_date + timedelta(days=stop.day_number - 1)
+    hours = load_place_hours(db, [place_id])[place_id]
+    fee = lookup_fee(
+        load_place_fees(db, [place_id])[place_id],
+        route.visitor_type,
+        eur_try_rate,
+    )
+    return VisitDetails(
+        place_id=place_id,
+        day_number=stop.day_number,
+        position=stop.position,
+        date=visit_date,
+        arrival_minute=stop.arrival_minute,
+        departure_minute=stop.departure_minute,
+        planned_cost_try=stop.cost_try,
+        address=place.address,
+        website=place.website,
+        hours=HoursOnDate(
+            status=place.hours_status,
+            source_url=place.hours_source_url,
+            checked_at=place.hours_checked_at,
+            intervals=[
+                HoursInterval(
+                    opens_minute=row.opens_minute,
+                    closes_minute=row.closes_minute,
+                    last_entry_minute=row.last_entry_minute,
+                )
+                for row in sorted(hours.intervals, key=lambda row: row.opens_minute)
+                if place.hours_status != "unknown"  # rows left over are not trusted (FR-34)
+                and row.weekday == visit_date.weekday()
+                and row.valid_on(visit_date)
+            ],
+            visit_status=classify_visit(
+                hours, visit_date, stop.arrival_minute, stop.departure_minute
+            ),
+        ),
+        current_fee=CurrentFee(
+            amount_try=fee.amount_try,
+            synthetic=fee.synthetic,
+            assumed_free=fee.assumed_free,
+            source_url=None if fee.row is None else fee.row.source_url,
+            checked_at=None if fee.row is None else fee.row.checked_at,
+        ),
     )
 
 
@@ -167,6 +257,36 @@ def set_title(db: Session, route: Route, title: str) -> None:
     db.flush()
 
 
+def replace_route_plan(
+    db: Session,
+    route: Route,
+    plan: route_format.Route,
+    constraints: Mapping[str, Any] | None = None,
+) -> None:
+    """Store a recalculated plan of a locked route: stops, totals, warnings, constraints.
+
+    Shared by the edits (WBS-7.1, and WBS-6.2 for text edits); generation (WBS-4.4) creates a new
+    draft instead. `route` comes from `lock_route_for_change`. The stops are replaced, and the
+    `routes` row is always updated, also when the totals and warnings stay the same, so `version`
+    increases by exactly one and `updated_at` moves (BR-10; the draft cleanup sees the change,
+    FR-64). `constraints` is stored when given; the caller validates it (`RouteConstraints`).
+    Flushed, not committed: the caller builds its answer first and commits once (NFR-05).
+    """
+    db.execute(delete(RouteStop).where(RouteStop.route_id == route.id))
+    db.add_all(
+        RouteStop(route_id=route.id, day_number=day.day_number, **stop.model_dump())
+        for day in plan.days
+        for stop in day.stops
+    )
+    route.total_cost_try = plan.total_cost_try
+    route.total_travel_minutes = plan.total_travel_minutes
+    route.warnings = [warning.model_dump(exclude_none=True) for warning in plan.warnings]
+    if constraints is not None:
+        route.constraints = dict(constraints)
+    flag_modified(route, "warnings")  # an UPDATE even if nothing on the row changed
+    db.flush()
+
+
 def delete_route(db: Session, route: Route) -> None:
     """Delete a route with its stops and interests (foreign keys cascade), and commit (FR-62)."""
     db.delete(route)
@@ -185,6 +305,55 @@ def delete_expired_drafts(db: Session, now: datetime) -> int:
         raise ValueError("now must be timezone-aware")
     result = db.execute(_DELETE_EXPIRED_DRAFTS, {"cutoff": now - DRAFT_LIFETIME})
     return typing.cast("CursorResult[Any]", result).rowcount  # a DELETE gives a CursorResult
+
+
+def create_draft(
+    db: Session, user: User, trip: TripRequest, plan: route_format.Route, *, now: datetime
+) -> StoredRoute:
+    """Store a generated route as a new draft of `user` and return it. Implements FR-27, FR-64.
+
+    Step 2.4 of route generation (WBS-4.4, #92). Every traveler's drafts unchanged for 7 days
+    are deleted first (BR-07); then the trip request, its interests and the checked route's
+    stops, totals and warnings become one new draft at `version` 1. The traveler's other drafts
+    stay. Flushed, not committed: the caller commits once, so a failure in any step leaves
+    nothing (NFR-05). The answer is the route as `GET /api/v1/routes/{id}` returns it, for the
+    201.
+    """
+    if len(plan.days) != trip.day_count:
+        raise ValueError(f"the trip has {trip.day_count} days, the route {len(plan.days)}")
+    for day in plan.days:  # BR-04: 1 to 13 visits a day; the route format allows a meal alone
+        if not any(stop.kind == "visit" for stop in day.stops):
+            raise ValueError(f"day {day.day_number} of the route has no visit")
+    delete_expired_drafts(db, now)
+    route = Route(
+        user_id=user.id,
+        status="draft",
+        start_date=trip.start_date,
+        day_count=trip.day_count,
+        budget_try=trip.budget_try,
+        budget_level=trip.budget_level,
+        pace=trip.pace,
+        visitor_type=trip.visitor_type,
+        total_cost_try=plan.total_cost_try,
+        total_travel_minutes=plan.total_travel_minutes,
+        warnings=[warning.model_dump(exclude_none=True) for warning in plan.warnings],
+    )
+    if trip.accommodation is not None:
+        route.accommodation_name = trip.accommodation.name
+        route.accommodation_location = (
+            f"SRID=4326;POINT({trip.accommodation.lon} {trip.accommodation.lat})"
+        )
+    db.add(route)
+    db.flush()
+    db.add_all(RouteInterest(route_id=route.id, category_code=code) for code in trip.interests)
+    db.add_all(
+        RouteStop(route_id=route.id, day_number=day.day_number, **stop.model_dump())
+        for day in plan.days
+        for stop in day.stops
+    )
+    db.flush()
+    db.refresh(route)  # the defaults the database set: version, created_at, updated_at
+    return stored_route(db, route)
 
 
 def _stop(stop: RouteStop) -> route_format.RouteStop:

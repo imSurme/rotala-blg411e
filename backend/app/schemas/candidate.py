@@ -1,6 +1,6 @@
 """Pydantic schemas for candidate place selection and route constraints.
 
-Implements T-04 (WBS-4.2, FR-22, FR-23, BR-01, BR-06, BR-11, BR-13, NFR-28) and
+Implements T-04 (WBS-4.2, FR-22, FR-23, BR-01, BR-06, BR-11, BR-13, NFR-28, Q-56) and
 DatabaseSchema.md §3.3 (`RouteConstraints`) & §3.7(c). Kept free of runtime settings
 or database logic per CONTRIBUTING.md §3.
 """
@@ -14,21 +14,12 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
 
 from app.schemas.llm_route import PlaceId
 from app.schemas.route import Label, Money
+from app.schemas.trip import CategoryCode, VisitorType
 
 DEFAULT_MAX_CANDIDATES = 60
 DEFAULT_REFERENCE_RADIUS_METERS = 15000.0
 MAX_WALKING_MINUTES = 20  # BR-11, BR-13: at most 20 minutes per leg
 
-CategoryCode = Literal[
-    "museum",
-    "palace",
-    "historic",
-    "place_of_worship",
-    "viewpoint",
-    "park",
-    "market",
-    "attraction",
-]
 CategoryWeight = Annotated[StrictInt, Field(ge=0, le=2)]
 
 WeekdayName = Literal[
@@ -86,7 +77,7 @@ class CandidateQueryParams(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     interests: list[CategoryCode] = Field(min_length=1)
-    visitor_type: Literal["foreign", "citizen"] = "foreign"
+    visitor_type: VisitorType = "foreign"
     accommodation_lon: Annotated[float, Field(ge=27.9, le=30.0)] | None = None
     accommodation_lat: Annotated[float, Field(ge=40.7, le=41.7)] | None = None
     constraints: RouteConstraints = Field(default_factory=RouteConstraints)

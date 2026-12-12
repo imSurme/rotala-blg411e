@@ -118,6 +118,37 @@ def test_system_message_accepts_only_english_and_turkish() -> None:
     )
 
 
+def test_system_message_asks_every_question_in_english() -> None:
+    # FR-49, NFR-31, #83: Turkish requests are accepted, but questions are English like the UI.
+    system = build_edit_messages(EditRequest(text="x"), ROUTE)[0]["content"]
+
+    assert "always in English, even if the request is in Turkish" in system
+    assert "language of the request" not in system
+
+
+def test_system_message_has_the_options_rule() -> None:
+    # #83, FR-46, UI-05: choice buttons, never for numbers.
+    system = build_edit_messages(EditRequest(text="x"), ROUTE)[0]["content"]
+
+    assert "Offer options only when the answer is one of a few choices; never for numbers" in system
+    assert '"options": [' in system
+    assert "at most 5 options of at most 40 characters each" in system
+
+
+def test_system_message_asks_which_place_when_a_kind_of_place_fits_several() -> None:
+    # UI-05, FR-46 (handoff 28 Nov): "the mosque" with two mosques in the route is asked about
+    # with their names as options; the model never picks one itself.
+    system = build_edit_messages(EditRequest(text="x"), ROUTE)[0]["content"]
+
+    assert (
+        'If the traveler names a place to remove by a kind or a general word ("the mosque", '
+        '"camiyi", "the museum") and it fits more than one of the route'
+        "'s places, ask which one, with those places' names as options; never choose one "
+        "yourself. If it fits exactly one, "
+        'remove that one: its route "name" as "place_name" and its "id" as "place_id".'
+    ) in system
+
+
 def test_route_without_places_is_allowed() -> None:
     route = ROUTE.model_copy(update={"places": []})
 
@@ -155,3 +186,14 @@ def test_parse_rejects_a_place_id_that_is_not_in_the_route() -> None:
 def test_parse_rejects_invalid_json() -> None:
     with pytest.raises(ValidationError, match="Invalid JSON"):
         parse_edit_answer("I will lower the budget.", route_place_ids={101})
+
+
+def test_system_message_says_an_answer_replaces_what_the_question_asked_about() -> None:
+    # Celil's review of #85: Flash Lite sent back both budgets of "2600 or 3000 TL" after the
+    # answer "2600 TL", so the same question came again.
+    system = build_edit_messages(EditRequest(text="x"), ROUTE)[0]["content"]
+
+    assert (
+        "If the answer picks one of several values or options, give only the one it picks, "
+        "never the others from the original request."
+    ) in system

@@ -195,6 +195,8 @@ def test_explanation_at_max_length_is_accepted() -> None:
             f"at most {MAX_EXPLANATION_LENGTH} characters",
             id="too-long",
         ),
+        # PostgreSQL text cannot hold U+0000: storing the draft would fail (Celil's note on #93)
+        pytest.param("Nice\x00view.", "NUL", id="nul-character"),
     ],
 )
 def test_explanation_must_be_non_empty_and_short(explanation: str, expected: str) -> None:

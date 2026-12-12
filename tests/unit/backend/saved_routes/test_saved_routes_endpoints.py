@@ -5,13 +5,18 @@ checked before the body and the query are (FR-14), and the warning for a deactiv
 (FR-60, FR-65) is computed from the stops alone.
 """
 
+import uuid
+from collections.abc import Callable
 from datetime import datetime
+from decimal import Decimal
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app.api.routes import routes
 from app.db.session import get_db
 from app.route_engine.warning_codes import PLACE_INACTIVE
 from app.saved_routes.service import delete_expired_drafts, inactive_place_warnings
@@ -20,6 +25,7 @@ from app.schemas.stored_route import StoredPlace
 
 ROUTES = "/api/v1/routes"
 ONE_ROUTE = f"{ROUTES}/{{route_id}}"
+VISIT_DETAILS = f"{ONE_ROUTE}/places/{{place_id}}"
 ANY_ID = "00000000-0000-0000-0000-000000000000"
 
 
@@ -30,6 +36,7 @@ ANY_ID = "00000000-0000-0000-0000-000000000000"
         ("get", ONE_ROUTE, {"401", "404", "422"}),
         ("patch", ONE_ROUTE, {"401", "404", "409", "422"}),
         ("delete", ONE_ROUTE, {"401", "404", "409", "422"}),
+        ("get", VISIT_DETAILS, {"401", "404", "422"}),
     ],
 )
 def test_the_openapi_document_names_the_errors_of_each_operation(
@@ -39,6 +46,56 @@ def test_the_openapi_document_names_the_errors_of_each_operation(
 
     assert errors <= set(operation["responses"])
     assert operation["security"] == [{"HTTPBearer": []}]
+
+
+def schema_of(app: FastAPI, path: str, method: str = "get") -> dict[str, Any]:
+    """The schema of an operation's 200 answer."""
+    content = app.openapi()["paths"][path][method]["responses"]["200"]["content"]
+    name = content["application/json"]["schema"]["$ref"].split("/")[-1]
+    return app.openapi()["components"]["schemas"][name]
+
+
+def test_a_route_answer_documents_its_transport_and_day_totals(app: FastAPI) -> None:
+    schema = schema_of(app, ONE_ROUTE)
+
+    assert {"transport_try", "day_totals"} <= set(schema["required"])
+    assert "FR-54" in schema["properties"]["day_totals"]["description"]
+
+
+def test_the_visit_details_document_hours_costs_and_fee(app: FastAPI) -> None:
+    schema = schema_of(app, VISIT_DETAILS)
+
+    assert {"address", "website", "hours", "planned_cost_try", "current_fee"} <= set(
+        schema["required"]
+    )
+
+
+@pytest.mark.parametrize(
+    ("endpoint", "service", "arguments"),
+    [
+        (routes.open_route, "stored_route", {}),
+        (
+            routes.visit_of_place,
+            "visit_details",
+            {"place_id": 1, "settings": SimpleNamespace(eur_try_rate=Decimal("38.00"))},
+        ),
+    ],
+)
+def test_reading_a_route_locks_it_while_the_answer_is_built(
+    monkeypatch: pytest.MonkeyPatch,
+    endpoint: Callable[..., Any],
+    service: str,
+    arguments: dict[str, Any],
+) -> None:
+    """FOR SHARE, so a change or a deletion cannot come in between (DatabaseSchema.md §3.3)."""
+    locks: list[dict[str, bool]] = []
+    monkeypatch.setattr(
+        routes, "get_owned_route_or_404", lambda db, route_id, user, **lock: locks.append(lock)
+    )
+    monkeypatch.setattr(routes, service, lambda *args: "answer")
+
+    assert endpoint(route_id=uuid.uuid4(), user=None, db=None, **arguments) == "answer"
+    assert locks == [{"lock_for_reading": True}]
 
 
 def test_a_title_change_needs_the_version_and_the_title_and_nothing_else(app: FastAPI) -> None:

@@ -1,7 +1,7 @@
 """Database loader for cleaned Istanbul places.
 
-Implements T-01 (WBS-1.2, D-01, FR-01, FR-02, FR-04, FR-06) and DatabaseSchema.md §3.1
-loader rules:
+Implements T-01 (WBS-1.2, WBS-1.3, D-01, FR-01, FR-02, FR-03, FR-04, FR-05, FR-06) and
+DatabaseSchema.md §3.1 loader rules:
 1. Alembic owns the tables (never drop or truncate).
 2. Upsert places with ON CONFLICT (osm_type, osm_id) DO UPDATE; deactivate places
    that disappear from the source (`is_active = false`, never delete). A place an
@@ -21,6 +21,7 @@ import json
 import logging
 import sys
 from collections.abc import Collection, Mapping, Sequence
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -53,6 +54,14 @@ from data.scripts.collect_places import CATEGORIES, ISTANBUL_BBOX  # noqa: E402
 logger = logging.getLogger(__name__)
 
 DEFAULT_COVERAGE_REPORT_PATH = Path("data/raw/coverage_report.json")
+
+
+def _parse_iso_date(value: date | str | None) -> date | None:
+    """Convert an ISO-8601 date string (`YYYY-MM-DD`) or `date` to `date | None` (FR-03, FR-05)."""
+    if value is None or isinstance(value, date):
+        return value
+    stripped = str(value).strip()
+    return date.fromisoformat(stripped) if stripped else None
 
 
 def parse_incomplete_categories_from_report(coverage_report_path: Path) -> set[str]:
@@ -272,7 +281,7 @@ def load_places_to_db(
             "opening_hours_raw": opening_hours_raw,
             "hours_status": p.get("hours_status", "unknown"),
             "hours_source_url": hours_source_url,
-            "hours_checked_at": p.get("hours_checked_at"),
+            "hours_checked_at": _parse_iso_date(p.get("hours_checked_at")),
             "fee_status": p.get("fee_status", "unknown"),
             "is_active": is_active,
         }
@@ -318,8 +327,8 @@ def load_places_to_db(
                     "opens_minute": int(interval["opens_minute"]),
                     "closes_minute": int(interval["closes_minute"]),
                     "last_entry_minute": interval.get("last_entry_minute"),
-                    "valid_from": interval.get("valid_from"),
-                    "valid_to": interval.get("valid_to"),
+                    "valid_from": _parse_iso_date(interval.get("valid_from")),
+                    "valid_to": _parse_iso_date(interval.get("valid_to")),
                 }
             )
             stats["opening_hours_inserted"] += 1
@@ -342,7 +351,7 @@ def load_places_to_db(
                     "currency": fee.get("currency", "TRY"),
                     "is_synthetic": bool(fee.get("is_synthetic", False)),
                     "source_url": normalize_url(fee.get("source_url")),
-                    "checked_at": fee.get("checked_at"),
+                    "checked_at": _parse_iso_date(fee.get("checked_at")),
                 }
             )
             stats["fees_inserted"] += 1

@@ -181,6 +181,37 @@ def test_a_later_start_date_is_accepted() -> None:
     assert errors_of(with_(start_date="2027-06-01")) == []
 
 
+# --- Start date: the trip's last day must exist (Q-80 (a)) -------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("start", "days"), [("9999-12-31", 1), ("9999-12-30", 2), ("9999-12-25", 7)]
+)
+def test_a_trip_that_ends_on_the_last_date_python_can_hold_is_accepted(
+    start: str, days: int
+) -> None:
+    assert errors_of(with_(start_date=start, day_count=days)) == []
+
+
+@pytest.mark.parametrize(
+    ("start", "days"), [("9999-12-31", 2), ("9999-12-30", 3), ("9999-12-26", 7)]
+)
+def test_a_trip_whose_last_day_cannot_exist_is_rejected_on_the_start_date(
+    start: str, days: int
+) -> None:
+    error = only_error(with_(start_date=start, day_count=days))
+
+    assert (error["loc"], error["type"]) == (("start_date",), "start_date_too_late")
+    assert error["msg"] == "Choose an earlier start date: the trip cannot end after 9999-12-31"
+
+
+def test_the_last_day_is_not_checked_while_the_day_count_is_invalid() -> None:
+    # Only the day count is named: the start date is fine for any valid number of days.
+    assert errors_of(with_(start_date="9999-12-31", day_count=8)) == [
+        (("day_count",), "day_count_out_of_range")
+    ]
+
+
 @pytest.mark.parametrize(
     "value",
     [
@@ -395,7 +426,13 @@ def test_the_name_is_trimmed_and_may_have_200_characters() -> None:
 
 
 @pytest.mark.parametrize(
-    ("name", "error_type"), [("x" * 201, "string_too_long"), ("   ", "string_too_short")]
+    ("name", "error_type"),
+    [
+        ("x" * 201, "string_too_long"),
+        ("   ", "string_too_short"),
+        # PostgreSQL text cannot hold U+0000: storing the trip as a draft would fail (#92).
+        ("Hotel\x00Taksim", "string_contains_nul"),
+    ],
 )
 def test_a_name_must_have_1_to_200_characters(name: str, error_type: str) -> None:
     errors = errors_of(with_(accommodation={**TAKSIM, "name": name}))
