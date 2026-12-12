@@ -894,13 +894,13 @@ export interface components {
         };
         /**
          * TripRequest
-         * @description A trip request. Implements FR-18, FR-19, NFR-12 and NFR-28.
+         * @description A trip request. Implements FR-18, FR-19, NFR-12 and NFR-28 (Q-80).
          */
         TripRequest: {
             /**
              * Start Date
              * Format: date
-             * @description Not before today in Istanbul time
+             * @description Not before today in Istanbul time; the trip's last day not after 9999-12-31
              * @example 2026-12-18
              */
             start_date: string;

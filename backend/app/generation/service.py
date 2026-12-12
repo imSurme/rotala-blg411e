@@ -19,9 +19,11 @@ The steps of UC-03 for one trip request:
 B1 has no repair and no FR-26 route yet. Until B2 (PO decision of 5 Dec), no usable LLM answer
 (`no_provider`, `invalid_output`), a call log that cannot be written and a day that does not fit
 (FR-36) each end in a readable 503 (NFR-04): no draft, the day's count stays, and the calls
-already logged keep `route_id` null. A database error in any step, or a trip whose last day is
-past the last date Python can hold (Q-80), is a readable 503 too: the request's transaction is
-rolled back, so no draft is stored and no expired draft is deleted (UC-03 E1, NFR-05).
+already logged keep `route_id` null. A database error in any step, or a date overflow, is a
+readable 503 too: the request's transaction is rolled back, so no draft is stored and no expired
+draft is deleted (UC-03 E1, NFR-05). The trip's own dates cannot overflow, since `TripRequest`
+refuses a trip whose last day is past the last date Python can hold (Q-80); the 503 stays as a
+safety net.
 """
 
 import contextlib
