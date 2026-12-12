@@ -24,8 +24,9 @@ or two words depending on the layout. Table headers are not repeated on later pa
 add no words. For a page break, put
 `<div style="break-before: page"></div>` on a line of its own between blank lines (GitHub shows
 nothing). A table of contents that lists headings on lines of their own takes their place in
-the split. Set EDGE when msedge.exe is installed somewhere else or not on PATH. `markdown` is
-not a project dependency, so `uv run --with markdown` adds it.
+the split. Set EDGE when msedge.exe is installed somewhere else or not on PATH. In some shells
+msedge.exe returns before the PDF is written, so the export waits up to two minutes for the whole
+file. `markdown` is not a project dependency, so `uv run --with markdown` adds it.
 """
 
 import argparse
@@ -36,6 +37,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import NamedTuple
@@ -43,6 +45,7 @@ from urllib.parse import unquote, urljoin, urlsplit, urlunsplit
 
 DEFAULT_EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 EDGE_TIMEOUT_SECONDS = 120
+PDF_POLL_SECONDS = 0.05
 HEADING_TAGS = {"h1", "h2", "h3", "h4"}
 BEFORE_FIRST_HEADING = "(before the first heading)"
 # What `wc -w` (GNU coreutils 8.32 in Git for Windows) splits on, measured over every character
@@ -282,8 +285,23 @@ def section_counts(text: str, headings: list[str]) -> tuple[list[tuple[str, int]
     return sections, not_found
 
 
+def _is_complete(pdf: Path) -> bool:
+    """Whether the whole PDF is there: its last line is the `%%EOF` marker."""
+    try:
+        with pdf.open("rb") as file:
+            file.seek(-min(32, pdf.stat().st_size), os.SEEK_END)
+            return file.read().rstrip().endswith(b"%%EOF")
+    except OSError:  # not there yet, or Edge has it locked
+        return False
+
+
 def print_pdf(page: Path, pdf: Path, edge: Path) -> None:
-    """Print the page to an A4 PDF with headless Edge (no header or footer)."""
+    """Print the page to an A4 PDF with headless Edge (no header or footer).
+
+    In some shells msedge.exe exits 0 at once and a detached Edge process prints, so this waits
+    for a complete PDF, within the same time limit and before the profile folder is deleted.
+    """
+    deadline = time.monotonic() + EDGE_TIMEOUT_SECONDS
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
         try:
             result = subprocess.run(  # noqa: S603 - fixed arguments, no shell
@@ -307,7 +325,9 @@ def print_pdf(page: Path, pdf: Path, edge: Path) -> None:
             raise ExportError(f"Edge did not finish within {EDGE_TIMEOUT_SECONDS} s") from error
         except OSError as error:
             raise ExportError(f"cannot run Edge at {edge}: {error}") from error
-    if result.returncode != 0 or not pdf.is_file():
+        while result.returncode == 0 and not _is_complete(pdf) and time.monotonic() < deadline:
+            time.sleep(PDF_POLL_SECONDS)
+    if result.returncode != 0 or not _is_complete(pdf):
         detail = result.stderr.strip().splitlines()[-1:] or ["no output"]
         raise ExportError(f"Edge did not write {pdf} (exit {result.returncode}): {detail[0]}")
 

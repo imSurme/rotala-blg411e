@@ -162,7 +162,12 @@ def test_printed_total_matches_utf8_pdftotext_piped_to_wc(exported: tuple[str, P
         [PDFTOTEXT, "-enc", "UTF-8", str(out / "Fixture.pdf"), "-"], capture_output=True, check=True
     ).stdout
     words = subprocess.run(  # noqa: S603 - fixed arguments, no shell
-        [WC, "-w"], input=text, capture_output=True, check=True
+        [WC, "-w"],
+        input=text,
+        # Git Bash sets a UTF-8 locale; without one, wc does not count an em dash as a word.
+        env={**os.environ, "LC_ALL": "C.UTF-8"},
+        capture_output=True,
+        check=True,
     ).stdout
 
     assert printed_total(stdout) == int(words.split()[0])
