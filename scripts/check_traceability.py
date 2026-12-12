@@ -283,8 +283,8 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
     ),
     ("place_data.feature", "The top 100 places have checked data with sources"): _one(
         _P06 + "test_SC06_top_100_places_and_active_museums_have_checked_data_with_sources",
-        "only a source URL and a check date of verified hours are required; the other hours'"
-        " marks and the fees' sources are not checked",
+        "verified rows are checked for a source and a date; whether an official page publishes"
+        " the hours is not checked, and osm and default fees are allowed",
     ),
     ("place_data.feature", "The Google check lists differences without storing Google data"): _one(
         "test_SC06_google_check.py::"
@@ -314,7 +314,8 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
         "route_generation.feature",
         "The fallback provider is used when the main provider is rate-limited",
     ): _one(
-        _G08 + "test_SC08_the_fallback_provider_is_used_when_the_main_provider_is_rate_limited"
+        _G08 + "test_SC08_the_fallback_provider_is_used_when_the_main_provider_is_rate_limited",
+        "the API's answer; seeing the route without an error message is a page step",
     ),
     # saved_routes.feature
     ("saved_routes.feature", "Elena saves her route and opens it on her phone"): _one(
@@ -334,10 +335,12 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
         "the cleanup is called as generation will call it (WBS-4.4)",
     ),
     ("saved_routes.feature", "Confirming the deletion deletes a saved route"): _one(
-        _S04 + "test_SC04_confirming_the_deletion_deletes_a_saved_route"
+        _S04 + "test_SC04_confirming_the_deletion_deletes_a_saved_route",
+        "the API's answer; choosing and confirming on the page is WBS-9.2",
     ),
     ("saved_routes.feature", "Confirming the deletion deletes a draft"): _one(
-        _S04 + "test_SC04_confirming_the_deletion_deletes_a_draft"
+        _S04 + "test_SC04_confirming_the_deletion_deletes_a_draft",
+        "the API's answer; choosing and confirming on the page is WBS-9.2",
     ),
     # trip_request.feature
     (

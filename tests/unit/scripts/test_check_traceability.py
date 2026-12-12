@@ -222,21 +222,6 @@ def test_a_pipe_in_a_title_does_not_break_the_table(tmp_path: Path) -> None:
     assert "A \\| B" in report.markdown()
 
 
-# --- the real map ----------------------------------------------------------------------------
-
-
-def test_every_entry_of_the_real_map_names_a_scenario_of_the_feature_files() -> None:
-    report = trace(parse_features(), acceptance_tests(), MAP)
-
-    assert report.stale_entries == []
-
-
-def test_every_test_of_the_real_map_exists() -> None:
-    tests = acceptance_tests()
-
-    assert [link.test for links in MAP.values() for link in links if link.test not in tests] == []
-
-
 def test_a_test_linked_only_to_a_renamed_scenario_shows_as_unmapped(
     repo: tuple[Path, Path],
 ) -> None:
@@ -256,3 +241,18 @@ def test_a_test_linked_only_to_a_renamed_scenario_shows_as_unmapped(
         ("validation.feature", "An unknown fee makes the total at least a lower bound")
     ]
     assert "test_SC01_validation.py::test_SC01_unknown_fee" in report.unmapped_tests
+
+
+# --- the real map ----------------------------------------------------------------------------
+
+
+def test_every_entry_of_the_real_map_names_a_scenario_of_the_feature_files() -> None:
+    report = trace(parse_features(), acceptance_tests(), MAP)
+
+    assert report.stale_entries == []
+
+
+def test_every_test_of_the_real_map_exists() -> None:
+    tests = acceptance_tests()
+
+    assert [link.test for links in MAP.values() for link in links if link.test not in tests] == []
