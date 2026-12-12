@@ -47,25 +47,25 @@ SECTIONS = [("Section one", 7), ("Section two — İstanbul", 9)]
 A4_POINTS = (595.28, 841.89)
 
 # A printed page holds 740 pt (A4 less the margins) and a body line is 13.5 pt, so each spacer
-# leaves a known rest of the page for what follows it.
+# ("Space A" ...) leaves a known rest of the page for what follows it.
 LAYOUT = f"""# Changes
 
 | Date | ID | Change | T | SC |
 |---|---|---|---|---|
 | 2026-11-29 | UT-01 | {"The traveler sees the day and its stops. " * 12} | T-04, T-09 | `@SC-06` |
 
-<div style="break-before: page; height: 712pt"></div>
+<div style="break-before: page; height: 712pt">Space A</div>
 
 - Alternative flows:
     1. First step.
 
-<div style="break-before: page; height: 660pt"></div>
+<div style="break-before: page; height: 660pt">Space B</div>
 
 Balances **1.0** with Level 1. {"The process reads the trip. " * 12}Last words.
 
 <div style="break-inside: avoid; height: 100pt"></div>
 
-<div style="break-before: page; height: 680pt"></div>
+<div style="break-before: page; height: 680pt">Space C</div>
 
 **Business rules.** They follow.
 
@@ -223,19 +223,28 @@ def test_a_narrow_table_cell_keeps_ids_and_dates_whole(token: str, pages: list[s
 
 @needs_edge
 def test_a_list_label_moves_to_the_page_of_its_first_item(pages: list[str]) -> None:
-    assert page_with("Alternative flows:", pages) == page_with("First step.", pages)
+    next_page = page_with("Space A", pages) + 1
+
+    assert page_with("First step.", pages) == next_page
+    assert page_with("Alternative flows:", pages) == next_page
 
 
 @needs_edge
 def test_a_paragraph_with_bold_words_inside_is_not_dragged_to_the_next_page(
     pages: list[str],
 ) -> None:
-    assert page_with("Last words.", pages) == page_with("Balances 1.0", pages)
+    same_page = page_with("Space B", pages)
+
+    assert page_with("Balances 1.0", pages) == same_page
+    assert page_with("Last words.", pages) == same_page
 
 
 @needs_edge
 def test_a_bold_title_moves_to_the_page_of_the_block_after_it(pages: list[str]) -> None:
-    assert page_with("Business rules.", pages) == page_with("Rule table.", pages)
+    next_page = page_with("Space C", pages) + 1
+
+    assert page_with("Rule table.", pages) == next_page
+    assert page_with("Business rules.", pages) == next_page
 
 
 @needs_uv

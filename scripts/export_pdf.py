@@ -54,12 +54,13 @@ WORD_SEPARATORS = re.compile(r"[\t\n\v\f\r \xa0]+")
 LINE_BREAKS = re.compile(r"[\n\v\f\r]+")
 WINDOWS_DRIVE = re.compile(r"^[A-Za-z]:[\\/]")
 # What the print page marks: a paragraph's bold start, and an ID or ISO date in the text. Comments,
-# raw elements and tags (with their attributes) match without a group and stay as written.
+# raw elements and tags match without these groups; every attribute stays as written.
+TAG_END = r"(?:[^<>\"']|\"[^\"]*\"|'[^']*')*>"
 MARKED = re.compile(
     r"<!--.*?-->"
     r"|(?i:<(script|style|svg|textarea)(?=[\s/>]).*?</\1\s*>)"
-    r"|(?P<title><p\b[^>]*>\s*<strong)(?=[\s>])"
-    r"|<[!/?a-zA-Z](?:[^<>\"']|\"[^\"]*\"|'[^']*')*>"
+    rf"|(?P<title><p(?=[\s>]){TAG_END}\s*<strong)(?P<title_end>(?=[\s>]){TAG_END})"
+    rf"|<[!/?a-zA-Z]{TAG_END}"
     r"|(?P<token>\b[A-Z]+-\d+(?:\.\d+)*|(?<!\d)\d{4}-\d{2}-\d{2}(?!\d))",
     re.DOTALL,
 )
@@ -206,7 +207,7 @@ def _keep_together(body_html: str) -> str:
 
     def mark(match: re.Match[str]) -> str:
         if match["title"]:
-            return f'{match["title"]} class="keep-next"'
+            return f'{match["title"]} class="keep-next"{match["title_end"]}'
         if match["token"]:
             return f'<span class="one-line">{match["token"]}</span>'
         return match[0]
@@ -325,9 +326,11 @@ def print_pdf(page: Path, pdf: Path, edge: Path) -> None:
             raise ExportError(f"Edge did not finish within {EDGE_TIMEOUT_SECONDS} s") from error
         except OSError as error:
             raise ExportError(f"cannot run Edge at {edge}: {error}") from error
-        while result.returncode == 0 and not _is_complete(pdf) and time.monotonic() < deadline:
+        while not (complete := _is_complete(pdf)):
+            if result.returncode != 0 or time.monotonic() >= deadline:
+                break
             time.sleep(PDF_POLL_SECONDS)
-    if result.returncode != 0 or not _is_complete(pdf):
+    if result.returncode != 0 or not complete:
         detail = result.stderr.strip().splitlines()[-1:] or ["no output"]
         raise ExportError(f"Edge did not write {pdf} (exit {result.returncode}): {detail[0]}")
 

@@ -9,10 +9,8 @@ export with Edge and pdftotext is in `tests/integration/scripts/test_export_pdf_
 
 import subprocess
 import sys
-import threading
-import time
-from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -236,7 +234,8 @@ def test_an_id_between_angle_brackets_in_the_text_is_not_taken_for_a_tag(tmp_pat
         ("<p><strong>", '<p><strong class="keep-next">'),
         ('<p align="center"><strong>', '<p align="center"><strong class="keep-next">'),
         ("<p>\n<strong>", '<p>\n<strong class="keep-next">'),
-        ('<p><strong id="rules">', '<p><strong class="keep-next" id="rules">'),
+        ('<p><strong id="FR-40">', '<p><strong class="keep-next" id="FR-40">'),
+        ('<p title="a > FR-40"><strong>', '<p title="a > FR-40"><strong class="keep-next">'),
     ],
 )
 def test_a_paragraph_that_starts_in_bold_stays_with_the_next_block(
@@ -491,66 +490,70 @@ def test_an_output_that_cannot_be_replaced_is_reported_without_a_traceback(
     assert str(out / "Doc.pdf") in err
 
 
-def edge_that_returns(
-    code: int, then: Callable[[Path, Path], None]
-) -> Callable[..., subprocess.CompletedProcess[str]]:
-    """A stand-in for subprocess.run: Edge returns at once, `then(pdf, profile)` runs on."""
+class FakeEdge:
+    """An Edge that returns at once while a detached process prints, on a clock of its own.
 
-    def run(args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+    Each poll of `print_pdf` brings the PDF to the next of `states` (None: not there yet).
+    """
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, code: int, *states: bytes | None) -> None:
+        self.code = code
+        self.states = iter(states)
+        self.clock = 0.0
+        self.profile_kept: list[bool] = []
+        monkeypatch.setattr(f"{MODULE}.subprocess.run", self.run)
+        monkeypatch.setattr(
+            f"{MODULE}.time", SimpleNamespace(sleep=self.sleep, monotonic=lambda: self.clock)
+        )
+
+    def run(self, args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
         options = dict(arg.split("=", 1) for arg in args if "=" in arg)
-        pdf, profile = Path(options["--print-to-pdf"]), Path(options["--user-data-dir"])
-        threading.Thread(target=then, args=(pdf, profile), daemon=True).start()
-        return subprocess.CompletedProcess(args, code, stdout="", stderr="")
+        self.pdf, self.profile = Path(options["--print-to-pdf"]), Path(options["--user-data-dir"])
+        return subprocess.CompletedProcess(args, self.code, stdout="", stderr="")
 
-    return run
+    def sleep(self, seconds: float) -> None:
+        self.clock += seconds
+        self.profile_kept.append(self.profile.is_dir())
+        state = next(self.states, None)
+        if state is not None:
+            self.pdf.write_bytes(state)
 
 
 def test_print_pdf_waits_for_an_edge_that_returns_before_it_has_written_the_pdf(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # In some shells msedge.exe exits 0 at once and a detached Edge process does the printing.
-    profile_kept = []
-
-    def write_late(pdf: Path, profile: Path) -> None:
-        time.sleep(0.1)
-        pdf.write_bytes(b"%PDF-1.4\nhalf")
-        time.sleep(0.3)  # a pause in the middle must not pass for a finished file
-        profile_kept.append(profile.is_dir())
-        with pdf.open("ab") as file:
-            file.write(b" whole\n%%EOF\n")
-
-    monkeypatch.setattr(f"{MODULE}.subprocess.run", edge_that_returns(0, write_late))
+    whole = b"%PDF-1.4\nhalf whole\n%%EOF\n"
+    edge = FakeEdge(monkeypatch, 0, None, b"", b"%PDF-1.4\nhalf", b"%PDF-1.4\nhalf", whole)
     pdf = tmp_path / "Doc.pdf"
 
     print_pdf(tmp_path / "Doc.html", pdf, Path("msedge.exe"))
 
-    assert pdf.read_bytes() == b"%PDF-1.4\nhalf whole\n%%EOF\n"
-    assert profile_kept == [True]  # Edge uses its profile until then
+    assert pdf.read_bytes() == whole
+    assert edge.profile_kept == [True] * 5  # Edge uses its profile until the PDF is whole
 
 
-@pytest.mark.parametrize("content", [None, b"%PDF-1.4\nhalf"])
+@pytest.mark.parametrize("states", [(), (b"",), (b"%PDF-1.4\nhalf",)])
 def test_print_pdf_gives_up_when_the_pdf_is_not_complete_in_time(
-    content: bytes | None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    states: tuple[bytes, ...], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def write(pdf: Path, profile: Path) -> None:
-        if content is not None:
-            pdf.write_bytes(content)
-
-    monkeypatch.setattr(f"{MODULE}.EDGE_TIMEOUT_SECONDS", 0.3)
-    monkeypatch.setattr(f"{MODULE}.subprocess.run", edge_that_returns(0, write))
+    edge = FakeEdge(monkeypatch, 0, *states)
 
     with pytest.raises(ExportError, match=r"Edge did not write .*Doc\.pdf"):
         print_pdf(tmp_path / "Doc.html", tmp_path / "Doc.pdf", Path("msedge.exe"))
+
+    assert edge.clock == pytest.approx(120, abs=0.1)
 
 
 def test_print_pdf_does_not_wait_after_an_edge_error(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(f"{MODULE}.subprocess.run", edge_that_returns(13, lambda *_: None))
-    monkeypatch.setattr(f"{MODULE}.time.sleep", lambda seconds: pytest.fail("waited"))
+    edge = FakeEdge(monkeypatch, 13)
 
     with pytest.raises(ExportError, match="exit 13"):
         print_pdf(tmp_path / "Doc.html", tmp_path / "Doc.pdf", Path("msedge.exe"))
+
+    assert edge.clock == 0
 
 
 def test_main_reports_an_edge_that_does_not_finish_in_time(
