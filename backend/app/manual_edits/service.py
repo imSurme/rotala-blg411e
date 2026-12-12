@@ -1,0 +1,388 @@
+"""Manual edits of a stored route: remove, move or add a visit (WBS-7.1, issue #73).
+
+Implements FR-50 to FR-53 and FR-43 (BR-01, BR-04, BR-06). Each change is applied exactly as the
+traveler asked and the route is recalculated in that order at once; it is never reordered,
+repaired or undone, and problems become warnings (FR-53, UC-06 step 4).
+
+- **What belongs to a visit stays with it:** visits are matched by `place_id`. A visit that stays
+  keeps its explanation and the cost it was planned with (`null` = unknown, `0.00` = free), with
+  its synthetic or assumed-free flag, read from its stored warning (FR-43, BR-01). Only an added
+  visit gets its place's current fee, with Q-59's rule for an unknown one (`lookup_fee`).
+- **The day plan is built again** with `build_timeline` from the visits in the new order: the
+  stored start date and pace, the traveler's walking limit, every visited place's visit time and
+  hours (an inactive place included), both travel modes between the places and, with an
+  accommodation, from it. A leg the routing service cannot give is a straight-line estimate with
+  `TRAVEL_ESTIMATED` (FR-32, UC-06 E2).
+- **Warnings** of the timeline, the costs, the opening hours and the daily load replace the
+  stored ones of those codes. Stored warnings of other codes without a position (e.g. a required
+  place that could not be scheduled, FR-41) stay; positioned ones of other codes are dropped,
+  because their positions would point at other stops after the change (Celil, 27 Nov; confirmed
+  by Mustafa on #84, 4 Dec). `PLACE_INACTIVE` is never stored (Q-66).
+- **PO decisions of 5 Dec** (docs/QUESTIONS.md): an added place is the day's last visit (Q-67)
+  and has no explanation and no warning for that (Q-68); an edit that would make a day end after
+  48:00 is refused (`DayDoesNotFitError`, Q-69).
+
+The caller locks the route (`lock_route_for_change`), stores the result with
+`replace_route_plan`, builds its answer while the row is still locked and commits once
+(NFR-05). Nothing is written before the change is known to be valid, except travel times the
+routing service gave, which `get_travel_matrix` caches in the same transaction.
+"""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Any, Literal
+
+from geoalchemy2 import Geometry
+from sqlalchemy import cast, func, select
+from sqlalchemy.orm import Session
+
+from app.core.config import Settings
+from app.models import Place, Route, RouteStop
+from app.route_engine.costs import (
+    FeeRow,
+    PlaceFees,
+    check_costs,
+    day_plan_costs,
+    load_place_fees,
+)
+from app.route_engine.distance import (
+    Coordinate,
+    OrsClient,
+    get_travel_from_point,
+    get_travel_matrix,
+)
+from app.route_engine.hours import check_opening_hours, load_place_hours
+from app.route_engine.load import check_day_load, daily_load_limit
+from app.route_engine.timeline import (
+    TravelTimes,
+    build_timeline,
+    day_plan_times,
+    load_visit_minutes,
+)
+from app.route_engine.warning_codes import (
+    BUDGET_BELOW_ESTIMATES,
+    BUDGET_EXCEEDED,
+    BUDGET_INCOMPLETE,
+    DAY_DOES_NOT_FIT,
+    DAY_OVERLOADED,
+    DAY_WINDOW_EXCEEDED,
+    FEE_ASSUMED_FREE,
+    FEE_SYNTHETIC,
+    FEE_UNKNOWN,
+    HOURS_UNKNOWN,
+    HOURS_UNVERIFIED,
+    MEAL_OUTSIDE_WINDOW,
+    PLACE_CLOSED,
+    PLACE_INACTIVE,
+    PRAYER_TIMES,
+    TRAVEL_ESTIMATED,
+)
+from app.schemas import route as route_format
+from app.schemas.candidate import RouteConstraints
+
+MEAL_BREAKS_PER_DAY = 2
+MAX_VISITS_PER_DAY = route_format.MAX_STOPS_PER_DAY - MEAL_BREAKS_PER_DAY  # BR-04: 13
+
+# The codes an edit computes again; stored warnings of these codes are replaced.
+RECALCULATED_CODES = frozenset(
+    {
+        PLACE_CLOSED,
+        HOURS_UNKNOWN,
+        HOURS_UNVERIFIED,
+        PRAYER_TIMES,
+        FEE_UNKNOWN,
+        FEE_SYNTHETIC,
+        FEE_ASSUMED_FREE,
+        BUDGET_INCOMPLETE,
+        BUDGET_EXCEEDED,
+        BUDGET_BELOW_ESTIMATES,
+        TRAVEL_ESTIMATED,
+        MEAL_OUTSIDE_WINDOW,
+        DAY_OVERLOADED,
+        DAY_WINDOW_EXCEEDED,
+        DAY_DOES_NOT_FIT,
+        PLACE_INACTIVE,
+    }
+)
+
+LAST_VISIT_OF_DAY = "The only visit of a day cannot be removed"
+PLACE_NOT_IN_ROUTE = "This place is not in the route"
+CANNOT_MOVE_UP = "The first visit of a day cannot move up"
+CANNOT_MOVE_DOWN = "The last visit of a day cannot move down"
+PLACE_NOT_FOUND = "This place is not available"
+PLACE_ALREADY_IN_ROUTE = "This place is already in the route"
+DAY_OUT_OF_RANGE = "Choose one of the days of the trip"
+DAY_FULL = f"This day already has {MAX_VISITS_PER_DAY} visits"
+
+Direction = Literal["up", "down"]
+
+
+class EditRefusedError(Exception):
+    """A change that cannot be made; the route stays as it was. The message names no value."""
+
+    def __init__(self, field: str, error_type: str, message: str, *, location: str) -> None:
+        super().__init__(message)
+        self.field = field
+        self.error_type = error_type
+        self.location = location
+
+
+class DayDoesNotFitError(Exception):
+    """The change would make these days end after 48:00 (`MAX_MINUTE`); refused by Q-69."""
+
+    def __init__(self, days: Sequence[int]) -> None:
+        self.days = list(days)
+        listed = ", ".join(str(day) for day in self.days)
+        super().__init__(
+            f"This change would make day {listed} end after the next night, so it is not stored"
+        )
+
+
+@dataclass(frozen=True)
+class PlannedVisit:
+    """A visit with what was planned for it (FR-43). An added visit has no plan yet."""
+
+    place_id: int
+    cost_try: Decimal | None = None
+    explanation: str | None = None
+    synthetic: bool = False
+    assumed_free: bool = False
+    added: bool = False
+
+
+Days = list[list[PlannedVisit]]
+
+
+def planned_visits(db: Session, route: Route) -> Days:
+    """The visits of each day in order, with their planned costs, flags and explanations."""
+    flags: dict[tuple[int, int], set[str]] = {}
+    for warning in route.warnings:
+        if warning.get("position") is not None:
+            flags.setdefault((warning["day"], warning["position"]), set()).add(warning["code"])
+    days: Days = [[] for _ in range(route.day_count)]
+    rows = db.execute(
+        select(
+            RouteStop.day_number,
+            RouteStop.position,
+            RouteStop.place_id,
+            RouteStop.cost_try,
+            RouteStop.explanation,
+        )
+        .where(RouteStop.route_id == route.id, RouteStop.kind == "visit")
+        .order_by(RouteStop.day_number, RouteStop.position)
+    )
+    for row in rows:
+        codes = flags.get((row.day_number, row.position), set())
+        days[row.day_number - 1].append(
+            PlannedVisit(
+                place_id=row.place_id,
+                cost_try=row.cost_try,
+                explanation=row.explanation,
+                synthetic=FEE_SYNTHETIC in codes,
+                assumed_free=FEE_ASSUMED_FREE in codes,
+            )
+        )
+    return days
+
+
+def remove_visit(days: Days, place_id: int) -> Days:
+    """The days without the visit. Implements FR-50 (UC-06 A4: never a day's only visit)."""
+    day, index = _find(days, place_id)
+    if len(days[day]) == 1:
+        raise EditRefusedError("place_id", "last_visit_of_day", LAST_VISIT_OF_DAY, location="path")
+    changed = [list(visits) for visits in days]
+    del changed[day][index]
+    return changed
+
+
+def move_visit(days: Days, place_id: int, direction: Direction) -> Days:
+    """The days with the visit swapped with the previous or next visit of its day (FR-51).
+
+    Meal breaks do not count: they are placed again (FR-37). The first visit cannot move up and
+    the last cannot move down (UC-06 A3).
+    """
+    day, index = _find(days, place_id)
+    other = index - 1 if direction == "up" else index + 1
+    if not 0 <= other < len(days[day]):
+        message = CANNOT_MOVE_UP if direction == "up" else CANNOT_MOVE_DOWN
+        raise EditRefusedError("direction", "cannot_move", message, location="body")
+    changed = [list(visits) for visits in days]
+    changed[day][index], changed[day][other] = changed[day][other], changed[day][index]
+    return changed
+
+
+def add_visit(db: Session, days: Days, place_id: int, day: int) -> Days:
+    """The days with the place as the last visit of `day`. Implements FR-52 (BR-04, FR-65).
+
+    The place must be active (also when it was deactivated after the search) and not yet in the
+    route; the day must be one of the trip's and have fewer than 13 visits. It goes last (Q-67) and
+    has no explanation (Q-68).
+    """
+    if not db.scalar(select(Place.is_active).where(Place.id == place_id)):
+        raise EditRefusedError("place_id", "place_not_found", PLACE_NOT_FOUND, location="body")
+    if any(visit.place_id == place_id for visits in days for visit in visits):
+        raise EditRefusedError(
+            "place_id", "place_already_in_route", PLACE_ALREADY_IN_ROUTE, location="body"
+        )
+    if not 1 <= day <= len(days):
+        raise EditRefusedError("day", "day_out_of_range", DAY_OUT_OF_RANGE, location="body")
+    if len(days[day - 1]) >= MAX_VISITS_PER_DAY:
+        raise EditRefusedError("day", "day_full", DAY_FULL, location="body")
+    changed = [list(visits) for visits in days]
+    changed[day - 1].append(PlannedVisit(place_id=place_id, added=True))
+    return changed
+
+
+def with_place_removed(constraints: Mapping[str, Any], place_id: int) -> dict[str, Any]:
+    """BR-06: a removed place is no longer required and is left out of later generations."""
+    return _with_places(
+        constraints, place_id, into="removed_place_ids", out_of="required_place_ids"
+    )
+
+
+def with_place_required(constraints: Mapping[str, Any], place_id: int) -> dict[str, Any]:
+    """BR-06: an added place is required and no longer removed."""
+    return _with_places(
+        constraints, place_id, into="required_place_ids", out_of="removed_place_ids"
+    )
+
+
+def recalculate(
+    db: Session,
+    route: Route,
+    days: Days,
+    *,
+    settings: Settings,
+    client: OrsClient | None,
+) -> route_format.Route:
+    """The route of `days` in the traveler's order, priced, with all its warnings (FR-53).
+
+    Raises `DayDoesNotFitError` when a day would end after 48:00. The travel times the routing
+    service gives are cached in the session's transaction (`get_travel_matrix`).
+    """
+    place_ids = [visit.place_id for visits in days for visit in visits]
+    times = day_plan_times(settings)
+    plan = day_plan_costs(settings, route.budget_level)
+    hours = load_place_hours(db, place_ids)
+    built, timeline_warnings = build_timeline(
+        [[visit.place_id for visit in visits] for visits in days],
+        start_date=route.start_date,
+        visit_minutes=load_visit_minutes(db, place_ids),
+        travel=_travel_times(db, route, days, client),
+        hours=hours,
+        plan=plan,
+        max_walking_minutes=RouteConstraints.model_validate(route.constraints).max_walking_minutes,
+        times=times,
+    )
+    if built is None:
+        raise DayDoesNotFitError([w.day for w in timeline_warnings if w.code == DAY_DOES_NOT_FIT])
+
+    visits = {visit.place_id: visit for planned in days for visit in planned}
+    added = [place_id for place_id, visit in visits.items() if visit.added]
+    fees = {place_id: _planned_fee(visit) for place_id, visit in visits.items() if not visit.added}
+    fees |= load_place_fees(db, added)
+    costs = check_costs(
+        built,
+        places=fees,
+        visitor_type=route.visitor_type,
+        budget_try=route.budget_try,
+        plan=plan,
+        eur_try_rate=settings.eur_try_rate,
+    )
+    priced = costs.route
+    computed = [
+        *timeline_warnings,
+        *check_opening_hours(priced, route.start_date, hours),
+        *costs.warnings,
+        *check_day_load(priced, daily_load_limit(settings, route.pace), times.day_end),
+    ]
+    for stored in map(route_format.RouteWarning.model_validate, route.warnings):
+        if stored.code in RECALCULATED_CODES or stored.position is not None or stored in computed:
+            continue
+        computed.append(stored)  # kept: a code this edit does not compute, without a position
+    warnings = sorted(computed, key=_warning_order)
+    return route_format.Route(
+        days=[
+            day.model_copy(
+                update={
+                    "stops": [
+                        stop
+                        if stop.place_id is None
+                        else stop.model_copy(
+                            update={"explanation": visits[stop.place_id].explanation}
+                        )
+                        for stop in day.stops
+                    ]
+                }
+            )
+            for day in priced.days
+        ],
+        total_cost_try=priced.total_cost_try,
+        total_travel_minutes=priced.total_travel_minutes,
+        warnings=warnings,
+    )
+
+
+def _find(days: Days, place_id: int) -> tuple[int, int]:
+    for day, visits in enumerate(days):
+        for index, visit in enumerate(visits):
+            if visit.place_id == place_id:
+                return day, index
+    raise EditRefusedError("place_id", "place_not_in_route", PLACE_NOT_IN_ROUTE, location="path")
+
+
+def _with_places(
+    constraints: Mapping[str, Any], place_id: int, *, into: str, out_of: str
+) -> dict[str, Any]:
+    changed = dict(constraints)
+    changed[into] = [p for p in changed.get(into, []) if p != place_id] + [place_id]
+    changed[out_of] = [p for p in changed.get(out_of, []) if p != place_id]
+    RouteConstraints.model_validate(changed)  # stored only when valid (DatabaseSchema §3.3)
+    return changed
+
+
+def _planned_fee(visit: PlannedVisit) -> PlaceFees:
+    """The fee data that makes `lookup_fee` give the visit's planned fee and flags (BR-01)."""
+    if visit.cost_try is None:
+        return PlaceFees(rows=(), default_fee_try=None, fee_status="unknown")
+    if visit.assumed_free:
+        return PlaceFees(rows=(), default_fee_try=visit.cost_try, fee_status="default")
+    row = FeeRow("standard", visit.cost_try, "TRY", visit.synthetic)
+    return PlaceFees(rows=(row,), default_fee_try=None, fee_status="osm")
+
+
+def _travel_times(db: Session, route: Route, days: Days, client: OrsClient | None) -> TravelTimes:
+    """Both modes between the places and, with an accommodation, from it (FR-31, FR-33).
+
+    A day starts at the accommodation, so only each day's first visit needs a leg from it. Those
+    legs are never cached (DatabaseSchema §3.4), so asking for no more keeps the request small.
+    """
+    place_ids = [visit.place_id for visits in days for visit in visits]
+    walking = get_travel_matrix(db, place_ids, "walking", client)
+    driving = get_travel_matrix(db, place_ids, "driving", client)
+    start = _accommodation(db, route)
+    if start is None:
+        return TravelTimes(walking, driving)
+    firsts = [visits[0].place_id for visits in days if visits]
+    return TravelTimes(
+        walking,
+        driving,
+        get_travel_from_point(db, start, firsts, "walking", client),
+        get_travel_from_point(db, start, firsts, "driving", client),
+    )
+
+
+def _accommodation(db: Session, route: Route) -> Coordinate | None:
+    if route.accommodation_location is None:
+        return None
+    geometry = cast(Route.accommodation_location, Geometry)
+    lat, lon = db.execute(
+        select(func.ST_Y(geometry), func.ST_X(geometry)).where(Route.id == route.id)
+    ).one()
+    return Coordinate(lat=lat, lon=lon)
+
+
+def _warning_order(warning: route_format.RouteWarning) -> tuple[bool, int, int]:
+    """Order warnings by day, its stops, then the route, as in validation. Implements FR-53."""
+    return (warning.day is None, warning.day or 0, warning.position or 0)

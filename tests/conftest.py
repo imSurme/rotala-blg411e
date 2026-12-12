@@ -56,7 +56,10 @@ def _test_database_url() -> URL:
             pytest.skip("DATABASE_URL is not a local server; set TEST_DATABASE_URL to run these")
         url = base.set(database=f"{base.database}_test")
     if not TEST_DATABASE_NAME.match(url.database or ""):
-        pytest.fail(f"refusing to use database {url.database!r}: test databases must end in _test")
+        pytest.fail(
+            f"refusing to use database {url.database!r}: a test database name has only"
+            " lower-case letters, digits and _, and ends in _test"
+        )
     return url
 
 

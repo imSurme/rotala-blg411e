@@ -1,11 +1,9 @@
 """Acceptance tests: the @SC-04 scenarios of tests/acceptance/features/saved_routes.feature.
 
-Covered here (WBS-9.1, #71): the API steps of FR-59 to FR-64. Completed later:
-- "A change from an outdated tab is rejected": removing and moving a visit are the edits of
-  WBS-6.2 and WBS-7.1; until they exist, a rename is the change of each tab. The version check
-  is the one every edit uses (`lock_route_for_change`).
-- "Old drafts are deleted at the next generation": generating a route is WBS-4.4, which calls
-  the cleanup in `POST /api/v1/routes` (Q-55); here the cleanup is called as generation will.
+Covered here (WBS-9.1, #71): the API steps of FR-59 to FR-64; "A change from an outdated tab
+is rejected" removes and moves a visit with the manual edits (WBS-7.1, #73); "Old drafts are
+deleted at the next generation" generates a route through `POST /api/v1/routes` (WBS-4.4, Q-55)
+with a scripted LLM. Completed later:
 - "Cancelling the confirmation keeps a saved route" and the note on drafts are page steps of
   "My routes" (WBS-9.2): cancelling sends no request.
 """
@@ -15,18 +13,37 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+from tests.integration.backend.generation.support import (
+    ScriptedLLM,
+    insert_places,
+    offline,
+    route_from_prompt,
+    share_sessions,
+    use_llm,
+)
+from tests.integration.backend.manual_edits.edit_data import FakeOrs, ors_client
 from tests.integration.backend.saved_routes.route_data import LUNCH, add_place, store_route, visit
 
-from app.saved_routes.service import delete_expired_drafts
+from app.api.deps import get_app_settings, get_ors_client
 
 pytestmark = pytest.mark.integration
 
 LOGIN = "/api/v1/auth/login"
 ROUTES = "/api/v1/routes"
 ELENA = {"email": "elena@example.com", "password": "correct horse battery"}
+NOW = datetime(2026, 12, 18, 9, 0, tzinfo=UTC)  # the app's clock in the FR-64 scenario
+ONE_DAY_TRIP: dict[str, Any] = {
+    "start_date": "2026-12-18",
+    "day_count": 1,
+    "budget_try": "6000.00",
+    "budget_level": "mid_range",
+    "pace": "normal",
+    "interests": ["museum"],
+}
 
 
 def bearer(token: str) -> dict[str, str]:
@@ -116,27 +133,34 @@ def test_SC04_saved_routes_are_listed_with_the_most_recently_changed_first(
 
 
 def test_SC04_a_change_from_an_outdated_tab_is_rejected(
-    api_client: TestClient, db_session: Session, make_user: Callable[..., Any]
+    api_app: Any, api_client: TestClient, db_session: Session, make_user: Callable[..., Any]
 ) -> None:
+    api_app.dependency_overrides[get_ors_client] = lambda: ors_client(FakeOrs())  # no network
     # Given Elena has her route open in two browser tabs at version 3
     elena = make_user(**ELENA)
-    route = store_route(db_session, elena, [[LUNCH]], title="Cultural Istanbul")
+    museums = [
+        add_place(db_session, name, lat=41.0086 + 0.002 * number, lon=28.9802)
+        for number, name in enumerate(["Museum A", "Museum B", "Museum C"])
+    ]
+    route = store_route(
+        db_session, elena, [[*(visit(place) for place in museums), LUNCH]], title="Museums"
+    )
     db_session.execute(text("UPDATE routes SET version = 3 WHERE id = :id"), {"id": route.id})
     db_session.expire(route)  # the app shares this session; its own sessions start empty
     headers = log_in(api_client)
     first_tab = api_client.get(f"{ROUTES}/{route.id}", headers=headers).json()
     second_tab = api_client.get(f"{ROUTES}/{route.id}", headers=headers).json()
     assert first_tab["version"] == second_tab["version"] == 3
-    # And she changes the route in the first tab, so the route is at version 4
-    response = api_client.patch(
-        f"{ROUTES}/{route.id}", json={"version": 3, "title": "Palaces"}, headers=headers
+    # And she removes a visit in the first tab, so the route is at version 4
+    response = api_client.delete(
+        f"{ROUTES}/{route.id}/visits/{museums[2]}", params={"version": 3}, headers=headers
     )
     assert response.json()["version"] == 4
 
-    # When she changes it in the second tab
-    response = api_client.patch(
-        f"{ROUTES}/{route.id}",
-        json={"version": second_tab["version"], "title": "Museums"},
+    # When she moves a visit in the second tab
+    response = api_client.post(
+        f"{ROUTES}/{route.id}/visits/{museums[1]}/move",
+        json={"version": second_tab["version"], "direction": "up"},
         headers=headers,
     )
 
@@ -148,27 +172,45 @@ def test_SC04_a_change_from_an_outdated_tab_is_rejected(
     }
     # And the route stays at version 4
     reloaded = api_client.get(f"{ROUTES}/{route.id}", headers=headers).json()
-    assert (reloaded["version"], reloaded["title"]) == (4, "Palaces")
+    visited = [stop["place_id"] for stop in reloaded["route"]["days"][0]["stops"]]
+    assert reloaded["version"] == 4
+    assert [place for place in visited if place is not None] == museums[:2]
 
 
 def test_SC04_old_drafts_are_deleted_at_the_next_generation_saved_routes_are_kept(
-    api_client: TestClient, db_session: Session, make_user: Callable[..., Any]
+    api_app: FastAPI,
+    api_client: TestClient,
+    api_settings: Any,
+    db_session: Session,
+    make_user: Callable[..., Any],
+    issue_token: Callable[..., str],
+    set_clock: Callable[[datetime], None],
 ) -> None:
     # Given Elena has a draft unchanged for 8 days, a draft unchanged for 6 days
     # and a saved route unchanged for 30 days
+    set_clock(NOW)
     elena = make_user(**ELENA)
-    now = datetime.now(UTC)
     eight, six, thirty = (
         store_route(
-            db_session, elena, [[LUNCH]], title=title, updated_at=now - timedelta(days=days)
+            db_session, elena, [[LUNCH]], title=title, updated_at=NOW - timedelta(days=days)
         )
         for title, days in [(None, 8), (None, 6), ("Old plan", 30)]
     )
 
-    # When any traveler generates a new route (the cleanup that generation runs, WBS-4.4)
-    delete_expired_drafts(db_session, now)
+    # When any traveler generates a new route: here another traveler, through the endpoint
+    murat = make_user("murat@example.com")
+    insert_places(db_session, 2, "museum")
+    api_app.dependency_overrides[get_app_settings] = lambda: offline(api_settings)
+    share_sessions(api_app, db_session)
+    use_llm(api_app, ScriptedLLM(route_from_prompt()))
+    generated = api_client.post(ROUTES, json=ONE_DAY_TRIP, headers=bearer(issue_token(murat.id)))
+    assert generated.status_code == 201
 
-    # Then the draft unchanged for 8 days no longer exists
+    # Then the draft unchanged for 8 days no longer exists, in the database too
+    stored = db_session.execute(
+        text("SELECT id FROM routes WHERE user_id = :u"), {"u": elena.id}
+    ).scalars()
+    assert set(stored) == {six.id, thirty.id}
     my_routes = api_client.get(ROUTES, headers=log_in(api_client)).json()
     assert str(eight.id) not in {row["id"] for row in my_routes["drafts"]}
     # And the draft unchanged for 6 days and the saved route still exist
@@ -193,3 +235,20 @@ def test_SC04_confirming_the_deletion_deletes_a_saved_route(
     # Then "Old plan" is no longer in her list
     assert response.status_code == 204
     assert titles(api_client, headers) == []
+
+
+def test_SC04_confirming_the_deletion_deletes_a_draft(
+    api_client: TestClient, db_session: Session, make_user: Callable[..., Any]
+) -> None:
+    # Given Elena has a draft route
+    elena = make_user(**ELENA)
+    draft = store_route(db_session, elena, [[LUNCH]])
+    headers = log_in(api_client)
+    row = api_client.get(ROUTES, headers=headers).json()["drafts"][0]
+
+    # When she chooses to delete the draft and confirms
+    response = api_client.delete(f"{ROUTES}/{draft.id}?version={row['version']}", headers=headers)
+
+    # Then the draft is no longer in her list of drafts
+    assert response.status_code == 204
+    assert api_client.get(ROUTES, headers=headers).json()["drafts"] == []

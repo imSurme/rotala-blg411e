@@ -9,6 +9,8 @@ Implements FR-31 and FR-32, WBS-5.1 (DatabaseSchema.md §3.4, Q-09b; ProjectPlan
   are temporary: the next call asks ORS for those pairs again. Callers turn an estimate into a
   warning code (`TravelEstimate.estimated`), so it never looks exact.
 - Legs from the accommodation are not cached, because the accommodation is not a place.
+- A leg between the Princes' Islands and the mainland is a ferry, which ORS does not route: it is
+  always a straight-line estimate, never asked from ORS and never stored (FR-22, Q-38, Q-79).
 
 The ORS API key is sent only in the `Authorization` header and is never logged.
 """
@@ -30,6 +32,7 @@ from sqlalchemy import cast, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.candidates.selection import is_princes_island
 from app.core.config import Settings
 from app.models import Place, TravelTime
 
@@ -45,15 +48,50 @@ ORS_PROFILES: dict[Mode, str] = {"walking": "foot-walking", "driving": "driving-
 ORS_TIMEOUT_SECONDS = 5.0
 ORS_COOLDOWN_SECONDS = 60.0
 
-# Straight-line fallback (R-08). Approved 6 Nov (Q-22, BR-11).
 EARTH_RADIUS_METERS = 6_371_008.8  # mean Earth radius (IUGG)
-STRAIGHT_LINE_DETOUR = 1.3  # streets are longer than the straight line
-WALKING_KMH = 5.0
-DRIVING_KMH = 25.0  # city traffic
-_SPEED_KMH: dict[Mode, float] = {"walking": WALKING_KMH, "driving": DRIVING_KMH}
 
 # (url, headers, body, timeout seconds) -> response body; raises OrsUnavailableError.
 PostJson = Callable[[str, dict[str, str], bytes, float], bytes]
+
+
+@dataclass(frozen=True)
+class StraightLine:
+    """The straight-line fallback of BR-11 (R-08; approved 6 Nov, Q-22).
+
+    The defaults are BR-11's values; `straight_line_from_settings` reads them from the settings,
+    where the PO can change them before the demo without a release, like the day plan times (#51).
+    """
+
+    detour: float = 1.3  # streets are longer than the straight line
+    walking_kmh: float = 5.0
+    driving_kmh: float = 25.0  # city traffic
+
+    def __post_init__(self) -> None:
+        """The same rules as the settings: finite values, a detour of at least 1 and speeds
+        above 0, so an estimate never divides by zero or overflows (review of #94)."""
+        values = (self.detour, self.walking_kmh, self.driving_kmh)
+        if not all(math.isfinite(v) for v in values):
+            raise ValueError(f"StraightLine values must be finite, got {values}")
+        if self.detour < 1 or self.walking_kmh <= 0 or self.driving_kmh <= 0:
+            raise ValueError(
+                f"StraightLine needs a detour of at least 1 and speeds above 0, got {values}"
+            )
+
+    def kmh(self, mode: Mode) -> float:
+        """The speed of a mode in km/h: walking or driving (BR-11, FR-32)."""
+        return self.walking_kmh if mode == "walking" else self.driving_kmh
+
+
+BR_11_STRAIGHT_LINE = StraightLine()
+
+
+def straight_line_from_settings(settings: Settings) -> StraightLine:
+    """BR-11's straight-line values from the settings. Implements FR-32 (BR-11)."""
+    return StraightLine(
+        detour=settings.straight_line_detour,
+        walking_kmh=settings.straight_line_walking_kmh,
+        driving_kmh=settings.straight_line_driving_kmh,
+    )
 
 
 @dataclass(frozen=True)
@@ -137,10 +175,12 @@ def haversine_meters(a: Coordinate, b: Coordinate) -> float:
     return 2 * EARTH_RADIUS_METERS * math.asin(math.sqrt(h))
 
 
-def straight_line_estimate(a: Coordinate, b: Coordinate, mode: Mode) -> TravelEstimate:
+def straight_line_estimate(
+    a: Coordinate, b: Coordinate, mode: Mode, values: StraightLine = BR_11_STRAIGHT_LINE
+) -> TravelEstimate:
     """Estimate a leg from the straight-line distance. Implements FR-32 (BR-11, Q-09b)."""
-    meters = haversine_meters(a, b) * STRAIGHT_LINE_DETOUR
-    meters_per_second = _SPEED_KMH[mode] * 1000 / 3600
+    meters = haversine_meters(a, b) * values.detour
+    meters_per_second = values.kmh(mode) * 1000 / 3600
     return TravelEstimate(round(meters / meters_per_second), round(meters), "straight_line")
 
 
@@ -355,21 +395,37 @@ def _ask_ors(
 
 
 def get_travel_matrix(
-    session: Session, place_ids: Sequence[int], mode: Mode, client: OrsClient | None
+    session: Session,
+    place_ids: Sequence[int],
+    mode: Mode,
+    client: OrsClient | None,
+    *,
+    straight_line: StraightLine = BR_11_STRAIGHT_LINE,
 ) -> dict[tuple[int, int], TravelEstimate]:
     """Travel estimates for every ordered pair of the given places, including (p, p) = 0.
 
     Implements FR-31 and FR-32 (DatabaseSchema.md §3.4, Q-09b, R-08). Cached ORS rows are reused;
     missing pairs and temporary straight-line rows are asked from ORS in one matrix request
     (split if too large). Pairs ORS cannot answer get a straight-line estimate, stored as
-    `straight_line`. The rows are written in the session's transaction; the caller commits.
-    Raises LookupError for an unknown place id.
+    `straight_line`, with the values of `straight_line` (BR-11). The rows are written in the
+    session's transaction; the caller commits. Raises LookupError for an unknown place id.
+
+    A leg between the Princes' Islands and the mainland is always a straight-line estimate, not
+    asked from ORS and not stored, also when an older ORS row exists (FR-22, Q-79).
     """
     ids = list(dict.fromkeys(place_ids))
     result: dict[tuple[int, int], TravelEstimate] = {(p, p): SAME_PLACE for p in ids}
     if len(ids) < 2:
         return result
 
+    coordinates = _coordinates(session, ids)
+    on_island = {p: _on_island(coordinates[p]) for p in ids}
+    for o in ids:
+        for d in ids:
+            if on_island[o] != on_island[d]:
+                result[(o, d)] = straight_line_estimate(
+                    coordinates[o], coordinates[d], mode, straight_line
+                )
     cached = session.scalars(
         select(TravelTime).where(
             TravelTime.mode == mode,
@@ -379,6 +435,8 @@ def get_travel_matrix(
         )
     )
     for row in cached:
+        if on_island[row.origin_place_id] != on_island[row.destination_place_id]:
+            continue  # an island leg stays an estimate
         result[(row.origin_place_id, row.destination_place_id)] = TravelEstimate(
             row.duration_seconds, row.distance_meters, "ors"
         )
@@ -386,10 +444,28 @@ def get_travel_matrix(
     if not missing:
         return result
 
-    origins = list(dict.fromkeys(o for o, _ in missing))
-    destinations = list(dict.fromkeys(d for _, d in missing))
+    # One request per side of the water, so that no crossing goes to ORS (review of #126).
+    new: dict[tuple[int, int], TravelEstimate] = {}
+    for side in (False, True):
+        pairs = [(o, d) for o, d in missing if on_island[o] == side]
+        if pairs:
+            new |= _routed(pairs, coordinates, mode, client, straight_line)
+    _store(session, new, mode)
+    result.update(new)
+    return result
+
+
+def _routed(
+    pairs: Sequence[tuple[int, int]],
+    coordinates: dict[int, Coordinate],
+    mode: Mode,
+    client: OrsClient | None,
+    straight_line: StraightLine,
+) -> dict[tuple[int, int], TravelEstimate]:
+    """The pairs from one ORS matrix request; a pair ORS cannot answer is an estimate (FR-32)."""
+    origins = list(dict.fromkeys(o for o, _ in pairs))
+    destinations = list(dict.fromkeys(d for _, d in pairs))
     involved = list(dict.fromkeys([*origins, *destinations]))
-    coordinates = _coordinates(session, involved)
     index = {place_id: i for i, place_id in enumerate(involved)}
     rows = _ask_ors(
         client,
@@ -397,18 +473,15 @@ def get_travel_matrix(
         [index[o] for o in origins],
         [index[d] for d in destinations],
         mode,
-        len(missing),
+        len(pairs),
     )
     row_of = {o: i for i, o in enumerate(origins)}
     column_of = {d: i for i, d in enumerate(destinations)}
-
-    new: dict[tuple[int, int], TravelEstimate] = {}
-    for o, d in missing:
-        answer = rows[row_of[o]][column_of[d]] if rows is not None else None
-        new[(o, d)] = answer or straight_line_estimate(coordinates[o], coordinates[d], mode)
-    _store(session, new, mode)
-    result.update(new)
-    return result
+    return {
+        (o, d): (rows[row_of[o]][column_of[d]] if rows is not None else None)
+        or straight_line_estimate(coordinates[o], coordinates[d], mode, straight_line)
+        for o, d in pairs
+    }
 
 
 def _store(session: Session, legs: dict[tuple[int, int], TravelEstimate], mode: Mode) -> None:
@@ -447,26 +520,39 @@ def get_travel_from_point(
     place_ids: Sequence[int],
     mode: Mode,
     client: OrsClient | None,
+    *,
+    straight_line: StraightLine = BR_11_STRAIGHT_LINE,
 ) -> dict[int, TravelEstimate]:
     """Travel estimates from a point (the accommodation) to each place; never cached.
 
     Implements FR-31 (DatabaseSchema.md §3.4: the accommodation is not a place). Falls back to
-    straight-line estimates like `get_travel_matrix`.
+    straight-line estimates like `get_travel_matrix`; a leg between the Princes' Islands and the
+    mainland is always one, not asked from ORS (FR-22, Q-79).
     """
     ids = list(dict.fromkeys(place_ids))
     if not ids:
         return {}
     coordinates = _coordinates(session, ids)
-    rows = _ask_ors(
-        client,
-        [origin, *(coordinates[p] for p in ids)],
-        [0],
-        list(range(1, len(ids) + 1)),
-        mode,
-        len(ids),
+    origin_on_island = _on_island(origin)
+    routed = [p for p in ids if _on_island(coordinates[p]) == origin_on_island]
+    rows = (
+        _ask_ors(
+            client,
+            [origin, *(coordinates[p] for p in routed)],
+            [0],
+            list(range(1, len(routed) + 1)),
+            mode,
+            len(routed),
+        )
+        if routed
+        else None
     )
+    answers = {p: rows[0][i] for i, p in enumerate(routed)} if rows is not None else {}
     return {
-        p: (rows[0][i] if rows is not None else None)
-        or straight_line_estimate(origin, coordinates[p], mode)
-        for i, p in enumerate(ids)
+        p: answers.get(p) or straight_line_estimate(origin, coordinates[p], mode, straight_line)
+        for p in ids
     }
+
+
+def _on_island(point: Coordinate) -> bool:
+    return is_princes_island(point.lat, point.lon)

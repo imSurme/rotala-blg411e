@@ -180,26 +180,26 @@
     "website": "https://www.sakipsabancimuzesi.org/en/",
     "wikidata_sitelinks": 17,
     "osm_tag_completeness": 0.8571,
-    "opening_hours_raw": "Tu, Th, Fr, Su 10:00-18:00; We, Sa 10:00-22:00",
+    "opening_hours_raw": "Tu-Su 10:00-18:00",
     "fee_raw": "yes",
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://www.sakipsabancimuzesi.org/ziyaret",
     "popularity_score": 0.617,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 1,
         "opens_minute": 600,
         "closes_minute": 1080,
-        "last_entry_minute": null,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 2,
         "opens_minute": 600,
-        "closes_minute": 1320,
-        "last_entry_minute": null,
+        "closes_minute": 1080,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
@@ -207,7 +207,7 @@
         "weekday": 3,
         "opens_minute": 600,
         "closes_minute": 1080,
-        "last_entry_minute": null,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
@@ -215,15 +215,15 @@
         "weekday": 4,
         "opens_minute": 600,
         "closes_minute": 1080,
-        "last_entry_minute": null,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 5,
         "opens_minute": 600,
-        "closes_minute": 1320,
-        "last_entry_minute": null,
+        "closes_minute": 1080,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
@@ -231,13 +231,31 @@
         "weekday": 6,
         "opens_minute": 600,
         "closes_minute": 1080,
-        "last_entry_minute": null,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 450.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.sakipsabancimuzesi.org/ziyaret",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 450.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.sakipsabancimuzesi.org/ziyaret",
+        "checked_at": "2026-11-24"
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "node",
@@ -548,8 +566,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 300.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 120.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -732,7 +767,7 @@
     "osm_tag_completeness": 0.7143,
     "opening_hours_raw": "We-Su 9:00-17:00",
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.5405,
     "hours_status": "osm",
@@ -1344,8 +1379,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -1418,8 +1470,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -2232,8 +2301,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -2766,12 +2852,23 @@
         "valid_to": null
       }
     ],
-    "fee_status": "osm",
+    "fee_status": "synthetic",
     "fees": [
       {
-        "visitor_type": "standard",
-        "amount": 0.0,
-        "currency": "TRY"
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
       }
     ]
   },
@@ -2846,8 +2943,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -2866,7 +2980,7 @@
     "osm_tag_completeness": 1.0,
     "opening_hours_raw": "Tu-Su 09:00-16:30",
     "fee_raw": "yes",
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.5391,
     "hours_status": "osm",
@@ -2994,8 +3108,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -3475,15 +3606,15 @@
     "opening_hours_raw": "Tu-Su 10:00-17:00",
     "fee_raw": "no",
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://gsmuze.com/muzemiz/",
     "popularity_score": 0.562,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 1,
         "opens_minute": 600,
         "closes_minute": 1020,
-        "last_entry_minute": null,
+        "last_entry_minute": 990,
         "valid_from": null,
         "valid_to": null
       },
@@ -3491,7 +3622,7 @@
         "weekday": 2,
         "opens_minute": 600,
         "closes_minute": 1020,
-        "last_entry_minute": null,
+        "last_entry_minute": 990,
         "valid_from": null,
         "valid_to": null
       },
@@ -3499,7 +3630,7 @@
         "weekday": 3,
         "opens_minute": 600,
         "closes_minute": 1020,
-        "last_entry_minute": null,
+        "last_entry_minute": 990,
         "valid_from": null,
         "valid_to": null
       },
@@ -3507,7 +3638,7 @@
         "weekday": 4,
         "opens_minute": 600,
         "closes_minute": 1020,
-        "last_entry_minute": null,
+        "last_entry_minute": 990,
         "valid_from": null,
         "valid_to": null
       },
@@ -3515,7 +3646,7 @@
         "weekday": 5,
         "opens_minute": 600,
         "closes_minute": 1020,
-        "last_entry_minute": null,
+        "last_entry_minute": 990,
         "valid_from": null,
         "valid_to": null
       },
@@ -3523,19 +3654,31 @@
         "weekday": 6,
         "opens_minute": 600,
         "closes_minute": 1020,
-        "last_entry_minute": null,
+        "last_entry_minute": 990,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "osm",
+    "fee_status": "verified",
     "fees": [
       {
-        "visitor_type": "standard",
-        "amount": 0.0,
-        "currency": "TRY"
+        "visitor_type": "foreign",
+        "amount": 1000.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://gsmuze.com/muzemiz/",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 1000.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://gsmuze.com/muzemiz/",
+        "checked_at": "2026-11-24"
       }
-    ]
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "node",
@@ -3554,7 +3697,7 @@
     "osm_tag_completeness": 0.2857,
     "opening_hours_raw": "Mo-Su 08:30-17:00",
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0429,
     "hours_status": "osm",
@@ -3636,7 +3779,7 @@
     "osm_tag_completeness": 0.8571,
     "opening_hours_raw": "Mo-Su 09:00-19:00",
     "fee_raw": "no",
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.1286,
     "hours_status": "osm",
@@ -3942,8 +4085,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -4098,8 +4258,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -4528,15 +4705,15 @@
     "website": "https://muze.gen.tr/",
     "wikidata_sitelinks": 33,
     "osm_tag_completeness": 0.5714,
-    "opening_hours_raw": null,
+    "opening_hours_raw": "Mo-Tu, Th-Su 09:00-17:00",
     "fee_raw": null,
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://www.millisaraylar.gov.tr/Lokasyon/5/Yildiz-Sarayi",
     "popularity_score": 0.6816,
-    "hours_status": "default",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
-        "weekday": 1,
+        "weekday": 0,
         "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
@@ -4544,7 +4721,7 @@
         "valid_to": null
       },
       {
-        "weekday": 2,
+        "weekday": 1,
         "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
@@ -4584,8 +4761,26 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 900.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/5/Yildiz-Sarayi",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 175.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/5/Yildiz-Sarayi",
+        "checked_at": "2026-11-24"
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "node",
@@ -5262,7 +5457,7 @@
     "osm_tag_completeness": 0.2857,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0429,
     "hours_status": "default",
@@ -5501,9 +5696,9 @@
     "opening_hours_raw": "Tu-Sa 11:00-19:00; Su 11:00-18:00",
     "fee_raw": null,
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://saltonline.org/tr",
     "popularity_score": 0.1071,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 1,
@@ -5554,8 +5749,26 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 0.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://saltonline.org/tr",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 0.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://saltonline.org/tr",
+        "checked_at": "2026-11-24"
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "node",
@@ -5702,12 +5915,23 @@
         "valid_to": null
       }
     ],
-    "fee_status": "osm",
+    "fee_status": "synthetic",
     "fees": [
       {
-        "visitor_type": "standard",
-        "amount": 0.0,
-        "currency": "TRY"
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
       }
     ]
   },
@@ -5729,9 +5953,9 @@
     "opening_hours_raw": "Tu-Su 11:00-19:00",
     "fee_raw": "yes",
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://www.mesher.org/ziyaret",
     "popularity_score": 0.1286,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 1,
@@ -5782,8 +6006,26 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 0.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.mesher.org/ziyaret",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 0.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.mesher.org/ziyaret",
+        "checked_at": "2026-11-24"
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "node",
@@ -5848,12 +6090,23 @@
         "valid_to": null
       }
     ],
-    "fee_status": "osm",
+    "fee_status": "synthetic",
     "fees": [
       {
-        "visitor_type": "standard",
-        "amount": 0.0,
-        "currency": "TRY"
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
       }
     ]
   },
@@ -5936,12 +6189,23 @@
         "valid_to": null
       }
     ],
-    "fee_status": "osm",
+    "fee_status": "synthetic",
     "fees": [
       {
-        "visitor_type": "standard",
-        "amount": 0.0,
-        "currency": "TRY"
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
       }
     ]
   },
@@ -6016,8 +6280,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -6197,8 +6478,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -6353,8 +6651,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -6593,8 +6908,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -6692,8 +7024,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -6717,12 +7066,23 @@
     "popularity_score": 0.5337,
     "hours_status": "unknown",
     "opening_hours_intervals": [],
-    "fee_status": "osm",
+    "fee_status": "synthetic",
     "fees": [
       {
-        "visitor_type": "standard",
-        "amount": 0.0,
-        "currency": "TRY"
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
       }
     ]
   },
@@ -6879,8 +7239,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -7060,8 +7437,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -7163,15 +7557,15 @@
     "opening_hours_raw": "Mo-Su 09:00-18:30",
     "fee_raw": null,
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=TIE01&DistId=TIE",
     "popularity_score": 0.6975,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 0,
         "opens_minute": 540,
         "closes_minute": 1110,
-        "last_entry_minute": null,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
@@ -7179,7 +7573,7 @@
         "weekday": 1,
         "opens_minute": 540,
         "closes_minute": 1110,
-        "last_entry_minute": null,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
@@ -7187,7 +7581,7 @@
         "weekday": 2,
         "opens_minute": 540,
         "closes_minute": 1110,
-        "last_entry_minute": null,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
@@ -7195,7 +7589,7 @@
         "weekday": 3,
         "opens_minute": 540,
         "closes_minute": 1110,
-        "last_entry_minute": null,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
@@ -7203,7 +7597,7 @@
         "weekday": 4,
         "opens_minute": 540,
         "closes_minute": 1110,
-        "last_entry_minute": null,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
@@ -7211,7 +7605,7 @@
         "weekday": 5,
         "opens_minute": 540,
         "closes_minute": 1110,
-        "last_entry_minute": null,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
@@ -7219,13 +7613,31 @@
         "weekday": 6,
         "opens_minute": 540,
         "closes_minute": 1110,
-        "last_entry_minute": null,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 17.0,
+        "currency": "EUR",
+        "is_synthetic": false,
+        "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "node",
@@ -7242,72 +7654,90 @@
     "website": "https://muze.gen.tr",
     "wikidata_sitelinks": 6,
     "osm_tag_completeness": 1.0,
-    "opening_hours_raw": "Mo-Su 09:00-16:00",
+    "opening_hours_raw": "Mo-Su 09:00-18:30",
     "fee_raw": "yes",
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=IBT01&DistId=MRK",
     "popularity_score": 0.4788,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 0,
         "opens_minute": 540,
-        "closes_minute": 960,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 1,
         "opens_minute": 540,
-        "closes_minute": 960,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 2,
         "opens_minute": 540,
-        "closes_minute": 960,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 3,
         "opens_minute": 540,
-        "closes_minute": 960,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 4,
         "opens_minute": 540,
-        "closes_minute": 960,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 5,
         "opens_minute": 540,
-        "closes_minute": 960,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 6,
         "opens_minute": 540,
-        "closes_minute": 960,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 10.0,
+        "currency": "EUR",
+        "is_synthetic": false,
+        "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "node",
@@ -7544,8 +7974,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 300.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 120.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -7564,7 +8011,7 @@
     "osm_tag_completeness": 0.5714,
     "opening_hours_raw": "Tu-Su 10:00-16:00",
     "fee_raw": "no",
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0857,
     "hours_status": "osm",
@@ -7698,8 +8145,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -7797,8 +8261,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -7871,8 +8352,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -7996,42 +8494,42 @@
     "website": "https://www.muze500.com/",
     "wikidata_sitelinks": 16,
     "osm_tag_completeness": 0.8571,
-    "opening_hours_raw": "10:00-16:00; Fr 10:00-13:00; Su 10:00-14:00",
+    "opening_hours_raw": "Mo-Th, Su 10:00-17:00; Fr 10:00-13:00",
     "fee_raw": null,
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://www.muze500.com/tr/ziyaret.html",
     "popularity_score": 0.6073,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 0,
         "opens_minute": 600,
-        "closes_minute": 960,
-        "last_entry_minute": null,
+        "closes_minute": 1020,
+        "last_entry_minute": 975,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 1,
         "opens_minute": 600,
-        "closes_minute": 960,
-        "last_entry_minute": null,
+        "closes_minute": 1020,
+        "last_entry_minute": 975,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 2,
         "opens_minute": 600,
-        "closes_minute": 960,
-        "last_entry_minute": null,
+        "closes_minute": 1020,
+        "last_entry_minute": 975,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 3,
         "opens_minute": 600,
-        "closes_minute": 960,
-        "last_entry_minute": null,
+        "closes_minute": 1020,
+        "last_entry_minute": 975,
         "valid_from": null,
         "valid_to": null
       },
@@ -8039,29 +8537,39 @@
         "weekday": 4,
         "opens_minute": 600,
         "closes_minute": 780,
-        "last_entry_minute": null,
-        "valid_from": null,
-        "valid_to": null
-      },
-      {
-        "weekday": 5,
-        "opens_minute": 600,
-        "closes_minute": 960,
-        "last_entry_minute": null,
+        "last_entry_minute": 735,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 6,
         "opens_minute": 600,
-        "closes_minute": 840,
-        "last_entry_minute": null,
+        "closes_minute": 1020,
+        "last_entry_minute": 975,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 500.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.muze500.com/tr/ziyaret.html",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.muze500.com/tr/ziyaret.html",
+        "checked_at": "2026-11-24"
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "node",
@@ -8626,15 +9134,15 @@
     "opening_hours_raw": "Tu-Th, Sa-Su 10:00-18:00; Fr 10:00-20:00",
     "fee_raw": "yes",
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://www.istanbulmodern.org/ziyaret/muze",
     "popularity_score": 0.687,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 1,
         "opens_minute": 600,
         "closes_minute": 1080,
-        "last_entry_minute": null,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
@@ -8642,7 +9150,7 @@
         "weekday": 2,
         "opens_minute": 600,
         "closes_minute": 1080,
-        "last_entry_minute": null,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
@@ -8650,7 +9158,7 @@
         "weekday": 3,
         "opens_minute": 600,
         "closes_minute": 1080,
-        "last_entry_minute": null,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
@@ -8658,7 +9166,7 @@
         "weekday": 4,
         "opens_minute": 600,
         "closes_minute": 1200,
-        "last_entry_minute": null,
+        "last_entry_minute": 1170,
         "valid_from": null,
         "valid_to": null
       },
@@ -8666,7 +9174,7 @@
         "weekday": 5,
         "opens_minute": 600,
         "closes_minute": 1080,
-        "last_entry_minute": null,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
@@ -8674,13 +9182,31 @@
         "weekday": 6,
         "opens_minute": 600,
         "closes_minute": 1080,
-        "last_entry_minute": null,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 1000.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.istanbulmodern.org/ziyaret/muze",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 600.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.istanbulmodern.org/ziyaret/muze",
+        "checked_at": "2026-11-24"
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "node",
@@ -8745,8 +9271,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -8983,8 +9526,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -9111,9 +9671,9 @@
     "opening_hours_raw": "Tu-Su 09:00-17:00",
     "fee_raw": "yes",
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://www.millisaraylar.gov.tr/Lokasyon/15/Saray-Koleksiyonlari-Muzesi",
     "popularity_score": 0.2457,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 1,
@@ -9164,8 +9724,26 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 280.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/15/Saray-Koleksiyonlari-Muzesi",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 80.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/15/Saray-Koleksiyonlari-Muzesi",
+        "checked_at": "2026-11-24"
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "node",
@@ -9238,8 +9816,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -9665,8 +10260,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -10174,8 +10786,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -10412,8 +11041,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -10814,8 +11460,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -11216,8 +11879,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -11298,8 +11978,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -11454,8 +12151,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -11528,12 +12242,23 @@
         "valid_to": null
       }
     ],
-    "fee_status": "osm",
+    "fee_status": "synthetic",
     "fees": [
       {
-        "visitor_type": "standard",
-        "amount": 0.0,
-        "currency": "TRY"
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
       }
     ]
   },
@@ -12460,12 +13185,23 @@
         "valid_to": null
       }
     ],
-    "fee_status": "osm",
+    "fee_status": "synthetic",
     "fees": [
       {
-        "visitor_type": "standard",
-        "amount": 0.0,
-        "currency": "TRY"
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
       }
     ]
   },
@@ -13032,12 +13768,23 @@
         "valid_to": null
       }
     ],
-    "fee_status": "osm",
+    "fee_status": "synthetic",
     "fees": [
       {
-        "visitor_type": "standard",
-        "amount": 0.0,
-        "currency": "TRY"
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
       }
     ]
   },
@@ -13112,12 +13859,23 @@
         "valid_to": null
       }
     ],
-    "fee_status": "osm",
+    "fee_status": "synthetic",
     "fees": [
       {
-        "visitor_type": "standard",
-        "amount": 0.0,
-        "currency": "TRY"
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
       }
     ]
   },
@@ -13274,8 +14032,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -13676,8 +14451,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -13694,64 +14486,82 @@
     "website": "https://www.arter.org.tr",
     "wikidata_sitelinks": 5,
     "osm_tag_completeness": 0.5714,
-    "opening_hours_raw": null,
+    "opening_hours_raw": "Tu-We, Fr-Su 11:00-19:00; Th 11:00-20:00",
     "fee_raw": null,
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://www.arter.org.tr/saatler-bilet-bilgileri",
     "popularity_score": 0.3885,
-    "hours_status": "default",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 1,
-        "opens_minute": 600,
-        "closes_minute": 1020,
+        "opens_minute": 660,
+        "closes_minute": 1140,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 2,
-        "opens_minute": 600,
-        "closes_minute": 1020,
+        "opens_minute": 660,
+        "closes_minute": 1140,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 3,
-        "opens_minute": 600,
-        "closes_minute": 1020,
+        "opens_minute": 660,
+        "closes_minute": 1200,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 4,
-        "opens_minute": 600,
-        "closes_minute": 1020,
+        "opens_minute": 660,
+        "closes_minute": 1140,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 5,
-        "opens_minute": 600,
-        "closes_minute": 1020,
+        "opens_minute": 660,
+        "closes_minute": 1140,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 6,
-        "opens_minute": 600,
-        "closes_minute": 1020,
+        "opens_minute": 660,
+        "closes_minute": 1140,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 450.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.arter.org.tr/saatler-bilet-bilgileri",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 450.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.arter.org.tr/saatler-bilet-bilgileri",
+        "checked_at": "2026-11-24"
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "node",
@@ -14016,7 +14826,7 @@
     "osm_tag_completeness": 0.7143,
     "opening_hours_raw": "10:00-19:00",
     "fee_raw": "no",
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.1071,
     "hours_status": "osm",
@@ -14158,8 +14968,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -14176,64 +15003,74 @@
     "website": "https://saitfaikmuzesi.org/",
     "wikidata_sitelinks": 5,
     "osm_tag_completeness": 0.7143,
-    "opening_hours_raw": null,
+    "opening_hours_raw": "We-Su 10:30-16:45",
     "fee_raw": null,
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://saitfaikmuzesi.org/",
     "popularity_score": 0.4099,
-    "hours_status": "default",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
-        "weekday": 1,
-        "opens_minute": 600,
-        "closes_minute": 1020,
-        "last_entry_minute": null,
-        "valid_from": null,
-        "valid_to": null
-      },
-      {
         "weekday": 2,
-        "opens_minute": 600,
-        "closes_minute": 1020,
+        "opens_minute": 630,
+        "closes_minute": 1005,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 3,
-        "opens_minute": 600,
-        "closes_minute": 1020,
+        "opens_minute": 630,
+        "closes_minute": 1005,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 4,
-        "opens_minute": 600,
-        "closes_minute": 1020,
+        "opens_minute": 630,
+        "closes_minute": 1005,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 5,
-        "opens_minute": 600,
-        "closes_minute": 1020,
+        "opens_minute": 630,
+        "closes_minute": 1005,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 6,
-        "opens_minute": 600,
-        "closes_minute": 1020,
+        "opens_minute": 630,
+        "closes_minute": 1005,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 0.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://saitfaikmuzesi.org/",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 0.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://saitfaikmuzesi.org/",
+        "checked_at": "2026-11-24"
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "node",
@@ -14306,8 +15143,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -14408,7 +15262,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -15186,8 +16040,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -15588,8 +16459,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -16017,8 +16905,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -16124,8 +17029,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -16142,21 +17064,13 @@
     "website": "http://aragulermuzesi.com/",
     "wikidata_sitelinks": 4,
     "osm_tag_completeness": 0.5714,
-    "opening_hours_raw": "Mo-Sa 10:00-18:00; Su 12:00-18:00",
+    "opening_hours_raw": "Tu-Sa 10:00-18:00; Su 12:00-18:00",
     "fee_raw": null,
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://aragulermuzesi.com/",
     "popularity_score": 0.3577,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
-      {
-        "weekday": 0,
-        "opens_minute": 600,
-        "closes_minute": 1080,
-        "last_entry_minute": null,
-        "valid_from": null,
-        "valid_to": null
-      },
       {
         "weekday": 1,
         "opens_minute": 600,
@@ -16206,8 +17120,26 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 0.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://aragulermuzesi.com/",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 0.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://aragulermuzesi.com/",
+        "checked_at": "2026-11-24"
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "node",
@@ -16294,23 +17226,23 @@
   {
     "osm_type": "node",
     "osm_id": 12002547773,
-    "wikidata_id": "Q112228237",
+    "wikidata_id": null,
     "name": "File Market",
     "name_en": "File Market",
-    "description": "Turkish retail company",
+    "description": null,
     "category_code": "market",
     "extra_categories": [],
     "lat": 41.0875669,
     "lon": 28.2491541,
     "address": null,
     "website": "https://www.file.com.tr/",
-    "wikidata_sitelinks": 1,
+    "wikidata_sitelinks": null,
     "osm_tag_completeness": 0.5714,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
-    "popularity_score": 0.2028,
+    "popularity_score": 0.0857,
     "hours_status": "unknown",
     "opening_hours_intervals": [],
     "fee_status": "default",
@@ -16494,8 +17426,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -16512,16 +17461,16 @@
     "website": "https://www.millisaraylar.gov.tr/Lokasyon/16/Dolmabahce-Clock-Museum",
     "wikidata_sitelinks": null,
     "osm_tag_completeness": 0.5714,
-    "opening_hours_raw": null,
+    "opening_hours_raw": "Tu-Su 09:00-17:00",
     "fee_raw": "yes",
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://www.millisaraylar.gov.tr/Lokasyon/16/Dolmabahce-Saat-Muzesi",
     "popularity_score": 0.0857,
-    "hours_status": "default",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 1,
-        "opens_minute": 600,
+        "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -16529,7 +17478,7 @@
       },
       {
         "weekday": 2,
-        "opens_minute": 600,
+        "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -16537,7 +17486,7 @@
       },
       {
         "weekday": 3,
-        "opens_minute": 600,
+        "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -16545,7 +17494,7 @@
       },
       {
         "weekday": 4,
-        "opens_minute": 600,
+        "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -16553,7 +17502,7 @@
       },
       {
         "weekday": 5,
-        "opens_minute": 600,
+        "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -16561,15 +17510,33 @@
       },
       {
         "weekday": 6,
-        "opens_minute": 600,
+        "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "node",
@@ -16724,8 +17691,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -16880,8 +17864,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -16954,8 +17955,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -17192,8 +18210,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -17266,8 +18301,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -17456,7 +18508,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -17762,23 +18814,23 @@
   {
     "osm_type": "node",
     "osm_id": 13313649957,
-    "wikidata_id": "Q13410316",
+    "wikidata_id": null,
     "name": "Gezi Parkı olaylarının gerçekleştiği yer",
     "name_en": "Site of Gezi Park protests",
-    "description": "protests in Turkey",
+    "description": null,
     "category_code": "attraction",
     "extra_categories": [],
     "lat": 41.0372496,
     "lon": 28.9862711,
     "address": null,
     "website": null,
-    "wikidata_sitelinks": 42,
+    "wikidata_sitelinks": null,
     "osm_tag_completeness": 0.4286,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
-    "popularity_score": 0.6998,
+    "popularity_score": 0.0643,
     "hours_status": "unknown",
     "opening_hours_intervals": [],
     "fee_status": "unknown",
@@ -18183,8 +19235,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -18421,8 +19490,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -19007,7 +20093,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -19081,7 +20167,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -19155,7 +20241,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -19229,7 +20315,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -19303,7 +20389,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -19377,7 +20463,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -19451,7 +20537,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -19811,8 +20897,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -19967,8 +21070,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -20123,8 +21243,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "node",
@@ -20826,7 +21963,7 @@
     "osm_tag_completeness": 0.4286,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0643,
     "hours_status": "default",
@@ -21120,8 +22257,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "relation",
@@ -21304,15 +22458,90 @@
     "website": "https://kizkulesi.gov.tr/",
     "wikidata_sitelinks": 45,
     "osm_tag_completeness": 0.5714,
-    "opening_hours_raw": null,
+    "opening_hours_raw": "Mo-Su 09:00-18:00",
     "fee_raw": null,
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=KZK02&DistId=MRK",
     "popularity_score": 0.7326,
-    "hours_status": "unknown",
-    "opening_hours_intervals": [],
-    "fee_status": "unknown",
-    "fees": []
+    "hours_status": "verified",
+    "opening_hours_intervals": [
+      {
+        "weekday": 0,
+        "opens_minute": 540,
+        "closes_minute": 1080,
+        "last_entry_minute": 1020,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 1,
+        "opens_minute": 540,
+        "closes_minute": 1080,
+        "last_entry_minute": 1020,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 2,
+        "opens_minute": 540,
+        "closes_minute": 1080,
+        "last_entry_minute": 1020,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 3,
+        "opens_minute": 540,
+        "closes_minute": 1080,
+        "last_entry_minute": 1020,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 4,
+        "opens_minute": 540,
+        "closes_minute": 1080,
+        "last_entry_minute": 1020,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 5,
+        "opens_minute": 540,
+        "closes_minute": 1080,
+        "last_entry_minute": 1020,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 6,
+        "opens_minute": 540,
+        "closes_minute": 1080,
+        "last_entry_minute": 1020,
+        "valid_from": null,
+        "valid_to": null
+      }
+    ],
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 27.0,
+        "currency": "EUR",
+        "is_synthetic": false,
+        "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 110.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://muze.gov.tr/muze-detay?SectionId=KZK02&DistId=MRK",
+        "checked_at": "2026-11-24"
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "relation",
@@ -21574,8 +22803,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "relation",
@@ -21595,16 +22841,16 @@
     "website": "https://muze.gen.tr/",
     "wikidata_sitelinks": 39,
     "osm_tag_completeness": 0.5714,
-    "opening_hours_raw": null,
+    "opening_hours_raw": "Mo, We-Su 09:00-17:00",
     "fee_raw": null,
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://www.millisaraylar.gov.tr/Lokasyon/2/Topkapi-Sarayi",
     "popularity_score": 0.709,
-    "hours_status": "default",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
-        "weekday": 1,
-        "opens_minute": 600,
+        "weekday": 0,
+        "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -21612,7 +22858,7 @@
       },
       {
         "weekday": 2,
-        "opens_minute": 600,
+        "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -21620,7 +22866,7 @@
       },
       {
         "weekday": 3,
-        "opens_minute": 600,
+        "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -21628,7 +22874,7 @@
       },
       {
         "weekday": 4,
-        "opens_minute": 600,
+        "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -21636,7 +22882,7 @@
       },
       {
         "weekday": 5,
-        "opens_minute": 600,
+        "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -21644,15 +22890,33 @@
       },
       {
         "weekday": 6,
-        "opens_minute": 600,
+        "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 1050.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/2/Topkapi-Sarayi",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 350.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/2/Topkapi-Sarayi",
+        "checked_at": "2026-11-24"
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "relation",
@@ -21669,12 +22933,12 @@
     "website": "https://www.zorlucenter.com.tr/",
     "wikidata_sitelinks": 12,
     "osm_tag_completeness": 0.7143,
-    "opening_hours_raw": "10:00-22:00",
+    "opening_hours_raw": "Mo-Su 10:00-22:00",
     "fee_raw": null,
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://www.zorlucenter.com.tr/sikca-sorulan-sorular",
     "popularity_score": 0.5405,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 0,
@@ -21734,7 +22998,8 @@
       }
     ],
     "fee_status": "default",
-    "fees": []
+    "fees": [],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "relation",
@@ -21917,64 +23182,82 @@
     "website": "https://muze.gen.tr/muze-detay/rumeli",
     "wikidata_sitelinks": 34,
     "osm_tag_completeness": 0.7143,
-    "opening_hours_raw": "Th-Tu 09:00-17:00",
+    "opening_hours_raw": "Tu-Su 09:00-18:00",
     "fee_raw": null,
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=HIS01&DistId=MRK",
     "popularity_score": 0.7079,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
-        "weekday": 0,
+        "weekday": 1,
         "opens_minute": 540,
-        "closes_minute": 1020,
-        "last_entry_minute": null,
+        "closes_minute": 1080,
+        "last_entry_minute": 1020,
         "valid_from": null,
         "valid_to": null
       },
       {
-        "weekday": 1,
+        "weekday": 2,
         "opens_minute": 540,
-        "closes_minute": 1020,
-        "last_entry_minute": null,
+        "closes_minute": 1080,
+        "last_entry_minute": 1020,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 3,
         "opens_minute": 540,
-        "closes_minute": 1020,
-        "last_entry_minute": null,
+        "closes_minute": 1080,
+        "last_entry_minute": 1020,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 4,
         "opens_minute": 540,
-        "closes_minute": 1020,
-        "last_entry_minute": null,
+        "closes_minute": 1080,
+        "last_entry_minute": 1020,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 5,
         "opens_minute": 540,
-        "closes_minute": 1020,
-        "last_entry_minute": null,
+        "closes_minute": 1080,
+        "last_entry_minute": 1020,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 6,
         "opens_minute": 540,
-        "closes_minute": 1020,
-        "last_entry_minute": null,
+        "closes_minute": 1080,
+        "last_entry_minute": 1020,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 6.0,
+        "currency": "EUR",
+        "is_synthetic": false,
+        "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "relation",
@@ -24163,8 +25446,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 300.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 120.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -24255,9 +25555,10 @@
     "name": "Galata Kulesi",
     "name_en": "Galata Tower",
     "description": "historical tower in İstanbul",
-    "category_code": "historic",
+    "category_code": "museum",
     "extra_categories": [
-      "attraction"
+      "attraction",
+      "historic"
     ],
     "lat": 41.0256344,
     "lon": 28.974213,
@@ -24265,72 +25566,90 @@
     "website": "https://muze.gen.tr/muze-detay/galatakulesi",
     "wikidata_sitelinks": 58,
     "osm_tag_completeness": 1.0,
-    "opening_hours_raw": "09:00-20:30",
+    "opening_hours_raw": "Mo-Su 08:30-22:00",
     "fee_raw": "yes",
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=GLT04&DistId=MRK",
     "popularity_score": 0.839,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 0,
-        "opens_minute": 540,
-        "closes_minute": 1230,
+        "opens_minute": 510,
+        "closes_minute": 1320,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 1,
-        "opens_minute": 540,
-        "closes_minute": 1230,
+        "opens_minute": 510,
+        "closes_minute": 1320,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 2,
-        "opens_minute": 540,
-        "closes_minute": 1230,
+        "opens_minute": 510,
+        "closes_minute": 1320,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 3,
-        "opens_minute": 540,
-        "closes_minute": 1230,
+        "opens_minute": 510,
+        "closes_minute": 1320,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 4,
-        "opens_minute": 540,
-        "closes_minute": 1230,
+        "opens_minute": 510,
+        "closes_minute": 1320,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 5,
-        "opens_minute": 540,
-        "closes_minute": 1230,
+        "opens_minute": 510,
+        "closes_minute": 1320,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 6,
-        "opens_minute": 540,
-        "closes_minute": 1230,
+        "opens_minute": 510,
+        "closes_minute": 1320,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 30.0,
+        "currency": "EUR",
+        "is_synthetic": false,
+        "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "way",
@@ -25471,8 +26790,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -25656,12 +26992,12 @@
     "website": "http://www.millisaraylar.gov.tr/saraylar/dolmabahce-sarayi",
     "wikidata_sitelinks": 53,
     "osm_tag_completeness": 0.5714,
-    "opening_hours_raw": null,
+    "opening_hours_raw": "Tu-Su 09:00-17:00",
     "fee_raw": null,
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://www.millisaraylar.gov.tr/Lokasyon/3/Dolmabahce-Sarayi",
     "popularity_score": 0.7597,
-    "hours_status": "default",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 1,
@@ -25712,8 +27048,26 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 2000.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/3/Dolmabahce-Sarayi",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/3/Dolmabahce-Sarayi",
+        "checked_at": "2026-11-24"
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "way",
@@ -26445,9 +27799,9 @@
     "opening_hours_raw": "Tu-Su 09:00-17:00",
     "fee_raw": null,
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://www.millisaraylar.gov.tr/Lokasyon/10/Maslak-Kasri",
     "popularity_score": 0.562,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 1,
@@ -26498,8 +27852,26 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 280.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/10/Maslak-Kasri",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 80.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/10/Maslak-Kasri",
+        "checked_at": "2026-11-24"
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "way",
@@ -26871,17 +28243,17 @@
     "website": "https://www.millisaraylar.gov.tr/en/saray-kosk-ve-kasirlar/beylerbeyi-sarayi",
     "wikidata_sitelinks": 33,
     "osm_tag_completeness": 0.8571,
-    "opening_hours_raw": "Tu-Su 09:00-18:00",
+    "opening_hours_raw": "Tu-Su 09:00-17:00",
     "fee_raw": null,
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://www.millisaraylar.gov.tr/Lokasyon/4/Beylerbeyi-Sarayi",
     "popularity_score": 0.7244,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 1,
         "opens_minute": 540,
-        "closes_minute": 1080,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -26889,7 +28261,7 @@
       {
         "weekday": 2,
         "opens_minute": 540,
-        "closes_minute": 1080,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -26897,7 +28269,7 @@
       {
         "weekday": 3,
         "opens_minute": 540,
-        "closes_minute": 1080,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -26905,7 +28277,7 @@
       {
         "weekday": 4,
         "opens_minute": 540,
-        "closes_minute": 1080,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -26913,7 +28285,7 @@
       {
         "weekday": 5,
         "opens_minute": 540,
-        "closes_minute": 1080,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -26921,14 +28293,32 @@
       {
         "weekday": 6,
         "opens_minute": 540,
-        "closes_minute": 1080,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 800.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/4/Beylerbeyi-Sarayi",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 200.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/4/Beylerbeyi-Sarayi",
+        "checked_at": "2026-11-24"
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "way",
@@ -27001,8 +28391,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 300.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 120.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -27075,8 +28482,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 300.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 120.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -27833,64 +29257,90 @@
     "website": null,
     "wikidata_sitelinks": 17,
     "osm_tag_completeness": 0.7143,
-    "opening_hours_raw": "Tu-Su 09:00-19:00",
+    "opening_hours_raw": "Mo-Su 09:00-18:30",
     "fee_raw": "yes",
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=IAR01&DistId=IAR",
     "popularity_score": 0.5955,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
+      {
+        "weekday": 0,
+        "opens_minute": 540,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
+        "valid_from": null,
+        "valid_to": null
+      },
       {
         "weekday": 1,
         "opens_minute": 540,
-        "closes_minute": 1140,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 2,
         "opens_minute": 540,
-        "closes_minute": 1140,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 3,
         "opens_minute": 540,
-        "closes_minute": 1140,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 4,
         "opens_minute": 540,
-        "closes_minute": 1140,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 5,
         "opens_minute": 540,
-        "closes_minute": 1140,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 6,
         "opens_minute": 540,
-        "closes_minute": 1140,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 15.0,
+        "currency": "EUR",
+        "is_synthetic": false,
+        "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 120.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "way",
@@ -27907,64 +29357,90 @@
     "website": "http://www.istanbularkeoloji.gov.tr/",
     "wikidata_sitelinks": 8,
     "osm_tag_completeness": 0.8571,
-    "opening_hours_raw": "Tu-Su 09:00-19:00",
+    "opening_hours_raw": "Mo-Su 09:00-18:30",
     "fee_raw": "yes",
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=IAR01&DistId=IAR",
     "popularity_score": 0.4998,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
+      {
+        "weekday": 0,
+        "opens_minute": 540,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
+        "valid_from": null,
+        "valid_to": null
+      },
       {
         "weekday": 1,
         "opens_minute": 540,
-        "closes_minute": 1140,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 2,
         "opens_minute": 540,
-        "closes_minute": 1140,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 3,
         "opens_minute": 540,
-        "closes_minute": 1140,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 4,
         "opens_minute": 540,
-        "closes_minute": 1140,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 5,
         "opens_minute": 540,
-        "closes_minute": 1140,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 6,
         "opens_minute": 540,
-        "closes_minute": 1140,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 15.0,
+        "currency": "EUR",
+        "is_synthetic": false,
+        "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "way",
@@ -28076,10 +29552,10 @@
   {
     "osm_type": "way",
     "osm_id": 103953125,
-    "wikidata_id": "Q114749",
+    "wikidata_id": "Q55698720",
     "name": "Sultan Ahmet Türbesi",
     "name_en": "Tomb of Sultan Ahmed I",
-    "description": "14th Sultan of the Ottoman Empire (1603–1617)",
+    "description": "Ottoman imperial tomb in Fatih, Istanbul",
     "category_code": "historic",
     "extra_categories": [
       "attraction"
@@ -28088,13 +29564,13 @@
     "lon": 28.9769854,
     "address": null,
     "website": "https://www.voyageturquie.info/sultan-ahmet-turbesi-istanbul/",
-    "wikidata_sitelinks": 74,
+    "wikidata_sitelinks": 8,
     "osm_tag_completeness": 0.5714,
     "opening_hours_raw": null,
     "fee_raw": null,
     "is_active": true,
     "hours_source_url": null,
-    "popularity_score": 0.8152,
+    "popularity_score": 0.457,
     "hours_status": "default",
     "opening_hours_intervals": [
       {
@@ -28676,8 +30152,25 @@
     "popularity_score": 0.4784,
     "hours_status": "unknown",
     "opening_hours_intervals": [],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -29654,8 +31147,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -29892,8 +31402,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 300.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 120.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -30238,12 +31765,12 @@
     "website": "https://www.peramuzesi.org.tr",
     "wikidata_sitelinks": 23,
     "osm_tag_completeness": 1.0,
-    "opening_hours_raw": "Tu-Su 10:00-19:00, Su 12:00-18:00",
+    "opening_hours_raw": "Tu-Th, Sa 10:00-19:00; Fr 10:00-22:00; Su 12:00-18:00",
     "fee_raw": "yes",
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://www.peramuzesi.org.tr/ziyaret",
     "popularity_score": 0.687,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 1,
@@ -30272,7 +31799,7 @@
       {
         "weekday": 4,
         "opens_minute": 600,
-        "closes_minute": 1140,
+        "closes_minute": 1320,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -30294,8 +31821,26 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 450.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.peramuzesi.org.tr/ziyaret",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 450.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.peramuzesi.org.tr/ziyaret",
+        "checked_at": "2026-11-24"
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "way",
@@ -30464,23 +32009,23 @@
   {
     "osm_type": "way",
     "osm_id": 132277802,
-    "wikidata_id": "Q127418248",
+    "wikidata_id": "Q2565317",
     "name": "Firuz Ağa Camii",
     "name_en": "Firuz Ağa Mosque",
-    "description": "mosque in İstanbul, Turkey",
+    "description": "Historic mosque in Fatih, Istanbul",
     "category_code": "place_of_worship",
     "extra_categories": [],
     "lat": 41.0078258,
     "lon": 28.9761332,
-    "address": "İstanbul",
+    "address": null,
     "website": null,
-    "wikidata_sitelinks": 1,
+    "wikidata_sitelinks": 18,
     "osm_tag_completeness": 0.4286,
     "opening_hours_raw": null,
     "fee_raw": null,
     "is_active": true,
     "hours_source_url": null,
-    "popularity_score": 0.1814,
+    "popularity_score": 0.5618,
     "hours_status": "default",
     "opening_hours_intervals": [
       {
@@ -32280,64 +33825,82 @@
     "website": "https://muze.gen.tr/",
     "wikidata_sitelinks": 4,
     "osm_tag_completeness": 1.0,
-    "opening_hours_raw": "Tu-Su 09:00-16:30",
+    "opening_hours_raw": "Tu-Su 09:00-18:30",
     "fee_raw": "yes",
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=GLT01&DistId=MRK",
     "popularity_score": 0.4219,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 1,
         "opens_minute": 540,
-        "closes_minute": 990,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 2,
         "opens_minute": 540,
-        "closes_minute": 990,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 3,
         "opens_minute": 540,
-        "closes_minute": 990,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 4,
         "opens_minute": 540,
-        "closes_minute": 990,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 5,
         "opens_minute": 540,
-        "closes_minute": 990,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 6,
         "opens_minute": 540,
-        "closes_minute": 990,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 7.0,
+        "currency": "EUR",
+        "is_synthetic": false,
+        "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "way",
@@ -32429,8 +33992,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 300.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 120.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -32866,9 +34446,9 @@
     "opening_hours_raw": "Tu-Su 09:00-17:00",
     "fee_raw": "yes",
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://www.millisaraylar.gov.tr/Lokasyon/11/Resim-Muzesi",
     "popularity_score": 0.4313,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 1,
@@ -32919,8 +34499,26 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 600.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/11/Resim-Muzesi",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 200.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/11/Resim-Muzesi",
+        "checked_at": "2026-11-24"
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "way",
@@ -34092,8 +35690,25 @@
     "popularity_score": 0.0643,
     "hours_status": "unknown",
     "opening_hours_intervals": [],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 300.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 120.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -35150,8 +36765,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -35224,8 +36856,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -35245,9 +36894,9 @@
     "opening_hours_raw": "Tu-Su 09:00-17:00",
     "fee_raw": null,
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://www.millisaraylar.gov.tr/Lokasyon/6/Kucuksu-Kasri",
     "popularity_score": 0.643,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 1,
@@ -35298,8 +36947,26 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 300.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/6/Kucuksu-Kasri",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 120.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/6/Kucuksu-Kasri",
+        "checked_at": "2026-11-24"
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "way",
@@ -35784,8 +37451,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -38182,7 +39866,7 @@
     "osm_tag_completeness": 0.2857,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": false,
+    "is_active": true,
     "hours_source_url": null,
     "popularity_score": 0.16,
     "hours_status": "default",
@@ -39138,8 +40822,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -39542,8 +41243,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 300.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 120.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -39626,8 +41344,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 300.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 120.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -40274,12 +42009,23 @@
         "valid_to": null
       }
     ],
-    "fee_status": "osm",
+    "fee_status": "synthetic",
     "fees": [
       {
-        "visitor_type": "standard",
-        "amount": 0.0,
-        "currency": "TRY"
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
       }
     ]
   },
@@ -40682,8 +42428,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 300.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 120.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -43671,8 +45434,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -43689,16 +45469,16 @@
     "website": null,
     "wikidata_sitelinks": 15,
     "osm_tag_completeness": 0.4286,
-    "opening_hours_raw": null,
+    "opening_hours_raw": "Tu-Su 09:00-17:00",
     "fee_raw": null,
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://www.millisaraylar.gov.tr/Lokasyon/7/Ihlamur-Kasri",
     "popularity_score": 0.5328,
-    "hours_status": "default",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 1,
-        "opens_minute": 600,
+        "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -43706,7 +45486,7 @@
       },
       {
         "weekday": 2,
-        "opens_minute": 600,
+        "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -43714,7 +45494,7 @@
       },
       {
         "weekday": 3,
-        "opens_minute": 600,
+        "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -43722,7 +45502,7 @@
       },
       {
         "weekday": 4,
-        "opens_minute": 600,
+        "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -43730,7 +45510,7 @@
       },
       {
         "weekday": 5,
-        "opens_minute": 600,
+        "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -43738,15 +45518,33 @@
       },
       {
         "weekday": 6,
-        "opens_minute": 600,
+        "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 280.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/7/Ihlamur-Kasri",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/7/Ihlamur-Kasri",
+        "checked_at": "2026-11-24"
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "way",
@@ -44475,8 +46273,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -44657,15 +46472,73 @@
     "website": "https://www.istanbulakvaryum.com/",
     "wikidata_sitelinks": 15,
     "osm_tag_completeness": 0.7143,
-    "opening_hours_raw": null,
+    "opening_hours_raw": "Mo-Fr 10:00-19:00; Sa-Su 10:00-20:00",
     "fee_raw": null,
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://www.istanbulakvaryum.com/ziyaret-saatleri",
     "popularity_score": 0.5756,
-    "hours_status": "unknown",
-    "opening_hours_intervals": [],
+    "hours_status": "verified",
+    "opening_hours_intervals": [
+      {
+        "weekday": 0,
+        "opens_minute": 600,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 1,
+        "opens_minute": 600,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 2,
+        "opens_minute": 600,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 3,
+        "opens_minute": 600,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 4,
+        "opens_minute": 600,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 5,
+        "opens_minute": 600,
+        "closes_minute": 1200,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 6,
+        "opens_minute": 600,
+        "closes_minute": 1200,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      }
+    ],
     "fee_status": "unknown",
-    "fees": []
+    "fees": [],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "way",
@@ -45738,7 +47611,7 @@
     "osm_tag_completeness": 1.0,
     "opening_hours_raw": "Mo-Su 09:00-18:45, 19:00-21:00",
     "fee_raw": "yes",
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.2671,
     "hours_status": "osm",
@@ -46119,8 +47992,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 300.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 120.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -46193,8 +48083,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 300.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 120.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -46267,8 +48174,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -46341,27 +48265,44 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 300.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 120.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
     "osm_id": 326372295,
-    "wikidata_id": "Q108564974",
+    "wikidata_id": null,
     "name": "Yıldız Sarayı Müze Müdürlüğü",
     "name_en": "Museum Directorate of Yıldız Palace",
-    "description": "government agency in Turkey",
+    "description": null,
     "category_code": "museum",
     "extra_categories": [],
     "lat": 41.0499954,
     "lon": 29.0115888,
     "address": null,
     "website": null,
-    "wikidata_sitelinks": 0,
+    "wikidata_sitelinks": null,
     "osm_tag_completeness": 0.2857,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0429,
     "hours_status": "default",
@@ -46571,8 +48512,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 300.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 120.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -46727,8 +48685,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -46965,8 +48940,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -57399,72 +59391,90 @@
     "website": "https://muze.gen.tr/",
     "wikidata_sitelinks": 36,
     "osm_tag_completeness": 0.7143,
-    "opening_hours_raw": "09:00-21:00",
+    "opening_hours_raw": "Mo-Su 09:00-18:30",
     "fee_raw": "yes",
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=IAR01&DistId=IAR",
     "popularity_score": 0.7173,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 0,
         "opens_minute": 540,
-        "closes_minute": 1260,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 1,
         "opens_minute": 540,
-        "closes_minute": 1260,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 2,
         "opens_minute": 540,
-        "closes_minute": 1260,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 3,
         "opens_minute": 540,
-        "closes_minute": 1260,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 4,
         "opens_minute": 540,
-        "closes_minute": 1260,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 5,
         "opens_minute": 540,
-        "closes_minute": 1260,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 6,
         "opens_minute": 540,
-        "closes_minute": 1260,
-        "last_entry_minute": null,
+        "closes_minute": 1110,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 15.0,
+        "currency": "EUR",
+        "is_synthetic": false,
+        "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "way",
@@ -57485,17 +59495,17 @@
     "website": "https://muze.gen.tr/",
     "wikidata_sitelinks": 79,
     "osm_tag_completeness": 0.5714,
-    "opening_hours_raw": "Mo, We-Su 09:00-18:00",
+    "opening_hours_raw": "Mo, We-Su 09:00-17:00",
     "fee_raw": "yes",
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://www.millisaraylar.gov.tr/Lokasyon/2/Topkapi-Sarayi",
     "popularity_score": 0.8261,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 0,
         "opens_minute": 540,
-        "closes_minute": 1080,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -57503,7 +59513,7 @@
       {
         "weekday": 2,
         "opens_minute": 540,
-        "closes_minute": 1080,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -57511,7 +59521,7 @@
       {
         "weekday": 3,
         "opens_minute": 540,
-        "closes_minute": 1080,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -57519,7 +59529,7 @@
       {
         "weekday": 4,
         "opens_minute": 540,
-        "closes_minute": 1080,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -57527,7 +59537,7 @@
       {
         "weekday": 5,
         "opens_minute": 540,
-        "closes_minute": 1080,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -57535,14 +59545,32 @@
       {
         "weekday": 6,
         "opens_minute": 540,
-        "closes_minute": 1080,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 2750.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/2/Topkapi-Sarayi",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 500.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/2/Topkapi-Sarayi",
+        "checked_at": "2026-11-24"
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "way",
@@ -57691,8 +59719,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -58635,8 +60680,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 300.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 120.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -60532,8 +62594,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -61180,8 +63259,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -61596,23 +63692,23 @@
   {
     "osm_type": "way",
     "osm_id": 498861682,
-    "wikidata_id": "Q25474782",
+    "wikidata_id": null,
     "name": "Arnavutköy Aya Strati Taksiarhi Rum Ortodoks Kilisesi",
     "name_en": "Church of the Taxiarchs, Arnavutköy",
-    "description": "Taksiyarhis Kilisesi, Alibey (Cunda) Adası Rum Ortodoks (Moschonese) cemaati tarafından eski temelleri üzerine Anakent (Metropol) Kilisesi olarak yaptırılmıştır. Yapıldığı yıllarda Cunda Adası'nın çoğunluğu Rum olup, Rum nüfus yaklaşık 8.000-10.000 c",
+    "description": "Greek Orthodox church in Arnavutköy, Beşiktaş, Istanbul",
     "category_code": "place_of_worship",
     "extra_categories": [],
     "lat": 41.0682343,
     "lon": 29.0436442,
     "address": null,
     "website": null,
-    "wikidata_sitelinks": 4,
+    "wikidata_sitelinks": null,
     "osm_tag_completeness": 0.2857,
     "opening_hours_raw": null,
     "fee_raw": null,
     "is_active": true,
     "hours_source_url": null,
-    "popularity_score": 0.3148,
+    "popularity_score": 0.0429,
     "hours_status": "default",
     "opening_hours_intervals": [
       {
@@ -62068,8 +64164,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -62388,8 +64501,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -63312,16 +65442,16 @@
     "website": "https://ataturkarboretumu.ogm.gov.tr/",
     "wikidata_sitelinks": 6,
     "osm_tag_completeness": 0.7143,
-    "opening_hours_raw": "Tu-Su 08:30-17:00",
+    "opening_hours_raw": "Tu-Su 09:00-17:00",
     "fee_raw": null,
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://ataturkarboretumu.ogm.gov.tr/",
     "popularity_score": 0.4359,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 1,
-        "opens_minute": 510,
+        "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -63329,7 +65459,7 @@
       },
       {
         "weekday": 2,
-        "opens_minute": 510,
+        "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -63337,7 +65467,7 @@
       },
       {
         "weekday": 3,
-        "opens_minute": 510,
+        "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -63345,7 +65475,7 @@
       },
       {
         "weekday": 4,
-        "opens_minute": 510,
+        "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -63353,7 +65483,7 @@
       },
       {
         "weekday": 5,
-        "opens_minute": 510,
+        "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -63361,7 +65491,7 @@
       },
       {
         "weekday": 6,
-        "opens_minute": 510,
+        "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -63369,7 +65499,8 @@
       }
     ],
     "fee_status": "unknown",
-    "fees": []
+    "fees": [],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "way",
@@ -69851,8 +71982,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -70417,8 +72565,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -71065,8 +73230,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 350.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://istanbuloyuncakmuzesi.com/",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 350.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://istanbuloyuncakmuzesi.com/",
+        "checked_at": "2026-11-24"
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -72123,8 +74305,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -72765,12 +74964,23 @@
         "valid_to": null
       }
     ],
-    "fee_status": "osm",
+    "fee_status": "synthetic",
     "fees": [
       {
-        "visitor_type": "standard",
-        "amount": 0.0,
-        "currency": "TRY"
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
       }
     ]
   },
@@ -74617,8 +76827,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -76331,8 +78558,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -76733,8 +78977,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -76971,8 +79232,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -77677,8 +79955,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -78621,8 +80916,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 300.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 120.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -79843,8 +82155,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -79945,7 +82274,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -80319,8 +82648,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -80393,8 +82739,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -80467,8 +82830,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -81546,72 +83926,82 @@
     "website": "https://miniaturk.com.tr/",
     "wikidata_sitelinks": 21,
     "osm_tag_completeness": 0.4286,
-    "opening_hours_raw": "Mo-Su 09:00-19:00",
+    "opening_hours_raw": "Tu-Su 10:00-18:00",
     "fee_raw": null,
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://miniaturk.com.tr/Home/Index",
     "popularity_score": 0.5866,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
-        "weekday": 0,
-        "opens_minute": 540,
-        "closes_minute": 1140,
-        "last_entry_minute": null,
-        "valid_from": null,
-        "valid_to": null
-      },
-      {
         "weekday": 1,
-        "opens_minute": 540,
-        "closes_minute": 1140,
+        "opens_minute": 600,
+        "closes_minute": 1080,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 2,
-        "opens_minute": 540,
-        "closes_minute": 1140,
+        "opens_minute": 600,
+        "closes_minute": 1080,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 3,
-        "opens_minute": 540,
-        "closes_minute": 1140,
+        "opens_minute": 600,
+        "closes_minute": 1080,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 4,
-        "opens_minute": 540,
-        "closes_minute": 1140,
+        "opens_minute": 600,
+        "closes_minute": 1080,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 5,
-        "opens_minute": 540,
-        "closes_minute": 1140,
+        "opens_minute": 600,
+        "closes_minute": 1080,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 6,
-        "opens_minute": 540,
-        "closes_minute": 1140,
+        "opens_minute": 600,
+        "closes_minute": 1080,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 900.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://miniaturk.com.tr/Home/Index",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 330.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://miniaturk.com.tr/Home/Index",
+        "checked_at": "2026-11-24"
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "way",
@@ -81850,8 +84240,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -82408,8 +84815,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -82698,8 +85122,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -83920,8 +86361,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -84020,12 +86478,12 @@
     "website": "https://www.sadberkhanimmuzesi.org.tr",
     "wikidata_sitelinks": 7,
     "osm_tag_completeness": 0.8571,
-    "opening_hours_raw": "Th-Tu 10:00-17:00",
+    "opening_hours_raw": "Mo-Tu, Th-Su 10:00-17:00",
     "fee_raw": null,
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://www.sadberkhanimmuzesi.org.tr/",
     "popularity_score": 0.4799,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 0,
@@ -84076,8 +86534,26 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 450.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.sadberkhanimmuzesi.org.tr/",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 450.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.sadberkhanimmuzesi.org.tr/",
+        "checked_at": "2026-11-24"
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "way",
@@ -84094,16 +86570,16 @@
     "website": null,
     "wikidata_sitelinks": 2,
     "osm_tag_completeness": 0.4286,
-    "opening_hours_raw": null,
+    "opening_hours_raw": "Tu-Su 09:00-17:00",
     "fee_raw": null,
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://www.millisaraylar.gov.tr/Lokasyon/12/Beykoz-Cam-ve-Billur-Muzesi",
     "popularity_score": 0.2499,
-    "hours_status": "default",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 1,
-        "opens_minute": 600,
+        "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -84111,7 +86587,7 @@
       },
       {
         "weekday": 2,
-        "opens_minute": 600,
+        "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -84119,7 +86595,7 @@
       },
       {
         "weekday": 3,
-        "opens_minute": 600,
+        "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -84127,7 +86603,7 @@
       },
       {
         "weekday": 4,
-        "opens_minute": 600,
+        "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -84135,7 +86611,7 @@
       },
       {
         "weekday": 5,
-        "opens_minute": 600,
+        "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -84143,15 +86619,33 @@
       },
       {
         "weekday": 6,
-        "opens_minute": 600,
+        "opens_minute": 540,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 500.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/12/Beykoz-Cam-ve-Billur-Muzesi",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/12/Beykoz-Cam-ve-Billur-Muzesi",
+        "checked_at": "2026-11-24"
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "way",
@@ -84224,8 +86718,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 0.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html",
+        "checked_at": "2026-11-24"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 0.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html",
+        "checked_at": "2026-11-24"
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -84298,8 +86809,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 300.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 120.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -84544,8 +87072,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -85161,72 +87706,82 @@
     "website": "https://www.panoramikmuze.com/",
     "wikidata_sitelinks": 5,
     "osm_tag_completeness": 0.8571,
-    "opening_hours_raw": "08:00 - 18:30",
+    "opening_hours_raw": "Tu-Su 08:30-16:30",
     "fee_raw": "yes",
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://panoramikmuze.com/",
     "popularity_score": 0.4313,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
-        "weekday": 0,
-        "opens_minute": 480,
-        "closes_minute": 1110,
-        "last_entry_minute": null,
-        "valid_from": null,
-        "valid_to": null
-      },
-      {
         "weekday": 1,
-        "opens_minute": 480,
-        "closes_minute": 1110,
+        "opens_minute": 510,
+        "closes_minute": 990,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 2,
-        "opens_minute": 480,
-        "closes_minute": 1110,
+        "opens_minute": 510,
+        "closes_minute": 990,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 3,
-        "opens_minute": 480,
-        "closes_minute": 1110,
+        "opens_minute": 510,
+        "closes_minute": 990,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 4,
-        "opens_minute": 480,
-        "closes_minute": 1110,
+        "opens_minute": 510,
+        "closes_minute": 990,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 5,
-        "opens_minute": 480,
-        "closes_minute": 1110,
+        "opens_minute": 510,
+        "closes_minute": 990,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 6,
-        "opens_minute": 480,
-        "closes_minute": 1110,
+        "opens_minute": 510,
+        "closes_minute": 990,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ],
+    "hours_checked_at": "2026-11-24"
   },
   {
     "osm_type": "way",
@@ -85411,7 +87966,7 @@
     "osm_tag_completeness": 0.8571,
     "opening_hours_raw": "closed",
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.5971,
     "hours_status": "unknown",
@@ -85744,8 +88299,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -86392,8 +88964,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -87040,8 +89629,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 300.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 120.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -87114,8 +89720,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 300.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 120.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -87188,8 +89811,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -88107,8 +90747,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -97459,8 +100116,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -99665,8 +102339,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 300.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 120.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -99821,8 +102512,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -99977,8 +102685,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ]
   },
   {
     "osm_type": "way",

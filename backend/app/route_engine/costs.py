@@ -16,6 +16,9 @@ Implements FR-35 and the cost warnings of FR-42 (BR-01, BR-05, BR-11; DatabaseSc
   (FR-35, PO on #18, 8 Nov). `BUDGET_BELOW_ESTIMATES` (below) can come with either.
 - **Budget below the estimates (BR-05, Q-17):** when the budget does not even cover the meal and
   transport estimates, the route gets `BUDGET_BELOW_ESTIMATES`, so the traveler sees why.
+- **Transport and day totals of a stored route (FR-54, #115):** the total above minus the stops'
+  known costs is the transport estimate, the same on every day; `split_total` takes it from the
+  stored stops and total, so a later change of the settings does not change a planned route.
 
 Keeping the planned cost of visits that stay in a route after an edit (BR-01, FR-43) belongs to the
 edit flow (WBS-6.2, WBS-7.1); `check_costs` prices every visit with the current fee.
@@ -23,6 +26,7 @@ edit flow (WBS-6.2, WBS-7.1); `check_costs` prices every visit with the current 
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 
@@ -55,6 +59,8 @@ class FeeRow:
     amount: Decimal
     currency: str  # TRY, EUR
     is_synthetic: bool = False
+    source_url: str | None = None  # where and when the fee was taken (FR-55)
+    checked_at: date | None = None
 
 
 @dataclass(frozen=True)
@@ -71,6 +77,7 @@ class Fee:
     amount_try: Decimal | None  # None = unknown, 0 = free
     synthetic: bool = False
     assumed_free: bool = False  # taken from the category default (Q-53)
+    row: FeeRow | None = None  # the published row it was taken from; None for a default or unknown
 
 
 @dataclass(frozen=True)
@@ -84,6 +91,21 @@ class DayPlanCosts:
     @property
     def per_day(self) -> Decimal:
         return self.lunch_try + self.dinner_try + self.transport_try
+
+
+@dataclass(frozen=True)
+class DayCost:
+    """One day of a stored route: its transport estimate and its cost with it (FR-54)."""
+
+    day_number: int
+    transport_try: Decimal
+    cost_try: Decimal  # known fees and meals + transport; a lower bound when a fee is unknown
+
+
+@dataclass(frozen=True)
+class RouteTotals:
+    transport_try: Decimal  # the route's transport estimate, = the days' transport
+    days: tuple[DayCost, ...]
 
 
 @dataclass(frozen=True)
@@ -106,7 +128,7 @@ def lookup_fee(place: PlaceFees, visitor_type: VisitorType, eur_try_rate: Decima
     row = by_type.get(visitor_type) or by_type.get("standard")
     if row is not None:
         amount = row.amount * eur_try_rate if row.currency == "EUR" else row.amount
-        return Fee(_to_lira(amount), row.is_synthetic)
+        return Fee(_to_lira(amount), row.is_synthetic, row=row)
     if place.fee_status != "unknown" and place.default_fee_try is not None:
         return Fee(_to_lira(place.default_fee_try), assumed_free=True)
     return Fee(None)
@@ -184,6 +206,39 @@ def check_costs(
     return CostCheck(priced, total, complete, stop_warnings + route_warnings)
 
 
+def split_total(route: Route) -> RouteTotals:
+    """The transport estimate of a priced route and each day's cost. Implements FR-54 (FR-35).
+
+    `check_costs` builds the total as the stops' known costs + the daily transport estimate * days
+    (NFR-28), so the total minus the known costs is the transport, split equally between the days,
+    and the days' costs add up to the total exactly. A total below the known costs, or a transport
+    that does not split into whole 0.01 lira per day, was not built that way and raises ValueError.
+    """
+    known = {
+        day.day_number: sum(
+            (stop.cost_try for stop in day.stops if stop.cost_try is not None), Decimal("0.00")
+        )
+        for day in route.days
+    }
+    transport = route.total_cost_try - sum(known.values(), Decimal("0.00"))
+    if transport < 0:
+        raise ValueError(
+            f"the total {route.total_cost_try} is below the known costs of the stops, "
+            f"{route.total_cost_try - transport}"
+        )
+    per_day = transport / len(route.days)
+    if per_day != per_day.quantize(CENT):
+        raise ValueError(
+            f"the transport estimate {transport} does not split equally between "
+            f"{len(route.days)} days"
+        )
+    per_day = per_day.quantize(CENT)
+    return RouteTotals(
+        transport,
+        tuple(DayCost(number, per_day, cost + per_day) for number, cost in known.items()),
+    )
+
+
 def load_place_fees(session: Session, place_ids: Sequence[int]) -> dict[int, PlaceFees]:
     """Fee rows and the category default of the given places, in two queries.
 
@@ -207,6 +262,13 @@ def load_place_fees(session: Session, place_ids: Sequence[int]) -> dict[int, Pla
     rows: dict[int, list[FeeRow]] = {place_id: [] for place_id in ids}
     for fee in session.scalars(select(PlaceFee).where(PlaceFee.place_id.in_(ids))):
         rows[fee.place_id].append(
-            FeeRow(fee.visitor_type, fee.amount, fee.currency, fee.is_synthetic)
+            FeeRow(
+                fee.visitor_type,
+                fee.amount,
+                fee.currency,
+                fee.is_synthetic,
+                fee.source_url,
+                fee.checked_at,
+            )
         )
     return {place_id: PlaceFees(tuple(rows[place_id]), *places[place_id]) for place_id in ids}
