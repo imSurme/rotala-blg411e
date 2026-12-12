@@ -46,6 +46,32 @@ Epsilon zeta eta theta iota.
 SECTIONS = [("Section one", 7), ("Section two — İstanbul", 9)]
 A4_POINTS = (595.28, 841.89)
 
+# A printed page holds 740 pt (A4 less the margins) and a body line is 13.5 pt, so each spacer
+# leaves a known rest of the page for what follows it.
+LAYOUT = f"""# Changes
+
+| Date | ID | Change | T | SC |
+|---|---|---|---|---|
+| 2026-11-29 | UT-01 | {"The traveler sees the day and its stops. " * 12} | T-04, T-09 | `@SC-06` |
+
+<div style="break-before: page; height: 712pt"></div>
+
+- Alternative flows:
+    1. First step.
+
+<div style="break-before: page; height: 660pt"></div>
+
+Balances **1.0** with Level 1. {"The process reads the trip. " * 12}Last words.
+
+<div style="break-inside: avoid; height: 100pt"></div>
+
+<div style="break-before: page; height: 680pt"></div>
+
+**Business rules.** They follow.
+
+<div style="break-inside: avoid; height: 100pt">Rule table.</div>
+"""
+
 
 def png(width: int, height: int) -> bytes:
     """A plain red PNG, built here so that the repository holds no binary fixture."""
@@ -163,6 +189,48 @@ def test_a_page_break_line_starts_the_next_section_on_a_new_page(
 
     assert pages[0].split()[:2] == ["Section", "one"]
     assert pages[1].split()[:2] == ["Section", "two"]
+
+
+@pytest.fixture(scope="module")
+def pages(tmp_path_factory: pytest.TempPathFactory) -> list[str]:
+    """The text of each page of the exported LAYOUT document."""
+    base = tmp_path_factory.mktemp("layout")
+    document = base / "Layout.md"
+    document.write_text(LAYOUT, encoding="utf-8")
+
+    result = run_export(document, base / "out")
+
+    assert result.returncode == 0, result.stderr
+    return (base / "out" / "Layout.txt").read_text(encoding="utf-8").split("\f")
+
+
+def page_with(text: str, pages: list[str]) -> int:
+    found = [number for number, page in enumerate(pages, start=1) if text in page]
+    assert len(found) == 1, f"{text!r} is on pages {found}"
+    return found[0]
+
+
+@needs_edge
+@pytest.mark.parametrize("token", ["2026-11-29", "UT-01", "T-04", "T-09", "@SC-06"])
+def test_a_narrow_table_cell_keeps_ids_and_dates_whole(token: str, pages: list[str]) -> None:
+    assert page_with(token, pages) == 1
+
+
+@needs_edge
+def test_a_list_label_moves_to_the_page_of_its_first_item(pages: list[str]) -> None:
+    assert page_with("Alternative flows:", pages) == page_with("First step.", pages)
+
+
+@needs_edge
+def test_a_paragraph_with_bold_words_inside_is_not_dragged_to_the_next_page(
+    pages: list[str],
+) -> None:
+    assert page_with("Last words.", pages) == page_with("Balances 1.0", pages)
+
+
+@needs_edge
+def test_a_bold_title_moves_to_the_page_of_the_block_after_it(pages: list[str]) -> None:
+    assert page_with("Business rules.", pages) == page_with("Rule table.", pages)
 
 
 @needs_uv
