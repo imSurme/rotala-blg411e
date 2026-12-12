@@ -717,21 +717,54 @@ def test_a_database_error_after_the_draft_is_flushed_stores_and_deletes_nothing(
     assert stored == [expired]  # no new draft; the expired one is still there (NFR-05)
 
 
-def test_a_last_trip_day_past_the_calendar_gives_a_readable_503(
+def test_a_last_trip_day_past_the_calendar_gets_422_without_an_llm_call_or_a_count(
     app: FastAPI,
     api_client: TestClient,
     db_session: Session,
     traveler: User,
     headers: dict[str, str],
+    last_call_id: int,
 ) -> None:
-    # Q-80 (a): TripRequest will refuse it with a 422 on start_date (Celil, WBS-3.1); until
-    # then the date overflow must not become a 500.
+    # Q-80 (a): `TripRequest` refuses it on start_date, so the date never overflows in the
+    # generation and the day's count is not spent.
     insert_places(db_session, 2, "museum")
-    db_session.commit()
-    use_llm(app, ScriptedLLM(route_from_prompt(per_day=1)))
+    llm = ScriptedLLM(route_from_prompt(per_day=1))
+    use_llm(app, llm)
 
     response = plan(api_client, headers, start_date="9999-12-31", day_count=2)
 
+    assert response.status_code == 422
+    [error] = response.json()["detail"]
+    assert (error["type"], error["loc"]) == ("start_date_too_late", ["body", "start_date"])
+    assert llm.calls == []
+    assert counts(db_session, traveler) == (None, 0, 0)
+    assert routes_of(db_session, traveler) == 0
+    assert call_rows(db_session, last_call_id) == []
+
+
+@pytest.mark.usefixtures("museums")
+def test_a_date_overflow_inside_the_generation_still_gives_a_readable_503(
+    app: FastAPI,
+    api_client: TestClient,
+    db_session: Session,
+    traveler: User,
+    headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The trip's own dates cannot overflow any more (Q-80 (a)); the 503 stays as a safety net.
+    raised: list[str] = []
+
+    def overflowing(*args: Any, **kwargs: Any) -> Any:
+        raised.append("OverflowError")
+        raise OverflowError("date value out of range")
+
+    db_session.commit()  # the test's rows stay when the endpoint rolls back
+    monkeypatch.setattr(service, "create_draft", overflowing)
+    use_llm(app, ScriptedLLM(route_from_prompt()))
+
+    response = plan(api_client, headers)
+
+    assert raised == ["OverflowError"]  # the 503 comes from the overflow, not an earlier stop
     assert response.status_code == 503
     assert response.json() == {"detail": UNAVAILABLE}
     assert routes_of(db_session, traveler) == 0

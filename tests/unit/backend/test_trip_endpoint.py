@@ -109,6 +109,25 @@ def test_an_invalid_request_gets_422_with_one_error_per_field(client: TestClient
 
 
 @pytest.mark.usefixtures("logged_in")
+def test_a_trip_whose_last_day_cannot_exist_gets_422_on_the_start_date_before_generation(
+    client: TestClient, generation: list[Any]
+) -> None:
+    response = client.post(ROUTES, json={**VALID, "start_date": "9999-12-31", "day_count": 2})
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "detail": [
+            {
+                "type": "start_date_too_late",
+                "loc": ["body", "start_date"],
+                "msg": "Choose an earlier start date: the trip cannot end after 9999-12-31",
+            }
+        ]
+    }
+    assert generation == []  # Q-80 (a): nothing is generated or counted
+
+
+@pytest.mark.usefixtures("logged_in")
 def test_two_invalid_interests_get_one_error_for_the_interests_field(client: TestClient) -> None:
     response = client.post(ROUTES, json={**VALID, "interests": ["invalid1", "invalid2"]})
 

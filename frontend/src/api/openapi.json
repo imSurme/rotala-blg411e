@@ -2270,7 +2270,7 @@
             "type": "string",
             "format": "date",
             "title": "Start Date",
-            "description": "Not before today in Istanbul time",
+            "description": "Not before today in Istanbul time; the trip's last day not after 9999-12-31",
             "examples": [
               "2026-12-18"
             ]
@@ -2366,7 +2366,7 @@
           "interests"
         ],
         "title": "TripRequest",
-        "description": "A trip request. Implements FR-18, FR-19, NFR-12 and NFR-28."
+        "description": "A trip request. Implements FR-18, FR-19, NFR-12 and NFR-28 (Q-80)."
       },
       "VisitAdd": {
         "properties": {
