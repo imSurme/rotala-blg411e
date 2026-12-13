@@ -1,0 +1,32 @@
+{
+  "theme": "base",
+  "layout": "elk",
+  "themeVariables": {
+    "background": "#FFFFFF",
+    "fontFamily": "Helvetica, Arial, sans-serif",
+    "fontSize": "18px",
+    "primaryColor": "#ECECFF",
+    "primaryBorderColor": "#6A5ACD",
+    "primaryTextColor": "#222222",
+    "secondaryColor": "#ECECFF",
+    "secondaryBorderColor": "#6A5ACD",
+    "tertiaryColor": "#FFFFFF",
+    "tertiaryBorderColor": "#6A5ACD",
+    "mainBkg": "#ECECFF",
+    "nodeBorder": "#6A5ACD",
+    "clusterBkg": "#FFFFFF",
+    "clusterBorder": "#6A5ACD",
+    "lineColor": "#444444",
+    "textColor": "#222222",
+    "edgeLabelBackground": "#FFFFFF"
+  },
+  "flowchart": {
+    "wrappingWidth": 240,
+    "rankSpacing": 30,
+    "nodeSpacing": 18
+  },
+  "themeCSS": ".node rect, .node polygon, .node path { filter: none !important; stroke-width: 1.3px; } .cluster rect { fill: #FFFFFF !important; stroke: #6A5ACD !important; stroke-width: 1.3px; }",
+  "elk": {
+    "nodePlacementStrategy": "NETWORK_SIMPLEX"
+  }
+}
