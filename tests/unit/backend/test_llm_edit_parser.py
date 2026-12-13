@@ -51,7 +51,8 @@ from app.llm.edit_parser import (
     parse_edit,
 )
 from app.llm.edit_prompts import MAX_REQUEST_LENGTH
-from app.schemas.candidate import CategoryCode, RouteConstraints
+from app.schemas.candidate import RouteConstraints
+from app.schemas.trip import CategoryCode
 
 MAIN, FALLBACK = "gemini/main", "groq/fallback"
 
