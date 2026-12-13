@@ -33,12 +33,15 @@ test.describe('main flow, first step', () => {
     await page.getByRole('button', { name: 'Plan my trip' }).click()
     const response = await answer
 
-    // 501 until route generation (WBS-4.4) is on main, then 201.
-    expect([201, 501]).toContain(response.status())
+    // 201 with a stored draft, or 503 when no route can be planned now (NFR-04): without LLM keys
+    // in `docker compose up`, until Rotala's own route (#156) answers instead.
+    expect([201, 503]).toContain(response.status())
     expect(response.request().headers()['authorization']).toMatch(/^Bearer /)
     expect(await page.locator('[aria-invalid="true"]').count()).toBe(0)
-    if (response.status() === 501) {
-      await expect(page.getByRole('alert')).toHaveText('Route planning is not available yet.')
+    if (response.status() === 503) {
+      await expect(page.getByRole('alert')).toHaveText(
+        'Rotala could not plan a route right now. Please try again in a few minutes.',
+      )
     }
   })
 
