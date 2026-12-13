@@ -1,10 +1,12 @@
 import { ArrowLeftIcon, ForkKnifeIcon, WarningIcon } from '@phosphor-icons/react'
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 
 import { SOMETHING_WENT_WRONG } from '@/api/http'
 import type { RouteResult, RouteStop, RouteWarning, StoredRoute } from '@/api/savedRoutes'
 import { dateRange, formatDay, formatLira, tripDay } from '@/trip/summary'
 
+import { dayPoints } from './mapPoints'
+import { RouteMap } from './RouteMap'
 import { warningText } from './warnings'
 
 interface RouteViewProps {
@@ -37,8 +39,8 @@ const CATEGORY_NAMES: Record<string, string> = {
  * cost ("Free" or "Unknown" where so), the explanation and its warnings as text; each day and the
  * trip show their costs and travel time, and the trip its remaining budget. While a fee is
  * unknown, costs are lower bounds and the budget is never shown as kept (FR-35). A draft can be
- * saved under a title. Implements FR-35, FR-54, FR-58, FR-59, FR-60 and UC-04 (the map is
- * WBS-8.2).
+ * saved under a title; each day has its map (WBS-8.2). Implements FR-35, FR-54, FR-58, FR-59,
+ * FR-60 and UC-04.
  */
 export function RouteView({ load, save, onBack }: RouteViewProps) {
   const [view, setView] = useState<ViewState>({ status: 'loading' })
@@ -214,52 +216,57 @@ function DayView({
   const firstLeg = stops.findIndex((stop) => stop.travel_minutes_from_previous != null)
   let visitNumber = 0
 
+  const points = useMemo(() => dayPoints(route, dayNumber), [route, dayNumber])
+
   return (
     <>
-      <section className="stats stats-day" aria-label={`Day ${dayNumber} totals`}>
-        <Stat label="Fees and meals" value={bound(unknownCost && 'At least', known)} />
-        <Stat label="Travel" value={duration(travel)} />
-      </section>
-      <Warnings warnings={warningsOf(null)} />
+      <RouteMap key={dayNumber} points={points} label={`Map of day ${dayNumber}`} />
+      <div className="day-list">
+        <section className="stats stats-day" aria-label={`Day ${dayNumber} totals`}>
+          <Stat label="Fees and meals" value={bound(unknownCost && 'At least', known)} />
+          <Stat label="Travel" value={duration(travel)} />
+        </section>
+        <Warnings warnings={warningsOf(null)} />
 
-      <ol className="stop-list">
-        {stops.map((stop, index) => {
-          const place = stop.place_id == null ? undefined : places[String(stop.place_id)]
-          const name =
-            stop.kind === 'meal'
-              ? (stop.label ?? 'Meal')
-              : (place?.name_en ?? place?.name ?? 'Place')
-          const number = stop.kind === 'visit' ? ++visitNumber : null
-          const stopWarnings = warningsOf(stop.position)
-          const estimated = stopWarnings.some((w) => w.code === 'TRAVEL_ESTIMATED')
-          const times = `${clock(stop.arrival_minute)}–${clock(stop.departure_minute)}`
-          const category = place && CATEGORY_NAMES[place.category_code]
-          return (
-            <li key={stop.position} className="stop" aria-label={name}>
-              <span className={number ? 'stop-number' : 'stop-number meal'} aria-hidden={!number}>
-                {number ?? <ForkKnifeIcon size={14} weight="bold" />}
-              </span>
-              <div className="stop-body">
-                {stop.travel_minutes_from_previous != null && stop.travel_mode && (
-                  <p className="stop-leg">
-                    {leg(stop, index === firstLeg && !!trip.accommodation, estimated)}
-                  </p>
-                )}
-                <div className="stop-title">
-                  <h3>{name}</h3>
-                  <span className="stop-cost">{cost(stop.cost_try ?? null)}</span>
+        <ol className="stop-list">
+          {stops.map((stop, index) => {
+            const place = stop.place_id == null ? undefined : places[String(stop.place_id)]
+            const name =
+              stop.kind === 'meal'
+                ? (stop.label ?? 'Meal')
+                : (place?.name_en ?? place?.name ?? 'Place')
+            const number = stop.kind === 'visit' ? ++visitNumber : null
+            const stopWarnings = warningsOf(stop.position)
+            const estimated = stopWarnings.some((w) => w.code === 'TRAVEL_ESTIMATED')
+            const times = `${clock(stop.arrival_minute)}–${clock(stop.departure_minute)}`
+            const category = place && CATEGORY_NAMES[place.category_code]
+            return (
+              <li key={stop.position} className="stop" aria-label={name}>
+                <span className={number ? 'stop-number' : 'stop-number meal'} aria-hidden={!number}>
+                  {number ?? <ForkKnifeIcon size={14} weight="bold" />}
+                </span>
+                <div className="stop-body">
+                  {stop.travel_minutes_from_previous != null && stop.travel_mode && (
+                    <p className="stop-leg">
+                      {leg(stop, index === firstLeg && !!trip.accommodation, estimated)}
+                    </p>
+                  )}
+                  <div className="stop-title">
+                    <h3>{name}</h3>
+                    <span className="stop-cost">{cost(stop.cost_try ?? null)}</span>
+                  </div>
+                  <p className="hint">{category ? `${category} · ${times}` : times}</p>
+                  {stop.explanation && <p className="stop-why">{stop.explanation}</p>}
+                  <Warnings
+                    warnings={stopWarnings.filter((w) => w.code !== 'TRAVEL_ESTIMATED')}
+                    placeName={name}
+                  />
                 </div>
-                <p className="hint">{category ? `${category} · ${times}` : times}</p>
-                {stop.explanation && <p className="stop-why">{stop.explanation}</p>}
-                <Warnings
-                  warnings={stopWarnings.filter((w) => w.code !== 'TRAVEL_ESTIMATED')}
-                  placeName={name}
-                />
-              </div>
-            </li>
-          )
-        })}
-      </ol>
+              </li>
+            )
+          })}
+        </ol>
+      </div>
     </>
   )
 }

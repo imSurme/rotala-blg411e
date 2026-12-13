@@ -20,8 +20,8 @@ from pydantic import (
     model_validator,
 )
 
-from app.schemas.candidate import CategoryCode
 from app.schemas.llm_route import PlaceId
+from app.schemas.trip import CategoryCode  # defined once there (Q-56)
 
 MAX_CHANGES = 8
 MAX_QUESTION_LENGTH = 200

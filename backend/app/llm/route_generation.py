@@ -8,9 +8,11 @@ comes, the result has no route and the caller builds one by Rotala's own orderin
 Time (Q-77): the LLM calls and the repair of a generation end `GENERATION_SECONDS` (25 s,
 BR-12) after the request started; one deadline bounds these attempts, the repair's LLM
 corrections (FR-39, the `correct` callback of the repair) and the deterministic repair, which
-then keeps the best route found so far. No call starts after the deadline, and a call's timeout
-is cut to the time left; a call that still ends after it, because the provider overran its
-timeout, keeps its answer. The rest of NFR-01's 30 s is for storing the draft.
+then keeps the best route found so far. Generation passes these attempts a deadline
+`REPAIR_SECONDS` earlier, so the repair always has time left. No call starts after the deadline,
+and a call's timeout is cut to the time left; a call that still ends after it, because the
+provider overran its timeout, keeps its answer. The rest of NFR-01's 30 s is for storing the
+draft.
 
 Opening hours, costs and travel times are not checked here: a visit on a closed day is a valid
 answer that the route engine checks and repairs (FR-34, FR-39; decided on #86).
@@ -31,6 +33,11 @@ MAX_ATTEMPTS = 3  # BR-12, FR-25: the first answer and at most two retries with 
 # own ordering is used. One deadline for the attempts, the repair's corrections (FR-39) and the
 # deterministic repair; the rest of NFR-01's 30 s is for storing the draft (Q-77).
 GENERATION_SECONDS = 25.0
+# Of those 25 s, the last REPAIR_SECONDS are kept for the repair: the LLM attempts end that much
+# earlier, so Rotala's own route is still repaired when every model hangs until its timeout
+# (Q-77, Celil's review of #156). The repair took 0.03 s in the median and 3.5 s at most in his
+# 525 trips; only the chain's last model loses time (2 s instead of 5).
+REPAIR_SECONDS = 3.0
 # A retry carries only the last invalid answer and its error, both cut, so the prompt stays within
 # Groq's free tier (8K tokens per minute; a generation takes about 2.9K).
 MAX_ANSWER_CHARS = 2000

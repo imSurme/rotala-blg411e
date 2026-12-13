@@ -284,7 +284,7 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
     ("place_data.feature", "The top 100 places have checked data with sources"): _one(
         _P06 + "test_SC06_top_100_places_and_active_museums_have_checked_data_with_sources",
         "verified rows are checked for a source and a date; whether an official page publishes"
-        " the hours is not checked, and osm and default fees are allowed",
+        " the hours is not checked",
     ),
     ("place_data.feature", "The Google check lists differences without storing Google data"): _one(
         "test_SC06_google_check.py::"
@@ -304,8 +304,9 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
         "route_generation.feature",
         "Invalid LLM answers are retried and then replaced by Rotala's own ordering",
     ): _one(
-        _G08 + "test_SC08_invalid_llm_answers_are_asked_3_times_in_total",
-        "the retries; the own ordering and its notice come in WBS-4.4 B2 (Q-74, Q-75)",
+        _G08
+        + "test_SC08_invalid_llm_answers_are_retried_and_then_replaced_by_rotalas_own_ordering",
+        "the API's answer; seeing the notice's text is a page step",
     ),
     ("route_generation.feature", "An LLM day with more than 13 visits is not accepted"): _one(
         _G01 + "test_SC01_an_llm_day_with_more_than_13_visits_is_not_accepted"
@@ -316,6 +317,10 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
     ): _one(
         _G08 + "test_SC08_the_fallback_provider_is_used_when_the_main_provider_is_rate_limited",
         "the API's answer; seeing the route without an error message is a page step",
+    ),
+    ("route_generation.feature", "A route is still produced when both providers fail"): _one(
+        _G08 + "test_SC08_a_route_is_still_produced_when_both_providers_fail",
+        "the API's answer; seeing the notice's text is a page step",
     ),
     # saved_routes.feature
     ("saved_routes.feature", "Elena saves her route and opens it on her phone"): _one(
@@ -330,10 +335,7 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
     (
         "saved_routes.feature",
         "Old drafts are deleted at the next generation, saved routes are kept",
-    ): _one(
-        _S04 + "test_SC04_old_drafts_are_deleted_at_the_next_generation_saved_routes_are_kept",
-        "the cleanup is called as generation will call it (WBS-4.4)",
-    ),
+    ): _one(_S04 + "test_SC04_old_drafts_are_deleted_at_the_next_generation_saved_routes_are_kept"),
     ("saved_routes.feature", "Confirming the deletion deletes a saved route"): _one(
         _S04 + "test_SC04_confirming_the_deletion_deletes_a_saved_route",
         "the API's answer; choosing and confirming on the page is WBS-9.2",

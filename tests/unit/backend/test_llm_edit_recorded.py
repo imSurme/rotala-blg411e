@@ -139,6 +139,9 @@ HAND_WRITTEN: dict[str, object] = {
     # Celil's review of #85: option labels sent back as answers
     "option-2600-tl-english": changes(budget(2600)),
     "option-2600-tl-turkish": changes(budget(2600)),
+    "option-2600-tl-and-remove-galata-tower": changes(
+        budget(2600), remove("Galata Tower", place_id=101)
+    ),
     "option-remove-galata-tower": changes(remove("Galata Tower")),
     "option-more-parks": changes(weight("park", "more")),
     "3 days, or 4 days": changes(days(3), days(4)),
