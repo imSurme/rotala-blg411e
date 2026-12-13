@@ -284,7 +284,7 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
     ("place_data.feature", "The top 100 places have checked data with sources"): _one(
         _P06 + "test_SC06_top_100_places_and_active_museums_have_checked_data_with_sources",
         "verified rows are checked for a source and a date; whether an official page publishes"
-        " the hours is not checked, and osm and default fees are allowed",
+        " the hours is not checked",
     ),
     ("place_data.feature", "The Google check lists differences without storing Google data"): _one(
         "test_SC06_google_check.py::"
@@ -330,10 +330,7 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
     (
         "saved_routes.feature",
         "Old drafts are deleted at the next generation, saved routes are kept",
-    ): _one(
-        _S04 + "test_SC04_old_drafts_are_deleted_at_the_next_generation_saved_routes_are_kept",
-        "the cleanup is called as generation will call it (WBS-4.4)",
-    ),
+    ): _one(_S04 + "test_SC04_old_drafts_are_deleted_at_the_next_generation_saved_routes_are_kept"),
     ("saved_routes.feature", "Confirming the deletion deletes a saved route"): _one(
         _S04 + "test_SC04_confirming_the_deletion_deletes_a_saved_route",
         "the API's answer; choosing and confirming on the page is WBS-9.2",
