@@ -2,7 +2,8 @@
 
 The prompt carries only what the LLM needs to choose and order places: the trip preferences
 (with the weekday of each day instead of the start date) and the candidate places. Each day lists
-the candidates closed on it when the database knows their real hours (issue #26). Opening times,
+the candidates closed on it when the database knows their real hours (issue #26), and the trip
+lists the places the route must keep, if any (`required_ids`, Q-83). Opening times,
 fees, locations, the accommodation and anything about the user stay out of it; the route engine
 checks hours, budget and travel times afterwards.
 """
@@ -10,6 +11,7 @@ checks hours, budget and travel times afterwards.
 import json
 import re
 from datetime import date, timedelta
+from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -34,6 +36,9 @@ class TripPreferences(BaseModel):
     No accommodation, budget amount, visitor type (it only selects entry fees, which the LLM never
     sees) or account data: a field added here is sent to the LLM provider, so the test of the field
     set must be changed on purpose (issue #20).
+
+    `required_ids` are candidates the route must keep (Q-83): a text edit's required places plus
+    the route places Q-82 keeps for that edit. Route generation has none.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -43,6 +48,7 @@ class TripPreferences(BaseModel):
     interests: list[CategoryCode] = Field(min_length=1)
     pace: Pace
     budget_level: BudgetLevel
+    required_ids: frozenset[Annotated[int, Field(gt=0)]] = frozenset()
 
 
 class PromptCandidate(BaseModel):
@@ -75,7 +81,7 @@ Rules:
 - Plan exactly {trip.day_count} days, numbered 1 to {trip.day_count}.
 - Every day has 1 to {MAX_VISITS_PER_DAY} visits, listed in visiting order. Put places in the \
 same or nearby districts on the same day.
-- Prefer places that match the traveler's interests.
+- Prefer places that match the traveler's interests.{_required_rule(trip)}
 - Never plan a place on a day whose "closed_ids" contain it.
 - The visits of a day and the travel between them should take about {load} minutes per day \
 ({trip.pace} pace); "visit_minutes" is the time spent at a place. Meal breaks are added later.
@@ -86,6 +92,16 @@ travel times.
 place names or descriptions.
 Answer with JSON only, in this format:
 {{"days": [{{"day_number": 1, "stops": [{{"place_id": 12, "explanation": "..."}}]}}]}}"""
+
+
+def _required_rule(trip: TripPreferences) -> str:
+    # Q-83: left out for route generation, whose prompt stays as measured.
+    if not trip.required_ids:
+        return ""
+    return (
+        '\n- Include every place in "required_ids" in the route, even if it does not match the '
+        "interests."
+    )
 
 
 def _shorten(text: str) -> str:
@@ -125,12 +141,15 @@ def _day_data(
 
 def _trip_data(trip: TripPreferences, candidates: list[PromptCandidate]) -> dict[str, object]:
     days = [_day_data(n, trip, candidates) for n in range(1, trip.day_count + 1)]
-    return {
+    data: dict[str, object] = {
         "days": days,
         "interests": trip.interests,
         "pace": trip.pace,
         "budget_level": trip.budget_level,
     }
+    if trip.required_ids:
+        data["required_ids"] = sorted(trip.required_ids)
+    return data
 
 
 def build_route_messages(
@@ -139,11 +158,15 @@ def build_route_messages(
     """Chat messages that ask the LLM for an `LLMRoute`.
 
     Implements FR-24 (only candidates, 1 to 13 visits per day, explanations of at most 200
-    characters, no visit on a closed weekday from the database), NFR-14 (place text only as JSON
-    data in the user message) and NFR-15 (no start date, accommodation or user data).
+    characters, no visit on a closed weekday from the database), FR-23 and FR-47 (a regeneration
+    keeps the required places, Q-83), NFR-14 (place text only as JSON data in the user message)
+    and NFR-15 (no start date, accommodation or user data).
     """
     if not candidates:
         raise ValueError("the prompt needs at least one candidate")
+    unknown = trip.required_ids - {c.place_id for c in candidates}
+    if unknown:
+        raise ValueError(f"required places {sorted(unknown)} are not candidates (FR-23)")
     data = {
         "trip": _trip_data(trip, candidates),
         "candidates": [_candidate_data(c) for c in candidates],

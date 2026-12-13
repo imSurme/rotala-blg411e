@@ -360,13 +360,15 @@ def test_start_date_is_never_sent() -> None:
 
 
 def test_trip_preferences_have_no_personal_or_location_fields() -> None:
-    # A new field here would reach the LLM; adding one must be a deliberate decision.
+    # A new field here would reach the LLM; adding one must be a deliberate decision
+    # (required_ids: Q-83, #144).
     assert set(TripPreferences.model_fields) == {
         "start_date",
         "day_count",
         "interests",
         "pace",
         "budget_level",
+        "required_ids",
     }
 
 
@@ -497,3 +499,56 @@ def test_answer_in_a_code_fence_is_accepted(wrapper: str) -> None:
 def test_invalid_answer_raises_a_validation_error(text: str) -> None:
     with pytest.raises(ValidationError):
         parse_route_answer(text)
+
+
+# Q-83 (#144): places the route must keep (FR-23, FR-47, BR-06)
+
+REQUIRED_RULE = 'Include every place in "required_ids" in the route'
+
+
+def test_without_required_places_the_prompt_is_the_generation_prompt() -> None:
+    # Route generation has no required places: no rule and no key, so its prompt stays as
+    # measured (Groq 8K TPM).
+    msgs = messages()
+
+    assert trip().required_ids == frozenset()
+    assert msgs == messages(required_ids=frozenset())
+    assert "required_ids" not in json.dumps(msgs)
+
+
+def test_required_places_are_sent_with_the_trip_in_a_fixed_order() -> None:
+    cs = [candidate(1), candidate(2), candidate(3)]
+
+    data = user_data(build_route_messages(trip(required_ids={3, 1}), cs))
+
+    assert data["trip"]["required_ids"] == [1, 3]
+    assert [c["id"] for c in data["candidates"]] == [1, 2, 3]  # still among the candidates
+
+
+def test_system_message_asks_to_include_every_required_place() -> None:
+    text = system_text(build_route_messages(trip(required_ids={2}), [candidate(1), candidate(2)]))
+
+    assert f"{REQUIRED_RULE}, even if it does not match the interests." in text
+
+
+def test_system_message_has_no_required_rule_without_required_places() -> None:
+    assert REQUIRED_RULE not in system_text(messages())
+
+
+def test_a_required_place_must_be_a_candidate() -> None:
+    # FR-23: required places are among the candidates; an ID the LLM cannot see is a bug.
+    with pytest.raises(ValueError, match="required"):
+        build_route_messages(trip(required_ids={9}), [candidate(1), candidate(2)])
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param({0}, id="zero"),
+        pytest.param({-1}, id="negative"),
+        pytest.param({"x"}, id="text"),
+    ],
+)
+def test_required_ids_are_checked(value: set[object]) -> None:
+    with pytest.raises(ValidationError):
+        trip(required_ids=value)

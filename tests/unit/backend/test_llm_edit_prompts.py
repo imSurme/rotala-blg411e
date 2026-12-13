@@ -194,6 +194,16 @@ def test_system_message_says_an_answer_replaces_what_the_question_asked_about() 
     system = build_edit_messages(EditRequest(text="x"), ROUTE)[0]["content"]
 
     assert (
-        "If the answer picks one of several values or options, give only the one it picks, "
-        "never the others from the original request."
+        "If the answer picks one of several values or options, give only the one it picks for "
+        "what the question asked about, never the other values from the original request;"
     ) in system
+
+
+def test_system_message_keeps_the_changes_the_question_did_not_ask_about() -> None:
+    # Celil's should-fix on #85: "never the others from the original request" could be read as
+    # dropping the request's other changes too. Without "from the original request" Flash Lite
+    # sent both budgets again (13 Dec, #144), so the rule says both.
+    system = build_edit_messages(EditRequest(text="x"), ROUTE)[0]["content"]
+
+    assert "never the others from the original request" not in system
+    assert "keep the original request's changes that the question did not ask about." in system
