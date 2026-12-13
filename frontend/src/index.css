@@ -849,6 +849,12 @@ p {
   gap: 12px;
 }
 
+/* The day's totals, warnings and stops: one column, beside the map on desktops. */
+.day-list {
+  display: grid;
+  gap: 12px;
+}
+
 .warnings {
   display: grid;
   gap: 6px;
@@ -939,6 +945,95 @@ p {
 .stop-why {
   color: #444444;
   font-size: 0.9375rem;
+}
+
+/* ---------- Day map (UI-03, WBS-8.2) ---------- */
+
+.route-map {
+  position: relative;
+  /* Leaflet's panes and controls (z-index 400 to 1000) stay inside the map, under the sticky
+     header and under the map's own notice (NFR-20). */
+  isolation: isolate;
+  overflow: hidden;
+  background: #eef0ea;
+  border-radius: var(--radius-m);
+}
+
+.route-map-canvas {
+  height: 240px;
+  isolation: isolate;
+}
+
+.map-pin {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: #ffffff;
+  font: 700 13px/1 'Figtree Variable', system-ui, sans-serif;
+  background: var(--ink);
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.3);
+}
+
+.map-pin-home {
+  background: var(--accent);
+  border-radius: 8px;
+}
+
+.map-credit {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 500;
+  padding: 2px 8px;
+  font-size: 0.75rem;
+  background: rgb(255 255 255 / 0.85);
+  border-top-left-radius: var(--radius-s);
+}
+
+.map-credit a {
+  color: #0b57d0;
+}
+
+.map-unavailable {
+  position: absolute;
+  inset: 0;
+  z-index: 500;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  color: var(--muted);
+  text-align: center;
+  background: var(--surface);
+}
+
+@media (min-width: 960px) {
+  .route-page {
+    max-width: 1120px;
+  }
+
+  #day-panel {
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 440px);
+    align-items: start;
+    column-gap: 32px;
+  }
+
+  #day-panel > :not(.route-map) {
+    grid-column: 1;
+  }
+
+  .route-map {
+    position: sticky;
+    top: 88px;
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .route-map-canvas {
+    height: min(560px, calc(100vh - 140px));
+  }
 }
 
 /* ---------- Trip summary: bottom bar on phones, sticky card on wide screens ---------- */
