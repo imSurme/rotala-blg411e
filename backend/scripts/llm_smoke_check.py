@@ -9,6 +9,11 @@ by hand with the keys from `.env`:
     uv run python backend/scripts/llm_smoke_check.py --models gemini/gemini-3.5-flash-lite
     uv run python backend/scripts/llm_smoke_check.py --reasoning-effort low
 
+Required places (Q-83, #144): `--required N` sends N fixed candidates as `required_ids`, as a
+text edit's regeneration does, and reports how many of them each valid answer included:
+
+    uv run python backend/scripts/llm_smoke_check.py --required 4 --runs 3 --pause 10
+
 `--reasoning-effort` overrides the client's `ROUTE_REASONING_EFFORT` ("low"); LiteLLM maps it to
 the thinking level on Gemini 3 and to the reasoning effort on Groq's gpt-oss.
 
@@ -169,6 +174,34 @@ CANDIDATES = [
     )
     for n, (name, name_en, main, extra, district, minutes) in enumerate(_PLACES, start=1)
 ]
+# Q-83 (#144): `--required N` sends the first N of these as required_ids, as a text edit's
+# regeneration does. Places outside the trip's interests and in other districts come first, the
+# ones a model would leave out most likely; all are open on the trip's days.
+_REQUIRED_ORDER = [
+    "Emirgan Korusu",
+    "Moda Sahili",
+    "Mısır Çarşısı",
+    "Çamlıca Tepesi",
+    "İstiklal Caddesi",
+    "Gülhane Parkı",
+    "Yıldız Parkı",
+    "Ortaköy Camii",
+    "Rüstem Paşa Camii",
+    "Mihrimah Sultan Camii",
+    "Rumeli Hisarı",
+    "Panorama 1453 Tarih Müzesi",
+]
+_ID_BY_NAME = {c.name: c.place_id for c in CANDIDATES}
+if not set(_REQUIRED_ORDER) <= set(_ID_BY_NAME) or any(
+    _CLOSED_WEEKDAYS.get(name) for name in _REQUIRED_ORDER
+):
+    raise SystemExit("_REQUIRED_ORDER names a place that is not a candidate or has closed days")
+
+
+def required_trip(count: int) -> TripPreferences:
+    """`TRIP` with the first `count` places of `_REQUIRED_ORDER` as required_ids (Q-83)."""
+    ids = frozenset(_ID_BY_NAME[name] for name in _REQUIRED_ORDER[:count])
+    return TripPreferences(**{**TRIP.model_dump(), "required_ids": ids})
 
 
 class Probe:
@@ -230,14 +263,15 @@ def _closed_on_a_trip_day(candidate: PromptCandidate) -> bool:
     return bool(set(candidate.closed_weekdays) & trip_weekdays)
 
 
-def check_route(route: LLMRoute) -> str:
+def check_route(route: LLMRoute, required: frozenset[int] = frozenset()) -> str:
     """Format and quality figures computed from our candidate data, never from the answer text.
 
     districts/day: distinct districts per day (lower = better grouped). interest_match: share of
     the chosen places whose main or extra category is one of the trip's interests. visit_min/day:
     visit minutes per day, to compare with the pace's daily load (travel time not included).
     closed_day_visits: visits planned on one of the place's closed_weekdays (issue #26; should
-    be 0, the route engine removes them anyway).
+    be 0, the route engine removes them anyway). required_in: required places in the route, with
+    `--required` only (Q-83; should be all of them).
     """
     by_id = {c.place_id: c for c in CANDIDATES}
     ids = [stop.place_id for day in route.days for stop in day.stops]
@@ -256,11 +290,14 @@ def check_route(route: LLMRoute) -> str:
         for stop in day.stops
         if stop.place_id in by_id
     )
-    return (
+    figures = (
         f"days={len(route.days)} visits/day={per_day} unknown_ids={unknown} "
         f"repeated={repeated} longest_explanation={longest} districts/day={districts} "
         f"interest_match={match}% visit_min/day={minutes} closed_day_visits={closed}"
     )
+    if required:
+        figures += f" required_in={len(required & set(ids))}/{len(required)}"
+    return figures
 
 
 # --- Edit parsing (--edit) ----------------------------------------------------------------------
@@ -465,6 +502,13 @@ def main() -> int:
         help="write the route prompt to FILE and stop (for pasting into AI Studio)",
     )
     parser.add_argument(
+        "--required",
+        type=int,
+        default=0,
+        metavar="N",
+        help=f"route only: send N (0 to {len(_REQUIRED_ORDER)}) candidates as required_ids (Q-83)",
+    )
+    parser.add_argument(
         "--edit", action="store_true", help="send the edit-parser sentences instead of a route"
     )
     parser.add_argument(
@@ -479,13 +523,18 @@ def main() -> int:
         help="with --edit: save the real answers for test_llm_edit_recorded.py",
     )
     args = parser.parse_args()
+    if not 0 <= args.required <= len(_REQUIRED_ORDER) or (
+        args.required and (args.edit or args.tiny)
+    ):
+        parser.error(f"--required takes 0 to {len(_REQUIRED_ORDER)}, for the route prompt only")
     if args.edit:
         return run_edit(args)
+    trip = required_trip(args.required)
     args.models = args.models or list(ROUTE_MODELS)
     args.reasoning_effort = args.reasoning_effort or ROUTE_REASONING_EFFORT
 
     if args.dump_prompt:
-        system, user = build_route_messages(TRIP, CANDIDATES)
+        system, user = build_route_messages(trip, CANDIDATES)
         args.dump_prompt.write_text(
             f"=== System instructions ===\n{system['content']}\n\n"
             f"=== Prompt (user message) ===\n{user['content']}\n",
@@ -505,8 +554,10 @@ def main() -> int:
         messages = TINY_MESSAGES
         request = "tiny JSON request"
     else:
-        messages = build_route_messages(TRIP, CANDIDATES)
+        messages = build_route_messages(trip, CANDIDATES)
         request = f"{TRIP.day_count} days, {len(CANDIDATES)} candidates"
+        if trip.required_ids:
+            request += f", {len(trip.required_ids)} required"
     print(
         f"request: {request}, {sum(len(m['content']) for m in messages)} prompt characters, "
         f"reasoning_effort={args.reasoning_effort}, "
@@ -523,6 +574,7 @@ def main() -> int:
     print()
 
     rows = []
+    required_in: dict[str, list[int]] = {model: [] for model in args.models}
     calls = [model for model in args.models for _ in range(args.runs)]
     for index, model in enumerate(calls):
         if index:
@@ -541,7 +593,11 @@ def main() -> int:
         [call] = probe.records or [None]
         details = ""
         if result.status == "ok" and isinstance(result.value, LLMRoute):
-            details = check_route(result.value)
+            details = check_route(result.value, trip.required_ids)
+            included = len(
+                trip.required_ids & {s.place_id for d in result.value.days for s in d.stops}
+            )
+            required_in[model].append(included)
         elif result.status == "ok":
             details = "valid JSON object"
         elif result.status == "invalid_output":
@@ -565,6 +621,18 @@ def main() -> int:
     print("|---|---|---|---|---|---|")
     for row in rows:
         print("| " + " | ".join("-" if v is None else str(v) for v in row) + " |")
+    if trip.required_ids:
+        # Q-83: share of the required places the valid answers included (should be 100%).
+        print(
+            f"\n| Model | Valid answers "
+            f"| Required places included ({len(trip.required_ids)} each) |"
+        )
+        print("|---|---|---|")
+        for model, counts in required_in.items():
+            asked = len(counts) * len(trip.required_ids)
+            share = f"{sum(counts)}/{asked} ({round(100 * sum(counts) / asked)}%)" if asked else "-"
+            every = sum(n == len(trip.required_ids) for n in counts)
+            print(f"| {model} | {len(counts)} | {share}, all of them in {every}/{len(counts)} |")
     return 0 if all(row[1] == "ok" for row in rows) else 1
 
 

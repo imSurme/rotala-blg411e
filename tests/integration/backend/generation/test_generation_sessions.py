@@ -1,4 +1,4 @@
-"""Route generation with one session per request and committed data, as in the app (WBS-4.4 B1).
+"""Route generation with one session per request and committed data, as in the app (WBS-4.4 B1, B2).
 
 FR-29: the day's count is committed in a session of its own just before the first LLM call, so a
 generation that fails afterwards keeps it, and parallel requests of one traveler never get past
@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, delete, func, select, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 from tests.integration.backend.generation.support import (
     ScriptedLLM,
@@ -133,9 +134,15 @@ def test_a_generation_that_fails_after_the_first_llm_call_is_still_counted(
     client: TestClient,
     world: dict[str, Any],
     headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     failing = ScriptedLLM(timed_out("gemini/gemini-3.5-flash-lite"))  # every model times out
     client.app.dependency_overrides[get_route_completion] = lambda: failing  # type: ignore[attr-defined]
+
+    def broken(*args: Any, **kwargs: Any) -> Any:  # Rotala's own route cannot be stored
+        raise OperationalError("INSERT INTO routes", {}, Exception("database is gone"))
+
+    monkeypatch.setattr(service, "create_draft", broken)
 
     response = client.post(ROUTES, json=TRIP, headers=headers)
 

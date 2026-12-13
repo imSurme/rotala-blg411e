@@ -1,0 +1,17 @@
+flowchart LR
+    Traveler["«actor» UT-02 Traveler"]
+
+    subgraph Planning["Rotala"]
+        UC03(["UC-03 Plan a trip route"])
+        UC08(["UC-08 Validate and repair route"])
+    end
+
+    LLM["«system» UT-05 LLM provider"]
+    ORS["«system» UT-06 Routing service"]
+
+    Traveler --- UC03
+    UC03 -.->|«include»| UC08
+    UC03 --- LLM
+    UC08 --- LLM
+    UC08 --- ORS
+

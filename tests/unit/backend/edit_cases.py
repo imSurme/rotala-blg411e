@@ -344,6 +344,17 @@ REAL_MODEL_CASES: list[EditCase] = [
             question=_CONTRADICTION.format(what="the budget"),
         ),
     ),
+    # Celil's should-fix on #85 (#144): the answer replaces only what the question asked about;
+    # the request's other changes stay
+    _case(
+        "2600 TL",
+        accepted(budget_try=Decimal("2600"), remove_place_ids=[GALATA.id]),
+        case_id="option-2600-tl-and-remove-galata-tower",
+        clarification=Clarification(
+            original_request="Lower the budget to 2600 or 3000 TL and remove Galata Tower",
+            question=_CONTRADICTION.format(what="the budget"),
+        ),
+    ),
     _case(
         "Remove Galata Tower",
         accepted(remove_place_ids=[GALATA.id]),
