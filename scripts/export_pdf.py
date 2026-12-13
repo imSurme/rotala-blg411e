@@ -14,14 +14,19 @@ Git for Windows' pdftotext writes Latin-1 and drops characters such as a standal
 Images resolve from the input's own folder; a missing local image stops the export before
 anything is printed. The three files are replaced only when the whole export succeeds.
 
-The print CSS keeps headings and bold titles with the next block and never splits an image or
-a table row. Table headers are not repeated on later pages, so page breaks add no words, though
-pdftotext may read a word wrapped at a hyphen in a table cell as one or two words depending on
-the layout (a page break moved the Requirements Analysis by one word). For a page break, put
+The print CSS asks Edge to keep headings, paragraphs that start in bold and list labels with the
+next block, and images and table rows whole. IDs (capital letters, a hyphen and a number: FR-40,
+WBS-10.1) and ISO dates do not wrap at their hyphen: the printed HTML, not the Markdown, puts them
+in a no-wrap span. A non-breaking hyphen (U+2011) would do the same, but Arial has none, and a
+search for "FR-40" in the PDF would not find it. A whole ID counts as one word, while a wrapped one
+could count as two. Other hyphenated words still wrap, and pdftotext may read a wrapped one as one
+or two words depending on the layout. Table headers are not repeated on later pages, so page breaks
+add no words. For a page break, put
 `<div style="break-before: page"></div>` on a line of its own between blank lines (GitHub shows
 nothing). A table of contents that lists headings on lines of their own takes their place in
-the split. Set EDGE when msedge.exe is installed somewhere else or not on PATH. `markdown` is
-not a project dependency, so `uv run --with markdown` adds it.
+the split. Set EDGE when msedge.exe is installed somewhere else or not on PATH. In some shells
+msedge.exe returns before the PDF is written, so the export waits up to two minutes for the whole
+file. `markdown` is not a project dependency, so `uv run --with markdown` adds it.
 """
 
 import argparse
@@ -32,6 +37,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import NamedTuple
@@ -39,6 +45,7 @@ from urllib.parse import unquote, urljoin, urlsplit, urlunsplit
 
 DEFAULT_EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 EDGE_TIMEOUT_SECONDS = 120
+PDF_POLL_SECONDS = 0.05
 HEADING_TAGS = {"h1", "h2", "h3", "h4"}
 BEFORE_FIRST_HEADING = "(before the first heading)"
 # What `wc -w` (GNU coreutils 8.32 in Git for Windows) splits on, measured over every character
@@ -46,6 +53,17 @@ BEFORE_FIRST_HEADING = "(before the first heading)"
 WORD_SEPARATORS = re.compile(r"[\t\n\v\f\r \xa0]+")
 LINE_BREAKS = re.compile(r"[\n\v\f\r]+")
 WINDOWS_DRIVE = re.compile(r"^[A-Za-z]:[\\/]")
+# What the print page marks: a paragraph's bold start, and an ID or ISO date in the text. Comments,
+# raw elements and tags match without these groups; every attribute stays as written.
+TAG_END = r"(?:[^<>\"']|\"[^\"]*\"|'[^']*')*>"
+MARKED = re.compile(
+    r"<!--.*?-->"
+    r"|(?i:<(script|style|svg|textarea)(?=[\s/>]).*?</\1\s*>)"
+    rf"|(?P<title><p(?=[\s>]){TAG_END}\s*<strong)(?P<title_end>(?=[\s>]){TAG_END})"
+    rf"|<[!/?a-zA-Z]{TAG_END}"
+    r"|(?P<token>\b[A-Z]+-\d+(?:\.\d+)*|(?<!\d)\d{4}-\d{2}-\d{2}(?!\d))",
+    re.DOTALL,
+)
 
 PRINT_CSS = """
 @page { size: A4; margin: 18mm 15mm; }
@@ -54,11 +72,13 @@ table { border-collapse: collapse; width: 100%; font-size: 8.5pt; }
 th, td { border: 1px solid #999; padding: 2px 4px; vertical-align: top; }
 img { max-width: 100%; display: block; margin: 0 auto; break-inside: avoid; }
 h1, h2, h3, h4, h5 { break-after: avoid; page-break-after: avoid; }
-p:has(> strong:first-child) { break-after: avoid; }
+p:has(> strong.keep-next) { break-after: avoid; }
+li > ol, li > ul { break-before: avoid; }
 p:has(> img) { break-inside: avoid; }
 tr { break-inside: avoid; }
 thead { display: table-row-group; }
 code { font-size: 9pt; }
+.one-line { white-space: nowrap; }
 """
 
 
@@ -178,12 +198,29 @@ def missing_images(body_html: str, folder: Path) -> list[tuple[str, Path]]:
     return missing
 
 
+def _keep_together(body_html: str) -> str:
+    """Mark what the print CSS keeps together; the text stays as written (WBS-11.1, #102).
+
+    IDs and ISO dates get a no-wrap span. The bold start of a paragraph gets a class, because a
+    CSS selector cannot tell it from bold words after plain text.
+    """
+
+    def mark(match: re.Match[str]) -> str:
+        if match["title"]:
+            return f'{match["title"]} class="keep-next"{match["title_end"]}'
+        if match["token"]:
+            return f'<span class="one-line">{match["token"]}</span>'
+        return match[0]
+
+    return MARKED.sub(mark, body_html)
+
+
 def page_html(body_html: str, folder: Path) -> str:
     """The page Edge prints: A4 print CSS, images based on the document's folder."""
     base = html.escape(_folder_uri(folder), quote=True)
     return (
         f'<!doctype html><html><head><meta charset="utf-8"><base href="{base}">'
-        f"<style>{PRINT_CSS}</style></head><body>{body_html}</body></html>"
+        f"<style>{PRINT_CSS}</style></head><body>{_keep_together(body_html)}</body></html>"
     )
 
 
@@ -249,8 +286,23 @@ def section_counts(text: str, headings: list[str]) -> tuple[list[tuple[str, int]
     return sections, not_found
 
 
+def _is_complete(pdf: Path) -> bool:
+    """Whether the whole PDF is there: its last line is the `%%EOF` marker."""
+    try:
+        with pdf.open("rb") as file:
+            file.seek(-min(32, pdf.stat().st_size), os.SEEK_END)
+            return file.read().rstrip().endswith(b"%%EOF")
+    except OSError:  # not there yet, or Edge has it locked
+        return False
+
+
 def print_pdf(page: Path, pdf: Path, edge: Path) -> None:
-    """Print the page to an A4 PDF with headless Edge (no header or footer)."""
+    """Print the page to an A4 PDF with headless Edge (no header or footer).
+
+    In some shells msedge.exe exits 0 at once and a detached Edge process prints, so this waits
+    for a complete PDF, within the same time limit and before the profile folder is deleted.
+    """
+    deadline = time.monotonic() + EDGE_TIMEOUT_SECONDS
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
         try:
             result = subprocess.run(  # noqa: S603 - fixed arguments, no shell
@@ -274,7 +326,11 @@ def print_pdf(page: Path, pdf: Path, edge: Path) -> None:
             raise ExportError(f"Edge did not finish within {EDGE_TIMEOUT_SECONDS} s") from error
         except OSError as error:
             raise ExportError(f"cannot run Edge at {edge}: {error}") from error
-    if result.returncode != 0 or not pdf.is_file():
+        while not (complete := _is_complete(pdf)):
+            if result.returncode != 0 or time.monotonic() >= deadline:
+                break
+            time.sleep(PDF_POLL_SECONDS)
+    if result.returncode != 0 or not complete:
         detail = result.stderr.strip().splitlines()[-1:] or ["no output"]
         raise ExportError(f"Edge did not write {pdf} (exit {result.returncode}): {detail[0]}")
 
