@@ -246,6 +246,10 @@ def _plan_day(
     return _DayPlan(stops, warnings, (now > MAX_MINUTE, closed, outside, now, *meal_waits))
 
 
+# (day number, date, visits) -> what `_build_day` returned for them (`build_timeline`).
+DayCache = dict[tuple[int, date, tuple[int, ...]], tuple[RouteDay | None, list[RouteWarning], int]]
+
+
 def _build_day(
     day_number: int,
     day: date,
@@ -310,6 +314,7 @@ def build_timeline(
     plan: DayPlanCosts,
     max_walking_minutes: int | None = None,
     times: DayPlanTimes = BR_11_TIMES,
+    cache: DayCache | None = None,
 ) -> tuple[Route | None, list[RouteWarning]]:
     """Times, legs and meal breaks for the visits of each day. Implements FR-30, FR-33, FR-37.
 
@@ -321,6 +326,10 @@ def build_timeline(
     is None, such a day gets only `DAY_DOES_NOT_FIT` (its other warnings would point at stops that
     are not built) and the days that fit keep their warnings, for the repair (FR-39, WBS-5.3;
     review of #46). Times are never clamped and visits never shortened or dropped here.
+
+    `cache` lets the repair (WBS-5.3c), which builds many routes that share days, build each day
+    only once. One cache belongs to one set of the other arguments; callers that change them use
+    a new cache.
     """
     limit = walking_limit(max_walking_minutes, times.walking_limit)
     days: list[RouteDay] = []
@@ -328,17 +337,22 @@ def build_timeline(
     fits = True
     travel_total = 0
     for index, visits in enumerate(visits_by_day):
-        day, day_warnings, minutes = _build_day(
-            index + 1,
-            start_date + timedelta(days=index),
-            visits,
-            visit_minutes=visit_minutes,
-            travel=travel,
-            hours=hours,
-            plan=plan,
-            times=times,
-            limit=limit,
-        )
+        key = (index + 1, start_date + timedelta(days=index), tuple(visits))
+        built = None if cache is None else cache.get(key)
+        if built is None:
+            built = _build_day(
+                *key[:2],
+                visits,
+                visit_minutes=visit_minutes,
+                travel=travel,
+                hours=hours,
+                plan=plan,
+                times=times,
+                limit=limit,
+            )
+            if cache is not None:
+                cache[key] = built
+        day, day_warnings, minutes = built
         if day is None:
             fits = False
         else:
