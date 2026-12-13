@@ -5,8 +5,11 @@ trip may start in the past. `route` is the agreed route format of app.schemas.ro
 unchanged. `places` names every visited place, active or not, so the route view and the map work
 on any device (UC-07 step 6). The trip's `constraints` stay internal. `transport_try` and
 `day_totals` follow from the stored stops and total (FR-54), so the page adds no amounts itself.
+A title needs a visible character: one of only zero-width or other invisible characters would
+show as an empty title in "My routes" (BR-09, #72 review).
 """
 
+import unicodedata
 import uuid
 from datetime import date, datetime
 from typing import Annotated, Literal
@@ -31,10 +34,74 @@ def _no_nul(title: str) -> str:
     return title
 
 
+# Unicode's Default_Ignorable_Code_Point (DerivedCoreProperties.txt): characters a renderer shows
+# as nothing when it does not support them, e.g. U+200B, U+FEFF, the Hangul fillers and the
+# variation selectors.
+_DEFAULT_IGNORABLE = (
+    (0x00AD, 0x00AD),
+    (0x034F, 0x034F),
+    (0x061C, 0x061C),
+    (0x115F, 0x1160),
+    (0x17B4, 0x17B5),
+    (0x180B, 0x180F),
+    (0x200B, 0x200F),
+    (0x202A, 0x202E),
+    (0x2060, 0x206F),
+    (0x3164, 0x3164),
+    (0xFE00, 0xFE0F),
+    (0xFEFF, 0xFEFF),
+    (0xFFA0, 0xFFA0),
+    (0xFFF0, 0xFFF8),
+    (0x1BCA0, 0x1BCA3),
+    (0x1D173, 0x1D17A),
+    (0xE0000, 0xE0FFF),
+)
+
+# Other format characters (Cf) are layout controls that show nothing (e.g. the interlinear
+# annotation characters U+FFF9 to U+FFFB), except Unicode's Prepended_Concatenation_Mark
+# (PropList.txt), such as U+0601 ARABIC SIGN SANAH, which are meant to be shown.
+_PREPENDED_CONCATENATION_MARKS = frozenset(
+    "\u0600\u0601\u0602\u0603\u0604\u0605\u06dd\u070f\u0890\u0891\u08e2\U000110bd\U000110cd"
+)
+
+# Characters that show as blank or have no glyph of their own: BRAILLE PATTERN BLANK, the Egyptian
+# hieroglyph mirror control and full and half blanks, the Khitan small script filler and MUSICAL
+# SYMBOL NULL NOTEHEAD (all so described by Unicode), and OBJECT REPLACEMENT CHARACTER, a
+# placeholder that browsers show as nothing.
+_BLANK_GLYPHS = frozenset(
+    {"\u2800", "\U00013440", "\U00013441", "\U00013442", "\U00016fe4", "\U0001d159", "\ufffc"}
+)
+
+
+def _is_visible(char: str) -> bool:
+    """False for whitespace, controls, default-ignorable code points and blanks.
+
+    Format characters count as invisible too, except the prepended concatenation marks. Part of
+    BR-09's "a title must not be empty".
+    """
+    category = unicodedata.category(char)
+    if char.isspace() or category == "Cc" or char in _BLANK_GLYPHS:
+        return False
+    if category == "Cf" and char not in _PREPENDED_CONCATENATION_MARKS:
+        return False
+    code = ord(char)
+    return not any(low <= code <= high for low, high in _DEFAULT_IGNORABLE)
+
+
+def _has_visible_character(title: str) -> str:
+    """Refuse a title that shows nothing, e.g. only zero-width spaces. Implements BR-09."""
+    if not any(_is_visible(char) for char in title):
+        raise PydanticCustomError(
+            "title_not_visible", "The title needs at least one visible character"
+        )
+    return title
+
+
 Title = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_TITLE_LENGTH),
     AfterValidator(_no_nul),
+    AfterValidator(_has_visible_character),
 ]
 
 
