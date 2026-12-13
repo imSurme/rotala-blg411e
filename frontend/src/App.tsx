@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { deleteAccount } from '@/api/account'
 import { logIn, register } from '@/api/auth'
@@ -35,8 +35,6 @@ const authenticate = (mode: AuthMode, email: string, password: string) =>
   mode === 'login' ? logIn(email, password) : register(email, password)
 
 // Requests sent as the current session; a 401 ends that session only (withSession).
-const planTrip = async (request: TripRequest) =>
-  (await withSession((token) => submitTripRequest(request, token))).result
 const loadRoutes = async () => (await withSession(listRoutes)).result
 const renameSaved = async (route: RouteSummary, title: string) =>
   (await withSession((token) => renameRoute(route, title, token))).result
@@ -56,8 +54,8 @@ const saveRoute = async (route: StoredRoute, title: string) =>
  * trip form belongs to the account that opened it: it comes back only if the same account logs
  * in again; any other account gets a fresh form, so a traveler never sees another one's trip
  * (NFR-15). "My routes" and the account page are remounted for each account. A request is
- * answered for the session that sent it (`withSession`). Implements FR-13, FR-14, FR-17 and
- * UC-02 A3.
+ * answered for the session that sent it (`withSession`). A planned trip opens as the new draft in
+ * the route view (UC-03 step 9). Implements FR-13, FR-14, FR-17 and UC-02 A3.
  */
 export default function App() {
   const session = useSession()
@@ -70,7 +68,15 @@ export default function App() {
     async () => (await withSession((token) => openRoute(openId ?? '', token))).result,
     [openId],
   )
-  if (session && session.userId !== formOwner) setFormOwner(session.userId)
+  // The page on the screen, for an answer that arrives up to 30 seconds after its request.
+  const shownView = useRef(view)
+  useEffect(() => {
+    shownView.current = view
+  }, [view])
+  if (session && session.userId !== formOwner) {
+    setFormOwner(session.userId)
+    setOpenId(null) // another account's route: the API would answer "Route not found"
+  }
   if (session && accountDeleted) setAccountDeleted(false)
 
   function handleAuthenticated(token: string, expiresIn: number, email: string, mode: AuthMode) {
@@ -84,6 +90,20 @@ export default function App() {
     setFormOwner(null)
     setView('trip')
     setOpenId(null)
+  }
+
+  /**
+   * Plans the trip and opens the new draft, or "My routes" when the answer does not name it. A
+   * traveler who went to another page while waiting stays there and finds the draft the next time
+   * "My routes" opens.
+   */
+  async function planTrip(request: TripRequest): Promise<SubmitResult> {
+    const { result, current } = await withSession((token) => submitTripRequest(request, token))
+    if (current && result.ok && shownView.current === 'trip') {
+      setOpenId(result.routeId)
+      setView('routes')
+    }
+    return result
   }
 
   async function deleteMyAccount(password: string): Promise<SubmitResult> {

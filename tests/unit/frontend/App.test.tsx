@@ -1,13 +1,14 @@
 /**
  * The app shell: login page, trip form, account page and the session shared by the browser's tabs
- * (WBS-2.3). Tests FR-13, FR-14, FR-17, NFR-15 and US-07; UC-02 A3.
+ * (WBS-2.3), and opening the new route after planning (WBS-3.2). Tests FR-13, FR-14, FR-17, NFR-15
+ * and US-07; UC-02 A3 and UC-03 step 9.
  */
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import App from '@/App'
-import { currentSession, saveSession } from '@/auth/session'
+import { clearSession, currentSession, saveSession } from '@/auth/session'
 
 import { fakeToken } from './fakeToken'
 import { STORED } from './storedRoute'
@@ -292,6 +293,113 @@ describe('App', () => {
       await logInAs(user, ELENA, 'elena@example.com')
 
       expect(await screen.findByRole('heading', { name: 'Account' })).toBeInTheDocument()
+    })
+  })
+
+  describe('after planning a trip (UC-03 step 9)', () => {
+    const DRAFT = { ...STORED, title: null, status: 'draft' }
+    const openedRoutes = () =>
+      fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/api/v1/routes/'))
+
+    /** Sends the trip form; the returned function gives the API's answer. */
+    async function planWithoutAnswer(user: ReturnType<typeof userEvent.setup>) {
+      saveSession(ELENA, 3600, 'elena@example.com')
+      render(<App />)
+      let answer: (response: Response) => void = () => {}
+      fetchMock.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+      await user.click(screen.getByRole('button', { name: 'Plan my trip' }))
+      return (response: Response) => act(async () => answer(response))
+    }
+
+    it('opens the new draft in the route view', async () => {
+      const user = userEvent.setup()
+      const answer = await planWithoutAnswer(user)
+      fetchMock.mockResolvedValueOnce(json(200, DRAFT))
+
+      await answer(json(201, DRAFT))
+
+      expect(await screen.findByRole('heading', { name: 'Draft', level: 1 })).toBeInTheDocument()
+      expect(openedRoutes().map(([url]) => url)).toEqual([`/api/v1/routes/${STORED.id}`])
+      expect(new Headers(openedRoutes()[0][1]?.headers).get('Authorization')).toBe(
+        `Bearer ${ELENA}`,
+      )
+      expect(tripForm()).not.toBeVisible()
+      expect(screen.getByRole('button', { name: 'My routes' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      )
+    })
+
+    it('opens My routes, where the draft is listed, when the answer does not name it', async () => {
+      const user = userEvent.setup()
+      const answer = await planWithoutAnswer(user)
+      fetchMock.mockResolvedValueOnce(
+        json(200, { saved: [], drafts: [{ ...SUMMARY, title: null }] }),
+      )
+
+      await answer(json(201, {}))
+
+      expect(await screen.findByRole('heading', { name: 'My routes' })).toBeInTheDocument()
+      expect(await screen.findByRole('button', { name: 'Open' })).toBeInTheDocument()
+      expect(openedRoutes()).toHaveLength(0)
+    })
+
+    it.each(['Account', 'My routes'])(
+      'leaves a traveler who went to "%s" while waiting on that page',
+      async (page) => {
+        const user = userEvent.setup()
+        const answer = await planWithoutAnswer(user)
+        fetchMock.mockResolvedValue(json(200, { saved: [], drafts: [] }))
+        await user.click(screen.getByRole('button', { name: page }))
+
+        await answer(json(201, DRAFT))
+
+        expect(screen.getByRole('heading', { name: page })).toBeInTheDocument()
+        expect(openedRoutes()).toHaveLength(0)
+      },
+    )
+
+    it("never opens one traveler's new route for another account (NFR-15)", async () => {
+      const user = userEvent.setup()
+      const answer = await planWithoutAnswer(user)
+      otherTab(CANER)
+
+      await answer(json(201, DRAFT))
+
+      expect(tripForm()).toBeVisible()
+      expect(openedRoutes()).toHaveLength(0)
+    })
+
+    it('closes the open route for another account and keeps it for the same one (NFR-15, UC-02 A3)', async () => {
+      const user = userEvent.setup()
+      const answer = await planWithoutAnswer(user)
+      fetchMock.mockImplementation(async (url) =>
+        String(url).startsWith('/api/v1/routes/')
+          ? json(200, DRAFT)
+          : json(200, { saved: [], drafts: [] }),
+      )
+      await answer(json(201, DRAFT))
+      await screen.findByRole('heading', { name: 'Draft', level: 1 })
+
+      act(() => clearSession()) // as after a 401: the session ended, nobody logged out
+      otherTab(ELENA)
+      expect(await screen.findByRole('heading', { name: 'Draft', level: 1 })).toBeInTheDocument()
+      const opened = openedRoutes().length
+
+      act(() => clearSession())
+      otherTab(CANER)
+      expect(await screen.findByRole('heading', { name: 'My routes' })).toBeInTheDocument()
+      expect(openedRoutes()).toHaveLength(opened)
+    })
+
+    it('stays on the form when the API refuses the request', async () => {
+      const user = userEvent.setup()
+      const answer = await planWithoutAnswer(user)
+
+      await answer(json(503, { detail: 'Planning is not available right now.' }))
+
+      expect(tripForm()).toBeVisible()
+      expect(screen.getByRole('alert')).toHaveTextContent('Planning is not available right now.')
     })
   })
 
