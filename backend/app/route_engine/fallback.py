@@ -9,12 +9,15 @@ so (`EXPLANATIONS_UNAVAILABLE`, Q-75).
   the candidates best first, as WBS-4.2 ranks them.
 - **Days:** each day starts with the best place left and goes on to the nearest place left
   (nearest neighbor, legs chosen as in the timeline, FR-33), while the day's visits and travel
-  stay within the pace's daily load (FR-36) and it has at most 13 visits (BR-04). Every later day
-  keeps at least one place. While a required place is left, only required places are added.
-- **Required places are never left out:** a day goes on with the nearest place that still fits
-  its load, and a required place that fits no day goes to the day whose load stays the least
-  with it; the repair and the checks then report the overload (FR-39, FR-40). A required place
-  that is not a candidate (no longer active) is the caller's to report (FR-23, FR-41).
+  stay within the pace's daily load (FR-36) and it has at most 13 visits (BR-04): when the
+  nearest place does not fit, the nearest one that does. The first place of a day is not checked
+  against the load, so a long visit or a long leg from the accommodation can overload it. Every
+  later day keeps at least one place. While a required place is left, only required places are
+  added.
+- **Required places are never left out:** one that fits no day's load goes to the day with fewer
+  than 13 visits whose load stays the least with it; the repair and the checks then report the
+  overload (FR-39, FR-40). A required place that is not a candidate (no longer active) is the
+  caller's to report (FR-23, FR-41).
 
 Opening hours are not looked at here: the repair moves or replaces closed visits (FR-34, FR-39),
 and the reordering orders each day (FR-38).
@@ -66,6 +69,7 @@ def own_route(
         return visits + day_travel_minutes(day, data.travel, rules)
 
     def leg(a: int, b: int) -> int:
+        # with an accommodation this includes the leg to `a`, the same for every `b` compared
         return day_travel_minutes([a, b], data.travel, rules)
 
     left = list(order)
