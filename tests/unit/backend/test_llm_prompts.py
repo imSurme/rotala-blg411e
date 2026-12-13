@@ -1,6 +1,7 @@
 """WBS-4.3 (issue #20): the route-generation prompt and the parsing of the LLM's answer."""
 
 import ast
+import hashlib
 import json
 from datetime import date
 from pathlib import Path
@@ -506,14 +507,29 @@ def test_invalid_answer_raises_a_validation_error(text: str) -> None:
 REQUIRED_RULE = 'Include every place in "required_ids" in the route'
 
 
-def test_without_required_places_the_prompt_is_the_generation_prompt() -> None:
+# Short sha256 of the generation prompt per pace, as measured and as on main before Q-83
+# (c73a1010707d, ...): a change to any rule or key of the generation prompt fails here, and is
+# measured again before the hash is updated (like the edit prompt's `prompt_hash`).
+GENERATION_PROMPT_HASHES = {
+    "relaxed": "c73a1010707d",
+    "normal": "da0b9e6182a8",
+    "intensive": "0090a4bc43d6",
+}
+
+
+def generation_prompt_hash(pace: str) -> str:
+    cs = [candidate(1), candidate(2, closed_weekdays=["Sunday"])]  # day 2 has "closed_ids"
+    msgs = build_route_messages(trip(pace=pace), cs)
+    return hashlib.sha256(json.dumps(msgs, ensure_ascii=False).encode()).hexdigest()[:12]
+
+
+@pytest.mark.parametrize("pace", sorted(GENERATION_PROMPT_HASHES))
+def test_without_required_places_the_prompt_is_the_generation_prompt(pace: str) -> None:
     # Route generation has no required places: no rule and no key, so its prompt stays as
     # measured (Groq 8K TPM).
-    msgs = messages()
-
     assert trip().required_ids == frozenset()
-    assert msgs == messages(required_ids=frozenset())
-    assert "required_ids" not in json.dumps(msgs)
+    assert generation_prompt_hash(pace) == GENERATION_PROMPT_HASHES[pace]
+    assert "required_ids" not in json.dumps(messages(pace=pace))
 
 
 def test_required_places_are_sent_with_the_trip_in_a_fixed_order() -> None:
@@ -547,6 +563,8 @@ def test_a_required_place_must_be_a_candidate() -> None:
         pytest.param({0}, id="zero"),
         pytest.param({-1}, id="negative"),
         pytest.param({"x"}, id="text"),
+        pytest.param({"1"}, id="numeric-text"),
+        pytest.param({True}, id="bool"),  # would be place 1 with a lax int (Deniz on #159)
     ],
 )
 def test_required_ids_are_checked(value: set[object]) -> None:

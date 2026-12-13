@@ -11,12 +11,17 @@ checks hours, budget and travel times afterwards.
 import json
 import re
 from datetime import date, timedelta
-from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.candidate import WEEKDAY_NAMES, WeekdayName
-from app.schemas.llm_route import MAX_DAYS, MAX_EXPLANATION_LENGTH, MAX_VISITS_PER_DAY, LLMRoute
+from app.schemas.llm_route import (
+    MAX_DAYS,
+    MAX_EXPLANATION_LENGTH,
+    MAX_VISITS_PER_DAY,
+    LLMRoute,
+    PlaceId,
+)
 from app.schemas.trip import BudgetLevel, CategoryCode, Pace  # defined once there (Q-56)
 
 # BR-11: visits plus travel per day, in minutes (meal breaks are added by the route engine).
@@ -48,7 +53,7 @@ class TripPreferences(BaseModel):
     interests: list[CategoryCode] = Field(min_length=1)
     pace: Pace
     budget_level: BudgetLevel
-    required_ids: frozenset[Annotated[int, Field(gt=0)]] = frozenset()
+    required_ids: frozenset[PlaceId] = frozenset()
 
 
 class PromptCandidate(BaseModel):
