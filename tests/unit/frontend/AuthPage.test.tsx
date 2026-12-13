@@ -43,7 +43,7 @@ describe('AuthPage', () => {
       'elena@example.com',
       'correct horse battery',
     )
-    expect(onAuthenticated).toHaveBeenCalledExactlyOnceWith('t', 3600, 'elena@example.com')
+    expect(onAuthenticated).toHaveBeenCalledExactlyOnceWith('t', 3600, 'elena@example.com', 'login')
   })
 
   it('allows pasting the password (NFR-08)', async () => {
@@ -71,7 +71,7 @@ describe('AuthPage', () => {
     await user.click(screen.getByRole('button', { name: 'Create account' }))
 
     expect(submit).toHaveBeenCalledWith('register', 'elena@example.com', 'correct horse battery')
-    expect(onAuthenticated).toHaveBeenCalledWith('t', 3600, 'elena@example.com')
+    expect(onAuthenticated).toHaveBeenCalledWith('t', 3600, 'elena@example.com', 'register')
   })
 
   it("shows a privacy notice that says what is stored, where, and the traveler's rights (NFR-16)", async () => {

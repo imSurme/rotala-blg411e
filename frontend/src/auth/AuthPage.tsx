@@ -11,7 +11,7 @@ export type AuthSubmit = (mode: AuthMode, email: string, password: string) => Pr
 interface AuthPageProps {
   submit: AuthSubmit
   /** The e-mail address is passed as the API stores it, in lower case. */
-  onAuthenticated: (token: string, expiresIn: number, email: string) => void
+  onAuthenticated: (token: string, expiresIn: number, email: string, mode: AuthMode) => void
   /** Why the login is needed, e.g. after the session ended (UC-02 A3). */
   notice?: string
 }
@@ -66,7 +66,7 @@ export function AuthPage({ submit, onAuthenticated, notice }: AuthPageProps) {
     try {
       const result = await submit(mode, email, password)
       if (result.ok) {
-        onAuthenticated(result.token, result.expiresIn, email.trim().toLowerCase())
+        onAuthenticated(result.token, result.expiresIn, email.trim().toLowerCase(), mode)
         return
       }
       const next = failureOf(result, copy.unavailable)
