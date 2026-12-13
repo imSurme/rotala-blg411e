@@ -27,6 +27,7 @@ export default defineConfig({
     setupFiles: ['./vitest.setup.ts'],
     // Tests expect API paths on the page's own origin, whatever a local .env or the shell sets;
     // http.test.ts sets an API address where it needs one.
-    env: { VITE_API_BASE_URL: '' },
+    // UTC, as in CI: a page that shows a time must name Istanbul's zone itself (NFR-31).
+    env: { VITE_API_BASE_URL: '', TZ: 'UTC' },
   },
 })

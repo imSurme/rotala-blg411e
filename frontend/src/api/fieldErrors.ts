@@ -5,8 +5,8 @@ import type { FieldErrors } from '@/trip/types'
  * A 422 body and its entries as the API's schema describes them (generated `schema.d.ts`, #99).
  * In a real answer any part may still be missing or of another type, so each one is checked.
  */
-type ValidationErrorBody = Partial<components['schemas']['HTTPValidationError']> | null
-type ValidationError = Partial<components['schemas']['ValidationError']> | null
+type ValidationErrorBody = Partial<components['schemas']['FieldErrorResponse']> | null
+type ValidationError = Partial<components['schemas']['FieldError']> | null
 
 /** The entries of a 422 body, `{"detail": [...]}`, or null when it has none. */
 function validationErrors(body: unknown): ValidationError[] | null {

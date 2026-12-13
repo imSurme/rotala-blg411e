@@ -1,17 +1,20 @@
 """Unit tests for `scripts/export_pdf.py` (WBS-11.1, #102).
 
 These cover the parts that need neither the markdown package nor Microsoft Edge, so they run
-everywhere, CI included: output names, the image check, headings, the print page, word and
-section counts, and how `main` stops on a missing input, image, package or Edge, keeping the
-previous export when a run fails. The real export with
-Edge and pdftotext is in `tests/integration/scripts/test_export_pdf_cli.py`.
+everywhere, CI included: output names, the image check, headings, the print page (with its IDs,
+dates and titles that must not be split), word and section counts, and how `main` stops on a
+missing input, image, package or Edge, keeping the previous export when a run fails. The real
+export with Edge and pdftotext is in `tests/integration/scripts/test_export_pdf_cli.py`.
 """
 
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
+
 from scripts.export_pdf import (
     ExportError,
     count_words,
@@ -20,6 +23,7 @@ from scripts.export_pdf import (
     missing_images,
     outputs_for,
     page_html,
+    print_pdf,
     section_counts,
 )
 
@@ -150,6 +154,106 @@ def test_the_print_page_keeps_table_headers_off_later_pages_and_has_no_document_
     assert "tr { break-inside: avoid; }" in html
     for rule in ("1-introduction", "level-2-validate-route", "RequirementsAnalysis"):
         assert rule not in html
+
+
+def printed_body(body: str, folder: Path) -> str:
+    """The body of the page that Edge prints for an HTML body."""
+    page = page_html(body, folder)
+    return page[page.index("<body>") + len("<body>") : page.index("</body>")]
+
+
+@pytest.mark.parametrize(
+    "token",
+    [
+        *("FR-40", "NFR-07", "US-01", "UC-11", "UT-01", "UI-08", "SC-06", "BR-12", "EI-04"),
+        *("T-09", "D-1", "Q-80", "P-03", "A-2", "C-6", "R-01", "CR-03", "WBS-10.1"),
+        "2026-11-29",
+    ],
+)
+def test_an_id_or_iso_date_is_printed_on_one_line(token: str, tmp_path: Path) -> None:
+    # The text itself stays as written, so a search for the ID in the PDF still finds it.
+    assert printed_body(f"<td>{token}</td>", tmp_path) == (
+        f'<td><span class="one-line">{token}</span></td>'
+    )
+    assert ".one-line { white-space: nowrap; }" in page_html("", tmp_path)
+
+
+def test_each_id_of_a_list_or_range_gets_a_span_of_its_own(tmp_path: Path) -> None:
+    assert printed_body("<td>T-04, T-09 (FR-50\u2013FR-53)</td>", tmp_path) == (
+        '<td><span class="one-line">T-04</span>, <span class="one-line">T-09</span> '
+        '(<span class="one-line">FR-50</span>\u2013<span class="one-line">FR-53</span>)</td>'
+    )
+
+
+def test_ids_in_inline_code_headings_and_links_are_kept_whole_too(tmp_path: Path) -> None:
+    body = (
+        '<h3 id="uc-01">UC-01: Log in</h3>'
+        '<td><code>@SC-06</code></td><a href="#FR-40" title="FR-40">FR-40</a>'
+    )
+
+    assert printed_body(body, tmp_path) == (
+        '<h3 id="uc-01"><span class="one-line">UC-01</span>: Log in</h3>'
+        '<td><code>@<span class="one-line">SC-06</span></code></td>'
+        '<a href="#FR-40" title="FR-40"><span class="one-line">FR-40</span></a>'
+    )
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        '<img alt="Level 2 > FR-40 on 2026-11-29" src="img/UI-01.png">',
+        "<img alt='UT-01 \"x\" > UT-02' src='T-1.png'/>",
+        "<!-- FR-40 changed on 2026-11-29 -->",
+        "<!-- <p><strong>FR-40</strong></p> -->",
+        '<img alt="<p><strong>FR-40" src="img/flow.png">',
+        "<style>.T-1 { color: red; }</style>",
+        "<STYLE>.T-1 { color: red; }</STYLE>",
+        "<svg><text>FR-40</text></svg>",
+        "<textarea>FR-40</textarea>",
+        "<p>e-mail, Top-100, ui-03, 60-minute, 2026-27, 12026-11-290</p>",
+    ],
+)
+def test_attributes_comments_and_other_hyphens_are_left_as_written(
+    body: str, tmp_path: Path
+) -> None:
+    assert printed_body(body, tmp_path) == body
+
+
+def test_a_list_label_stays_with_its_first_item(tmp_path: Path) -> None:
+    assert "li > ol, li > ul { break-before: avoid; }" in page_html("", tmp_path)
+
+
+def test_an_id_between_angle_brackets_in_the_text_is_not_taken_for_a_tag(tmp_path: Path) -> None:
+    assert printed_body("<div>a < FR-40 > b</div>", tmp_path) == (
+        '<div>a < <span class="one-line">FR-40</span> > b</div>'
+    )
+
+
+@pytest.mark.parametrize(
+    ("start", "printed"),
+    [
+        ("<p><strong>", '<p><strong class="keep-next">'),
+        ('<p align="center"><strong>', '<p align="center"><strong class="keep-next">'),
+        ("<p>\n<strong>", '<p>\n<strong class="keep-next">'),
+        ('<p><strong id="FR-40">', '<p><strong class="keep-next" id="FR-40">'),
+        ('<p title="a > FR-40"><strong>', '<p title="a > FR-40"><strong class="keep-next">'),
+    ],
+)
+def test_a_paragraph_that_starts_in_bold_stays_with_the_next_block(
+    start: str, printed: str, tmp_path: Path
+) -> None:
+    rest = "Business rules.</strong></p><ul></ul>"
+
+    assert printed_body(start + rest, tmp_path) == printed + rest
+    assert "p:has(> strong.keep-next) { break-after: avoid; }" in page_html("", tmp_path)
+
+
+def test_bold_words_inside_a_paragraph_do_not_tie_it_to_the_next_block(tmp_path: Path) -> None:
+    body = "<p>Balances <strong>1.0</strong> with Level 1.</p><td><strong>x</strong></td>"
+
+    assert printed_body(body, tmp_path) == body
+    # `:first-child` looks at elements only, so it took "Balances **1.0** ..." for a title.
+    assert "strong:first-child" not in page_html("", tmp_path)
 
 
 def test_words_are_counted_like_wc_across_lines_and_pages() -> None:
@@ -385,6 +489,101 @@ def test_an_output_that_cannot_be_replaced_is_reported_without_a_traceback(
     err = capsys.readouterr().err
     assert err.startswith("export_pdf: ")
     assert str(out / "Doc.pdf") in err
+
+
+class FakeEdge:
+    """An Edge that returns at once while a detached process prints, on a clock of its own.
+
+    Each poll of `print_pdf` brings the PDF to the next of `states` (None: not there yet).
+    """
+
+    def __init__(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        code: int,
+        *states: bytes | None,
+        running: float = 0.0,
+    ) -> None:
+        self.code = code
+        self.running = running  # seconds until msedge.exe itself returns
+        self.states = iter(states)
+        self.clock = 0.0
+        self.profile_kept: list[bool] = []
+        monkeypatch.setattr(f"{MODULE}.subprocess.run", self.run)
+        monkeypatch.setattr(
+            f"{MODULE}.time", SimpleNamespace(sleep=self.sleep, monotonic=lambda: self.clock)
+        )
+
+    def run(self, args: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        self.clock += self.running
+        options = dict(arg.split("=", 1) for arg in args if "=" in arg)
+        self.pdf, self.profile = Path(options["--print-to-pdf"]), Path(options["--user-data-dir"])
+        return subprocess.CompletedProcess(args, self.code, stdout="", stderr="")
+
+    def sleep(self, seconds: float) -> None:
+        self.clock += seconds
+        self.profile_kept.append(self.profile.is_dir())
+        state = next(self.states, None)
+        if state is not None:
+            self.pdf.write_bytes(state)
+
+
+def test_print_pdf_waits_for_an_edge_that_returns_before_it_has_written_the_pdf(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # In some shells msedge.exe exits 0 at once and a detached Edge process does the printing.
+    half = b"%PDF-1.4\n" + b"half of the pages " * 50
+    whole = half + b"and the rest\n%%EOF\n"
+    edge = FakeEdge(monkeypatch, 0, None, b"", half, half, whole)
+    pdf = tmp_path / "Doc.pdf"
+
+    print_pdf(tmp_path / "Doc.html", pdf, Path("msedge.exe"))
+
+    assert pdf.read_bytes() == whole
+    assert edge.profile_kept == [True] * 5  # Edge uses its profile until the PDF is whole
+
+
+def test_print_pdf_waits_while_edge_has_the_pdf_locked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    edge = FakeEdge(monkeypatch, 0, b"%PDF-1.4\n%%EOF\n")
+    pdf = tmp_path / "Doc.pdf"
+    real_open = Path.open
+
+    def locked_for_a_second(path: Path, *args: Any, **kwargs: Any) -> Any:
+        if path == pdf and args == ("rb",) and edge.clock < 1:
+            raise PermissionError(13, "The process cannot access the file")
+        return real_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", locked_for_a_second)
+
+    print_pdf(tmp_path / "Doc.html", pdf, Path("msedge.exe"))
+
+    assert edge.clock == pytest.approx(1, abs=0.1)
+
+
+@pytest.mark.parametrize("running", [0, 100])
+@pytest.mark.parametrize("states", [(), (b"",), (b"%PDF-1.4\nhalf",)])
+def test_print_pdf_gives_up_when_the_pdf_is_not_complete_in_time(
+    states: tuple[bytes, ...], running: float, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    edge = FakeEdge(monkeypatch, 0, *states, running=running)
+
+    with pytest.raises(ExportError, match=r"Edge did not write .*Doc\.pdf"):
+        print_pdf(tmp_path / "Doc.html", tmp_path / "Doc.pdf", Path("msedge.exe"))
+
+    assert edge.clock == pytest.approx(120, abs=0.1)  # Edge's own run counts too
+
+
+def test_print_pdf_does_not_wait_after_an_edge_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    edge = FakeEdge(monkeypatch, 13)
+
+    with pytest.raises(ExportError, match="exit 13"):
+        print_pdf(tmp_path / "Doc.html", tmp_path / "Doc.pdf", Path("msedge.exe"))
+
+    assert edge.clock == 0
 
 
 def test_main_reports_an_edge_that_does_not_finish_in_time(

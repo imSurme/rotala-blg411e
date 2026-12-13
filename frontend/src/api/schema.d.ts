@@ -124,10 +124,11 @@ export interface paths {
         put?: never;
         /**
          * Plan a route from a trip request
-         * @description Check a trip request. Implements FR-18 and FR-19.
+         * @description Generate a route for a trip request and store it as a draft. Implements FR-18, FR-19,
+         *     FR-22 and FR-24 to FR-29 (Q-55).
          *
          *     The checks run in `TripRequest` before this function is called, so only a valid request
-         *     reaches it. Route generation (WBS-4.4) starts here; until then nothing is stored.
+         *     reaches it. The steps are in `app.generation.service.generate_route`.
          */
         post: operations["plan_route_api_v1_routes_post"];
         delete?: never;
@@ -155,11 +156,13 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Delete a saved route
-         * @description Delete a saved route with its stops and interests. Implements FR-62 and FR-63.
+         * Delete a saved route or a draft
+         * @description Delete a saved route or a draft with its stops and interests.
          *
-         *     The page asks for the confirmation first (WBS-9.2). FR-62 names saved routes only, so a
-         *     draft is refused until Q-65 is answered; it is deleted after 7 days without changes (FR-64).
+         *     Implements FR-15, FR-62 and FR-63.
+         *
+         *     The page asks for the confirmation first (WBS-9.2). Drafts are deleted by hand too (CR-03,
+         *     #128, Q-65); a draft nobody deletes is still removed after 7 days without changes (FR-64).
          */
         delete: operations["delete_saved_route_api_v1_routes__route_id__delete"];
         options?: never;
@@ -174,6 +177,128 @@ export interface paths {
          *     nothing and the answer shows the state that was saved.
          */
         patch: operations["change_title_api_v1_routes__route_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/routes/{route_id}/places/{place_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The details of a visit
+         * @description A visit of one of the caller's routes with its place's details. Implements FR-55, FR-15.
+         *
+         *     The planned visit and its planned cost, the place's address and website, its opening hours
+         *     on the visit date with their status and source and the visit's status (FR-34), and its
+         *     current fee for the route's visitor type with its source or "synthetic" (BR-01). Reading it
+         *     changes neither the route's `version` nor `updated_at`.
+         */
+        get: operations["visit_of_place_api_v1_routes__route_id__places__place_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/{route_id}/visits/{place_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a visit
+         * @description Remove a visit and recalculate the route. Implements FR-50, FR-53 and BR-06.
+         *
+         *     The place moves into `removed_place_ids` and out of `required_place_ids`, so a later text
+         *     edit leaves it out (WBS-6.2). The only visit of a day cannot be removed (UC-06 A4); meal
+         *     breaks do not count.
+         */
+        delete: operations["remove_api_v1_routes__route_id__visits__place_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/{route_id}/visits/{place_id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move a visit up or down within its day
+         * @description Swap a visit with the previous or next visit of its day. Implements FR-51, FR-53, FR-43.
+         *
+         *     Meal breaks do not count and are placed again (FR-37). The new order is kept even when a
+         *     visit is now closed; it gets a warning instead (`@SC-03`).
+         */
+        post: operations["move_api_v1_routes__route_id__visits__place_id__move_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/{route_id}/visits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a found place to a day
+         * @description Add a place found with the place search to a day. Implements FR-52, FR-53, BR-01, BR-06.
+         *
+         *     The place is visited once, at its current fee, as the day's last visit (Q-67) and without an
+         *     explanation or a warning for that (Q-68); it becomes a required place and is no longer a
+         *     removed one, so a later text edit keeps it (WBS-6.2).
+         */
+        post: operations["add_api_v1_routes__route_id__visits_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/places/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search for a place to add to a route
+         * @description Active places by name or by main category, without the route's places. Implements FR-52.
+         *
+         *     A name search ignores case, Turkish letters and punctuation (`find_places_by_name`, as the
+         *     text-edit parser, Q-71); a category search orders by popularity, then id. The places already
+         *     in the route are left out before the limit, so they never take a result's place; a removed
+         *     place is not in the route and can be found again (BR-06). Inactive places are never found
+         *     (FR-65).
+         */
+        get: operations["search_places_api_v1_places_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/admin/llm-usage": {
@@ -283,6 +408,52 @@ export interface components {
             deactivated_by_admin_at: string | null;
         };
         /**
+         * CurrentFee
+         * @description The place's fee for the route's visitor type today (BR-01), with where it comes from.
+         */
+        CurrentFee: {
+            /**
+             * Amount Try
+             * @description In lira; null when the fee is unknown, never 0
+             */
+            amount_try: string | null;
+            /**
+             * Synthetic
+             * @description Shown with the label "synthetic" (R3)
+             */
+            synthetic: boolean;
+            /**
+             * Assumed Free
+             * @description Free by the category's default, not by a published fee (Q-53)
+             */
+            assumed_free: boolean;
+            /**
+             * Source Url
+             * @description The page the fee was taken from
+             */
+            source_url: string | null;
+            /** Checked At */
+            checked_at: string | null;
+        };
+        /**
+         * DayTotal
+         * @description One day's transport estimate and cost (FR-54).
+         */
+        DayTotal: {
+            /** Day Number */
+            day_number: number;
+            /**
+             * Transport Try
+             * @description The day's share of the route's transport estimate
+             */
+            transport_try: string;
+            /**
+             * Cost Try
+             * @description The day's known fees and meals plus its transport; with an unknown fee a lower bound, like the route's total (FR-35)
+             */
+            cost_try: string;
+        };
+        /**
          * DeactivatedPlace
          * @description A place an administrator deactivated, as listed for them. Implements FR-65 (Q-48).
          */
@@ -299,10 +470,67 @@ export interface components {
              */
             deactivated_by_admin_at: string;
         };
-        /** HTTPValidationError */
-        HTTPValidationError: {
+        /**
+         * FieldError
+         * @description A field error without the input or validation context. Implements NFR-07 and NFR-15.
+         */
+        FieldError: {
+            /** Type */
+            type: string;
+            /** Loc */
+            loc: (string | number)[];
+            /** Msg */
+            msg: string;
+        };
+        /**
+         * FieldErrorResponse
+         * @description The JSON body of a 422 response. Implements NFR-23.
+         */
+        FieldErrorResponse: {
             /** Detail */
-            detail?: components["schemas"]["ValidationError"][];
+            detail: components["schemas"]["FieldError"][];
+        };
+        /**
+         * HoursInterval
+         * @description One opening interval; minutes after midnight, Istanbul time, above 1440 past midnight.
+         */
+        HoursInterval: {
+            /** Opens Minute */
+            opens_minute: number;
+            /** Closes Minute */
+            closes_minute: number;
+            /** Last Entry Minute */
+            last_entry_minute: number | null;
+        };
+        /**
+         * HoursOnDate
+         * @description A place's opening hours on the visit date and what they mean for the visit (FR-34).
+         */
+        HoursOnDate: {
+            /**
+             * Status
+             * @description `verified` or `osm`; `default` (the category's) and `unknown` hours get "Check the opening hours before you go"
+             * @enum {string}
+             */
+            status: "verified" | "osm" | "default" | "unknown";
+            /**
+             * Source Url
+             * @description Where the hours were checked, for `verified`
+             */
+            source_url: string | null;
+            /** Checked At */
+            checked_at: string | null;
+            /**
+             * Intervals
+             * @description The intervals of that weekday valid on that date, by opening time; empty when the place is closed that day or its hours are unknown. An interval of the day before that runs past midnight belongs to that day (BR-02) and is not repeated here, though `visit_status` counts it for a visit before it closes
+             */
+            intervals: components["schemas"]["HoursInterval"][];
+            /**
+             * Visit Status
+             * @description The planned visit on that date by BR-02; unknown is never closed
+             * @enum {string}
+             */
+            visit_status: "open" | "closed" | "unknown";
         };
         /**
          * LlmUsageByProvider
@@ -389,6 +617,36 @@ export interface components {
         PlaceActiveChange: {
             /** Is Active */
             is_active: boolean;
+        };
+        /**
+         * PlaceMatch
+         * @description An active place whose name matched a search. Implements the result of FR-52.
+         *
+         *     `district` is never empty: it is resolved from the address or the coordinates, as for
+         *     candidates (WBS-4.2).
+         */
+        PlaceMatch: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Name En */
+            name_en: string | null;
+            /** District */
+            district: string;
+            /**
+             * Category Code
+             * @enum {string}
+             */
+            category_code: "museum" | "palace" | "historic" | "place_of_worship" | "viewpoint" | "park" | "market" | "attraction";
+        };
+        /**
+         * PlaceSearchResult
+         * @description The places found; empty when nothing matches (UC-06 A2).
+         */
+        PlaceSearchResult: {
+            /** Places */
+            places: components["schemas"]["PlaceMatch"][];
         };
         /** RegisterRequest */
         RegisterRequest: {
@@ -560,6 +818,16 @@ export interface components {
             places: {
                 [key: string]: components["schemas"]["StoredPlace"];
             };
+            /**
+             * Transport Try
+             * @description The route's transport estimate: `total_cost_try` minus the stops' known costs (FR-35)
+             */
+            transport_try: string;
+            /**
+             * Day Totals
+             * @description Per day, in day order: transport estimate and cost; the costs add up to `total_cost_try` (FR-54, NFR-28)
+             */
+            day_totals: components["schemas"]["DayTotal"][];
         };
         /**
          * StoredTrip
@@ -626,13 +894,13 @@ export interface components {
         };
         /**
          * TripRequest
-         * @description A trip request. Implements FR-18, FR-19, NFR-12 and NFR-28.
+         * @description A trip request. Implements FR-18, FR-19, NFR-12 and NFR-28 (Q-80).
          */
         TripRequest: {
             /**
              * Start Date
              * Format: date
-             * @description Not before today in Istanbul time
+             * @description Not before today in Istanbul time; the trip's last day not after 9999-12-31
              * @example 2026-12-18
              */
             start_date: string;
@@ -670,18 +938,74 @@ export interface components {
             interests: ("museum" | "palace" | "historic" | "place_of_worship" | "viewpoint" | "park" | "market" | "attraction")[];
             accommodation?: components["schemas"]["Accommodation"] | null;
         };
-        /** ValidationError */
-        ValidationError: {
-            /** Location */
-            loc: (string | number)[];
-            /** Message */
-            msg: string;
-            /** Error Type */
-            type: string;
-            /** Input */
-            input?: unknown;
-            /** Context */
-            ctx?: Record<string, never>;
+        /**
+         * VisitAdd
+         * @description Add a found place to a day of the route. Implements FR-52.
+         */
+        VisitAdd: {
+            /**
+             * Version
+             * @description The version the change is based on
+             */
+            version: number;
+            /** Place Id */
+            place_id: number;
+            /**
+             * Day
+             * @description A day of the route, 1 to its number of days
+             */
+            day: number;
+        };
+        /**
+         * VisitDetails
+         * @description A visit of a route with its place's details. Implements FR-55 (UI-04).
+         */
+        VisitDetails: {
+            /** Place Id */
+            place_id: number;
+            /** Day Number */
+            day_number: number;
+            /** Position */
+            position: number;
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Arrival Minute */
+            arrival_minute: number;
+            /** Departure Minute */
+            departure_minute: number;
+            /**
+             * Planned Cost Try
+             * @description The cost the visit was planned with (BR-01); null when the fee was unknown
+             */
+            planned_cost_try: string | null;
+            /** Address */
+            address: string | null;
+            /**
+             * Website
+             * @description An `http(s)://` link
+             */
+            website: string | null;
+            hours: components["schemas"]["HoursOnDate"];
+            current_fee: components["schemas"]["CurrentFee"];
+        };
+        /**
+         * VisitMove
+         * @description Move a visit one place up or down within its day. Implements FR-51.
+         */
+        VisitMove: {
+            /**
+             * Version
+             * @description The version the change is based on
+             */
+            version: number;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "up" | "down";
         };
     };
     responses: never;
@@ -768,7 +1092,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
             };
         };
     };
@@ -801,13 +1127,13 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description The request body is invalid */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["FieldErrorResponse"];
                 };
             };
             /** @description 10 failed logins for this address from this IP within 15 minutes; `Retry-After` gives the seconds to wait */
@@ -851,7 +1177,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
             };
             /** @description 10 wrong passwords or failed logins for this account from this IP within 15 minutes; `Retry-After` gives the seconds to wait */
             429: {
@@ -902,6 +1230,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description The generated route, stored as a draft of the caller (FR-27) */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredRoute"];
+                };
+            };
             /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
             401: {
                 headers: {
@@ -909,21 +1246,30 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description One error per invalid field, e.g. `start_date_in_past`, `day_count_out_of_range`, `budget_not_positive`, `interests_empty`, `accommodation_outside_istanbul`; no submitted value is echoed */
+            /** @description One error per invalid field, e.g. `start_date_in_past`, `day_count_out_of_range`, `budget_not_positive`, `interests_empty`, `accommodation_outside_istanbul`; no submitted value is echoed. `too_few_places` on `interests`: fewer places match the interests than the trip has days, so no route is planned and nothing is counted (FR-22, Q-76) */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+            /** @description The daily limit of route generations is reached (FR-29). The limit is the setting `ROUTE_GENERATIONS_PER_DAY`; with its default of 5: `{"detail": "You have planned 5 routes today. You can plan again after midnight, Istanbul time."}` */
+            429: {
+                headers: {
+                    /** @description Seconds until midnight in Istanbul, when the count starts again */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
                 content?: never;
             };
-            /** @description Until WBS-4.4: `{"detail": "Route planning is not available yet."}` */
-            501: {
+            /** @description `{"detail": "Rotala could not plan a route right now. Please try again in a few minutes."}`: no route could be planned now (no usable LLM answer, the call log could not be written, or a day of the route does not fit, `day_does_not_fit`, until the repair of WBS-4.4 B2; a database error; NFR-04). No draft is stored. The generation is counted for the day once the first LLM call was due, not when the time ran out before it */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": unknown;
-                };
+                content?: never;
             };
         };
     };
@@ -966,7 +1312,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
             };
         };
     };
@@ -1012,12 +1360,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `version` is missing or not a positive integer, or the route is a draft (`route_not_saved`, until Q-65 is answered) */
+            /** @description `version` is missing or not a positive integer */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
             };
         };
     };
@@ -1071,7 +1421,277 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+        };
+    };
+    visit_of_place_api_v1_routes__route_id__places__place_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                route_id: string;
+                place_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitDetails"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
                 content?: never;
+            };
+            /** @description `{"detail": "Route not found"}`: no route with this id is yours; `{"detail": "Place not found in this route"}`: the route has no visit of this place */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `route_id` is not a UUID or `place_id` not an integer from 1 to 2^63 - 1 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+        };
+    };
+    remove_api_v1_routes__route_id__visits__place_id__delete: {
+        parameters: {
+            query: {
+                /** @description The version the change is based on */
+                version: number;
+            };
+            header?: never;
+            path: {
+                route_id: string;
+                /** @description The visited place's id */
+                place_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredRoute"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Route not found"}`: no route with this id is yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "This route was changed elsewhere. Reload to see the latest version."}`: `version` is not the stored version; nothing is changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `last_visit_of_day` (the only visit of its day) or `place_not_in_route` on `place_id`; `version` missing or not a positive integer; `day_does_not_fit` when the change would make a day end after 48:00 (Q-69); nothing is changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+        };
+    };
+    move_api_v1_routes__route_id__visits__place_id__move_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                route_id: string;
+                /** @description The visited place's id */
+                place_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisitMove"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredRoute"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Route not found"}`: no route with this id is yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "This route was changed elsewhere. Reload to see the latest version."}`: `version` is not the stored version; nothing is changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `cannot_move` on `direction` (up on the first visit of a day, down on the last), `place_not_in_route` on `place_id`, an invalid body or another field; `day_does_not_fit` when the change would make a day end after 48:00 (Q-69); nothing is changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+        };
+    };
+    add_api_v1_routes__route_id__visits_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                route_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisitAdd"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredRoute"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Route not found"}`: no route with this id is yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "This route was changed elsewhere. Reload to see the latest version."}`: `version` is not the stored version; nothing is changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `place_not_found` (unknown or inactive) or `place_already_in_route` on `place_id`; `day_out_of_range` or `day_full` (13 visits) on `day`; an invalid body or another field; `day_does_not_fit` when the change would make a day end after 48:00 (Q-69); nothing is changed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+        };
+    };
+    search_places_api_v1_places_search_get: {
+        parameters: {
+            query: {
+                /** @description The route the place would be added to */
+                route_id: string;
+                /** @description Name; case, Turkish letters and punctuation ignored */
+                q?: string | null;
+                /** @description Main category */
+                category?: ("museum" | "palace" | "historic" | "place_of_worship" | "viewpoint" | "park" | "market" | "attraction") | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceSearchResult"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Route not found"}`: no route with this id is yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Both or neither of `q` and `category` (`one_search` on `q`), an unknown category, a limit outside 1-20, or `route_id` missing or not a UUID */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
             };
         };
     };
@@ -1110,7 +1730,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
             };
         };
     };
@@ -1160,13 +1782,13 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description The place ID or request body is invalid */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["FieldErrorResponse"];
                 };
             };
         };
@@ -1204,7 +1826,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
             };
         };
     };

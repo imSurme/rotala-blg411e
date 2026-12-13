@@ -1,4 +1,4 @@
-/** What the frontend's API calls share (WBS-2.3, WBS-3.2). */
+/** What the frontend's API calls share (WBS-2.3, WBS-3.2, WBS-9.2). */
 
 export const CONNECTION_FAILED = 'Rotala could not be reached. Check your connection and try again.'
 export const SOMETHING_WENT_WRONG = 'Something went wrong. Please try again.'
@@ -14,23 +14,37 @@ export function apiUrl(path: string): string {
   return `${base}${path}`
 }
 
-/** POSTs a JSON body, with the access token when there is one; null when the API is unreachable. */
-export async function postJson(
+/**
+ * Sends a request to the API, with a JSON body when one is given and the access token when there
+ * is one. Returns null when the API cannot be reached, so callers never handle a thrown error.
+ */
+export async function request(
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  url: string,
+  { body, token = null }: { body?: unknown; token?: string | null } = {},
+): Promise<Response | null> {
+  const headers = new Headers()
+  if (body !== undefined) headers.set('Content-Type', 'application/json')
+  if (token) headers.set('Authorization', `Bearer ${token}`)
+  try {
+    const response = await fetch(apiUrl(url), {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+    return response instanceof Response ? response : null
+  } catch {
+    return null
+  }
+}
+
+/** POSTs a JSON body; see `request`. */
+export function postJson(
   url: string,
   body: unknown,
   token: string | null = null,
 ): Promise<Response | null> {
-  const headers = new Headers({ 'Content-Type': 'application/json' })
-  if (token) headers.set('Authorization', `Bearer ${token}`)
-  try {
-    return await fetch(apiUrl(url), {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(body),
-    })
-  } catch {
-    return null
-  }
+  return request('POST', url, { body, token })
 }
 
 /** The answer's JSON body, or null when it has none or cannot be read. */

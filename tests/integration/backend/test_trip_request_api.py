@@ -29,18 +29,21 @@ def _today_is_18_december(set_clock: Callable[[datetime], None]) -> None:
     set_clock(datetime(2026, 12, 18, 9, 0, tzinfo=UTC))
 
 
-def test_a_valid_request_from_a_logged_in_traveler_stores_no_route_yet(
+def test_a_valid_request_without_matching_places_stores_no_route(
     api_client: TestClient,
     db_session: Session,
     make_user: Callable[..., Any],
     issue_token: Callable[..., str],
 ) -> None:
+    # The test database has no parks: FR-22 gives no route (Q-76). Generation with places and a
+    # scripted LLM is tested in tests/integration/backend/generation/ (WBS-4.4).
     user = make_user("caner@example.com")
     headers = {"Authorization": f"Bearer {issue_token(user.id)}"}
 
     response = api_client.post(ROUTES, json=REQUIRED_ONLY, headers=headers)
 
-    assert response.status_code == 501  # until generation is built (WBS-4.4)
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["type"] == "too_few_places"
     assert db_session.scalar(select(func.count()).select_from(Route)) == 0
 
 

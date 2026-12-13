@@ -42,3 +42,9 @@ Feature: Saved routes
     Given Elena has the saved route "Old plan"
     When she chooses to delete "Old plan" and confirms
     Then "Old plan" is no longer in her list
+
+  @SC-04 @US-24 @FR-62
+  Scenario: Confirming the deletion deletes a draft
+    Given Elena has a draft route
+    When she chooses to delete the draft and confirms
+    Then the draft is no longer in her list of drafts

@@ -1,13 +1,31 @@
 /** Formatting for the trip summary card. */
 import { normalizeBudget } from './budget'
 
-const dayFormat = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+const dayFormat = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+})
 
 function parseDate(value: string): Date | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
   if (!match) return null
   const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
   return Number.isNaN(date.getTime()) ? null : date
+}
+
+/** The date of day `dayNumber` of a trip starting on `start`, or null for an invalid date. */
+export function tripDay(start: string, dayNumber: number): Date | null {
+  const first = parseDate(start)
+  if (!first) return null
+  const day = new Date(first)
+  day.setDate(first.getDate() + dayNumber - 1)
+  return day
+}
+
+/** "Sat 26 Dec". */
+export function formatDay(date: Date): string {
+  return dayFormat.format(date).replace(',', '')
 }
 
 /** "Sun 20 Dec – Mon 21 Dec", or null while the date or the length is missing. */

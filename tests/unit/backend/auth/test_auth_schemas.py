@@ -71,6 +71,41 @@ def test_register_password_rules(password: str, error_type: str) -> None:
     assert error_of(exc) == (error_type, ("password",))
 
 
+@pytest.mark.parametrize(
+    ("password", "message"),
+    [
+        ("tqzvtqz", "This password is too short: use at least 8 characters"),
+        ("", "This password is too short: use at least 8 characters"),
+        ("tqzv" * 32 + "t", "This password is too long: use at most 128 characters"),
+    ],
+)
+def test_register_password_length_has_a_readable_message(password: str, message: str) -> None:
+    # The register page shows the API's message as it is (Q-57 b), so not Pydantic's own text.
+    with pytest.raises(ValidationError) as exc:
+        RegisterRequest(email=EMAIL, password=password)
+
+    (error,) = exc.value.errors()
+    assert error["msg"] == message
+
+
+@pytest.mark.parametrize("password", ["ğüşıöçĞÜ", "ğ" * 128])
+def test_register_password_length_counts_characters_not_bytes(password: str) -> None:
+    assert RegisterRequest(email=EMAIL, password=password).password == password
+
+
+def test_seven_non_ascii_characters_are_too_short_although_they_are_14_bytes() -> None:
+    with pytest.raises(ValidationError) as exc:
+        RegisterRequest(email=EMAIL, password="ğ" * 7)
+
+    assert error_of(exc) == ("string_too_short", ("password",))
+
+
+def test_register_password_lengths_stay_in_the_openapi_schema() -> None:
+    password = RegisterRequest.model_json_schema()["properties"]["password"]
+
+    assert (password["minLength"], password["maxLength"]) == (8, 128)
+
+
 def test_register_password_is_kept_as_typed() -> None:
     assert RegisterRequest(email=EMAIL, password=f" {PASSWORD} ").password == f" {PASSWORD} "
 

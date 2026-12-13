@@ -4,8 +4,10 @@ FR-30 (timeline), FR-33 (travel mode), FR-37 (meal breaks), BR-04 (route shape),
 09:00, meal windows, 20-minute walking limit).
 """
 
+from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal
+from typing import Any
 
 import pytest
 
@@ -13,6 +15,7 @@ from app.route_engine.costs import DayPlanCosts
 from app.route_engine.distance import TravelEstimate
 from app.route_engine.hours import OpeningInterval, PlaceHours, earliest_open_start
 from app.route_engine.timeline import (
+    DayCache,
     DayPlanTimes,
     MealWindow,
     TravelTimes,
@@ -786,3 +789,44 @@ def test_lunch_and_dinner_can_both_be_at_the_accommodation_before_an_evening_vis
         ("visit", None, 1200),
     ]
     assert warnings == []
+
+
+def test_a_day_cache_gives_the_same_route_and_builds_a_day_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """WBS-5.3c: the repair builds many routes that share days; a day is built once per cache."""
+    import app.route_engine.timeline as timeline_module
+
+    built: list[tuple[int, ...]] = []
+    original = timeline_module._build_day
+
+    def counting(day_number: int, day: date, visits: Sequence[int], **kwargs: Any) -> Any:
+        built.append(tuple(visits))
+        return original(day_number, day, visits, **kwargs)
+
+    monkeypatch.setattr(timeline_module, "_build_day", counting)
+    ids = [1, 2, 3]
+    kwargs: dict[str, Any] = {
+        "start_date": date(2026, 12, 26),
+        "visit_minutes": dict.fromkeys(ids, 60),
+        "travel": TravelTimes(
+            walking={(a, b): TravelEstimate(600, 800, "ors") for a in ids for b in ids},
+            driving={(a, b): TravelEstimate(300, 800, "ors") for a in ids for b in ids},
+        ),
+        "hours": dict.fromkeys(
+            ids, PlaceHours("osm", "park", tuple(OpeningInterval(d, 0, 1440) for d in range(7)))
+        ),
+        "plan": DayPlanCosts(Decimal("800.00"), Decimal("1200.00"), Decimal("500.00")),
+    }
+    plain = build_timeline([[1, 2], [3]], **kwargs)
+    cache: DayCache = {}
+
+    first = build_timeline([[1, 2], [3]], cache=cache, **kwargs)
+    second = build_timeline([[1, 2], [3]], cache=cache, **kwargs)
+    other_first_day = build_timeline([[2, 1], [3]], cache=cache, **kwargs)
+
+    assert first == second == plain
+    assert other_first_day[0] is not None
+    assert built.count((3,)) == 2  # once without the cache, once with it
+    assert built.count((1, 2)) == 2
+    assert built.count((2, 1)) == 1
