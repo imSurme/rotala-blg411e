@@ -4,7 +4,8 @@ and in #71).
 - POST /api/v1/routes  a trip request; 422 names each invalid field (FR-19); 401 without a
   login. A valid request is generated and answered with 201 and the stored draft (WBS-4.4,
   FR-27); generation adds 422 `too_few_places` (FR-22), 429 at the daily limit (FR-29) and 503
-  when no route can be planned (NFR-04).
+  when no route can be planned (NFR-04); without a usable LLM answer the draft is Rotala's own
+  route (FR-26).
 - GET /api/v1/routes  "My routes": saved routes and drafts, each most recently changed first
   (FR-60).
 - GET /api/v1/routes/{route_id}  a route as stored, with its trip and visited places (FR-60).
@@ -111,10 +112,14 @@ _CHANGED = {
         },
         status.HTTP_503_SERVICE_UNAVAILABLE: {
             "description": f'`{{"detail": "{ROUTE_UNAVAILABLE}"}}`: no route could be planned '
-            "now (no usable LLM answer, the call log could not be written, or a day of the "
-            "route does not fit, `day_does_not_fit`, until the repair of WBS-4.4 B2; a database "
-            "error; NFR-04). No draft is stored. The generation is counted for the day once "
-            "the first LLM call was due, not when the time ran out before it"
+            "now: the call log could not be written, a day of Rotala's own route still ends after "
+            "48:00 after the repair (FR-36, FR-39), the time ran out before the first LLM call, "
+            "or a database error (NFR-04). No draft is stored. The generation is counted for the "
+            "day once the first LLM call was due, not when the time ran out before it. Without "
+            "a usable LLM answer the answer is not a 503 but 201 with Rotala's own route: no "
+            "explanations and the route warning `EXPLANATIONS_UNAVAILABLE` (FR-26). An LLM "
+            "route with a day that still ends after 48:00 after the repair is not a usable "
+            "answer (Q-87)"
         },
     },
 )
@@ -127,7 +132,7 @@ def plan_route(
     completion: Annotated[Completion, Depends(get_route_completion)],
 ) -> StoredRoute:
     """Generate a route for a trip request and store it as a draft. Implements FR-18, FR-19,
-    FR-22 and FR-24 to FR-29 (Q-55).
+    FR-22, FR-24 to FR-29 and FR-38 to FR-40 (Q-55).
 
     The checks run in `TripRequest` before this function is called, so only a valid request
     reaches it. The steps are in `app.generation.service.generate_route`.
