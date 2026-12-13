@@ -40,6 +40,7 @@ from app.route_engine.hours import PlaceHours, check_opening_hours, load_place_h
 from app.route_engine.load import check_day_load
 from app.route_engine.timeline import (
     BR_11_TIMES,
+    DayCache,
     DayPlanTimes,
     TravelTimes,
     build_timeline,
@@ -107,13 +108,18 @@ def _route_order(warning: RouteWarning) -> tuple[bool, int, bool, int]:
 
 
 def validate_route(
-    visits_by_day: Sequence[Sequence[int]], data: PlaceData, rules: TripRules
+    visits_by_day: Sequence[Sequence[int]],
+    data: PlaceData,
+    rules: TripRules,
+    *,
+    cache: DayCache | None = None,
 ) -> Validation:
     """Build the timeline of the visits and run every check. Implements FR-30 to FR-37, FR-42.
 
     `visits_by_day` are the ordered place ids of each day. Every place must be in `data`; a
     missing one raises KeyError. When a day does not fit (FR-36), there is no route to price or
-    check further, and only the timeline's warnings are returned.
+    check further, and only the timeline's warnings are returned. `cache` is `build_timeline`'s,
+    for one `data` and `rules`.
     """
     route, timeline_warnings = build_timeline(
         visits_by_day,
@@ -124,6 +130,7 @@ def validate_route(
         plan=rules.plan,
         max_walking_minutes=rules.max_walking_minutes,
         times=rules.times,
+        cache=cache,
     )
     if route is None:
         return Validation(None, sorted(timeline_warnings, key=_route_order), None, False)

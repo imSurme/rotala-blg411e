@@ -258,7 +258,7 @@ Primary LLM rate-limits Elena; Rotala falls back and returns her route seconds l
 | US-22 | SC-01 | WBS-8.2 | As a traveler, I want each day's stops numbered on a map with my hotel, so I picture the walk. | FR-56–FR-57 |
 | US-23 | SC-04, SC-07 | WBS-9.1 | As a traveler, I want routes saved to my account, so I can reopen them on any device. | FR-59–FR-60, FR-63–FR-64 |
 | US-24 | SC-04 | WBS-9.2 | As a traveler, I want one list to open, rename or delete trips, so plans stay organized. | FR-60–FR-62 |
-| – | – | WBS-4.1, WBS-10.1–WBS-10.5, WBS-11.1–WBS-11.3 | No user story: route format, testing, CI/CD, deployment, release, project management and docs (optional WBS-12.1–WBS-14.1 omitted). | – |
+| – | – | WBS-4.1,<br>WBS-10.1–WBS-10.5,<br>WBS-11.1–WBS-11.3 | No user story: route format, testing, CI/CD, deployment, release, project management and docs (optional WBS-12.1–WBS-14.1 omitted). | – |
 
 <div style="break-before: page"></div>
 
@@ -498,7 +498,7 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
     - **A1 (1→2):** Unpublished museum fee uses `synthetic` dual fees without URL (FR-05).
     - **A2 (3→end):** Quota hit lists unchecked places.
     - **A3 (1, 4→2 or UC-11):** Closure marked inactive in the manual file or sent to UC-11.
-    - **A4 (1→2):** Unpublished hours stay `osm`, `default` or `unknown` (FR-03).
+    - **A4 (1→2):** Unpublished hours and non-museum fees stay `osm`, `default` or `unknown`, without URL (FR-03).
 - **Exception flows:**
     - **E1 (2→1):** Verified data without URL or date rejected.
 - **Post-condition:** Top-100 verified where published; museums have dual fees; no Google data stored.
