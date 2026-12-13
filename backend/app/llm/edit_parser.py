@@ -30,7 +30,7 @@ from app.llm.edit_prompts import (
     parse_edit_answer,
 )
 from app.llm.masking import mask_personal_data
-from app.schemas.candidate import MAX_WALKING_MINUTES, CategoryCode, CategoryWeight
+from app.schemas.candidate import MAX_WALKING_MINUTES, CategoryWeight
 from app.schemas.llm_edit import (
     AddPlace,
     ChangeType,
@@ -43,6 +43,7 @@ from app.schemas.llm_edit import (
     SetMaxWalking,
 )
 from app.schemas.llm_route import MAX_DAYS, PlaceId
+from app.schemas.trip import CategoryCode  # defined once there (Q-56)
 
 __all__ = [
     "EDIT_PARSE_SECONDS",
@@ -382,8 +383,9 @@ def _in_district[P: _Named](places: Sequence[P], district: str | None) -> list[P
 
 
 def _with_suffix(text: str, name: str) -> bool:
-    """`text` is `name` with a Turkish suffix ("galata kulesi'ni", "galata kulesini"), not a
-    longer name ("little hagia sophia" is not "hagia sophia", #57 review).
+    """`text` is `name` with a Turkish suffix ("galata kulesini", which `fold` makes of both
+    "Galata Kulesi'ni" and "Galata Kulesini", Q-71), not a longer name ("little hagia sophia" is
+    not "hagia sophia", #57 review).
     """
     return text.startswith(name) and " " not in text[len(name) :]
 

@@ -170,6 +170,22 @@ def test_the_first_request_is_the_route_prompt() -> None:
     assert completion.calls[0]["messages"] == build_route_messages(TRIP, CANDIDATES)
 
 
+def test_an_answer_without_a_required_place_is_still_accepted() -> None:
+    # Q-83: the answer check (FR-25) does not change; the route engine handles and reports a
+    # required place the LLM left out (FR-41).
+    trip = TRIP.model_copy(update={"required_ids": frozenset({16})})
+    completion = ScriptedCompletion(VALID)
+    client = LLMClient((MAIN,), Recorder(), completion=completion, clock=FakeClock())
+
+    result = generate_llm_route(
+        trip, CANDIDATES, client=client, deadline=100.0 + GENERATION_SECONDS
+    )
+
+    assert result.route is not None
+    assert result.attempts == 1
+    assert completion.calls[0]["messages"] == build_route_messages(trip, CANDIDATES)
+
+
 def test_explanations_are_kept_per_visit() -> None:
     # Q-78: an explanation belongs to its place, so each visit keeps its own text (Celil, #109)
     text = json.dumps(

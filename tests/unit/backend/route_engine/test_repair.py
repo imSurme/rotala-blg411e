@@ -749,6 +749,7 @@ def test_a_shorter_route_checked_before_the_deadline_is_not_lost(
     )  # fmt: skip
 
     assert result.validation.route is not None
+    assert len(places(result)) == 2  # never shorter because a visit was removed
     shortest = min(
         (travel for visits, violations, travel in checked
          if visits == 2 and violations == result.validation.violations),
@@ -770,6 +771,7 @@ def test_a_budget_repair_found_before_the_deadline_is_kept(
 
     def recording(*args: object, **kwargs: object) -> object:
         result = original(*args, **kwargs)  # type: ignore[arg-type]
+        clock.reads += 1  # a check takes time
         found.append(
             result.route is not None and BUDGET_EXCEEDED not in {w.code for w in result.warnings}
         )
@@ -785,3 +787,125 @@ def test_a_budget_repair_found_before_the_deadline_is_kept(
 
     if any(found):
         assert BUDGET_EXCEEDED not in codes(result)
+
+
+# --- the best checked route (FR-38, FR-40; last review of #95) ---------------------------------
+
+
+def data_with_legs(
+    legs: dict[tuple[int, int], int],
+    *,
+    hours: dict[int, PlaceHours] | None = None,
+    fees: dict[int, PlaceFees] | None = None,
+) -> PlaceData:
+    """Places with the given minutes between each pair, on foot and by car; the same both ways
+    unless the other way is given too."""
+    ids = sorted({p for pair in legs for p in pair})
+    both = {(a, a): leg(0) for a in ids}
+    for (a, b), minutes in legs.items():
+        both[(a, b)] = leg(minutes)
+        both.setdefault((b, a), leg(minutes))
+    return PlaceData(
+        hours={p: (hours or {}).get(p, OPEN) for p in ids},
+        fees={p: (fees or {}).get(p, fee("0.00")) for p in ids},
+        visit_minutes=dict.fromkeys(ids, 60),
+        travel=TravelTimes(walking=both, driving=both),
+    )
+
+
+def travel_minutes(result: Repair) -> int:
+    assert result.validation.route is not None
+    return result.validation.route.total_travel_minutes
+
+
+def test_a_kept_route_whose_step_was_not_taken_is_reordered_too() -> None:
+    """FR-38: replacing the paid place 3 with 5 ends no violation, so the step is not taken, but
+    it is the shortest route checked (1-2-5, 20 minutes). It is reordered like every other route:
+    1-5-2 takes 19 minutes, with the same violations."""
+    sunday_morning = PlaceHours("osm", "park", (OpeningInterval(6, 540, 600),))
+    legs = {
+        (1, 2): 15, (1, 3): 16, (1, 4): 30, (1, 5): 14, (2, 3): 14,
+        (2, 4): 12, (2, 5): 5, (3, 4): 30, (3, 5): 30, (4, 5): 30,
+    }  # fmt: skip
+    d = data_with_legs(legs, hours={2: sunday_morning, 4: sunday_morning}, fees={3: fee("300.00")})
+
+    result = repair_route(
+        [[1, 2, 3], [4]], d, rules(budget="4000.00"), required={2, 4}, candidates=[5]
+    )
+
+    assert result.visits_by_day == [[1, 5, 2], [4]]
+    assert travel_minutes(result) == 19
+
+
+def test_a_route_checked_while_replacing_step_by_step_counts() -> None:
+    """FR-40: the budget (2,000) is below the meals and transport, so no replacement meets it, and
+    one replacement alone makes the day longer. Replacing both paid places, 10 minutes apart, with
+    3 and 4, one minute apart, keeps the visits and the violations and cuts the travel."""
+    far = dict.fromkeys([(1, 3), (1, 4), (2, 3), (2, 4)], 60)
+    d = data_with_legs({(1, 2): 10, (3, 4): 1, **far}, fees={1: fee("300.00"), 2: fee("300.00")})
+
+    result = repair_route([[1, 2]], d, rules(budget="2000.00"), required=set(), candidates=[3, 4])
+
+    assert places(result) == [3, 4]
+    assert travel_minutes(result) == 1
+
+
+def test_a_route_checked_while_removing_step_by_step_does_not_count() -> None:
+    """The same budget with no candidate: removing a paid visit shortens the day, but ends no
+    violation, so no visit is lost."""
+    d = data([1, 2, 3], fees={1: fee("300.00"), 2: fee("300.00"), 3: fee("300.00")})
+
+    result = repair_route([[1, 2, 3]], d, rules(budget="2000.00"), required=set(), candidates=[])
+
+    assert places(result) == [1, 2, 3]
+
+
+def one_way() -> PlaceData:
+    """1-2 takes 10 minutes; 1-3 takes 15, but 3-1 only 5; 1-4 takes 20. Place 2 costs 300 TL."""
+    far = dict.fromkeys([(2, 3), (2, 4), (3, 4)], 60)
+    return data_with_legs(
+        {(1, 2): 10, (1, 3): 15, (3, 1): 5, (1, 4): 20, **far}, fees={2: fee("300.00")}
+    )
+
+
+def test_the_kept_route_is_compared_after_its_reordering() -> None:
+    """FR-38, FR-40: the budget cannot be met. Replacing 2 with 3 gives 1-3 (15 minutes, longer
+    than 1-2), but reordered it is 3-1, which takes only 5."""
+    result = repair_route(
+        [[1, 2]], one_way(), rules(budget="2000.00"), required=set(), candidates=[3, 4]
+    )
+
+    assert result.visits_by_day == [[3, 1]]
+    assert travel_minutes(result) == 5
+
+
+def test_a_kept_route_is_not_reordered_again_after_a_correction(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """BR-12: the repair of an LLM correction spends no time on the routes checked before it."""
+    asked: list[bool] = []
+    again: list[list[int]] = []
+    original = repair_module.reorder_day
+
+    def recording(visits: list[int], *args: object, **kwargs: object) -> list[int]:
+        if asked:
+            again.append(list(visits))
+        return original(visits, *args, **kwargs)  # type: ignore[arg-type]
+
+    def correct(
+        visits: list[list[int]], warnings: list[RouteWarning], seconds_left: float
+    ) -> list[list[int]]:
+        asked.append(True)
+        return [[1, 4]]
+
+    monkeypatch.setattr(repair_module, "reorder_day", recording)
+
+    result = repair_route(
+        [[1, 2]], one_way(), rules(budget="2000.00"), required=set(), candidates=[3, 4],
+        correct=correct,
+    )  # fmt: skip
+
+    assert result.llm_calls == 2
+    assert again
+    assert all(set(visits) == {1, 4} for visits in again)
+    assert result.visits_by_day == [[3, 1]]

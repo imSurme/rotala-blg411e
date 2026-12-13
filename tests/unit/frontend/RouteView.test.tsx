@@ -2,14 +2,17 @@
  * The route view, UI-03 (WBS-8.1). Tests FR-54, FR-58, FR-59, FR-60 and FR-15; UC-04; US-21;
  * route_view.feature (@SC-01, warnings as text).
  */
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import L from 'leaflet'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { RouteResult, StoredRoute } from '@/api/savedRoutes'
 import { RouteView } from '@/routes/RouteView'
 
 import { STORED, STRAINED } from './storedRoute'
+
+afterEach(() => vi.restoreAllMocks())
 
 type Load = () => Promise<RouteResult>
 type Save = (route: StoredRoute, title: string) => Promise<RouteResult>
@@ -204,6 +207,39 @@ describe('RouteView', () => {
     await user.click(screen.getByRole('button', { name: 'Back to My routes' }))
 
     expect(onBack).toHaveBeenCalledOnce()
+  })
+
+  it("shows the selected day's map, and replaces it when the day changes (FR-56)", async () => {
+    const markers = vi.spyOn(L, 'marker')
+    const removed = vi.spyOn(L.Map.prototype, 'remove')
+    const { user } = setup()
+
+    expect(await screen.findByRole('region', { name: 'Map of day 1' })).toBeInTheDocument()
+    markers.mockClear()
+    await user.click(screen.getByRole('tab', { name: 'Day 2 · Sun 27 Dec' }))
+
+    expect(screen.getByRole('region', { name: 'Map of day 2' })).toBeInTheDocument()
+    expect(markers.mock.calls.map(([, options]) => options?.title)).toEqual([
+      'Hotel in Sultanahmet',
+      '1. Galata Tower',
+    ])
+    expect(removed).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the list usable when the map is not available, and on the next day (UC-04 A2)', async () => {
+    const tiles = vi.spyOn(L, 'tileLayer')
+    const { user } = setup()
+    await screen.findByRole('region', { name: 'Map of day 1' })
+
+    act(() => {
+      tiles.mock.results[0].value.fire('tileerror')
+    })
+
+    expect(screen.getByRole('status')).toHaveTextContent('The map is not available right now.')
+    expect(screen.getByRole('listitem', { name: 'Topkapı Palace' })).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: 'Day 2 · Sun 27 Dec' }))
+    expect(screen.getByRole('listitem', { name: 'Galata Tower' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'OpenStreetMap' })).toBeInTheDocument()
   })
 
   it('tries again after a failed load', async () => {
