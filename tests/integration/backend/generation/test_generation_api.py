@@ -3,7 +3,8 @@
 FR-22 (too few places, Q-76), FR-24/FR-25 (the LLM loop of #109), FR-27 (the draft), FR-28 (call
 log linked to the draft), FR-29 (daily limit), Q-78 (explanations by place), NFR-04 (readable
 503). B2 adds the repair (FR-38 to FR-40) and Rotala's own route when no usable LLM answer comes
-(FR-26, Q-74, Q-75); a day that still does not fit after the repair is a readable 503.
+(FR-26, Q-74, Q-75), also when the LLM's answer still has a day that does not fit after the
+repair (Q-87); only a day of Rotala's own route that still does not fit is a readable 503.
 
 The app and the test share one session (`db_session`), and the endpoint's own sessions run on
 its connection (`share_sessions`), so everything is rolled back after each test. What other
@@ -29,6 +30,7 @@ from tests.integration.backend.generation.support import (
     ScriptedLLM,
     answer,
     candidate_ids,
+    insert_place,
     insert_places,
     rate_limited,
     route_from_prompt,
@@ -40,7 +42,7 @@ from tests.integration.backend.generation.support import (
 from app.api.routes import routes as routes_module
 from app.generation import checked_route, service
 from app.llm.call_log import DbCallRecorder
-from app.llm.route_generation import GENERATION_SECONDS
+from app.llm.route_generation import GENERATION_SECONDS, REPAIR_SECONDS
 from app.models import LlmCall, Route, RouteStop, User
 from app.saved_routes import service as saved_routes
 
@@ -499,6 +501,7 @@ def test_a_day_that_does_not_fit_is_repaired(
     assert all(1 <= sum(s["kind"] == "visit" for s in day["stops"]) <= 13 for day in days)
     codes = {warning["code"] for warning in response.json()["route"]["warnings"]}
     assert "DAY_DOES_NOT_FIT" not in codes
+    assert "EXPLANATIONS_UNAVAILABLE" not in codes  # repaired, not replaced by the own route
     assert routes_of(db_session, traveler) == 1
 
 
@@ -532,7 +535,36 @@ def test_a_moved_visit_keeps_its_explanation_and_an_added_one_has_none(
     assert explanations == {a: f"Why {a}.", d: f"Why {d}.", c: None}
 
 
-def test_a_day_that_still_does_not_fit_after_the_repair_gets_503_and_a_warning_in_the_log(
+def test_an_llm_answer_with_a_day_that_still_does_not_fit_gets_rotalas_own_route(
+    app: FastAPI,
+    api_client: TestClient,
+    db_session: Session,
+    traveler: User,
+    headers: dict[str, str],
+    last_call_id: int,
+) -> None:
+    # Q-87: 13 visits of 5 hours on day 2 end after 48:00 (FR-36) and no single repair step
+    # helps, so the answer is not usable (FR-26): 201 with Rotala's own route, repaired the same
+    # way, without explanations and with the route warning.
+    ids = insert_places(db_session, 14, "museum", visit_minutes=300)
+    use_llm(app, ScriptedLLM(answer(ids[:1], ids[1:14])))
+
+    response = plan(api_client, headers, day_count=2)
+
+    assert response.status_code == 201
+    body = response.json()
+    codes = [warning["code"] for warning in body["route"]["warnings"]]
+    assert "DAY_DOES_NOT_FIT" not in codes
+    assert body["route"]["warnings"][-1] == FALLBACK_NOTICE
+    visits = [s for d in body["route"]["days"] for s in d["stops"] if s["kind"] == "visit"]
+    assert visits
+    assert all(stop["explanation"] is None for stop in visits)  # Q-78
+    assert routes_of(db_session, traveler) == 1
+    [row] = call_rows(db_session, last_call_id)
+    assert row.route_id == uuid.UUID(body["id"])
+
+
+def test_a_day_of_the_own_route_that_still_does_not_fit_gets_503_and_a_warning_in_the_log(
     app: FastAPI,
     api_client: TestClient,
     db_session: Session,
@@ -544,7 +576,7 @@ def test_a_day_that_still_does_not_fit_after_the_repair_gets_503_and_a_warning_i
     monkeypatch.setattr(
         service,
         "repair_or_own_route",
-        lambda *a, **k: checked_route.DayDoesNotFit(days=[2], own_ordering=False),
+        lambda *a, **k: checked_route.DayDoesNotFit(days=[2]),
     )
     insert_places(db_session, 4, "museum")
     use_llm(app, ScriptedLLM(route_from_prompt(per_day=1)))
@@ -559,6 +591,7 @@ def test_a_day_that_still_does_not_fit_after_the_repair_gets_503_and_a_warning_i
     [record] = [r for r in caplog.records if r.name == "app.generation.service"]
     assert "day_does_not_fit" in record.getMessage()
     assert "day 2" in record.getMessage()
+    assert "Rotala's own route" in record.getMessage()
     assert traveler.email not in record.getMessage()
 
 
@@ -613,15 +646,19 @@ def test_a_call_log_that_cannot_be_written_gives_a_readable_503(
 
 
 @pytest.mark.usefixtures("museums")
-def test_the_llm_calls_end_25_seconds_after_the_request_started(
+def test_the_llm_calls_end_repair_seconds_before_the_repair(
     app: FastAPI,
     api_client: TestClient,
     headers: dict[str, str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # Q-77: the LLM calls end REPAIR_SECONDS before the repair, which ends 25 s after the request
+    # started (BR-12), so the repair always has time, also when every model hangs.
     started: list[float] = []
     deadlines: list[float] = []
+    repair_deadlines: list[float] = []
     real_generate_route, real_llm_route = service.generate_route, service.generate_llm_route
+    real_step = service.repair_or_own_route
 
     def spy_route(*args: Any, **kwargs: Any) -> Any:
         started.append(kwargs["started"])
@@ -631,12 +668,71 @@ def test_the_llm_calls_end_25_seconds_after_the_request_started(
         deadlines.append(deadline)
         return real_llm_route(*args, deadline=deadline, **kwargs)
 
+    def spy_step(*args: Any, deadline: float, **kwargs: Any) -> Any:
+        repair_deadlines.append(deadline)
+        return real_step(*args, deadline=deadline, **kwargs)
+
     monkeypatch.setattr(routes_module, "generate_route", spy_route)
     monkeypatch.setattr(service, "generate_llm_route", spy_llm)
+    monkeypatch.setattr(service, "repair_or_own_route", spy_step)
     use_llm(app, ScriptedLLM(route_from_prompt()))
 
     assert plan(api_client, headers).status_code == 201
-    assert deadlines == [started[0] + GENERATION_SECONDS]
+    assert REPAIR_SECONDS == 3.0
+    assert repair_deadlines == [started[0] + GENERATION_SECONDS]
+    assert deadlines == [repair_deadlines[0] - REPAIR_SECONDS]
+
+
+@pytest.mark.parametrize(("repair_time", "closed"), [(True, False), (False, True)])
+def test_when_every_model_timed_out_the_own_route_is_still_repaired(
+    app: FastAPI,
+    api_client: TestClient,
+    db_session: Session,
+    headers: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    repair_time: bool,
+    closed: bool,
+) -> None:
+    # Celil's review of #156: the models hang until the LLM's deadline and time out, so Rotala's
+    # own route is built; its best place is closed on Mondays (own_route ignores hours). With the
+    # REPAIR_SECONDS left, the repair moves or replaces it; with no time left (the control case),
+    # the route is only checked once and keeps PLACE_CLOSED.
+    monday = insert_place(db_session, "closed on Mondays", "museum", popularity=0.99)
+    others = insert_places(db_session, 7, "museum")
+    for place in [monday, *others]:
+        db_session.execute(
+            text("UPDATE places SET hours_status = 'osm' WHERE id = :p"), {"p": place}
+        )
+        db_session.execute(
+            text(
+                "INSERT INTO place_opening_hours (place_id, weekday, opens_minute, closes_minute)"
+                " SELECT :p, w, 0, 1440 FROM generate_series(0, 6) AS w"
+                " WHERE CAST(:p AS integer) <> :m OR w <> 0"
+            ),
+            {"p": place, "m": monday},
+        )
+    llm_deadlines: list[float] = []
+    real_llm_route, real_step = service.generate_llm_route, service.repair_or_own_route
+
+    def spy_llm(*args: Any, deadline: float, **kwargs: Any) -> Any:
+        llm_deadlines.append(deadline)
+        return real_llm_route(*args, deadline=deadline, **kwargs)
+
+    def after_the_llm(*args: Any, deadline: float, **kwargs: Any) -> Any:
+        now = llm_deadlines[0] if repair_time else deadline  # the LLM used all of its time
+        return real_step(*args, **{**kwargs, "deadline": deadline, "clock": lambda: now})
+
+    monkeypatch.setattr(service, "generate_llm_route", spy_llm)
+    monkeypatch.setattr(service, "repair_or_own_route", after_the_llm)
+    use_llm(app, ScriptedLLM(timed_out(MAIN)))
+
+    response = plan(api_client, headers)  # starts on Monday, 21 December
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["route"]["warnings"][-1] == FALLBACK_NOTICE
+    codes = {warning["code"] for warning in body["route"]["warnings"]}
+    assert ("PLACE_CLOSED" in codes) is closed
 
 
 @pytest.mark.usefixtures("museums")
@@ -652,7 +748,14 @@ def test_the_repair_ends_at_the_same_deadline_on_the_same_clock(
     # bounds the LLM calls and the whole repair, also for Rotala's own route (FR-26).
     started: list[float] = []
     repairs: list[dict[str, Any]] = []
+    selected: list[list[int]] = []
     real_generate_route, real_repair = service.generate_route, checked_route.repair_route
+    real_select = service.select_candidates
+
+    def spy_select(*args: Any, **kwargs: Any) -> Any:
+        candidates = real_select(*args, **kwargs)
+        selected.append([candidate.id for candidate in candidates])
+        return candidates
 
     def spy_route(*args: Any, **kwargs: Any) -> Any:
         started.append(kwargs["started"])
@@ -664,10 +767,14 @@ def test_the_repair_ends_at_the_same_deadline_on_the_same_clock(
 
     monkeypatch.setattr(routes_module, "generate_route", spy_route)
     monkeypatch.setattr(checked_route, "repair_route", spy_repair)
+    monkeypatch.setattr(service, "select_candidates", spy_select)
     use_llm(app, ScriptedLLM(*steps))
 
     assert plan(api_client, headers).status_code == 201
     [kwargs] = repairs
+    [order] = selected
+    assert len(set(order)) > 1
+    assert kwargs["candidates"] == order  # best first, as selected (FR-22)
     assert kwargs["deadline"] == started[0] + GENERATION_SECONDS
     assert kwargs["clock"] is time.monotonic
     assert kwargs["correct"] is None
@@ -701,6 +808,9 @@ def test_when_the_llm_used_up_the_time_the_own_route_is_still_stored(
 
 
 @pytest.mark.usefixtures("museums")
+@pytest.mark.parametrize(
+    "used", [GENERATION_SECONDS, GENERATION_SECONDS - REPAIR_SECONDS], ids=["all", "llm_time"]
+)
 def test_no_llm_call_and_no_count_when_the_time_ran_out_before_the_first_call(
     app: FastAPI,
     api_client: TestClient,
@@ -708,13 +818,15 @@ def test_no_llm_call_and_no_count_when_the_time_ran_out_before_the_first_call(
     traveler: User,
     headers: dict[str, str],
     monkeypatch: pytest.MonkeyPatch,
+    used: float,
 ) -> None:
-    # Preparation (candidates, travel times) used up BR-12's 25 s: the client would skip every
-    # model, so the generation must not be counted (Celil's review of #129).
+    # Preparation (candidates, travel times) used up BR-12's 25 s, or the LLM's part of them
+    # (all but REPAIR_SECONDS): the client would skip every model, so the generation must not be
+    # counted (Celil's review of #129).
     real_generate_route = service.generate_route
 
     def started_long_ago(*args: Any, started: float, **kwargs: Any) -> Any:
-        return real_generate_route(*args, started=started - GENERATION_SECONDS, **kwargs)
+        return real_generate_route(*args, started=started - used, **kwargs)
 
     monkeypatch.setattr(routes_module, "generate_route", started_long_ago)
     llm = ScriptedLLM(route_from_prompt())

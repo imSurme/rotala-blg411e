@@ -3,8 +3,10 @@
 
 `repair_or_own_route` takes the LLM's visits per day, or None when no usable answer came, and
 returns a checked route (repaired, FR-38 to FR-40; or Rotala's own, FR-26, with the route-level
-`EXPLANATIONS_UNAVAILABLE`, Q-75), or a typed result when no route can be given: a day that still
-does not fit after the repair, or more required places than the days hold (never an exception).
+`EXPLANATIONS_UNAVAILABLE`, Q-75, also when the LLM's answer still has a day that does not fit
+after the repair, Q-87), or a typed result when no route can be given: a day of Rotala's own route
+that still does not fit after the repair, or more required places than the days hold (never an
+exception).
 """
 
 import math
@@ -221,10 +223,96 @@ def test_the_own_route_is_still_checked_once_after_the_deadline() -> None:
     assert result.own_ordering is True
 
 
-# --- a day that still does not fit after the repair ----------------------------------------------
+# --- an LLM answer whose day still does not fit after the repair (Q-87) --------------------------
 
 
-def test_a_day_that_still_does_not_fit_after_the_repair_is_a_typed_result(
+def test_an_llm_answer_whose_day_still_does_not_fit_is_replaced_by_rotalas_own_route() -> None:
+    # 13 visits of 5 hours on day 2 end after 48:00 (FR-36), and no single repair step helps, so
+    # the answer is not usable (FR-26, Q-87): Rotala's own route is built and repaired instead.
+    ids = list(range(1, 15))
+
+    result = repair_or_own_route(
+        [[1], ids[1:]],
+        data(ids, minutes=300),
+        rules(),
+        day_count=2,
+        candidates=ids,
+        required=set(),
+        deadline=math.inf,
+    )
+
+    assert isinstance(result, RepairedRoute)
+    assert result.own_ordering is True
+    assert DAY_DOES_NOT_FIT not in {w.code for w in result.route.warnings}
+    assert result.route.warnings[-1] == RouteWarning(code=EXPLANATIONS_UNAVAILABLE)
+    assert [w.code for w in result.route.warnings].count(EXPLANATIONS_UNAVAILABLE) == 1
+
+
+def test_the_own_route_after_an_unusable_answer_gets_the_same_repair(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    no_route = Validation(None, [RouteWarning(code=DAY_DOES_NOT_FIT, day=2)], None, False)
+    seen: list[tuple[list[list[int]], dict[str, Any]]] = []
+    built: list[list[list[int]]] = []
+    real_repair, real_own = module.repair_route, module.own_route
+
+    def repair(answer: Any, *args: Any, **kwargs: Any) -> Repair:
+        seen.append(([list(day) for day in answer], kwargs))
+        if len(seen) == 1:  # the LLM's answer still does not fit
+            return Repair([list(d) for d in answer], no_route, 1)
+        return real_repair(answer, *args, **kwargs)
+
+    def own(*args: Any, **kwargs: Any) -> list[list[int]]:
+        built.append(real_own(*args, **kwargs))
+        return built[-1]
+
+    def clock() -> float:
+        return 0.0
+
+    monkeypatch.setattr(module, "repair_route", repair)
+    monkeypatch.setattr(module, "own_route", own)
+
+    result = plan([[1, 2], [3, 4]], required={3}, deadline=12.5, clock=clock)
+
+    assert isinstance(result, RepairedRoute)
+    assert result.own_ordering is True
+    assert result.llm_calls == 1  # the corrections of both repairs
+    [(first, _), (second, kwargs)] = seen
+    assert first == [[1, 2], [3, 4]]
+    assert [second] == built
+    assert kwargs["required"] == {3}
+    assert kwargs["candidates"] == CANDIDATES
+    assert kwargs["correct"] is None
+    assert kwargs["deadline"] == 12.5
+    assert kwargs["clock"] is clock
+
+
+def test_required_places_that_do_not_fit_the_own_route_after_an_unusable_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Only edits have required places (WBS-6.2): 27 cannot fit 2 days of 13 visits (BR-04).
+    ids = list(range(1, 28))
+    no_route = Validation(None, [RouteWarning(code=DAY_DOES_NOT_FIT, day=1)], None, False)
+    monkeypatch.setattr(
+        module,
+        "repair_route",
+        lambda answer, *a, **k: Repair([list(d) for d in answer], no_route, 0),
+    )
+
+    result = repair_or_own_route(
+        [ids[:13], ids[13:26]],
+        data(ids, minutes=10),
+        rules(),
+        day_count=2,
+        candidates=ids,
+        required=set(ids),
+        deadline=math.inf,
+    )
+
+    assert result == RequiredPlacesDoNotFit(required=27, day_count=2)
+
+
+def test_a_day_that_does_not_fit_even_in_rotalas_own_route_is_a_typed_result(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     no_route = Validation(
@@ -239,5 +327,6 @@ def test_a_day_that_still_does_not_fit_after_the_repair_is_a_typed_result(
         lambda answer, *a, **k: Repair([list(d) for d in answer], no_route, 0),
     )
 
-    assert plan([[1, 2], [3, 4]]) == DayDoesNotFit(days=[1, 2], own_ordering=False)
-    assert plan(None) == DayDoesNotFit(days=[1, 2], own_ordering=True)
+    # The LLM's answer does not fit, so its own route is tried, which does not fit either (Q-87).
+    assert plan([[1, 2], [3, 4]]) == DayDoesNotFit(days=[1, 2])
+    assert plan(None) == DayDoesNotFit(days=[1, 2])

@@ -1264,7 +1264,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `{"detail": "Rotala could not plan a route right now. Please try again in a few minutes."}`: no route could be planned now: the call log could not be written, a day of the route still ends after 48:00 after the repair (FR-36, FR-39), the time ran out before the first LLM call, or a database error (NFR-04). No draft is stored. The generation is counted for the day once the first LLM call was due, not when the time ran out before it. Without a usable LLM answer the answer is not a 503 but 201 with Rotala's own route: no explanations and the route warning `EXPLANATIONS_UNAVAILABLE` (FR-26) */
+            /** @description `{"detail": "Rotala could not plan a route right now. Please try again in a few minutes."}`: no route could be planned now: the call log could not be written, a day of Rotala's own route still ends after 48:00 after the repair (FR-36, FR-39), the time ran out before the first LLM call, or a database error (NFR-04). No draft is stored. The generation is counted for the day once the first LLM call was due, not when the time ran out before it. Without a usable LLM answer the answer is not a 503 but 201 with Rotala's own route: no explanations and the route warning `EXPLANATIONS_UNAVAILABLE` (FR-26). An LLM route with a day that still ends after 48:00 after the repair is not a usable answer (Q-87) */
             503: {
                 headers: {
                     [name: string]: unknown;
