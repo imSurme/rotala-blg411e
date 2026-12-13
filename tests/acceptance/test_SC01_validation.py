@@ -1,19 +1,16 @@
 """Acceptance tests: the @SC-01 scenarios of tests/acceptance/features/validation.feature.
 
-Covered here (WBS-5.2, #36): the scenarios tagged FR-34 to FR-37 that the checks answer on their
-own. The route is built the way the validator will build it: visits, hours and fees from the
-database, travel times from `get_travel_matrix` without an ORS client (straight-line estimates),
-then `build_timeline`, `check_opening_hours` and `check_costs`. The generation and edit endpoints
-do not exist yet (WBS-4.4, WBS-7.1), so the visits are given directly where a scenario says "the
-LLM plans" or "after a manual edit". Completed later:
-- "No place is planned on a day it is closed" (FR-39) and "No day is planned beyond the daily load
-  of the pace" (FR-36) need the repair of WBS-5.3; the checks they rely on are unit-tested in
-  `test_hours.py` and `test_load.py`.
-- "Reordering a day does not increase its travel time" (FR-38) is covered with the reordering of
-  WBS-5.3b; the other repair scenarios belong to WBS-5.3c-d, and "Travel times are estimated when
-  the routing service is down" (FR-32) to WBS-5.1.
+Covered here (WBS-5.2, #36; WBS-5.3, #52): the scenarios tagged FR-34 to FR-39. The route is built
+the way the validator builds it: visits, hours and fees from the database, travel times from
+`get_travel_matrix` without an ORS client (straight-line estimates) or from stored travel times,
+then the checks, the reordering and the repair. The generation and edit endpoints do not exist
+yet (WBS-4.4, WBS-7.1), so the visits are given directly where a scenario says "the LLM plans" or
+"after a manual edit". Completed later: the two scenarios tagged FR-41 need a place reference in
+warnings (Q-37, WBS-5.3d), and "Travel times are estimated when the routing service is down"
+(FR-32) belongs to WBS-5.1.
 """
 
+import time
 from collections.abc import Callable, Sequence
 from datetime import date
 from decimal import Decimal
@@ -27,8 +24,9 @@ from app.core.config import Settings
 from app.route_engine.costs import check_costs, day_plan_costs, load_place_fees
 from app.route_engine.distance import get_travel_matrix
 from app.route_engine.hours import check_opening_hours, classify_visit, load_place_hours
-from app.route_engine.load import daily_load_limit
+from app.route_engine.load import daily_load_limit, day_load_minutes
 from app.route_engine.reorder import reorder_route
+from app.route_engine.repair import repair_route
 from app.route_engine.timeline import (
     TravelTimes,
     build_timeline,
@@ -40,6 +38,7 @@ from app.route_engine.warning_codes import (
     BUDGET_BELOW_ESTIMATES,
     BUDGET_EXCEEDED,
     BUDGET_INCOMPLETE,
+    DAY_OVERLOADED,
     HOURS_UNKNOWN,
     PLACE_CLOSED,
 )
@@ -305,3 +304,103 @@ def test_SC01_reordering_a_day_does_not_increase_its_travel_time(
     assert after.route.total_travel_minutes <= 95
     # And no visit of day 1 is closed
     assert PLACE_CLOSED not in {w.code for w in after.warnings}
+
+
+# --- FR-39 repair ------------------------------------------------------------------------------
+
+
+def legs_of(db: Session, minutes: dict[tuple[int, int], int]) -> None:
+    """Store routed travel times (source `ors`) in both modes, so the matrix uses them."""
+    for (a, b), m in minutes.items():
+        for mode in ("walking", "driving"):
+            db.execute(
+                text(
+                    "INSERT INTO travel_times (origin_place_id, destination_place_id, mode,"
+                    " duration_seconds, distance_meters, source)"
+                    " VALUES (:a, :b, :m, :s, :d, 'ors')"
+                ),
+                {"a": a, "b": b, "m": mode, "s": m * 60, "d": m * 80},
+            )
+
+
+def elenas_rules(settings: Settings, pace: str = "normal") -> TripRules:
+    return TripRules(
+        start_date=TUESDAY,
+        visitor_type="foreign",
+        budget_try=Decimal("100000.00"),
+        plan=day_plan_costs(settings, "mid_range"),
+        eur_try_rate=settings.eur_try_rate,
+        load_limit=daily_load_limit(settings, pace),  # type: ignore[arg-type]
+        times=day_plan_times(settings),
+    )
+
+
+def test_SC01_no_place_is_planned_on_a_day_it_is_closed(
+    db_session: Session, make_place: Callable[..., int], mid_range: Settings
+) -> None:
+    # Given Topkapı Palace is closed on Tuesdays and its last entry is 16:00
+    topkapi = make_place(
+        "Topkapı Palace",
+        "palace",
+        hours_status="osm",
+        hours=[(weekday, 540, 1080, 960) for weekday in range(7) if weekday != 1],
+        visit_minutes=120,
+    )
+    open_all_day = [(weekday, 540, 1080, None) for weekday in range(7)]
+    others = [
+        make_place(f"Place {n}", "museum", hours_status="osm", hours=open_all_day) for n in range(2)
+    ]
+    # And the LLM plans Topkapı Palace on Tuesday 2026-12-29, day 1 of Elena's 2-day route
+    planned = [[topkapi, others[0]], [others[1]]]
+    data = load_place_data(db_session, [topkapi, *others], ors=None)
+    rules = elenas_rules(mid_range)
+    assert PLACE_CLOSED in {w.code for w in validate_route(planned, data, rules).warnings}
+
+    # When the route is validated and repaired
+    result = repair_route(planned, data, rules, required=set(), candidates=[], deadline=_deadline())
+
+    # Then Topkapı Palace is not planned on Tuesday 2026-12-29
+    assert topkapi not in result.visits_by_day[0]
+    # And no visit of the route is classified as closed
+    assert PLACE_CLOSED not in {w.code for w in result.validation.warnings}
+
+
+def test_SC01_no_day_is_planned_beyond_the_daily_load_of_the_pace(
+    db_session: Session, make_place: Callable[..., int], mid_range: Settings
+) -> None:
+    # Given the daily load limit for the pace "relaxed" is 300 minutes
+    assert daily_load_limit(mid_range, "relaxed") == 300
+    open_all_day = [(weekday, 540, 1080, None) for weekday in range(7)]
+    planned_places = [
+        make_place(f"Long {n}", "museum", hours_status="osm", hours=open_all_day, visit_minutes=120)
+        for n in range(3)
+    ]
+    # And shorter candidates that pass all checks are available
+    shorter = [
+        make_place(f"Short {n}", "park", hours_status="osm", hours=open_all_day, visit_minutes=60)
+        for n in range(2)
+    ]
+    everything = planned_places + shorter
+    legs_of(db_session, {(a, b): 10 for a in everything for b in everything if a != b})
+    data = load_place_data(db_session, everything, ors=None)
+    rules = elenas_rules(mid_range, "relaxed")
+    # And the LLM plans 380 minutes of visits and travel on day 1 of Elena's relaxed route
+    planned = [planned_places]
+    before = validate_route(planned, data, rules)
+    assert before.route is not None
+    assert day_load_minutes(before.route.days[0]) == 380
+
+    # When the route is validated and repaired
+    result = repair_route(
+        planned, data, rules, required=set(), candidates=shorter, deadline=_deadline()
+    )
+
+    # Then no day has more than 300 minutes of visits and travel
+    assert result.validation.route is not None
+    assert all(day_load_minutes(day) <= 300 for day in result.validation.route.days)
+    assert DAY_OVERLOADED not in {w.code for w in result.validation.warnings}
+
+
+def _deadline() -> float:
+    """The caller's deadline, as the generation endpoint gives it (BR-12, Q-77)."""
+    return time.monotonic() + 25

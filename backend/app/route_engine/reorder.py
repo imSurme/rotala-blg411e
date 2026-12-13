@@ -28,7 +28,13 @@ from collections.abc import Callable, Sequence
 from datetime import date, timedelta
 
 from app.route_engine.hours import check_opening_hours
-from app.route_engine.timeline import TravelTimes, build_timeline, choose_leg, walking_limit
+from app.route_engine.timeline import (
+    DayCache,
+    TravelTimes,
+    build_timeline,
+    choose_leg,
+    walking_limit,
+)
 from app.route_engine.validate import PlaceData, TripRules
 from app.route_engine.warning_codes import PLACE_CLOSED
 
@@ -51,7 +57,13 @@ def day_travel_minutes(visits: Sequence[int], travel: TravelTimes, rules: TripRu
     return total
 
 
-def _closed(visits: Sequence[int], day: date, data: PlaceData, rules: TripRules) -> set[int] | None:
+def _closed(
+    visits: Sequence[int],
+    day: date,
+    data: PlaceData,
+    rules: TripRules,
+    cache: DayCache | None,
+) -> set[int] | None:
     """The closed visits of the day in this order; None when the day does not fit."""
     route, _ = build_timeline(
         [visits],
@@ -62,6 +74,7 @@ def _closed(visits: Sequence[int], day: date, data: PlaceData, rules: TripRules)
         plan=rules.plan,
         max_walking_minutes=rules.max_walking_minutes,
         times=rules.times,
+        cache=cache,
     )
     if route is None:
         return None
@@ -94,17 +107,19 @@ def reorder_day(
     *,
     deadline: float | None = None,
     clock: Callable[[], float] = time.monotonic,
+    cache: DayCache | None = None,
 ) -> list[int]:
     """The day's visits in an order with no longer travel time and no new closed visit.
 
     Implements FR-38 (R-04). `day` is the date of the day (for the opening hours). When the
     original order does not fit the day, the first shorter order that fits may have closed visits;
     those are the baseline from then on (review of #125).
+    `cache` is `build_timeline`'s, for one `data` and `rules`.
     """
     original = list(visits)
     if len(original) < 2:
         return original
-    allowed = _closed(original, day, data, rules)
+    allowed = _closed(original, day, data, rules, cache)
 
     def cost(order: Sequence[int]) -> int:
         return day_travel_minutes(order, data.travel, rules)
@@ -116,7 +131,7 @@ def reorder_day(
         that fits is taken even with a closed visit, and the repair (FR-39) deals with it. From
         then on, that order's closed visits are the baseline (review of #125).
         """
-        closed = _closed(order, day, data, rules)
+        closed = _closed(order, day, data, rules, cache)
         if closed is None or (allowed is not None and not closed <= allowed):
             return None
         return closed
@@ -180,6 +195,7 @@ def reorder_route(
     *,
     deadline: float | None = None,
     clock: Callable[[], float] = time.monotonic,
+    cache: DayCache | None = None,
 ) -> list[list[int]]:
     """Reorder each day on its own date; the visits of each day stay the same. Implements FR-38."""
     return [
@@ -190,6 +206,7 @@ def reorder_route(
             rules,
             deadline=deadline,
             clock=clock,
+            cache=cache,
         )
         for index, visits in enumerate(visits_by_day)
     ]
