@@ -28,6 +28,9 @@ Each code, where it applies (a stop, a day or the route) and what it means:
   hold (48:00), so no timeline is built and the day must be repaired (FR-36, FR-39)
 - `PLACE_INACTIVE` (stop): The place was deactivated after the route was stored; added when a
   stored route is opened, never stored (FR-60, FR-65; Q-66)
+- `EXPLANATIONS_UNAVAILABLE` (route): No usable LLM answer came, so the route is Rotala's own
+  ordering of the candidates and its visits have no explanations; stored with the route (FR-26,
+  FR-42; Q-75, added by the generation in WBS-4.4 B2, #108)
 """
 
 PLACE_CLOSED = "PLACE_CLOSED"
@@ -46,3 +49,4 @@ DAY_OVERLOADED = "DAY_OVERLOADED"
 DAY_WINDOW_EXCEEDED = "DAY_WINDOW_EXCEEDED"
 DAY_DOES_NOT_FIT = "DAY_DOES_NOT_FIT"
 PLACE_INACTIVE = "PLACE_INACTIVE"
+EXPLANATIONS_UNAVAILABLE = "EXPLANATIONS_UNAVAILABLE"

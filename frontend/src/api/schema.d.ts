@@ -125,7 +125,7 @@ export interface paths {
         /**
          * Plan a route from a trip request
          * @description Generate a route for a trip request and store it as a draft. Implements FR-18, FR-19,
-         *     FR-22 and FR-24 to FR-29 (Q-55).
+         *     FR-22, FR-24 to FR-29 and FR-38 to FR-40 (Q-55).
          *
          *     The checks run in `TripRequest` before this function is called, so only a valid request
          *     reaches it. The steps are in `app.generation.service.generate_route`.
@@ -1264,7 +1264,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `{"detail": "Rotala could not plan a route right now. Please try again in a few minutes."}`: no route could be planned now (no usable LLM answer, the call log could not be written, or a day of the route does not fit, `day_does_not_fit`, until the repair of WBS-4.4 B2; a database error; NFR-04). No draft is stored. The generation is counted for the day once the first LLM call was due, not when the time ran out before it */
+            /** @description `{"detail": "Rotala could not plan a route right now. Please try again in a few minutes."}`: no route could be planned now: the call log could not be written, a day of the route still ends after 48:00 after the repair (FR-36, FR-39), the time ran out before the first LLM call, or a database error (NFR-04). No draft is stored. The generation is counted for the day once the first LLM call was due, not when the time ran out before it. Without a usable LLM answer the answer is not a 503 but 201 with Rotala's own route: no explanations and the route warning `EXPLANATIONS_UNAVAILABLE` (FR-26) */
             503: {
                 headers: {
                     [name: string]: unknown;

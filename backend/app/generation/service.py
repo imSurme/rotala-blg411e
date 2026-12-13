@@ -1,4 +1,4 @@
-"""Route generation behind POST /api/v1/routes, without the repair (WBS-4.4 B1, #108).
+"""Route generation behind POST /api/v1/routes (WBS-4.4 B1 and B2, #108).
 
 The steps of UC-03 for one trip request:
 
@@ -11,17 +11,20 @@ The steps of UC-03 for one trip request:
    for the Istanbul day of that moment. If preparing took the whole time of BR-12, nothing is
    counted and the answer is a 503: the LLM could not be asked any more.
 5. Ask the LLM (`generate_llm_route`, FR-24, FR-25, BR-12); every call is logged (FR-28).
-6. Build and check the route (`validate_route`, FR-30 to FR-37); violations stay as warnings.
-7. Give each visit the explanation the LLM wrote for its place (Q-78).
+6. Check and repair the route, or, without a usable LLM answer (`no_provider`,
+   `invalid_output`), build Rotala's own route and repair it the same way (`repair_or_own_route`,
+   FR-26, FR-30 to FR-40, Q-74, Q-75); the repair ends at the same deadline as the LLM calls
+   (BR-12, Q-77 (a)), and violations it cannot remove stay as warnings.
+7. Give each visit the explanation the LLM wrote for its place (Q-78); Rotala's own route has
+   none and says so (`EXPLANATIONS_UNAVAILABLE`).
 8. Store it as a draft (`create_draft`, Celil; FR-27, FR-64), link the generation's
-   `llm_calls` rows to it and commit once (NFR-05).
+   `llm_calls` rows to it, the failed ones included, and commit once (NFR-05).
 
-B1 has no repair and no FR-26 route yet. Until B2 (PO decision of 5 Dec), no usable LLM answer
-(`no_provider`, `invalid_output`), a call log that cannot be written and a day that does not fit
-(FR-36) each end in a readable 503 (NFR-04): no draft, the day's count stays, and the calls
-already logged keep `route_id` null. A database error in any step, or a date overflow, is a
-readable 503 too: the request's transaction is rolled back, so no draft is stored and no expired
-draft is deleted (UC-03 E1, NFR-05). The trip's own dates cannot overflow, since `TripRequest`
+A call log that cannot be written and a day that still does not fit after the repair (FR-36)
+end in a readable 503 (NFR-04): no draft, the day's count stays, and the calls already logged keep
+`route_id` null. A database error in any step, or a date overflow, is a readable 503 too: the
+request's transaction is rolled back, so no draft is stored and no expired draft is deleted
+(UC-03 E1, NFR-05). The trip's own dates cannot overflow, since `TripRequest`
 refuses a trip whose last day is past the last date Python can hold (Q-80); the 503 stays as a
 safety net.
 """
@@ -46,6 +49,7 @@ from app.core import clock
 from app.core.clock import today_in_istanbul
 from app.core.config import Settings
 from app.db.session import get_sessionmaker
+from app.generation.checked_route import DayDoesNotFit, RepairedRoute, repair_or_own_route
 from app.generation.usage import count_generation, daily_limit_reached, has_generations_left
 from app.llm.call_log import DbCallRecorder
 from app.llm.client import route_client
@@ -56,8 +60,7 @@ from app.route_engine.costs import day_plan_costs
 from app.route_engine.distance import Coordinate, ors_client_from_settings
 from app.route_engine.load import daily_load_limit
 from app.route_engine.timeline import day_plan_times
-from app.route_engine.validate import TripRules, load_place_data, validate_route
-from app.route_engine.warning_codes import DAY_DOES_NOT_FIT
+from app.route_engine.validate import TripRules, load_place_data
 from app.saved_routes.service import create_draft
 from app.schemas.candidate import CandidateQueryParams
 from app.schemas.llm_route import LLMRoute
@@ -103,7 +106,8 @@ def generate_route(
     request started, for the early check of the daily limit and the 7 days of FR-64; the count
     itself takes the Istanbul day at the moment it is added. Raises HTTPException: 422
     `too_few_places`, 429 at the daily limit and 503 when no route can be stored (B1, see the
-    module docstring), also on any database error, after rolling back.
+    module docstring), also on any database error, after rolling back. Without a usable LLM
+    answer, the draft is Rotala's own route (FR-26).
     """
     try:
         return _generate_route(
@@ -182,25 +186,32 @@ def _generate_route(
         raise _unavailable() from None
     if result.route is None:
         logger.warning(
-            "Route generation stored no route: %s after %d attempt(s); "
-            "Rotala's own route (FR-26) comes with WBS-4.4 B2",
+            "Route generation uses Rotala's own route (FR-26): %s after %d attempt(s)",
             result.fallback_reason,
             result.attempts,
         )
-        raise _unavailable()
 
-    checked = validate_route(
-        [[stop.place_id for stop in day.stops] for day in result.route.days],
+    checked = repair_or_own_route(
+        None
+        if result.route is None
+        else [[stop.place_id for stop in day.stops] for day in result.route.days],
         data,
         _rules(trip, settings),
+        day_count=trip.day_count,
+        candidates=[candidate.id for candidate in candidates],
+        required=set(),  # a trip request has no required places (TripRequest)
+        deadline=deadline,
+        clock=time.monotonic,  # the clock of `started` (Q-77 (a))
     )
-    if checked.route is None:
-        days = sorted({w.day for w in checked.warnings if w.code == DAY_DOES_NOT_FIT and w.day})
+    if isinstance(checked, DayDoesNotFit):
         logger.warning(
-            "Route generation stored no route: day_does_not_fit on day %s; "
-            "the repair (FR-39) comes with WBS-4.4 B2",
-            ", ".join(str(day) for day in days) or "unknown",
+            "Route generation stored no route: day_does_not_fit on day %s after the repair%s",
+            ", ".join(str(day) for day in checked.days) or "unknown",
+            " of Rotala's own route" if checked.own_ordering else "",
         )
+        raise _unavailable()
+    if not isinstance(checked, RepairedRoute):  # RequiredPlacesDoNotFit: only edits (WBS-6.2)
+        logger.warning("Route generation stored no route: required places do not fit")
         raise _unavailable()
 
     plan = with_explanations(checked.route, result.route)
@@ -210,14 +221,19 @@ def _generate_route(
     return stored
 
 
-def with_explanations(route: Route, answer: LLMRoute) -> Route:
+def with_explanations(route: Route, answer: LLMRoute | None) -> Route:
     """`route` with each visit's explanation from the LLM's answer, matched by place. Implements
     FR-24 (Q-78).
 
-    An explanation belongs to its place, so it stays when the route engine moves the visit.
-    Meal breaks, and places the LLM did not choose, have none.
+    An explanation belongs to its place, so it stays when the repair moves the visit. Meal
+    breaks, places the repair added or put in for another, and every visit of Rotala's own route
+    (no answer, FR-26) have none.
     """
-    explanations = {stop.place_id: stop.explanation for day in answer.days for stop in day.stops}
+    explanations = (
+        {}
+        if answer is None
+        else {stop.place_id: stop.explanation for day in answer.days for stop in day.stops}
+    )
     days = [
         day.model_copy(
             update={
