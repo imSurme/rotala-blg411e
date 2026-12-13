@@ -2338,7 +2338,7 @@
     "osm_tag_completeness": 0.2857,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0429,
     "hours_status": "unknown",
@@ -3277,7 +3277,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -6317,7 +6317,7 @@
     "osm_tag_completeness": 0.4286,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.4356,
     "hours_status": "unknown",
@@ -16498,7 +16498,7 @@
     "osm_tag_completeness": 0.8571,
     "opening_hours_raw": "Mo-Su 09:00-19:00",
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.7601,
     "hours_status": "osm",
@@ -17372,7 +17372,7 @@
     "osm_tag_completeness": 0.4286,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0643,
     "hours_status": "default",
@@ -17426,25 +17426,8 @@
         "valid_to": null
       }
     ],
-    "fee_status": "synthetic",
-    "fees": [
-      {
-        "visitor_type": "foreign",
-        "amount": 250.0,
-        "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
-      },
-      {
-        "visitor_type": "citizen",
-        "amount": 100.0,
-        "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
-      }
-    ]
+    "fee_status": "unknown",
+    "fees": []
   },
   {
     "osm_type": "node",
@@ -24106,7 +24089,7 @@
     "osm_tag_completeness": 0.4286,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.4695,
     "hours_status": "default",
@@ -26242,7 +26225,7 @@
     "osm_tag_completeness": 0.2857,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0429,
     "hours_status": "default",
@@ -29927,8 +29910,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 25.0,
+        "currency": "EUR",
+        "is_synthetic": false,
+        "source_url": "https://www.tursab.org.tr/duyurular/ayasofya-i-kebir-cami-i-serifi-ziyaretleri-hakkinda-duyuru",
+        "checked_at": "2026-12-13"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 0.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.tursab.org.tr/duyurular/ayasofya-i-kebir-cami-i-serifi-ziyaretleri-hakkinda-duyuru",
+        "checked_at": "2026-12-13"
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -63818,7 +63818,7 @@
     "osm_tag_completeness": 0.4286,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.6601,
     "hours_status": "default",
@@ -80480,7 +80480,7 @@
     "osm_tag_completeness": 0.2857,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.16,
     "hours_status": "default",
@@ -88916,29 +88916,32 @@
   {
     "osm_type": "way",
     "osm_id": 1184924695,
-    "wikidata_id": null,
+    "wikidata_id": "Q216511",
     "name": "Yerebatan Sarnıcı",
-    "name_en": null,
-    "description": null,
+    "name_en": "Basilica Cistern",
+    "description": "cistern of Byzantine Constantinople",
     "category_code": "historic",
-    "extra_categories": [],
+    "extra_categories": [
+      "attraction",
+      "museum"
+    ],
     "lat": 41.0088628,
     "lon": 28.9776419,
-    "address": null,
-    "website": null,
-    "wikidata_sitelinks": null,
+    "address": "Yerebatan Caddesi 1, Fatih",
+    "website": "https://yerebatansarnici.gov.tr/",
+    "wikidata_sitelinks": 41,
     "osm_tag_completeness": 0.1429,
-    "opening_hours_raw": null,
+    "opening_hours_raw": "Mo-Su 09:00-18:00",
     "fee_raw": null,
     "is_active": true,
-    "hours_source_url": null,
-    "popularity_score": 0.0214,
-    "hours_status": "default",
+    "hours_source_url": "https://yerebatansarnici.gov.tr/en/buy-ticket/",
+    "popularity_score": 0.653,
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 0,
         "opens_minute": 540,
-        "closes_minute": 1020,
+        "closes_minute": 1080,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -88946,7 +88949,7 @@
       {
         "weekday": 1,
         "opens_minute": 540,
-        "closes_minute": 1020,
+        "closes_minute": 1080,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -88954,7 +88957,7 @@
       {
         "weekday": 2,
         "opens_minute": 540,
-        "closes_minute": 1020,
+        "closes_minute": 1080,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -88962,7 +88965,7 @@
       {
         "weekday": 3,
         "opens_minute": 540,
-        "closes_minute": 1020,
+        "closes_minute": 1080,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -88970,7 +88973,7 @@
       {
         "weekday": 4,
         "opens_minute": 540,
-        "closes_minute": 1020,
+        "closes_minute": 1080,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -88978,7 +88981,7 @@
       {
         "weekday": 5,
         "opens_minute": 540,
-        "closes_minute": 1020,
+        "closes_minute": 1080,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -88986,14 +88989,32 @@
       {
         "weekday": 6,
         "opens_minute": 540,
-        "closes_minute": 1020,
+        "closes_minute": 1080,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "synthetic",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 2250.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://yerebatansarnici.gov.tr/en/buy-ticket/",
+        "checked_at": "2026-12-13"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 100.0,
+        "currency": "TRY",
+        "is_synthetic": true,
+        "source_url": null,
+        "checked_at": null
+      }
+    ],
+    "hours_checked_at": "2026-12-13"
   },
   {
     "osm_type": "way",
