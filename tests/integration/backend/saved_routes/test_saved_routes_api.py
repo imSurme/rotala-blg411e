@@ -582,6 +582,7 @@ def test_titles_of_1_and_200_characters_after_trimming_are_accepted(
         ({"version": 1, "title": "x" * 201}, ["body", "title"], "string_too_long"),
         ({"version": 1, "title": None}, ["body", "title"], "string_type"),
         ({"version": 1, "title": "Cultural\x00Istanbul"}, ["body", "title"], "string_contains_nul"),
+        ({"version": 1, "title": " \u200b\ufeff "}, ["body", "title"], "title_not_visible"),
         ({"version": 1}, ["body", "title"], "missing"),
         ({"title": "Cultural Istanbul"}, ["body", "version"], "missing"),
         ({"version": "1", "title": "Cultural Istanbul"}, ["body", "version"], "int_type"),
