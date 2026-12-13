@@ -171,10 +171,10 @@ export interface paths {
          * Save a draft under a title, or rename a saved route
          * @description Save a draft under a title, or rename a saved route. Implements FR-59, FR-61 and FR-63.
          *
-         *     The title is trimmed and has 1-200 characters (BR-09). A real change increases `version`
-         *     by one; the same title again on a saved route changes nothing. The answer is built while
-         *     the route is still locked and the change is committed after it, so a failure changes
-         *     nothing and the answer shows the state that was saved.
+         *     The title is trimmed, has 1-200 characters and at least one visible one (BR-09). A real
+         *     change increases `version` by one; the same title again on a saved route changes nothing.
+         *     The answer is built while the route is still locked and the change is committed after it,
+         *     so a failure changes nothing and the answer shows the state that was saved.
          */
         patch: operations["change_title_api_v1_routes__route_id__patch"];
         trace?: never;
@@ -1416,7 +1416,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The title is empty or longer than 200 characters after trimming, `version` is missing or not a positive integer, or the body has another field */
+            /** @description The title is empty or longer than 200 characters after trimming, has no visible character (`title_not_visible`), `version` is missing or not a positive integer, or the body has another field */
             422: {
                 headers: {
                     [name: string]: unknown;

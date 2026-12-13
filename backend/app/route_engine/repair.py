@@ -17,13 +17,14 @@ repaired (FR-53); the caller does not call this module for them.
   3. remove a visit that is not required (a paid one when over budget).
   A step is taken when it gives fewer violations; of the steps of the first kind that does, the
   best by FR-40 is taken, and the days are reordered again (FR-38). A budget, load or day-window
-  violation that no single step removes is made smaller step by step, and those steps are kept
+  violation that no single step removes is made smaller step by step, and those steps are taken
   only if the violation is gone at the end, so a budget that no fee can meet does not cost the
-  traveler visits. Replacing, also step by step, comes before removing: move, replace, replace
-  step by step, remove, then replace or remove step by step. Only when none of these ends a
-  violation, a move or replacement that keeps the violations and shortens the travel is taken
-  (FR-40's last goal); a visit is never removed only to save travel. Every step ends a violation
-  or shortens the travel, so the search ends.
+  traveler visits; replacements alone may still count for their travel (see Time). Replacing, also
+  step by step, comes before removing: move, replace, replace step by step, remove, then replace
+  or remove step by step. Only when none of these ends a violation, a move or replacement that
+  keeps the violations and shortens the travel is taken (FR-40's last goal); a visit is never
+  removed only to save travel. Every step ends a violation or shortens the travel, so the search
+  ends.
 - **BR-04:** a day keeps at least one visit and gets at most 13; a place appears once.
 - **LLM corrections (BR-12):** when violations remain, `correct` may be asked, at most twice, for
   new visits per day; it gets the seconds left. An answer that comes back after the deadline, or
@@ -32,12 +33,12 @@ repaired (FR-53); the caller does not call this module for them.
   Building the prompt and calling the LLM is the caller's job (WBS-4.4).
 - **Time (BR-12, R-04, Q-77):** `deadline` is the caller's (a `clock()` value) and has no
   default. After it no further route is checked and no day is reordered, and the LLM is not
-  asked. The best route by FR-40 is returned among those taken and those a move or replacement
-  checked, so a shorter route checked just before the cutoff is not lost (second review of #95);
-  a route with a visit removed counts only when it ends a violation. A route
-  of 3 to 7 days of 6 visits is repaired in 1 to 2 s on a laptop (28 Nov). A day is built once
-  per repair (`DayCache`) for all the routes it validates; the reordering builds each day as day
-  1 (its own cache entries), so those are built once more.
+  asked. The best route by FR-40 is returned among those taken and those checked by a move or a
+  replacement, also step by step, so a shorter route checked just before the cutoff is not lost
+  (reviews of #95); it is reordered while time is left (FR-38). A route with a visit removed
+  counts only when it ends a violation. A route of 3 to 7 days of 6 visits is repaired in 1 to
+  2 s on a laptop (28 Nov). A day is built once per repair (`DayCache`) for all the routes it
+  validates; the reordering builds each day as day 1, so days 2 and later are built once more.
 
 Required places that cannot be scheduled at all (FR-41) are reported in WBS-5.3d, once the route
 format has a place reference in warnings (Q-37).
@@ -105,8 +106,9 @@ def repair_route(
     `required` are the traveler's required places; `candidates` are the places that may replace a
     visit, best first (FR-22). `data` must cover the visits and the candidates. `deadline` is
     the caller's (a `clock()` value): the LLM calls and the whole repair end then (BR-12, Q-77).
-    The given route is always checked; after the deadline no other check starts and the best
-    route checked so far is returned (second review of #95).
+    The given route is always checked; after the deadline no other check starts. The best route
+    by FR-40 is returned among those taken and those checked by a move or a replacement, also step
+    by step; a route with a visit removed counts only when it ends a violation (reviews of #95).
     """
     search = _Search(data, rules, required, candidates, deadline, clock)
     best = search.repair(search.evaluate(visits_by_day))
@@ -163,8 +165,8 @@ class _Search:
         self.deadline = deadline
         self.clock = clock
         self.cache: DayCache = {}
-        # the best route by FR-40 among those a move or replacement step checked, also when the
-        # step was not taken, so that the cutoff does not lose it (second review of #95)
+        # the best route by FR-40 among those checked by a move or a replacement, also when the
+        # step was not taken, so that it is not lost (reviews of #95); see `_keep`
         self.spare: _State | None = None
 
     def time_left(self) -> bool:
@@ -222,6 +224,7 @@ class _Search:
 
     def repair(self, start: _State) -> _State:
         state = best = start
+        self.spare = None  # an earlier repair has compared its own (LLM corrections)
         while state.validation.violations > 0 and self.time_left():
             found = (
                 self._step(state, "move")
@@ -237,15 +240,26 @@ class _Search:
             state = self._reordered(found)  # `found` is checked already
             if state.key < best.key:
                 best = state
-        if self.spare is not None and self.spare.key < best.key:
-            best = self.spare
+        if self.spare is not None:
+            spare = self._reordered(self.spare)  # FR-38, like every route taken
+            if spare.key < best.key:
+                best = spare
         return best
+
+    def _keep(self, checked: Sequence[_State]) -> None:
+        """Remember the best checked route as the spare (FR-40). Only for routes made by moves and
+        replacements: a visit is never removed only to save travel. They are compared as checked,
+        and only the spare is reordered: reordering each of them would take too long (BR-12)."""
+        for n in checked:
+            if self.spare is None or n.key < self.spare.key:
+                self.spare = n
 
     def _step(self, state: _State, kind: Kind, *, shorter: bool = False) -> _State | None:
         """The best single step of one kind that gives fewer violations (FR-40 among them).
 
         With `shorter`, a step that keeps the required places and the violations but shortens the
-        travel also counts (FR-40's last goal; review of #95).
+        travel also counts (FR-40's last goal; review of #95). The best route checked by a move or
+        a replacement is kept as the spare, also when this returns None.
         """
         visits = (
             days
@@ -255,9 +269,7 @@ class _Search:
         )
         checked = list(self._states(visits))
         if kind != "remove":  # a move or replacement may be kept for its travel alone (FR-40)
-            for n in checked:
-                if n.key[:3] <= state.key[:3] and (self.spare is None or n.key < self.spare.key):
-                    self.spare = n
+            self._keep(checked)
         better = [
             n
             for n in checked
@@ -287,12 +299,17 @@ class _Search:
     def _smaller(
         self, state: _State, warning: RouteWarning, size: Decimal, kinds: Sequence[Kind]
     ) -> _State | None:
+        """The step that makes the violation smallest. The best route checked is kept as the spare
+        when no visit can have been removed on the way (only replacements)."""
         for kind in kinds:
+            checked = list(self._states(self._neighbors(state, warning, kind)))
+            if "remove" not in kinds:
+                self._keep(checked)
             # no other violation may come in: while the violation is there, no more violations
             # than now; once it is gone, fewer
             smaller = [
                 (after, n.key, i, n)
-                for i, n in enumerate(self._states(self._neighbors(state, warning, kind)))
+                for i, n in enumerate(checked)
                 if n.validation.route is not None
                 and ((after := _size(warning, n, self.rules)) is None or after < size)
                 and (n.key[:3] < state.key[:3] if after is None else n.key[:3] <= state.key[:3])

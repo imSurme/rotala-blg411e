@@ -337,7 +337,7 @@ def test_a_baseline_set_by_a_2_opt_step_is_kept() -> None:
     """Review of #125: with an accommodation (at 0) nearest neighbor runs once, and neither its
     order (2,240 minutes) nor the original (2,790) fits 48:00, so 2-opt finds the first order that
     fits; its closed visits become the baseline. Later moves must not add to them: without that,
-    1-5 and 3 were closed too. Place 3 opens on Saturdays from 12:00 to 14:00; visits after
+    places 1 and 5 were closed too. Place 3 opens on Saturdays from 12:00 to 14:00; visits after
     midnight are closed. Found by comparing the code with and without the baseline on random days.
     """
     at = {1: -90, 2: -350, 3: 430, 4: -905, 5: -60}
@@ -391,3 +391,25 @@ def test_no_check_starts_after_the_deadline_in_the_2_opt_sweep(
     reorder_day([4, 3, 2, 1], SATURDAY, d, RULES, deadline=50.0, clock=first_clock_read)
 
     assert all(time < 50.0 for in_sweep, time in started if in_sweep)
+
+
+def test_two_opt_runs_while_the_deadline_is_not_reached() -> None:
+    """R-04 (last review of #125): a deadline that is not reached does not stop 2-opt (FR-38)."""
+    d = data(line(TRAP))
+
+    order = reorder_day([4, 3, 2, 1], SATURDAY, d, RULES, deadline=50.0, clock=lambda: 0.0)
+
+    assert order == [1, 3, 2, 4]
+
+
+def test_a_shorter_order_that_does_not_fit_the_day_is_refused() -> None:
+    """FR-38 (last review of #125): 2-1 fits the day with place 1 closed (reached after midnight).
+    1-2 travels less, but waits for place 1 to open at 20:00, so the 2,000-minute visit 2 ends
+    after 48:00. The day that fits stays."""
+    evening = PlaceHours("verified", "museum", (OpeningInterval(5, 1200, 1320),))
+    d = replace(data(line({1: 1, 2: 20}), hours={1: evening}), visit_minutes={1: 30, 2: 2000})
+    assert validate_route([[2, 1]], d, RULES).route is not None
+    assert validate_route([[1, 2]], d, RULES).route is None
+    assert minutes([1, 2], d) < minutes([2, 1], d)
+
+    assert reorder_day([2, 1], SATURDAY, d, RULES) == [2, 1]
