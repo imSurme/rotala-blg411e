@@ -17,6 +17,7 @@ from app.route_engine.fallback import RequiredPlacesDoNotFitError, own_route
 from app.route_engine.hours import OpeningInterval, PlaceHours
 from app.route_engine.timeline import TravelTimes
 from app.route_engine.validate import PlaceData, TripRules, validate_route
+from app.route_engine.warning_codes import DAY_OVERLOADED
 
 SATURDAY = date(2026, 12, 26)
 OPEN = PlaceHours("osm", "park", tuple(OpeningInterval(d, 0, 1440) for d in range(7)))
@@ -97,7 +98,7 @@ def test_each_day_starts_with_the_best_candidate_left_and_goes_on_to_the_nearest
 
 
 def test_required_places_come_first_and_are_never_left_out() -> None:
-    """FR-23: every required place is planned, also beyond the daily load; the repair warns."""
+    """FR-23: every required place is planned, also beyond the daily load; the checks warn."""
     d = data(line(10), minutes={**dict.fromkeys(range(1, 11), 60), 9: 400, 10: 400})
 
     days = own_route(list(range(1, 11)), d, rules(load_limit=300), 2, required={9, 10})
@@ -105,6 +106,8 @@ def test_required_places_come_first_and_are_never_left_out() -> None:
     planned = [p for day in days for p in day]
     assert {9, 10} <= set(planned)
     assert all(day for day in days)
+    warnings = validate_route(days, d, rules(load_limit=300)).warnings
+    assert DAY_OVERLOADED in {w.code for w in warnings}
 
 
 def test_a_required_place_that_is_not_a_candidate_is_not_planned() -> None:
@@ -174,6 +177,8 @@ def test_a_required_place_that_fits_no_day_goes_to_the_least_loaded_day() -> Non
     days = own_route([1, 2, 3, 4], d, rules(load_limit=300), 1, required={3, 4})
 
     assert days == [[3, 4]]
+    warnings = validate_route(days, d, rules(load_limit=300)).warnings
+    assert DAY_OVERLOADED in {w.code for w in warnings}
 
 
 def test_required_places_take_the_room_of_a_day_before_nearer_candidates() -> None:
@@ -214,5 +219,27 @@ def test_fourteen_required_places_fit_two_days() -> None:
 
     days = own_route(list(range(1, 15)), d, rules(load_limit=2000), 2, required=set(range(1, 15)))
 
+    assert len(days) == 2
     assert sorted(p for day in days for p in day) == list(range(1, 15))
     assert all(1 <= len(day) <= 13 for day in days)
+
+
+def test_a_required_place_left_over_never_goes_to_a_full_day() -> None:
+    """BR-04 (last review of #127), limit 300: day 1 gets the 13 required places of 5 minutes, day
+    2 one of 400. The other one fits no day; day 1 would stay the lighter day with it, but it has
+    13 visits already, so it goes to day 2."""
+    d = data(line(15, step=0), minutes={**dict.fromkeys(range(1, 14), 5), 14: 400, 15: 400})
+
+    days = own_route(list(range(1, 16)), d, rules(load_limit=300), 2, required=set(range(1, 16)))
+
+    assert days == [list(range(1, 14)), [14, 15]]
+
+
+def test_a_required_place_that_is_not_a_candidate_takes_no_room() -> None:
+    """FR-23, BR-04 (last review of #127): 13 required candidates fit one day; the 14th required
+    place is not a candidate (no longer active), so it is not counted as too many."""
+    d = data(line(13, step=0), minutes=5)
+
+    days = own_route(list(range(1, 14)), d, rules(load_limit=2000), 1, required=set(range(1, 15)))
+
+    assert days == [list(range(1, 14))]
