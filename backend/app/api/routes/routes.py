@@ -4,7 +4,8 @@ and in #71).
 - POST /api/v1/routes  a trip request; 422 names each invalid field (FR-19); 401 without a
   login. A valid request is generated and answered with 201 and the stored draft (WBS-4.4,
   FR-27); generation adds 422 `too_few_places` (FR-22), 429 at the daily limit (FR-29) and 503
-  when no route can be planned (NFR-04).
+  when no route can be planned (NFR-04); without a usable LLM answer the draft is Rotala's own
+  route (FR-26).
 - GET /api/v1/routes  "My routes": saved routes and drafts, each most recently changed first
   (FR-60).
 - GET /api/v1/routes/{route_id}  a route as stored, with its trip and visited places (FR-60).
@@ -111,10 +112,14 @@ _CHANGED = {
         },
         status.HTTP_503_SERVICE_UNAVAILABLE: {
             "description": f'`{{"detail": "{ROUTE_UNAVAILABLE}"}}`: no route could be planned '
-            "now (no usable LLM answer, the call log could not be written, or a day of the "
-            "route does not fit, `day_does_not_fit`, until the repair of WBS-4.4 B2; a database "
-            "error; NFR-04). No draft is stored. The generation is counted for the day once "
-            "the first LLM call was due, not when the time ran out before it"
+            "now: the call log could not be written, a day of Rotala's own route still ends after "
+            "48:00 after the repair (FR-36, FR-39), the time ran out before the first LLM call, "
+            "or a database error (NFR-04). No draft is stored. The generation is counted for the "
+            "day once the first LLM call was due, not when the time ran out before it. Without "
+            "a usable LLM answer the answer is not a 503 but 201 with Rotala's own route: no "
+            "explanations and the route warning `EXPLANATIONS_UNAVAILABLE` (FR-26). An LLM "
+            "route with a day that still ends after 48:00 after the repair is not a usable "
+            "answer (Q-87)"
         },
     },
 )
@@ -127,7 +132,7 @@ def plan_route(
     completion: Annotated[Completion, Depends(get_route_completion)],
 ) -> StoredRoute:
     """Generate a route for a trip request and store it as a draft. Implements FR-18, FR-19,
-    FR-22 and FR-24 to FR-29 (Q-55).
+    FR-22, FR-24 to FR-29 and FR-38 to FR-40 (Q-55).
 
     The checks run in `TripRequest` before this function is called, so only a valid request
     reaches it. The steps are in `app.generation.service.generate_route`.
@@ -181,8 +186,9 @@ def open_route(route_id: uuid.UUID, user: CurrentUser, db: DbSession) -> StoredR
         **_NOT_FOUND,
         **_CHANGED,
         status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
-            "The title is empty or longer than 200 characters after trimming, "
-            "`version` is missing or not a positive integer, or the body has another field"
+            "The title is empty or longer than 200 characters after trimming, has no visible "
+            "character (`title_not_visible`), `version` is missing or not a positive integer, "
+            "or the body has another field"
         ),
     },
 )
@@ -191,10 +197,10 @@ def change_title(
 ) -> StoredRoute:
     """Save a draft under a title, or rename a saved route. Implements FR-59, FR-61 and FR-63.
 
-    The title is trimmed and has 1-200 characters (BR-09). A real change increases `version`
-    by one; the same title again on a saved route changes nothing. The answer is built while
-    the route is still locked and the change is committed after it, so a failure changes
-    nothing and the answer shows the state that was saved.
+    The title is trimmed, has 1-200 characters and at least one visible one (BR-09). A real
+    change increases `version` by one; the same title again on a saved route changes nothing.
+    The answer is built while the route is still locked and the change is committed after it,
+    so a failure changes nothing and the answer shows the state that was saved.
     """
     route = lock_route_for_change(db, route_id, user, body.version)
     set_title(db, route, body.title)
