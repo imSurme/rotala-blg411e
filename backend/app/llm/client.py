@@ -155,6 +155,9 @@ class LLMClient:
         self._clock = clock
         self._timeout = timeout
         self._reasoning_effort = reasoning_effort
+        # Attempts `attempt` started; a text edit's parser and its regeneration share BR-12's
+        # three (Q-88).
+        self.attempts_started = 0
 
     def attempt[T](
         self,
@@ -170,6 +173,7 @@ class LLMClient:
         `deadline` is a `clock()` value: no call starts after it, and a call's timeout is cut to
         the time left (BR-12: Rotala's own ordering after 25 s).
         """
+        self.attempts_started += 1
         records: list[LLMCallRecord] = []
         try:
             return self._attempt(purpose, messages, parse, deadline, records)

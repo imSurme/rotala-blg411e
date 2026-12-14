@@ -530,6 +530,112 @@
         }
       }
     },
+    "/api/v1/routes/{route_id}/text-edits": {
+      "post": {
+        "tags": [
+          "routes"
+        ],
+        "summary": "Edit a route with a sentence",
+        "description": "Apply an edit request typed as a sentence. Implements FR-23, FR-44 to FR-48, FR-63, BR-10,\nBR-13 (UC-05, Q-82 to Q-90).\n\nThe steps are in `app.text_edits.service.edit_route_by_text`.",
+        "operationId": "edit_by_text_api_v1_routes__route_id__text_edits_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "route_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Route Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TextEditRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the sentence did: `applied` with the next version of the route, the changes (FR-48) and notices; `unchanged` with the notices that say why; `clarification` with a question and `options` to pick; `rejected` with the supported changes (FR-46). Notices, reasons and changes are codes, never texts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/TextEditApplied"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TextEditUnchanged"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TextEditClarification"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TextEditRejected"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "status",
+                    "mapping": {
+                      "applied": "#/components/schemas/TextEditApplied",
+                      "unchanged": "#/components/schemas/TextEditUnchanged",
+                      "clarification": "#/components/schemas/TextEditClarification",
+                      "rejected": "#/components/schemas/TextEditRejected"
+                    }
+                  },
+                  "title": "Response Edit By Text Api V1 Routes  Route Id  Text Edits Post"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          },
+          "404": {
+            "description": "`{\"detail\": \"Route not found\"}`: no route with this id is yours"
+          },
+          "409": {
+            "description": "`{\"detail\": \"This route was changed elsewhere. Reload to see the latest version.\"}`: `version` is not the stored version; nothing is changed"
+          },
+          "422": {
+            "description": "An empty or too long `text` (at most 1,000 characters), a `version` below 1, or an unknown field (NFR-12)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The daily limit of text edits is reached (FR-29). The limit is the setting `TEXT_EDITS_PER_DAY`; with its default of 20: `{\"detail\": \"You have used your 20 text edits today. You can edit by text again after midnight, Istanbul time. Manual editing is still available.\"}`",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until midnight in Istanbul, when the count starts again",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`{\"detail\": \"Text editing is not available right now. You can still edit the route by hand, or try again in a few minutes.\"}`: no LLM provider answered the request (UC-05 E2), the call log could not be written (FR-28) or a database error (NFR-04). The route is unchanged; the edit is counted for the day once the first LLM call was due. Without a usable answer of the route LLM a regeneration uses Rotala's own route instead (FR-26, Q-88)"
+          }
+        }
+      }
+    },
     "/api/v1/routes/{route_id}/visits/{place_id}": {
       "delete": {
         "tags": [
@@ -1160,6 +1266,30 @@
         ],
         "title": "AdminPlace",
         "description": "A place after an administrator's change. Implements FR-65 (Q-34)."
+      },
+      "Clarification": {
+        "properties": {
+          "original_request": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Original Request"
+          },
+          "question": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Question"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "original_request",
+          "question"
+        ],
+        "title": "Clarification",
+        "description": "The earlier request and the question Rotala asked about it, sent back by the frontend\nwith the traveler's answer, so the server keeps nothing between the two requests (BR-13, Q-62)."
       },
       "CurrentFee": {
         "properties": {
@@ -2211,6 +2341,408 @@
         ],
         "title": "StoredTrip",
         "description": "The trip request the route was generated from, as stored with the route."
+      },
+      "TextEditApplied": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "applied",
+            "title": "Status",
+            "default": "applied"
+          },
+          "route": {
+            "$ref": "#/components/schemas/StoredRoute"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/TextEditChange"
+            },
+            "type": "array",
+            "title": "Changes"
+          },
+          "notices": {
+            "items": {
+              "$ref": "#/components/schemas/TextEditNotice"
+            },
+            "type": "array",
+            "title": "Notices"
+          }
+        },
+        "type": "object",
+        "required": [
+          "route",
+          "changes",
+          "notices"
+        ],
+        "title": "TextEditApplied"
+      },
+      "TextEditChange": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "set_budget",
+              "set_category_weight",
+              "set_max_walking",
+              "set_day_count",
+              "add_place",
+              "remove_place"
+            ],
+            "title": "Type"
+          },
+          "budget_try": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Try"
+          },
+          "day_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Count"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "museum",
+                  "palace",
+                  "historic",
+                  "place_of_worship",
+                  "viewpoint",
+                  "park",
+                  "market",
+                  "attraction"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight"
+          },
+          "minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minutes"
+          },
+          "place_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Id"
+          },
+          "place_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Name"
+          },
+          "day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "title": "TextEditChange",
+        "description": "One change the edit made (FR-48). Only the fields of its `type` are set:\n\n- `set_budget`: `budget_try`;\n- `set_day_count`: `day_count`;\n- `set_category_weight`: `category` and `weight` (0 none, 1 default, 2 more);\n- `set_max_walking`: `minutes`;\n- `add_place`: `place_id`, `place_name` and the `day` it is planned on;\n- `remove_place`: `place_id` and `place_name`."
+      },
+      "TextEditClarification": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "clarification",
+            "title": "Status",
+            "default": "clarification"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "llm",
+              "ambiguous_place",
+              "contradiction",
+              "all_interests_excluded",
+              "category_level",
+              "day_out_of_range",
+              "budget_not_positive",
+              "budget_too_high"
+            ],
+            "title": "Reason"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Options"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason",
+          "question",
+          "options"
+        ],
+        "title": "TextEditClarification",
+        "description": "Send the question back with the answer as `clarification` (Q-62); an option's label is\nsent as the answer's text."
+      },
+      "TextEditNotice": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "walking_limit_ignored",
+              "place_already_in_route",
+              "place_not_in_route",
+              "category_not_an_interest",
+              "last_visit_of_day",
+              "day_full",
+              "route_full",
+              "required_place_unavailable",
+              "day_does_not_fit",
+              "gaps_not_filled",
+              "too_few_places",
+              "required_places_do_not_fit"
+            ],
+            "title": "Code"
+          },
+          "place_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Id"
+          },
+          "place_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Name"
+          },
+          "day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "museum",
+                  "palace",
+                  "historic",
+                  "place_of_worship",
+                  "viewpoint",
+                  "park",
+                  "market",
+                  "attraction"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minutes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "TextEditNotice",
+        "description": "A part of the request that changed nothing, or a word about the result (BR-13, Q-82 to\nQ-90). `minutes` only for `walking_limit_ignored`."
+      },
+      "TextEditRejected": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "rejected",
+            "title": "Status",
+            "default": "rejected"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "unsupported",
+              "not_understood",
+              "unknown_place",
+              "ambiguous_place",
+              "days_out_of_range"
+            ],
+            "title": "Reason"
+          },
+          "place_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Name"
+          },
+          "supported_changes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "set_budget",
+                "set_category_weight",
+                "set_max_walking",
+                "set_day_count",
+                "add_place",
+                "remove_place"
+              ]
+            },
+            "type": "array",
+            "title": "Supported Changes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason",
+          "supported_changes"
+        ],
+        "title": "TextEditRejected",
+        "description": "`place_name` for `unknown_place` and `ambiguous_place`, which offer the place search."
+      },
+      "TextEditRequest": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "The version the change is based on"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Text"
+          },
+          "clarification": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Clarification"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "text"
+        ],
+        "title": "TextEditRequest",
+        "description": "A traveler's edit request for one of their routes. Implements FR-44, FR-63, NFR-12."
+      },
+      "TextEditUnchanged": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "unchanged",
+            "title": "Status",
+            "default": "unchanged"
+          },
+          "notices": {
+            "items": {
+              "$ref": "#/components/schemas/TextEditNotice"
+            },
+            "type": "array",
+            "title": "Notices"
+          }
+        },
+        "type": "object",
+        "required": [
+          "notices"
+        ],
+        "title": "TextEditUnchanged"
       },
       "TitleChange": {
         "properties": {

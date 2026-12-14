@@ -618,6 +618,39 @@ def test_saved_zero_weights_count_for_the_interest_check() -> None:
     assert result.reason == "all_interests_excluded"
 
 
+def test_a_category_added_in_the_same_sentence_counts_for_the_interest_check() -> None:
+    """Deniz on #159: "more parks" adds parks to the interests (Q-85), so leaving out every chosen
+    interest in the same sentence still leaves one; no question."""
+    result, _ = run(
+        "No museums, viewpoints or historic places, more parks",
+        changes(
+            weight("museum", "none"),
+            weight("viewpoint", "none"),
+            weight("historic", "none"),
+            weight("park", "more"),
+        ),
+    )
+
+    assert result == accepted(
+        category_weights={"museum": 0, "viewpoint": 0, "historic": 0, "park": 2}
+    )
+
+
+def test_no_for_a_category_outside_the_interests_does_not_count_as_one() -> None:
+    result, _ = run(
+        "No museums, viewpoints, historic places or parks",
+        changes(
+            weight("museum", "none"),
+            weight("viewpoint", "none"),
+            weight("historic", "none"),
+            weight("park", "none"),
+        ),
+    )
+
+    assert isinstance(result, EditClarification)
+    assert result.reason == "all_interests_excluded"
+
+
 def test_excluding_some_interests_is_fine() -> None:
     result, _ = run(
         "No museums or viewpoints",

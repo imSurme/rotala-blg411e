@@ -208,6 +208,7 @@ _D07 = "test_SC07_administration.py::"
 _G01 = "test_SC01_route_generation.py::"
 _G08 = "test_SC08_route_generation.py::"
 _M03 = "test_SC03_manual_editing.py::"
+_N02 = "test_SC02_natural_language_editing.py::"
 
 
 def _one(test: str, partial: str | None = None) -> tuple[Link, ...]:
@@ -267,6 +268,43 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
     ("manual_editing.feature", "The API rejects removing the last visit of a day"): _one(
         _M03 + "test_SC03_the_api_rejects_removing_the_last_visit_of_a_day"
     ),
+    # natural_language_editing.feature
+    (
+        "natural_language_editing.feature",
+        "Caner lowers the budget and removes a place in one sentence",
+    ): _one(
+        _N02 + "test_SC02_caner_lowers_the_budget_and_removes_a_place_in_one_sentence",
+        "the API's answer with the changes; the summary's text is a page step (WBS-6.3)",
+    ),
+    (
+        "natural_language_editing.feature",
+        "A removed place does not come back after a later change",
+    ): _one(_N02 + "test_SC02_a_removed_place_does_not_come_back_after_a_later_change"),
+    ("natural_language_editing.feature", "A place removed and added again is required"): _one(
+        _N02 + "test_SC02_a_place_removed_and_added_again_is_required"
+    ),
+    (
+        "natural_language_editing.feature",
+        "A required place outside the chosen interests stays in the route",
+    ): _one(_N02 + "test_SC02_a_required_place_outside_the_chosen_interests_stays_in_the_route"),
+    ("natural_language_editing.feature", "An unclear request gets a clarification question"): _one(
+        _N02 + "test_SC02_an_unclear_request_gets_a_clarification_question",
+        "the API's answer; showing the question is a page step (WBS-6.3)",
+    ),
+    (
+        "natural_language_editing.feature",
+        "An unsupported or manipulative request changes nothing",
+    ): _one(
+        _N02 + "test_SC02_an_unsupported_or_manipulative_request_changes_nothing",
+        "the API's answer; showing the supported changes is a page step (WBS-6.3)",
+    ),
+    ("natural_language_editing.feature", "An edit request in Turkish is understood"): _one(
+        _N02 + "test_SC02_an_edit_request_in_turkish_is_understood"
+    ),
+    (
+        "natural_language_editing.feature",
+        "An e-mail address in an edit request does not reach an LLM provider",
+    ): _one(_N02 + "test_SC02_an_email_address_in_an_edit_request_does_not_reach_an_llm_provider"),
     # place_data.feature
     (
         "place_data.feature",

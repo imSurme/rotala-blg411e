@@ -204,6 +204,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/routes/{route_id}/text-edits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Edit a route with a sentence
+         * @description Apply an edit request typed as a sentence. Implements FR-23, FR-44 to FR-48, FR-63, BR-10,
+         *     BR-13 (UC-05, Q-82 to Q-90).
+         *
+         *     The steps are in `app.text_edits.service.edit_route_by_text`.
+         */
+        post: operations["edit_by_text_api_v1_routes__route_id__text_edits_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routes/{route_id}/visits/{place_id}": {
         parameters: {
             query?: never;
@@ -406,6 +429,17 @@ export interface components {
             is_active: boolean;
             /** Deactivated By Admin At */
             deactivated_by_admin_at: string | null;
+        };
+        /**
+         * Clarification
+         * @description The earlier request and the question Rotala asked about it, sent back by the frontend
+         *     with the traveler's answer, so the server keeps nothing between the two requests (BR-13, Q-62).
+         */
+        Clarification: {
+            /** Original Request */
+            original_request: string;
+            /** Question */
+            question: string;
         };
         /**
          * CurrentFee
@@ -861,6 +895,140 @@ export interface components {
             /** Interests */
             interests: ("museum" | "palace" | "historic" | "place_of_worship" | "viewpoint" | "park" | "market" | "attraction")[];
             accommodation: components["schemas"]["StoredAccommodation"] | null;
+        };
+        /** TextEditApplied */
+        TextEditApplied: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "applied";
+            route: components["schemas"]["StoredRoute"];
+            /** Changes */
+            changes: components["schemas"]["TextEditChange"][];
+            /** Notices */
+            notices: components["schemas"]["TextEditNotice"][];
+        };
+        /**
+         * TextEditChange
+         * @description One change the edit made (FR-48). Only the fields of its `type` are set:
+         *
+         *     - `set_budget`: `budget_try`;
+         *     - `set_day_count`: `day_count`;
+         *     - `set_category_weight`: `category` and `weight` (0 none, 1 default, 2 more);
+         *     - `set_max_walking`: `minutes`;
+         *     - `add_place`: `place_id`, `place_name` and the `day` it is planned on;
+         *     - `remove_place`: `place_id` and `place_name`.
+         */
+        TextEditChange: {
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "set_budget" | "set_category_weight" | "set_max_walking" | "set_day_count" | "add_place" | "remove_place";
+            /** Budget Try */
+            budget_try?: string | null;
+            /** Day Count */
+            day_count?: number | null;
+            /** Category */
+            category?: ("museum" | "palace" | "historic" | "place_of_worship" | "viewpoint" | "park" | "market" | "attraction") | null;
+            /** Weight */
+            weight?: number | null;
+            /** Minutes */
+            minutes?: number | null;
+            /** Place Id */
+            place_id?: number | null;
+            /** Place Name */
+            place_name?: string | null;
+            /** Day */
+            day?: number | null;
+        };
+        /**
+         * TextEditClarification
+         * @description Send the question back with the answer as `clarification` (Q-62); an option's label is
+         *     sent as the answer's text.
+         */
+        TextEditClarification: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "clarification";
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "llm" | "ambiguous_place" | "contradiction" | "all_interests_excluded" | "category_level" | "day_out_of_range" | "budget_not_positive" | "budget_too_high";
+            /** Question */
+            question: string;
+            /** Options */
+            options: string[];
+        };
+        /**
+         * TextEditNotice
+         * @description A part of the request that changed nothing, or a word about the result (BR-13, Q-82 to
+         *     Q-90). `minutes` only for `walking_limit_ignored`.
+         */
+        TextEditNotice: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "walking_limit_ignored" | "place_already_in_route" | "place_not_in_route" | "category_not_an_interest" | "last_visit_of_day" | "day_full" | "route_full" | "required_place_unavailable" | "day_does_not_fit" | "gaps_not_filled" | "too_few_places" | "required_places_do_not_fit";
+            /** Place Id */
+            place_id?: number | null;
+            /** Place Name */
+            place_name?: string | null;
+            /** Day */
+            day?: number | null;
+            /** Category */
+            category?: ("museum" | "palace" | "historic" | "place_of_worship" | "viewpoint" | "park" | "market" | "attraction") | null;
+            /** Minutes */
+            minutes?: number | null;
+        };
+        /**
+         * TextEditRejected
+         * @description `place_name` for `unknown_place` and `ambiguous_place`, which offer the place search.
+         */
+        TextEditRejected: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "rejected";
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "unsupported" | "not_understood" | "unknown_place" | "ambiguous_place" | "days_out_of_range";
+            /** Place Name */
+            place_name?: string | null;
+            /** Supported Changes */
+            supported_changes: ("set_budget" | "set_category_weight" | "set_max_walking" | "set_day_count" | "add_place" | "remove_place")[];
+        };
+        /**
+         * TextEditRequest
+         * @description A traveler's edit request for one of their routes. Implements FR-44, FR-63, NFR-12.
+         */
+        TextEditRequest: {
+            /**
+             * Version
+             * @description The version the change is based on
+             */
+            version: number;
+            /** Text */
+            text: string;
+            clarification?: components["schemas"]["Clarification"] | null;
+        };
+        /** TextEditUnchanged */
+        TextEditUnchanged: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "unchanged";
+            /** Notices */
+            notices: components["schemas"]["TextEditNotice"][];
         };
         /**
          * TitleChange
@@ -1470,6 +1638,78 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["FieldErrorResponse"];
                 };
+            };
+        };
+    };
+    edit_by_text_api_v1_routes__route_id__text_edits_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                route_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TextEditRequest"];
+            };
+        };
+        responses: {
+            /** @description What the sentence did: `applied` with the next version of the route, the changes (FR-48) and notices; `unchanged` with the notices that say why; `clarification` with a question and `options` to pick; `rejected` with the supported changes (FR-46). Notices, reasons and changes are codes, never texts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TextEditApplied"] | components["schemas"]["TextEditUnchanged"] | components["schemas"]["TextEditClarification"] | components["schemas"]["TextEditRejected"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Route not found"}`: no route with this id is yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "This route was changed elsewhere. Reload to see the latest version."}`: `version` is not the stored version; nothing is changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An empty or too long `text` (at most 1,000 characters), a `version` below 1, or an unknown field (NFR-12) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+            /** @description The daily limit of text edits is reached (FR-29). The limit is the setting `TEXT_EDITS_PER_DAY`; with its default of 20: `{"detail": "You have used your 20 text edits today. You can edit by text again after midnight, Istanbul time. Manual editing is still available."}` */
+            429: {
+                headers: {
+                    /** @description Seconds until midnight in Istanbul, when the count starts again */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Text editing is not available right now. You can still edit the route by hand, or try again in a few minutes."}`: no LLM provider answered the request (UC-05 E2), the call log could not be written (FR-28) or a database error (NFR-04). The route is unchanged; the edit is counted for the day once the first LLM call was due. Without a usable answer of the route LLM a regeneration uses Rotala's own route instead (FR-26, Q-88) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

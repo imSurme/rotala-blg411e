@@ -84,18 +84,22 @@ def generate_llm_route(
     *,
     client: LLMClient,
     deadline: float,
+    max_attempts: int = MAX_ATTEMPTS,
 ) -> LLMRouteResult:
     """Ask the LLM for a route of the candidates. Implements FR-24, FR-25, FR-26 and BR-12.
 
-    At most `MAX_ATTEMPTS` attempts; after an invalid answer the next attempt sends the first
-    messages again with only that answer (cut to `MAX_ANSWER_CHARS`) and its error (FR-25), not
-    the earlier ones. An attempt in which every model failed ends the loop at once: the chain has
+    At most `max_attempts` attempts (`MAX_ATTEMPTS`; a text edit's regeneration gets the ones
+    its parser left, Q-88); after an invalid answer the next attempt sends the first messages
+    again with only that answer (cut to `MAX_ANSWER_CHARS`) and its error (FR-25), not the
+    earlier ones. An attempt in which every model failed ends the loop at once: the chain has
     just been tried, and trying it again would only spend quota and time. `deadline` is a value
     of the client's clock, `GENERATION_SECONDS` after the request started (BR-12, Q-77): no LLM
     call starts after it, in any attempt. It is required so that no caller can leave the calls
-    unbounded. The caller passes the same deadline to the repair, for its LLM corrections and
-    the deterministic repair alike.
+    unbounded. The caller ends it `REPAIR_SECONDS` before the repair's own deadline, so the
+    repair still has time after the calls (Q-77).
     """
+    if not 1 <= max_attempts <= MAX_ATTEMPTS:
+        raise ValueError(f"max_attempts must be 1 to {MAX_ATTEMPTS} (BR-12), not {max_attempts}")
     if not candidates:
         raise ValueError("route generation needs at least one candidate")
     prompt = build_route_messages(trip, list(candidates))
@@ -105,7 +109,7 @@ def generate_llm_route(
         candidate_ids=frozenset(c.place_id for c in candidates),
         day_count=trip.day_count,
     )
-    for attempt in range(1, MAX_ATTEMPTS + 1):
+    for attempt in range(1, max_attempts + 1):
         result = client.attempt("generate", messages, parse, deadline=deadline)
         if result.status == "no_provider":
             return LLMRouteResult(None, attempt, fallback_reason="no_provider")
@@ -116,7 +120,7 @@ def generate_llm_route(
             {"role": "assistant", "content": (result.raw_text or "")[:MAX_ANSWER_CHARS]},
             {"role": "user", "content": _feedback(result.error or "")},
         ]
-    return LLMRouteResult(None, MAX_ATTEMPTS, fallback_reason="invalid_output")
+    return LLMRouteResult(None, max_attempts, fallback_reason="invalid_output")
 
 
 def _feedback(error: str) -> str:

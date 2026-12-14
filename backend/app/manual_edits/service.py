@@ -255,11 +255,17 @@ def recalculate(
     *,
     settings: Settings,
     client: OrsClient | None,
+    budget_try: Decimal | None = None,
+    max_walking_minutes: int | None = None,
 ) -> route_format.Route:
     """The route of `days` in the traveler's order, priced, with all its warnings (FR-53).
 
     Raises `DayDoesNotFitError` when a day would end after 48:00. The travel times the routing
     service gives are cached in the session's transaction (`get_travel_matrix`).
+
+    `budget_try` and `max_walking_minutes` replace the route's budget and walking limit, for a
+    text edit that sets new ones (WBS-6.2); `route` is not changed, and `replace_route_plan`
+    stores them with the plan, so `version` increases by exactly one (BR-10).
     """
     place_ids = [visit.place_id for visits in days for visit in visits]
     times = day_plan_times(settings)
@@ -272,7 +278,11 @@ def recalculate(
         travel=_travel_times(db, route, days, client),
         hours=hours,
         plan=plan,
-        max_walking_minutes=RouteConstraints.model_validate(route.constraints).max_walking_minutes,
+        max_walking_minutes=(
+            RouteConstraints.model_validate(route.constraints).max_walking_minutes
+            if max_walking_minutes is None
+            else max_walking_minutes
+        ),
         times=times,
     )
     if built is None:
@@ -280,13 +290,13 @@ def recalculate(
 
     visits = {visit.place_id: visit for planned in days for visit in planned}
     added = [place_id for place_id, visit in visits.items() if visit.added]
-    fees = {place_id: _planned_fee(visit) for place_id, visit in visits.items() if not visit.added}
+    fees = {place_id: planned_fee(visit) for place_id, visit in visits.items() if not visit.added}
     fees |= load_place_fees(db, added)
     costs = check_costs(
         built,
         places=fees,
         visitor_type=route.visitor_type,
-        budget_try=route.budget_try,
+        budget_try=route.budget_try if budget_try is None else budget_try,
         plan=plan,
         eur_try_rate=settings.eur_try_rate,
     )
@@ -342,7 +352,7 @@ def _with_places(
     return changed
 
 
-def _planned_fee(visit: PlannedVisit) -> PlaceFees:
+def planned_fee(visit: PlannedVisit) -> PlaceFees:
     """The fee data that makes `lookup_fee` give the visit's planned fee and flags (BR-01)."""
     if visit.cost_try is None:
         return PlaceFees(rows=(), default_fee_try=None, fee_status="unknown")

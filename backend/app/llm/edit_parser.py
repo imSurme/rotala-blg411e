@@ -615,7 +615,10 @@ class _Resolver:
 
         saved = self.route.constraints.category_weights
         merged = {**saved, **weights}
-        if all(merged.get(i, _DEFAULT_WEIGHT) == 0 for i in self.route.interests):
+        # A category the sentence prefers is added to the interests (Q-85, WBS-6.2), so it counts
+        # here too (Deniz, review of #159).
+        added = [c for c, w in weights.items() if c not in self.route.interests and w > 0]
+        if not added and all(merged.get(i, _DEFAULT_WEIGHT) == 0 for i in self.route.interests):
             interests = ", ".join(_label(i) for i in self.route.interests)
             raise _clarify(
                 "all_interests_excluded",
