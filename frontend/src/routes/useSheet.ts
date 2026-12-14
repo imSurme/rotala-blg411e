@@ -42,7 +42,7 @@ export function useSheet() {
   function place(height: number) {
     const node = panel.current!
     if (!node.hasAttribute('data-moving')) {
-      const canvas = node.querySelector<HTMLElement>('.route-map-canvas')
+      const canvas = node.querySelector<HTMLElement>('.route-map-layer')
       mapHeight.current = canvas?.offsetHeight || mapHeight.current || heights().both
       node.style.setProperty('--rest-height', mapHeight.current + 'px')
       node.dataset.moving = ''
@@ -66,7 +66,7 @@ export function useSheet() {
       panel.current.dispatchEvent(new Event('sheetsettled'))
       if (next === 'map' && window.innerWidth <= 960) {
         const controls = panel.current.querySelector('.sheet-controls')
-        if (controls && controls.getBoundingClientRect().bottom > window.innerHeight) {
+        if (controls && controls.getBoundingClientRect().bottom > window.innerHeight - 92) {
           controls.scrollIntoView({ block: 'end', behavior: canMove() ? 'smooth' : 'instant' })
         }
       }

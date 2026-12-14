@@ -23,6 +23,7 @@ interface RouteMapProps {
   tileUrl?: string
   children?: ReactNode
   onSelect?: (id: number) => void
+  updates?: ReadonlySet<number>
   selected?: number
 }
 
@@ -39,6 +40,7 @@ export function RouteMap({
   tileUrl = TILE_URL,
   children,
   onSelect,
+  updates,
   selected = -1,
 }: RouteMapProps) {
   const container = useRef<HTMLDivElement>(null)
@@ -107,7 +109,7 @@ export function RouteMap({
       for (const visit of visits) {
         const marker = L.marker([visit.lat, visit.lon], {
           title: `${visit.number}. ${visit.name}`,
-          icon: pin('map-pin', String(visit.number)),
+          icon: pin(updates?.has(visit.id) ? 'map-pin is-updated' : 'map-pin', String(visit.number)),
           keyboard: !!onSelect,
         }).addTo(m)
         markers.push(marker)
@@ -165,7 +167,7 @@ export function RouteMap({
         // A partially initialized map must not break navigation away from the route.
       }
     }
-  }, [points, tileUrl, onSelect])
+  }, [points, tileUrl, onSelect, updates])
   useEffect(() => {
     highlight.current?.(selected)
   }, [selected, points, tileUrl, onSelect])

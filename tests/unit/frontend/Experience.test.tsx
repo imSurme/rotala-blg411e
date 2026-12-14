@@ -191,10 +191,12 @@ it('marks changed visits and highlights the changed day after a text edit (FR-48
       editText={async () => ({ kind: 'applied', route: updated, summary: 'Day 2 updated.' })}
     />,
   )
+  await user.click(await screen.findByLabelText('Describe a change'))
   await user.click(await screen.findByRole('button', { name: 'Reduce walking' }))
   await user.click(screen.getByRole('button', { name: 'Apply change' }))
   expect(await screen.findByText('Day 2 updated.')).toBeVisible()
   expect(screen.getByRole('tab', { name: /Day 2/ })).toHaveAttribute('aria-selected', 'true')
+  await waitFor(() => expect(document.querySelector('.map-pin.is-updated')).toBeTruthy())
   expect(
     within(screen.getByRole('listitem', { name: 'Galata Tower' })).getByText('Updated'),
   ).toBeVisible()
@@ -202,7 +204,9 @@ it('marks changed visits and highlights the changed day after a text edit (FR-48
 
 it('shows the disconnected text editor without sending a request (#144, FR-44)', async () => {
   const { user, fetcher } = setup()
-  await user.click(await screen.findByText('Edit with text'))
+  const bar = await screen.findByRole('form', { name: 'Rotala AI' })
+  expect(bar.closest('#day-panel')).toBeNull()
+  await user.click(within(bar).getByRole('textbox'))
   expect(screen.getByText(/Text editing is not connected yet/)).toBeVisible()
   expect(screen.getByRole('button', { name: 'Apply change' })).toBeDisabled()
   expect(fetcher).not.toHaveBeenCalled()

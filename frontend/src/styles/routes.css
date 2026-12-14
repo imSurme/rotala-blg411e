@@ -96,9 +96,13 @@
   z-index: 1;
 }
 .route-page {
+  --route-width: min(1750px, 100% - var(--gutter) - 24px);
+  --route-right: max(24px, 50% - 875px);
+  --route-gap: clamp(26px, 3vw, 52px);
+  --list-width: max(445px, (var(--route-width) - var(--route-gap)) * 0.37);
   margin-top: 14px;
-  width: min(1750px, 100% - var(--gutter) - 24px);
-  margin-right: max(24px, calc(50% - 875px));
+  width: var(--route-width);
+  margin-right: var(--route-right);
 }
 .back-link {
   margin-bottom: 12px;
@@ -106,7 +110,7 @@
 .route-layout {
   display: grid;
   grid-template-columns: minmax(445px, 37fr) minmax(0, 63fr);
-  column-gap: clamp(26px, 3vw, 52px);
+  column-gap: var(--route-gap);
   align-items: start;
 }
 .route-info,
@@ -212,33 +216,8 @@
 .day-intro button {
   flex: none;
 }
-.text-editor {
-  margin: 9px 0;
-}
-.text-editor summary {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 14px;
-  font-weight: 680;
-  color: var(--blue);
-  min-height: 36px;
-}
-.text-editor summary::after {
-  content: '+';
-}
-.text-editor[open] summary::after {
-  content: '−';
-}
-.text-editor form {
-  display: grid;
-  gap: 10px;
-  margin-top: 5px;
-}
-textarea.input {
-  resize: vertical;
-}
 .stats-day {
+  margin-top: 15px;
   gap: 10px;
   background: var(--mist);
   padding: 14px;

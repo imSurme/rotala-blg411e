@@ -246,7 +246,6 @@ button[data-glass-host]:active:not(:disabled) {
   }
   .notice,
   .options,
-  .text-editor[open] form,
   .save-draft,
   .route-confirm,
   .route-rename,

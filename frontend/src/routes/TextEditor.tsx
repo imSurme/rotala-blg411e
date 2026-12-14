@@ -1,5 +1,13 @@
-import { useRef, useState, type FormEvent } from 'react'
-import { PencilSimpleLineIcon } from '@phosphor-icons/react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { GlassLayer } from '@/components/ui/glass'
+import { createPortal } from 'react-dom'
+import {
+  ArrowUpIcon,
+  BankIcon,
+  PersonSimpleWalkIcon,
+  SparkleIcon,
+  XIcon,
+} from '@phosphor-icons/react'
 import type { StoredRoute } from '@/api/savedRoutes'
 
 // Local UI states only. WBS-6.2 (#144) owns the endpoint and wire format.
@@ -26,20 +34,47 @@ export function TextEditor({ route, submit, onApply, onReload, locked, onBusy }:
   const [result, setResult] = useState<Reply>()
   const [pending, setPending] = useState(false)
   const busy = useRef(false)
-  const input = useRef<HTMLTextAreaElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const edges = useRef<HTMLDivElement>(null)
+  const host = useRef<HTMLFormElement>(null)
+  const [expanded, expand] = useState(false)
+  // NFR-19. Mobile keyboards can shrink only the visual viewport.
+  useEffect(() => {
+    const viewport = window.visualViewport
+    if (!viewport || !expanded) return
+    const node = host.current
+    const frame = edges.current
+    function position() {
+      if (!viewport) return
+      const keyboard = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop)
+      node?.style.setProperty('--keyboard', keyboard + 'px')
+      node?.style.setProperty('--available', viewport.height + 'px')
+      if (frame) {
+        frame.style.top = viewport.offsetTop + 'px'
+        frame.style.height = viewport.height + 'px'
+      }
+    }
+    position()
+    viewport.addEventListener('resize', position)
+    viewport.addEventListener('scroll', position)
+    return () => {
+      viewport.removeEventListener('resize', position)
+      viewport.removeEventListener('scroll', position)
+      node?.style.removeProperty('--keyboard')
+      node?.style.removeProperty('--available')
+      frame?.style.removeProperty('top')
+      frame?.style.removeProperty('height')
+    }
+  }, [expanded])
   const question = result?.kind === 'question' ? result : null
   const [problem, setProblem] = useState<Extract<Reply, { kind: 'refused' }>>()
   const disabled = pending || locked || !submit
-  function clear() {
-    setResult(undefined)
-    setProblem(undefined)
-    write('')
-    reply('')
-  }
   async function run(value: string) {
     if (!submit || busy.current || locked || !value.trim()) return
     busy.current = true
     setPending(true)
+    expand(false)
+    input.current?.blur()
     onBusy?.(true)
     setProblem(undefined)
     try {
@@ -69,34 +104,149 @@ export function TextEditor({ route, submit, onApply, onReload, locked, onBusy }:
     e.preventDefault()
     void run(question ? answer : text)
   }
+  const value = question ? answer : text
+  const summary = result?.kind === 'applied' ? result.summary : undefined
+  const showPanel = !!(expanded || pending || problem || question || summary)
+  const showSuggestions = expanded && !value && !question && !summary && !problem && !pending
+  function dismiss() {
+    if (pending) return
+    expand(false)
+    setProblem(undefined)
+    if (question) {
+      write('')
+      reply('')
+    }
+    setResult(undefined)
+    input.current?.blur()
+  }
   return (
-    <details className="text-editor" open={submit ? true : undefined}>
-      <summary>
-        <PencilSimpleLineIcon size={19} />
-        Edit with text
-      </summary>
-      <form onSubmit={send}>
-        {!submit && (
-          <p className="notice">
-            Text editing is not connected yet. You can still edit stops by hand.
-          </p>
+    <form
+      ref={host}
+      className="ai-dock"
+      data-pending={pending}
+      aria-label="Rotala AI"
+      onSubmit={send}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && !e.nativeEvent.isComposing) dismiss()
+      }}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) expand(false)
+      }}
+    >
+      {(expanded || pending || question) &&
+        createPortal(
+          <div className="ai-edges" aria-hidden="true" ref={edges}>
+            <i className="ai-north" />
+            <i className="ai-east" />
+            <i className="ai-south" />
+            <i className="ai-west" />
+          </div>,
+          document.body,
         )}
-        {question && (
-          <p className="question" role="status">
-            {question.question}
-          </p>
+      <div className="ai-rim" data-open={showPanel}>
+        {showPanel && (
+          <div
+            key={pending ? 'waiting' : problem ? 'error' : result?.kind ?? 'suggestions'}
+            className="ai-panel"
+            onMouseDown={(e) => {
+              // Keep the input focused when Safari clicks a suggestion.
+              if ((e.target as Element).closest('button')) e.preventDefault()
+            }}
+          >
+            {!pending && (
+              <button
+                type="button"
+                className="ai-close"
+                aria-label={question ? 'Cancel' : 'Dismiss'}
+                onClick={dismiss}
+              >
+                <XIcon size={16} aria-hidden="true" />
+              </button>
+            )}
+            {pending ? (
+              <p role="status">Updating your trip…</p>
+            ) : (
+              <>
+                {problem && (
+                  <div role="alert" className="ai-error">
+                    {problem.message}{' '}
+                    {problem.reload && (
+                      <button type="button" className="inline-link" onClick={onReload}>
+                        Reload
+                      </button>
+                    )}
+                  </div>
+                )}
+                {summary && <p role="status">{summary}</p>}
+                {question && <p role="status">{question.question}</p>}
+                {showSuggestions && (
+                  <>
+                    <p className="ai-heading">What would you change?</p>
+                    <div className="ai-suggestions" role="group" aria-label="Quick edits">
+                      {[
+                        { label: 'Add more museums', Icon: BankIcon },
+                        { label: 'Reduce walking', Icon: PersonSimpleWalkIcon },
+                      ].map(({ label, Icon }) => (
+                        <button
+                          type="button"
+                          key={label}
+                          disabled={locked}
+                          onClick={() => {
+                            write(label)
+                            input.current?.focus()
+                          }}
+                        >
+                          <Icon size={22} weight="duotone" aria-hidden="true" />
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+                {question && question.options.length > 0 && (
+                  <div className="ai-options">
+                    {question.options.map((item) => (
+                      <button
+                        type="button"
+                        key={item}
+                        disabled={locked}
+                        onClick={() => void run(item)}
+                      >
+                        {item}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {expanded && !submit && (
+                  <p className="ai-offline">Text editing is not connected yet.</p>
+                )}
+                {(expanded || question) && (
+                  <p className="hint" id="edit-note">
+                    English or Turkish · No personal information, please.
+                  </p>
+                )}
+              </>
+            )}
+          </div>
         )}
-        <label className="field">
-          {question ? 'Your answer' : 'Describe a change'}
-          <textarea
+        <div className="ai-capsule" data-glass-host="">
+          <GlassLayer material="clear" tint={0.94} blur={14} pull={false} />
+          <label className="ai-brand" htmlFor="route-edit">
+            <SparkleIcon weight="fill" size={21} aria-hidden="true" />
+            Rotala AI
+          </label>
+          <input
+            id="route-edit"
             ref={input}
-            className="input"
-            aria-describedby="edit-note"
-            disabled={disabled}
-            rows={2}
-            value={question ? answer : text}
-            placeholder={question ? 'Your answer' : 'e.g. Add more museums'}
+            autoComplete="off"
+            aria-label={question ? 'Your answer' : 'Describe a change'}
+            aria-describedby={expanded && !pending ? 'edit-note' : undefined}
+            disabled={pending || locked}
+            value={value}
+            placeholder={question ? 'Your answer…' : 'Change my trip…'}
+            onFocus={() => expand(true)}
             onChange={(e) => {
+              setProblem(undefined)
               if (question) reply(e.target.value)
               else {
                 write(e.target.value)
@@ -104,77 +254,16 @@ export function TextEditor({ route, submit, onApply, onReload, locked, onBusy }:
               }
             }}
           />
-        </label>
-        <small className="hint" id="edit-note">
-          English or Turkish. Please leave out personal information.
-        </small>
-        {question ? (
-          <div className="suggestions">
-            {question.options.map((option) => (
-              <button
-                type="button"
-                className="chip-button"
-                key={option}
-                disabled={disabled}
-                onClick={() => void run(option)}
-              >
-                {option}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <div className="suggestions">
-            {['Add more museums', 'Reduce walking'].map((sample) => (
-              <button
-                className="chip-button"
-                type="button"
-                disabled={disabled}
-                key={sample}
-                onClick={() => {
-                  write(sample)
-                  setResult(undefined)
-                  input.current?.focus()
-                }}
-              >
-                {sample}
-              </button>
-            ))}
-          </div>
-        )}
-        {problem && (
-          <div role="alert" className="form-error">
-            {problem.message}{' '}
-            {problem.reload && (
-              <button type="button" className="inline-link" onClick={onReload}>
-                Reload
-              </button>
-            )}
-          </div>
-        )}
-        {pending ? (
-          <p role="status">Updating your trip…</p>
-        ) : (
-          result?.kind === 'applied' && (
-            <p role="status" className="notice">
-              {result.summary}
-            </p>
-          )
-        )}
-        <div className="route-actions">
           <button
             type="submit"
-            className="chip-button chip-primary"
-            disabled={disabled || !(question ? answer : text).trim()}
+            className="ai-send"
+            aria-label="Apply change"
+            disabled={disabled || !value.trim()}
           >
-            Apply change
+            <ArrowUpIcon size={22} weight="bold" aria-hidden="true" />
           </button>
-          {question && (
-            <button type="button" disabled={pending} className="chip-button" onClick={clear}>
-              Cancel
-            </button>
-          )}
         </div>
-      </form>
-    </details>
+      </div>
+    </form>
   )
 }

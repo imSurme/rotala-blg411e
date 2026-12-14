@@ -342,6 +342,7 @@ function LoadedRoute({
       >
         <h2 className="visually-hidden">{dayName(trip.start_date, day.day_number)}</h2>
         <DayMap
+          updates={updates}
           route={route}
           dayNumber={day.day_number}
           active={active}
@@ -403,15 +404,6 @@ function LoadedRoute({
             </p>
           )}
           {problem && !adding && <Refusal error={problem} reload={onReload} />}
-          <TextEditor
-            key={textVersion}
-            route={route}
-            submit={editText}
-            locked={busy}
-            onBusy={setBusy}
-            onApply={applyText}
-            onReload={onReload}
-          />
           <DayView
             key={day.day_number}
             updates={updates}
@@ -429,6 +421,15 @@ function LoadedRoute({
           />
         </div>
       </section>
+      <TextEditor
+        key={textVersion}
+        route={route}
+        submit={editText}
+        locked={busy}
+        onBusy={setBusy}
+        onApply={applyText}
+        onReload={onReload}
+      />
       {details != null && (
         <VisitDialog id={details} route={route} close={() => show(undefined)} reload={onReload} />
       )}
@@ -473,6 +474,7 @@ function Balance({
 
 /** FR-56. Pins and rows share place IDs, even after rearranging the day's meals. */
 function DayMap({
+  updates,
   route,
   dayNumber,
   active,
@@ -481,6 +483,7 @@ function DayMap({
 }: {
   route: StoredRoute
   dayNumber: number
+  updates: Set<number>
   active?: RouteStop
   pick: (id: number) => void
   details: (id: number) => void
@@ -492,6 +495,7 @@ function DayMap({
     <RouteMap
       key={dayNumber}
       points={points}
+      updates={updates}
       label={'Map of day ' + dayNumber}
       selected={index}
       onSelect={pick}
@@ -606,7 +610,7 @@ function DayView({
                     {leg(stop, index === firstLeg && !!trip.accommodation, estimated)}
                   </p>
                 )}
-                {id != null && updates.has(id) && <span className="updated">Updated</span>}
+                {id != null && updates.has(id) && <span key={route.version} className="updated">Updated</span>}
                 <div className="stop-title">
                   <h3>
                     {id != null && place ? (
