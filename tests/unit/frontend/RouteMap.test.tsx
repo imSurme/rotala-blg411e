@@ -161,4 +161,65 @@ describe('RouteMap', () => {
     expect(screen.getByRole('status')).toHaveTextContent('The map is not available right now.')
     expect(screen.getByRole('link', { name: 'OpenStreetMap' })).toBeInTheDocument()
   })
+
+  it('survives a malformed tile address when the day changes and when it is removed (UC-04 A2)', () => {
+    // Leaflet itself refuses this address ({zoom} is not one of its names), nothing is stubbed.
+    const malformed = 'https://tiles.example/{zoom}/{x}/{y}.png'
+    const maps = vi.spyOn(L, 'map')
+    const { rerender, unmount } = render(
+      <RouteMap points={dayPoints(STORED, 1)} label="Map of day 1" tileUrl={malformed} />,
+    )
+    expect(screen.getByRole('status')).toHaveTextContent('The map is not available right now.')
+
+    rerender(<RouteMap points={dayPoints(STORED, 2)} label="Map of day 2" tileUrl={malformed} />)
+    expect(screen.getByRole('region', { name: 'Map of day 2' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'OpenStreetMap' })).toBeInTheDocument()
+
+    expect(() => unmount()).not.toThrow()
+    // The address is refused before a map is built, so no half-built map is left behind.
+    expect(maps).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    'https://{s}.tiles.example/{z}/{x}/{-y}{r}.png',
+    'https://tiles.example/{z}/{x}/{y}.png?max={maxZoom}',
+    'https://tiles.example/{tileSize}/{z}/{x}/{y}.png',
+  ])('draws the map with the names Leaflet fills in, its options and their defaults too: %s', (tileUrl) => {
+    const maps = vi.spyOn(L, 'map')
+
+    render(<RouteMap points={dayPoints(STORED, 1)} label="Map of day 1" tileUrl={tileUrl} />)
+
+    expect(maps).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+
+  it('stays on the page when Leaflet fails to remove the map', () => {
+    const remove = L.Map.prototype.remove
+    vi.spyOn(L.Map.prototype, 'remove').mockImplementation(function (this: L.Map) {
+      remove.call(this) // so this test leaves no map behind
+      throw new TypeError('half built')
+    })
+    const { unmount } = render(<RouteMap points={dayPoints(STORED, 1)} label="Map of day 1" />)
+
+    expect(() => unmount()).not.toThrow()
+  })
+
+  it('takes the hidden zoom buttons out of the tab order while the notice is shown (NFR-20)', () => {
+    const tiles = vi.spyOn(L, 'tileLayer')
+    render(<RouteMap points={dayPoints(STORED, 1)} label="Map of day 1" />)
+    const canvas = screen.getByRole('button', { name: 'Zoom in' }).closest('.route-map-canvas')
+    expect(canvas).not.toHaveAttribute('inert')
+
+    act(() => {
+      tiles.mock.results[0].value.fire('tileerror')
+    })
+    expect(canvas).toHaveAttribute('inert')
+    // The credit stays reachable: it is outside the part that is switched off.
+    expect(screen.getByRole('link', { name: 'OpenStreetMap' }).closest('[inert]')).toBeNull()
+
+    act(() => {
+      tiles.mock.results[0].value.fire('tileload')
+    })
+    expect(canvas).not.toHaveAttribute('inert')
+  })
 })
