@@ -232,6 +232,15 @@
 }
 .stop-list {
   padding-top: 12px;
+  display: flow-root;
+  position: relative;
+  overflow-anchor: none;
+}
+.stop-list .stop-exit {
+  position: absolute;
+  inset-inline: 0;
+  pointer-events: none;
+  animation: none;
 }
 .stop {
   position: relative;

@@ -587,6 +587,7 @@ function DayView({
             <li
               key={id ?? 'meal-' + stop.position}
               className="stop"
+              data-visit={id ?? undefined}
               data-active={id != null && active === id}
               aria-label={name}
             >

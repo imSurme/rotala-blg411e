@@ -2,6 +2,62 @@
 import { expect, test, istanbulDate, logIn, expectNoSeriousA11yViolations } from './helpers'
 import { STORED } from '../unit/frontend/storedRoute'
 
+test('removing a visit fades the old row and draws the new path only with motion enabled (FR-48, FR-50, FR-56, NFR-20)', async ({
+  page,
+  traveler,
+}) => {
+  const route = structuredClone(STORED)
+  await page.route('**/api/v1/routes**', (r) => {
+    const request = r.request()
+    if (request.url().endsWith('/routes'))
+      return r.fulfill({ json: { saved: [{ ...route, ...route.trip }], drafts: [] } })
+    if (request.method() === 'DELETE') {
+      const id = Number(new URL(request.url()).pathname.split('/').at(-1))
+      route.version++
+      route.route.days[0].stops = route.route.days[0].stops.filter((s) => s.place_id !== id)
+    }
+    return r.fulfill({ json: route })
+  })
+  await logIn(page, traveler.email)
+  await page.getByRole('button', { name: 'My routes' }).click()
+  await page.getByRole('button', { name: 'Open', exact: true }).click()
+  await expect(page.locator('.map-pin')).toHaveCount(4)
+  const watch = () => page.evaluate(() => {
+    const observed = new Set<string>()
+    const observer = new MutationObserver(() => {
+      const ghost = document.querySelector('.stop-exit[inert][aria-hidden="true"]')
+      if (ghost?.getAnimations().length) observed.add('fade')
+      for (const animation of document.getAnimations()) {
+        if (animation.id === 'route-trace') observed.add('trace')
+        if (animation.id === 'stop-slide') observed.add('slide')
+      }
+    })
+    observer.observe(document.body, { subtree: true, childList: true })
+    return new Promise<string[]>((resolve) => {
+      window.addEventListener('finish-check', () => {
+        observer.disconnect()
+        resolve([...observed].sort())
+      }, { once: true })
+    })
+  })
+  for (const reduced of [false, true]) {
+    await page.emulateMedia({ reducedMotion: reduced ? 'reduce' : 'no-preference' })
+    if (reduced) {
+      await expect.poll(() => page.evaluate(() =>
+        document.getAnimations().some((a) => a.id === 'route-trace' || a.id === 'stop-slide'),
+      )).toBe(false)
+    }
+    const name = reduced ? 'Sultan Ahmed Mosque' : 'Topkapı Palace'
+    const observed = watch()
+    await page.getByRole('button', { name: 'Remove ' + name }).click()
+    await expect(page.getByRole('listitem', { name })).toHaveCount(0)
+    await expect(page.locator('.map-pin')).toHaveCount(reduced ? 2 : 3)
+    await expect(page.locator('.stop-exit')).toHaveCount(0)
+    await page.evaluate(() => window.dispatchEvent(new Event('finish-check')))
+    expect(await observed).toEqual(reduced ? [] : ['fade', 'slide', 'trace'])
+  }
+})
+
 test('plan, move a visit, save and reopen on any screen', async ({ page, traveler }) => {
   let route = {
     ...STORED,

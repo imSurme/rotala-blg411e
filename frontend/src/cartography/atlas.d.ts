@@ -6,7 +6,7 @@ export interface AtlasStop {
 }
 export interface Atlas extends GridLayer {
   focus(index: number): void
-  route(stops: AtlasStop[]): void
+  route(stops: AtlasStop[], trace?: boolean): void
 }
 /** FR-56, FR-57, NFR-29. Draw a Shortbread base map under Leaflet markers. */
 export function atlas(map: Map, stops: AtlasStop[]): Atlas

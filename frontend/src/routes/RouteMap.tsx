@@ -1,3 +1,4 @@
+import { traceRoute } from '@/motion/traceRoute'
 import { GlassButton } from '@/components/ui/glass'
 import { PlusIcon, MinusIcon } from '@phosphor-icons/react'
 import L from 'leaflet'
@@ -106,8 +107,11 @@ export function RouteMap({
           lastSelect === select &&
           (previous === next || JSON.stringify(previous) === JSON.stringify(next))
         ) return
+        const trace = !!previous && JSON.stringify(line) !== JSON.stringify(next.line)
+        // Keep the camera steady while a shorter route is drawn inside the current view.
         const refit = !previous || !line.length || !next.line.length ||
-          !L.latLngBounds(line).equals(L.latLngBounds(next.line))
+          (!L.latLngBounds(line).equals(L.latLngBounds(next.line)) &&
+            !m.getBounds().contains(L.latLngBounds(next.line)))
         line = next.line
         previous = next
         lastSelect = select
@@ -143,9 +147,11 @@ export function RouteMap({
             })
           }
         }
-        if (!vector && line.length > 1)
-          L.polyline(line, { color: '#2349b8', weight: 4, dashArray: '2 7' }).addTo(overlays)
-        vector?.route(stops)
+        if (!vector && line.length > 1) {
+          const path = L.polyline(line, { color: '#2349b8', weight: 4, dashArray: '2 7' }).addTo(overlays)
+          if (trace) traceRoute([[path]], performance.now())
+        }
+        vector?.route(stops, trace)
       }
       if (typeof ResizeObserver !== 'undefined') {
         afterSheet = fit

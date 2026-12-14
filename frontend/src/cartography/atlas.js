@@ -2,6 +2,7 @@ import L from 'leaflet'
 import { VectorTile } from '@mapbox/vector-tile'
 import Pbf from 'pbf'
 
+import { traceRoute } from '@/motion/traceRoute'
 import { connectors } from './links'
 const source =
   import.meta.env.VITE_VECTOR_URL?.trim() ||
@@ -573,6 +574,7 @@ export function atlas(m, stops) {
         paint()
       })
   }
+  let traceStart
   function outline(lines) {
     routeLayer.clearLayers()
     paths = []
@@ -591,15 +593,16 @@ export function atlas(m, stops) {
     }
     solid = parts.filter((q) => !q.dash).map((q) => q.path)
     const narrow = m.getSize().x < 490
+    const legs = parts.map(() => [])
     for (const part of parts) paths.push(part.path)
     for (const [color, width] of [
       ['#ffffff', narrow ? 7 : 10],
       ['#2249ad', narrow ? 5 : 7.4],
       ['#4277ef', narrow ? 3.3 : 5.1],
     ]) {
-      for (const { path, dash } of parts) {
+      for (const [index, { path, dash }] of parts.entries()) {
         if (dash && color === '#2249ad') continue
-        L.polyline(path, {
+        const stroke = L.polyline(path, {
           color: dash && color !== '#ffffff' ? '#2349b8' : color,
           weight: dash ? width * 0.82 : width,
           lineJoin: 'round',
@@ -608,8 +611,10 @@ export function atlas(m, stops) {
           lineCap: 'round',
           interactive: false,
         }).addTo(routeLayer)
+        legs[index].push(stroke)
       }
     }
+    if (traceStart != null) traceRoute(legs, traceStart, arrows)
   }
   function connect() {
     if (done || removed || stops.length < 2 || m.getZoom() < 14) return
@@ -669,7 +674,8 @@ export function atlas(m, stops) {
     selected = id
     schedule()
   }
-  tiles.route = (next) => {
+  tiles.route = (next, trace) => {
+    traceStart = trace ? performance.now() : undefined
     stops = next
     selected = 0
     done = false

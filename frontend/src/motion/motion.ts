@@ -42,3 +42,17 @@ export function morphDialog(
     },
   )
 }
+
+/** NFR-20. Respect a switch to reduced motion even during an in-flight route edit. */
+export function watchMotion(animations: Animation[]) {
+  if (!animations.length) return
+  const preference = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+  if (!preference) return
+  const cancel = () => {
+    if (preference.matches) animations.forEach((animation) => animation.cancel())
+  }
+  preference.addEventListener('change', cancel)
+  void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+    preference.removeEventListener('change', cancel)
+  })
+}
