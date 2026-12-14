@@ -29,10 +29,13 @@ const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
 let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>
+let scrollTo: ReturnType<typeof vi.fn>
 
 beforeEach(() => {
   fetchMock = vi.fn<typeof fetch>()
   vi.stubGlobal('fetch', fetchMock)
+  scrollTo = vi.fn() // jsdom has no layout: only the call can be checked
+  vi.stubGlobal('scrollTo', scrollTo)
 })
 
 afterEach(() => {
@@ -311,12 +314,15 @@ describe('App', () => {
       return (response: Response) => act(async () => answer(response))
     }
 
-    it('opens the new draft in the route view', async () => {
+    it('opens the new draft in the route view, at the top of the page', async () => {
       const user = userEvent.setup()
       const answer = await planWithoutAnswer(user)
       fetchMock.mockResolvedValueOnce(json(200, DRAFT))
+      expect(scrollTo).not.toHaveBeenCalled()
 
       await answer(json(201, DRAFT))
+
+      expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0)
 
       expect(await screen.findByRole('heading', { name: 'Draft', level: 1 })).toBeInTheDocument()
       expect(openedRoutes().map(([url]) => url)).toEqual([`/api/v1/routes/${STORED.id}`])
@@ -339,6 +345,7 @@ describe('App', () => {
 
       await answer(json(201, {}))
 
+      expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0)
       expect(await screen.findByRole('heading', { name: 'My routes' })).toBeInTheDocument()
       expect(await screen.findByRole('button', { name: 'Open' })).toBeInTheDocument()
       expect(openedRoutes()).toHaveLength(0)
@@ -356,6 +363,7 @@ describe('App', () => {
 
         expect(screen.getByRole('heading', { name: page })).toBeInTheDocument()
         expect(openedRoutes()).toHaveLength(0)
+        expect(scrollTo).not.toHaveBeenCalled()
       },
     )
 
@@ -396,10 +404,12 @@ describe('App', () => {
       const user = userEvent.setup()
       const answer = await planWithoutAnswer(user)
 
-      await answer(json(503, { detail: 'Planning is not available right now.' }))
+      const detail = 'Rotala could not plan a route right now. Please try again in a few minutes.'
+      await answer(json(503, { detail }))
 
       expect(tripForm()).toBeVisible()
-      expect(screen.getByRole('alert')).toHaveTextContent('Planning is not available right now.')
+      expect(screen.getByRole('alert')).toHaveTextContent(detail)
+      expect(scrollTo).not.toHaveBeenCalled()
     })
   })
 
@@ -565,6 +575,7 @@ describe('App', () => {
     await user.click(screen.getByRole('button', { name: 'My routes' }))
     await user.click(await screen.findByRole('button', { name: 'Open' }))
 
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith(0, 0)
     expect(
       await screen.findByRole('heading', { name: 'Cultural Istanbul', level: 1 }),
     ).toBeInTheDocument()

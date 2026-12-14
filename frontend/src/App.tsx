@@ -20,6 +20,12 @@ import { RouteView } from '@/routes/RouteView'
 import { TripForm } from '@/trip/TripForm'
 import type { SubmitResult, TripRequest } from '@/trip/types'
 
+/**
+ * The pages share the window's scroll position, so a route opened from the bottom of the form (or
+ * of a long list) would show its middle, without the title, the day tabs and the totals.
+ */
+const scrollToTop = () => window.scrollTo(0, 0)
+
 export const SESSION_ENDED = 'Your session has ended. Log in again to continue.'
 export const ACCOUNT_DELETED = 'Your account and all your routes have been deleted.'
 
@@ -102,6 +108,7 @@ export default function App() {
     if (current && result.ok && shownView.current === 'trip') {
       setOpenId(result.routeId)
       setView('routes')
+      scrollToTop()
     }
     return result
   }
@@ -168,7 +175,10 @@ export default function App() {
           rename={renameSaved}
           remove={deleteSaved}
           onPlanTrip={() => setView('trip')}
-          onOpen={setOpenId}
+          onOpen={(id) => {
+            setOpenId(id)
+            scrollToTop()
+          }}
         />
       )}
       {session && view === 'account' && (
