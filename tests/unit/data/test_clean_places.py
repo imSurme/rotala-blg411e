@@ -21,6 +21,7 @@ import pytest
 
 from data.scripts.clean_places import (
     CATEGORY_DEFAULTS,
+    DEFAULT_VERIFIED_PLACES_PATH,
     apply_verified_and_museum_data,
     clean_places_dataset,
     compute_popularity_score,
@@ -475,6 +476,102 @@ def test_processed_cleaned_places_artifact_complies_with_all_schema_constraints(
         assert osm_key in by_osm, f"Parent palace or separate museum {osm_key} must stay active"
         assert by_osm[osm_key]["is_active"] is True
 
+    # Issue #154 (WBS-1.2, WBS-1.3): duplicate landmarks, closed venues, non-public hotel/passage,
+    # and verified Hagia Sophia / Basilica Cistern fees.
+    deactivated_demo_cleanup = [
+        ("node", 11006008339),  # Basilica Cistern (Exit) — superseded by cistern way/1184924695
+        ("relation", 8120955),  # İbrahim Paşa Sarayı — same building as node/5113500256 museum
+        ("way", 23272338),  # Porta Aurea / Golden Gate — duplicate pylon way of way/23272340
+        ("node", 12243524937),  # Fethiye Müzesi — closed for restoration on muze.gov.tr (FET01)
+        ("node", 3374678647),  # Koca Sinan Paşa Külliyesi — duplicate node of relation/18146537
+        ("node", 2514747643),  # Turkuazoo Akvaryum — duplicate & permanently closed (2025-01-01)
+        ("node", 4966376521),  # Turkuazoo / SEA LIFE Istanbul — permanently closed (2025-01-01)
+        ("way", 498861861),  # Çırağan Sarayı — luxury hotel (Kempinski), not a public sight
+        ("way", 895150392),  # Çırağan Sarayı Geçidi — private passage next to the hotel
+    ]
+    for osm_key in deactivated_demo_cleanup:
+        assert osm_key not in by_osm, f"Demo cleanup item {osm_key} must be inactive (#154)"
+        assert all_by_osm[osm_key]["is_active"] is False
+        assert all_by_osm[osm_key]["fees"] == []
+        assert all_by_osm[osm_key]["fee_status"] != "synthetic"
+
+    for osm_key in [
+        ("way", 1184924695),  # Yerebatan Sarnıcı / Basilica Cistern building polygon
+        ("node", 5113500256),  # Türk ve İslam Eserleri Müzesi
+        ("way", 23272340),  # Porta Aurea / Golden Gate (single active way)
+        ("way", 136456159),  # Fethiye Camii (Pammakaristos Church)
+        ("relation", 18146537),  # Koca Sinan Paşa Külliyesi (canonical relation)
+    ]:
+        assert osm_key in by_osm, f"Surviving canonical place {osm_key} must stay active (#154)"
+        assert by_osm[osm_key]["is_active"] is True
+
+    cistern = by_osm[("way", 1184924695)]
+    assert cistern["name_en"] == "Basilica Cistern"
+    assert cistern["wikidata_id"] == "Q216511"
+    assert cistern["category_code"] == "museum"
+    assert cistern["extra_categories"] == ["attraction", "historic"]
+    assert cistern["hours_status"] == "verified"
+    assert cistern["opening_hours_raw"] == "Mo-Su 09:00-18:00"
+    assert cistern["hours_source_url"] == "https://yerebatansarnici.gov.tr/en/buy-ticket/"
+    assert cistern["hours_checked_at"] == "2026-12-13"
+    assert [
+        (iv["weekday"], iv["opens_minute"], iv["closes_minute"])
+        for iv in cistern["opening_hours_intervals"]
+    ] == [(day, 540, 1080) for day in range(7)]
+    assert cistern["fee_status"] == "synthetic"
+    cistern_fees = {f["visitor_type"]: f for f in cistern["fees"]}
+    assert cistern_fees["foreign"]["amount"] == 2250.0
+    assert cistern_fees["foreign"]["currency"] == "TRY"
+    assert cistern_fees["foreign"]["is_synthetic"] is False
+    assert cistern_fees["foreign"]["source_url"] == "https://yerebatansarnici.gov.tr/en/buy-ticket/"
+    assert cistern_fees["foreign"]["checked_at"] == "2026-12-13"
+    assert cistern_fees["citizen"]["amount"] == 100.0
+    assert cistern_fees["citizen"]["currency"] == "TRY"
+    assert cistern_fees["citizen"]["is_synthetic"] is True
+    assert cistern_fees["citizen"]["source_url"] is None
+    assert cistern_fees["citizen"]["checked_at"] is None
+
+    hagia = by_osm[("way", 109862851)]
+    assert hagia["fee_status"] == "verified"
+    hagia_fees = {f["visitor_type"]: f for f in hagia["fees"]}
+    assert hagia_fees["foreign"]["amount"] == 25.0
+    assert hagia_fees["foreign"]["currency"] == "EUR"
+    assert hagia_fees["foreign"]["is_synthetic"] is False
+    assert hagia_fees["foreign"]["checked_at"] == "2026-12-13"
+    assert hagia_fees["citizen"]["amount"] == 0.0
+    assert hagia_fees["citizen"]["currency"] == "TRY"
+    assert hagia_fees["citizen"]["is_synthetic"] is False
+    assert hagia_fees["citizen"]["checked_at"] == "2026-12-13"
+
+    # Cross-check verified_places.json against cleaned_places.json for both #154 venues
+    verified_places = json.loads(DEFAULT_VERIFIED_PLACES_PATH.read_text(encoding="utf-8"))["places"]
+    for osm_str, cleaned_place in (
+        ("way/1184924695", cistern),
+        ("way/109862851", hagia),
+    ):
+        manual = verified_places[osm_str]
+        if "opening_hours" in manual:
+            assert manual["opening_hours"] == cleaned_place["opening_hours_raw"]
+            assert manual["hours_source_url"] == cleaned_place["hours_source_url"]
+            assert manual["hours_checked_at"] == cleaned_place["hours_checked_at"]
+            assert (
+                parse_opening_hours_to_intervals(manual["opening_hours"])
+                == cleaned_place["opening_hours_intervals"]
+            )
+        else:
+            assert cleaned_place["hours_status"] != "verified"
+        assert manual["fee_status"] == cleaned_place["fee_status"]
+        manual_fees = {f["visitor_type"]: f for f in manual["fees"]}
+        cleaned_fees = {f["visitor_type"]: f for f in cleaned_place["fees"]}
+        assert set(manual_fees) == set(cleaned_fees)
+        for vtype, m_fee in manual_fees.items():
+            c_fee = cleaned_fees[vtype]
+            assert m_fee["amount"] == c_fee["amount"]
+            assert m_fee["currency"] == c_fee["currency"]
+            assert m_fee["is_synthetic"] is c_fee["is_synthetic"]
+            assert m_fee.get("source_url") == c_fee.get("source_url")
+            assert m_fee.get("checked_at") == c_fee.get("checked_at")
+
 
 def test_clean_places_edge_cases_for_full_coverage() -> None:
     """Cover URL schemes, malformed opening hours, overrides, and unknown-hours fallbacks."""
@@ -608,3 +705,137 @@ def test_clean_places_deactivates_palace_subparts_without_synthetic_fees() -> No
         assert by_id[subpart_id]["is_active"] is False
         assert by_id[subpart_id]["fees"] == []
         assert by_id[subpart_id]["fee_status"] != "synthetic"
+
+
+def test_clean_places_dedupes_basilica_cistern_and_deactivates_demo_duplicates() -> None:
+    """Issue #154 (FR-02, FR-03, FR-05, FR-22): cistern dedup and demo duplicate deactivation."""
+    sample = [
+        {
+            "osm_type": "way",
+            "osm_id": 1184924695,
+            "name": "Yerebatan Sarnıcı",
+            "category_code": "historic",
+            "lat": 41.0088628,
+            "lon": 28.9776419,
+        },
+        {
+            "osm_type": "node",
+            "osm_id": 11006008339,
+            "wikidata_id": "Q216511",
+            "wikidata_sitelinks": 41,
+            "name": "Yerebatan Sarnıcı",
+            "name_en": "Basilica Cistern (Exit)",
+            "description": "cistern of Byzantine Constantinople",
+            "address": "Yerebatan Caddesi 1, Fatih",
+            "category_code": "historic",
+            "extra_categories": ["attraction"],
+            "lat": 41.0084795,
+            "lon": 28.9783826,
+        },
+        {
+            "osm_type": "relation",
+            "osm_id": 8120955,
+            "name": "İbrahim Paşa Sarayı",
+            "category_code": "palace",
+            "lat": 41.0063974,
+            "lon": 28.9748082,
+        },
+        {
+            "osm_type": "way",
+            "osm_id": 23272338,
+            "name": "Porta Aurea",
+            "category_code": "historic",
+            "lat": 40.992913,
+            "lon": 28.920749,
+        },
+        {
+            "osm_type": "node",
+            "osm_id": 12243524937,
+            "name": "Fethiye Müzesi",
+            "category_code": "museum",
+            "lat": 41.0292105,
+            "lon": 28.946518,
+        },
+        {
+            "osm_type": "node",
+            "osm_id": 3374678647,
+            "name": "Koca Sinan Paşa Külliyesi",
+            "category_code": "historic",
+            "lat": 41.009128,
+            "lon": 28.971119,
+        },
+        {
+            "osm_type": "node",
+            "osm_id": 2514747643,
+            "name": "Turkuazoo Akvaryum",
+            "category_code": "attraction",
+            "lat": 41.046281,
+            "lon": 28.898114,
+        },
+        {
+            "osm_type": "node",
+            "osm_id": 4966376521,
+            "name": "Turkuazoo",
+            "category_code": "attraction",
+            "lat": 41.046205,
+            "lon": 28.898071,
+        },
+        {
+            "osm_type": "way",
+            "osm_id": 498861861,
+            "name": "Çırağan Sarayı",
+            "category_code": "palace",
+            "lat": 41.0434656,
+            "lon": 29.01531,
+        },
+        {
+            "osm_type": "way",
+            "osm_id": 895150392,
+            "name": "Çırağan Sarayı Geçidi",
+            "category_code": "historic",
+            "lat": 41.044252,
+            "lon": 29.015111,
+        },
+    ]
+    cleaned = clean_places_dataset(sample)
+    apply_verified_and_museum_data(cleaned, verified_places={})
+    by_id = {p["osm_id"]: p for p in cleaned}
+
+    cistern = by_id[1184924695]
+    assert cistern["is_active"] is True
+    assert cistern["category_code"] == "museum"
+    assert cistern["extra_categories"] == ["attraction", "historic"]
+    assert cistern["name_en"] == "Basilica Cistern"
+    assert cistern["wikidata_id"] == "Q216511"
+    assert cistern["wikidata_sitelinks"] == 41
+    assert cistern["description"] == "cistern of Byzantine Constantinople"
+    assert cistern["website"] == "https://yerebatansarnici.gov.tr/"
+    assert cistern["address"] == "Yerebatan Caddesi 1, Fatih"
+    assert by_id[11006008339]["is_active"] is False
+    for inactive_id in (
+        11006008339,
+        8120955,
+        23272338,
+        12243524937,
+        3374678647,
+        2514747643,
+        4966376521,
+        498861861,
+        895150392,
+    ):
+        assert by_id[inactive_id]["is_active"] is False
+        assert by_id[inactive_id]["fees"] == []
+        assert by_id[inactive_id]["fee_status"] != "synthetic"
+
+    # Exit pin stays inactive via _DEACTIVATED_OVERRIDES even without Q216511 or cistern polygon
+    exit_no_qid = [
+        sample[0],
+        {k: v for k, v in sample[1].items() if k != "wikidata_id"},
+    ]
+    cleaned_no_qid = {p["osm_id"]: p for p in clean_places_dataset(exit_no_qid)}
+    assert cleaned_no_qid[1184924695]["is_active"] is True
+    assert cleaned_no_qid[11006008339]["is_active"] is False
+
+    exit_alone = clean_places_dataset([sample[1]])
+    assert len(exit_alone) == 1
+    assert exit_alone[0]["is_active"] is False
