@@ -323,7 +323,7 @@ button[data-glass-host]:active:not(:disabled) {
   #day-panel[data-moving] .list-credit {
     display: none;
   }
-  #day-panel[data-moving] .route-map-canvas {
+  #day-panel[data-moving] .route-map-layer {
     height: var(--rest-height);
     transform-origin: 50% 0;
     scale: var(--sheet-zoom);

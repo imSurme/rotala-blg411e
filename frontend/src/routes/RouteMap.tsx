@@ -4,7 +4,7 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { basemap } from '@/cartography/basemap'
+import { basemap, prepareRaster } from '@/cartography/basemap'
 import { TILE_URL, type LatLon, type MapPoints } from './mapPoints'
 
 const ISTANBUL: LatLon = [41.0082, 28.9784]
@@ -29,8 +29,8 @@ interface RouteMapProps {
 /**
  * The map of one day (WBS-8.2): numbered markers for the visits in visit order joined by a line,
  * a separate marker for the accommodation, no marker for meal breaks, and the OpenStreetMap
- * credit linked to its copyright page. Interactive markers share the timeline selection. When no tile can be loaded, or the map cannot be set up at all, the
- * map says so and the list and the credit stay usable; a single lost tile hides nothing.
+ * credit linked to its copyright page. Interactive markers share the timeline selection.
+ * If setup fails or no tiles load, the controls are inert and the list and credit stay usable.
  * Implements FR-56, FR-57, NFR-20, NFR-29 and UC-04 A2.
  */
 export function RouteMap({
@@ -54,6 +54,7 @@ export function RouteMap({
     if (!container.current) return
     let map: L.Map | undefined
     try {
+      const raster = prepareRaster(tileUrl)
       const m = (map = L.map(container.current, {
         attributionControl: false,
         scrollWheelZoom: false,
@@ -68,7 +69,7 @@ export function RouteMap({
       const stops = visits.map((v) => ({ coords: [v.lat, v.lon] as LatLon, n: v.name }))
       if (accommodation)
         stops.unshift({ coords: [accommodation.lat, accommodation.lon], n: 'Stay' })
-      const { vector, layer } = basemap(m, stops, tileUrl)
+      const { vector, layer } = basemap(m, stops, raster)
       const markers: L.Marker[] = []
       let tileLoaded = false
       layer
@@ -158,7 +159,11 @@ export function RouteMap({
       highlight.current = undefined
       zoom.current = undefined
       reset.current = undefined
-      map?.remove()
+      try {
+        map?.remove()
+      } catch {
+        // A partially initialized map must not break navigation away from the route.
+      }
     }
   }, [points, tileUrl, onSelect])
   useEffect(() => {
@@ -167,25 +172,27 @@ export function RouteMap({
 
   return (
     <section className="route-map" aria-label={label}>
-      <div ref={container} className="route-map-canvas" />
-      {children}
-      <GlassButton tint={0.93} className="fit-map" onClick={() => reset.current?.()}>
-        Fit route
-      </GlassButton>
-      <div className="map-tools">
-        <GlassButton
-          tint={0.93}
-          aria-label="Zoom in"
-          icon={<PlusIcon weight="bold" />}
-          onClick={() => zoom.current?.(1)}
-        />
-        <GlassButton
-          tint={0.93}
-          aria-label="Zoom out"
-          icon={<MinusIcon weight="bold" />}
-          onClick={() => zoom.current?.(-1)}
-        />
+      <div className="route-map-canvas" inert={unavailable}>
+        <div ref={container} className="route-map-layer" />
+        <GlassButton tint={0.93} className="fit-map" onClick={() => reset.current?.()}>
+          Fit route
+        </GlassButton>
+        <div className="map-tools">
+          <GlassButton
+            tint={0.93}
+            aria-label="Zoom in"
+            icon={<PlusIcon weight="bold" />}
+            onClick={() => zoom.current?.(1)}
+          />
+          <GlassButton
+            tint={0.93}
+            aria-label="Zoom out"
+            icon={<MinusIcon weight="bold" />}
+            onClick={() => zoom.current?.(-1)}
+          />
+        </div>
       </div>
+      {children}
       {unavailable && (
         <p role="status" className="map-unavailable">
           The map is not available right now.

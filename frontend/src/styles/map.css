@@ -19,7 +19,7 @@
   width: 100%;
   height: 300px;
 }
-.route-map .route-map-canvas,
+.route-map .route-map-layer,
 .picker-frame .picker {
   position: absolute;
   inset: 0;
