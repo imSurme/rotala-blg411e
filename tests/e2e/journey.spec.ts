@@ -1,0 +1,178 @@
+/** SC-01, SC-03, SC-04. Real account, deterministic generated draft and edit responses. */
+import { expect, test, istanbulDate, logIn, expectNoSeriousA11yViolations } from './helpers'
+import { STORED } from '../unit/frontend/storedRoute'
+
+test('plan, move a visit, save and reopen on any screen', async ({ page, traveler }) => {
+  let route = {
+    ...STORED,
+    status: 'draft' as 'draft' | 'saved',
+    title: null as string | null,
+    trip: { ...STORED.trip, start_date: istanbulDate(7) },
+  }
+  await page.route('**/api/v1/routes**', async (r) => {
+    const req = r.request()
+    const path = new URL(req.url()).pathname
+    if (path.endsWith('/routes') && req.method() === 'GET') {
+      return r.fulfill({
+        json: { saved: route.title ? [{ ...route, ...route.trip }] : [], drafts: [] },
+      })
+    }
+    if (path.endsWith('/routes') && req.method() === 'POST') {
+      expect(req.postDataJSON().accommodation).toMatchObject({
+        name: 'Hotel',
+        lat: expect.any(Number),
+        lon: expect.any(Number),
+      })
+      return r.fulfill({ status: 201, json: route })
+    }
+    if (path.endsWith('/places/11'))
+      return r.fulfill({
+        json: {
+          place_id: 11,
+          day_number: 1,
+          position: 1,
+          date: route.trip.start_date,
+          arrival_minute: 546,
+          departure_minute: 591,
+          planned_cost_try: '0',
+          website: null,
+          address: 'Example square',
+          hours: {
+            status: 'verified',
+            source_url: null,
+            visit_status: 'open',
+            intervals: [{ opens_minute: 540, closes_minute: 1080, last_entry_minute: 1020 }],
+          },
+          current_fee: {
+            amount_try: '150',
+            synthetic: true,
+            assumed_free: false,
+            source_url: null,
+          },
+        },
+      })
+    if (path.endsWith('/move')) {
+      expect(req.postDataJSON()).toEqual({ version: 4, direction: 'down' })
+      const [first, second, ...rest] = route.route.days[0].stops
+      route = {
+        ...route,
+        version: 5,
+        route: {
+          ...route.route,
+          days: [
+            {
+              day_number: 1,
+              stops: [{ ...second, position: 1 }, { ...first, position: 2 }, ...rest],
+            },
+            route.route.days[1],
+          ],
+        },
+      }
+    }
+    if (req.method() === 'PATCH') {
+      expect(req.postDataJSON()).toEqual({ version: 5, title: 'Weekend' })
+      route = { ...route, version: 6, status: 'saved', title: 'Weekend' }
+    }
+    return r.fulfill({ json: route })
+  })
+  await logIn(page, traveler.email)
+  await page.getByLabel('Start date').fill(istanbulDate(7))
+  await page.getByLabel('Number of days').fill('2')
+  await page.getByLabel('Budget (TL)').fill('15000')
+  await page.getByLabel('Mid-range').check()
+  await page.getByLabel('Relaxed').check()
+  await page.getByLabel('Museums').check()
+  await page.getByRole('button', { name: 'Choose on map' }).click()
+  const stay = page.getByRole('region', { name: 'Accommodation map' })
+  await stay.press('ArrowLeft')
+  await page.getByRole('button', { name: 'Use map center' }).click()
+  await page.getByLabel('Accommodation name').fill('Hotel')
+  await page.getByRole('button', { name: 'Plan my trip' }).click()
+  await expect(page.getByRole('heading', { name: 'Draft' })).toBeVisible()
+  await expectNoSeriousA11yViolations(page, 'route view')
+  await page.getByRole('button', { name: 'Details for Sultan Ahmed Mosque' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Example square')).toBeVisible()
+  await expect(dialog.getByText(/Current fee · ₺150/)).toBeVisible()
+  await expectNoSeriousA11yViolations(page, 'visit details')
+  await dialog.getByRole('button', { name: 'Close' }).click()
+  await page.getByRole('button', { name: 'Move Sultan Ahmed Mosque down' }).click()
+  await expect(page.locator('.stop').first()).toHaveAccessibleName('Topkapı Palace')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByLabel('Title', { exact: true }).fill('Weekend')
+  await page.getByRole('button', { name: 'Save route' }).click()
+  await expect(page.getByRole('heading', { name: 'Weekend' })).toBeVisible()
+  await page.getByRole('button', { name: 'Back to My routes' }).click()
+  await expect(page.getByRole('button', { name: 'Open', exact: true })).toBeVisible()
+  await expectNoSeriousA11yViolations(page, 'saved routes')
+  await page.getByRole('button', { name: 'Open', exact: true }).click()
+  await expect(page.locator('.stop').first()).toHaveAccessibleName('Topkapı Palace')
+})
+
+test('seven dates, keyboard markers, mobile list and place search (FR-52, FR-56–57)', async ({
+  page,
+  traveler,
+}) => {
+  const days = Array.from({ length: 7 }, (_, i) => ({
+    ...STORED.route.days[i ? 1 : 0],
+    day_number: i + 1,
+  }))
+  const trip = { ...STORED.trip, day_count: 7 }
+  const route = {
+    ...STORED,
+    trip,
+    route: { ...STORED.route, days },
+    day_totals: days.map((d) => ({ ...STORED.day_totals[0], day_number: d.day_number })),
+  }
+  await page.route('**/api/v1/routes**', (r) =>
+    r.fulfill({
+      json: r.request().url().endsWith('/routes')
+        ? { saved: [{ ...STORED, ...trip }], drafts: [] }
+        : route,
+    }),
+  )
+  await page.route('**/api/v1/places/search**', (r) =>
+    r.fulfill({
+      json: {
+        places: [
+          {
+            id: 19,
+            name: 'Süleymaniye Camii',
+            district: 'Fatih',
+            category_code: 'place_of_worship',
+          },
+        ],
+      },
+    }),
+  )
+  await logIn(page, traveler.email)
+  await page.getByRole('button', { name: 'My routes' }).click()
+  await page.getByRole('button', { name: 'Open', exact: true }).click()
+  await expect(page.getByRole('tab')).toHaveCount(7)
+  await expect(page.getByRole('tab').last()).toBeInViewport()
+  await expect(page.locator('.map-pin')).toHaveText(['H', '1', '2', '3'])
+  const marker = page.getByRole('button', { name: 'Select Topkapı Palace' })
+  await marker.press('Enter')
+  await expect(page.getByRole('button', { name: 'Topkapı Palace', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  await expect(page.locator('.floating-stop')).toContainText('Topkapı Palace')
+  await page.getByRole('tab').first().press('End')
+  await expect(page.locator('.map-pin')).toHaveText(['H', '1'])
+  if ((page.viewportSize()?.width ?? 0) < 960) {
+    await page.getByRole('button', { name: 'List', exact: true }).click()
+    await expect(page.locator('.route-map')).toBeHidden()
+    await expect(page.getByRole('link', { name: /OpenStreetMap/ })).toBeVisible()
+  }
+  await expect(page.getByRole('button', { name: 'Remove Galata Tower' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Add a place' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Place name').fill('suleymaniye')
+  await dialog.getByRole('button', { name: 'Search' }).click()
+  await expect(dialog.getByRole('button', { name: 'Add Süleymaniye Camii' })).toBeVisible()
+  await expect(dialog.getByRole('link', { name: /OpenStreetMap/ })).toBeVisible()
+  await expectNoSeriousA11yViolations(page, 'search for a visit')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: 'Add a place' })).toBeFocused()
+})

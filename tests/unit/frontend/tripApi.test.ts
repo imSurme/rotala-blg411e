@@ -100,10 +100,46 @@ describe('submitTripRequest', () => {
     expect(new Headers(fetchMock.mock.calls[0][1]?.headers).has('Authorization')).toBe(false)
   })
 
-  it('accepts a created route', async () => {
-    stubFetch(json(201, {}))
+  it('gives the id of the created draft, so the app can open it (FR-27)', async () => {
+    stubFetch(json(201, { id: 'route-1', version: 1, title: null }))
 
-    expect(await submitTripRequest(FILLED, 'the-token')).toEqual({ ok: true })
+    expect(await submitTripRequest(FILLED, 'the-token')).toEqual({ ok: true, routeId: 'route-1' })
+  })
+
+  it('accepts a created route without a readable id', async () => {
+    stubFetch(json(201, {}))
+    expect(await submitTripRequest(FILLED, 'the-token')).toStrictEqual({ ok: true })
+
+    stubFetch(json(201, { id: 42 }))
+    expect(await submitTripRequest(FILLED, 'the-token')).toStrictEqual({ ok: true })
+  })
+
+  it('names the interests when too few places match them for the trip (FR-22)', async () => {
+    const msg =
+      'Too few places match your interests for a 2-day trip. Choose more interests or fewer days.'
+    stubFetch(json(422, { detail: [{ type: 'too_few_places', loc: ['body', 'interests'], msg }] }))
+
+    expect(await submitTripRequest(FILLED, 'the-token')).toEqual({
+      ok: false,
+      fieldErrors: { interests: msg },
+    })
+  })
+
+  it('says when the traveler can plan again at the daily limit (FR-29)', async () => {
+    const detail =
+      'You have planned 5 routes today. You can plan again after midnight, Istanbul time.'
+    stubFetch(
+      new Response(JSON.stringify({ detail }), {
+        status: 429,
+        headers: { 'Content-Type': 'application/json', 'Retry-After': '3600' },
+      }),
+    )
+
+    expect(await submitTripRequest(FILLED, 'the-token')).toEqual({
+      ok: false,
+      fieldErrors: {},
+      message: detail,
+    })
   })
 
   it("shows the API's message next to each invalid field (FR-20, SC-05)", async () => {
@@ -133,13 +169,14 @@ describe('submitTripRequest', () => {
     })
   })
 
-  it("shows the API's message when it cannot plan the route (501 until WBS-4.4)", async () => {
-    stubFetch(json(501, { detail: 'Route planning is not available yet.' }))
+  it("shows the API's message when no route can be planned now (NFR-04)", async () => {
+    const detail = 'Rotala could not plan a route right now. Please try again in a few minutes.'
+    stubFetch(json(503, { detail }))
 
     expect(await submitTripRequest(FILLED, 'the-token')).toEqual({
       ok: false,
       fieldErrors: {},
-      message: 'Route planning is not available yet.',
+      message: detail,
     })
   })
 
@@ -197,4 +234,11 @@ describe('submitTripRequest', () => {
       message: CONNECTION_FAILED,
     })
   })
+})
+
+it('sends the optional accommodation and its name (FR-18)', async () => {
+  const fetcher = stubFetch(json(201, { id: 'draft' }))
+  const accommodation = { lat: 41.02, lon: 28.96, name: 'Hotel' }
+  await submitTripRequest({ ...FILLED, accommodation }, null)
+  expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body)).accommodation).toEqual(accommodation)
 })

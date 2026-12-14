@@ -219,3 +219,17 @@ describe('saveDraft', () => {
     expect(await saveDraft(STORED, 'x', 't')).toMatchObject({ ok: false, notFound: true })
   })
 })
+
+it('refuses incomplete days instead of opening a broken map (FR-54, FR-56)', async () => {
+  for (const value of [
+    { ...STORED, day_totals: [] },
+    { ...STORED, route: { days: [] } },
+    { ...STORED, places: null },
+  ]) {
+    stubFetch(json(200, value))
+    expect(await openRoute(STORED.id, 't')).toMatchObject({
+      ok: false,
+      message: SOMETHING_WENT_WRONG,
+    })
+  }
+})

@@ -26,7 +26,9 @@ describe('AuthPage', () => {
     setup()
 
     expect(screen.getByRole('tab', { name: 'Log in' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByText('Log in to plan and keep your Istanbul trips.')).toBeInTheDocument()
+    expect(
+      screen.getByText('Log in to plan your next trip or revisit a saved route.'),
+    ).toBeInTheDocument()
     expect(screen.getByLabelText('E-mail address')).toHaveAttribute('autocomplete', 'email')
     expect(screen.getByLabelText('Password')).toHaveAttribute('autocomplete', 'current-password')
     expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password')
@@ -61,7 +63,7 @@ describe('AuthPage', () => {
     await user.click(screen.getByRole('tab', { name: 'Register' }))
 
     expect(
-      screen.getByText('Create an account to plan and keep your Istanbul trips.'),
+      screen.getByText('Create an account to plan trips and save your routes.'),
     ).toBeInTheDocument()
     expect(screen.getByLabelText('Password')).toHaveAttribute('autocomplete', 'new-password')
     expect(screen.getByLabelText('Password')).toHaveAccessibleDescription(

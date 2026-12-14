@@ -1,4 +1,7 @@
-import { useCallback, useState } from 'react'
+import { FlightContext, type Flight } from '@/motion/coverFlight'
+import { GlassLens } from '@/components/ui/glass'
+import { PathIcon, MapTrifoldIcon, CompassIcon, UserCircleIcon } from '@phosphor-icons/react'
+import { lazy, Suspense, useCallback, useState, useEffect, useLayoutEffect, useRef } from 'react'
 
 import { deleteAccount } from '@/api/account'
 import { logIn, register } from '@/api/auth'
@@ -14,29 +17,28 @@ import {
 import { submitTripRequest } from '@/api/trips'
 import { AccountPage } from '@/auth/AccountPage'
 import { AuthPage, type AuthMode } from '@/auth/AuthPage'
-import { clearSession, saveSession, useSession, withSession } from '@/auth/session'
+import { clearSession, currentSession, saveSession, useSession, withSession } from '@/auth/session'
 import { MyRoutesPage } from '@/routes/MyRoutesPage'
-import { RouteView } from '@/routes/RouteView'
 import { TripForm } from '@/trip/TripForm'
 import type { SubmitResult, TripRequest } from '@/trip/types'
+
+const RouteView = lazy(() => import('@/routes/RouteView').then((m) => ({ default: m.RouteView })))
 
 export const SESSION_ENDED = 'Your session has ended. Log in again to continue.'
 export const ACCOUNT_DELETED = 'Your account and all your routes have been deleted.'
 
 type View = 'trip' | 'routes' | 'account'
 
-const PAGES: { view: View; label: string }[] = [
-  { view: 'trip', label: 'Plan a trip' },
-  { view: 'routes', label: 'My routes' },
-  { view: 'account', label: 'Account' },
+const PAGES: { view: View; label: string; icon: typeof CompassIcon }[] = [
+  { view: 'trip', label: 'Plan a trip', icon: CompassIcon },
+  { view: 'routes', label: 'My routes', icon: MapTrifoldIcon },
+  { view: 'account', label: 'Account', icon: UserCircleIcon },
 ]
 
 const authenticate = (mode: AuthMode, email: string, password: string) =>
   mode === 'login' ? logIn(email, password) : register(email, password)
 
 // Requests sent as the current session; a 401 ends that session only (withSession).
-const planTrip = async (request: TripRequest) =>
-  (await withSession((token) => submitTripRequest(request, token))).result
 const loadRoutes = async () => (await withSession(listRoutes)).result
 const renameSaved = async (route: RouteSummary, title: string) =>
   (await withSession((token) => renameRoute(route, title, token))).result
@@ -55,11 +57,12 @@ const saveRoute = async (route: StoredRoute, title: string) =>
  * page that was open (UC-02 A3). The
  * trip form belongs to the account that opened it: it comes back only if the same account logs
  * in again; any other account gets a fresh form, so a traveler never sees another one's trip
- * (NFR-15). "My routes" and the account page are remounted for each account. A request is
- * answered for the session that sent it (`withSession`). Implements FR-13, FR-14, FR-17 and
- * UC-02 A3.
+ * (NFR-15). "My routes" and the account page are remounted for each account. A planned trip
+ * opens its new draft in the route view. A request is answered for the session that sent it
+ * (`withSession`). Implements FR-13, FR-14, FR-17, FR-27 and UC-02 A3.
  */
 export default function App() {
+  const flight = useRef<Flight | null>(null)
   const session = useSession()
   const [view, setView] = useState<View>('trip')
   const [formOwner, setFormOwner] = useState<string | null>(session?.userId ?? null)
@@ -70,7 +73,31 @@ export default function App() {
     async () => (await withSession((token) => openRoute(openId ?? '', token))).result,
     [openId],
   )
-  if (session && session.userId !== formOwner) setFormOwner(session.userId)
+  const shown = useRef(view)
+  useLayoutEffect(() => {
+    shown.current = view
+    if (document.documentElement.scrollTop) document.documentElement.scrollTop = 0
+  }, [view, openId, session?.userId])
+  useEffect(() => {
+    function signedOut(event: StorageEvent) {
+      if (
+        (event.key === 'rotala.session' || event.key === null) &&
+        event.oldValue &&
+        event.newValue === null &&
+        !currentSession()
+      ) {
+        setFormOwner(null)
+        setView('trip')
+        setOpenId(null)
+      }
+    }
+    window.addEventListener('storage', signedOut)
+    return () => window.removeEventListener('storage', signedOut)
+  }, [])
+  if (session && session.userId !== formOwner) {
+    setFormOwner(session.userId)
+    setOpenId(null)
+  }
   if (session && accountDeleted) setAccountDeleted(false)
 
   function handleAuthenticated(token: string, expiresIn: number, email: string, mode: AuthMode) {
@@ -79,7 +106,27 @@ export default function App() {
     if (!returning) setView(mode === 'login' ? 'routes' : 'trip')
   }
 
+  /** Opens the new draft in the route view (FR-27), or My routes, where it is listed. */
+  async function planTrip(request: TripRequest): Promise<SubmitResult & { open?: () => void }> {
+    const sender = currentSession()
+    if (!formOwner || currentSession()?.userId !== formOwner)
+      return { ok: false, loginNeeded: true, fieldErrors: {} }
+    const { result, current } = await withSession((token) => submitTripRequest(request, token))
+    if (current && result.ok && shown.current === 'trip') {
+      return {
+        ...result,
+        open: () => {
+          if (currentSession() !== sender || shown.current !== 'trip') return
+          setOpenId(result.routeId ?? null)
+          setView('routes')
+        },
+      }
+    }
+    return result
+  }
+
   function logOut() {
+    flight.current = null
     clearSession()
     setFormOwner(null)
     setView('trip')
@@ -88,7 +135,7 @@ export default function App() {
 
   async function deleteMyAccount(password: string): Promise<SubmitResult> {
     const { result, current } = await withSession((token) => deleteAccount(password, token))
-    if (current && result.ok) {
+    if ((current || !currentSession()) && result.ok) {
       setFormOwner(null)
       setView('trip')
       setOpenId(null)
@@ -101,30 +148,41 @@ export default function App() {
   const notice = accountDeleted ? ACCOUNT_DELETED : formOwner ? SESSION_ENDED : undefined
 
   return (
-    <>
+    <FlightContext.Provider value={flight}>
       <header className="topbar">
-        <a className="wordmark" href="/" aria-label="Rotala home">
-          <svg viewBox="0 0 32 32" aria-hidden="true">
-            <circle cx="7" cy="24" r="3.5" />
-            <circle cx="25" cy="8" r="3.5" />
-            <path d="M7 20.5V17a6 6 0 0 1 6-6h6a6 6 0 0 0 6-6" />
-          </svg>
+        <a
+          className="wordmark"
+          href="/"
+          aria-label="Rotala home"
+          onClick={(e) => {
+            e.preventDefault()
+            setView('trip')
+            setOpenId(null)
+            document.documentElement.scrollTop = 0
+          }}
+        >
+          <PathIcon size={32} weight="bold" aria-hidden="true" />
           rotala
         </a>
         {session && (
-          <nav className="topnav" aria-label="Pages">
+          <nav data-glass-host="" className="topnav liquid-track" aria-label="Pages">
+            <GlassLens value={view} />
             {PAGES.map((page) => (
               <button
                 key={page.view}
                 type="button"
+                data-glass-option=""
                 className="link-button"
                 aria-current={view === page.view ? 'page' : undefined}
                 onClick={() => {
+                  flight.current = null
                   setView(page.view)
                   setOpenId(null)
                 }}
               >
-                {page.label}
+                {view === page.view && <span aria-hidden="true" data-glass-highlight="" />}
+                <page.icon size={19} aria-hidden="true" />
+                <span>{page.label}</span>
               </button>
             ))}
           </nav>
@@ -134,12 +192,20 @@ export default function App() {
         <AuthPage submit={authenticate} onAuthenticated={handleAuthenticated} notice={notice} />
       )}
       {session && view === 'routes' && openId && (
-        <RouteView
-          key={`${session.userId}:${openId}`}
-          load={loadOpenRoute}
-          save={saveRoute}
-          onBack={() => setOpenId(null)}
-        />
+        <Suspense
+          fallback={
+            <p className="page" role="status">
+              Loading the route…
+            </p>
+          }
+        >
+          <RouteView
+            key={`${session.userId}:${openId}`}
+            load={loadOpenRoute}
+            save={saveRoute}
+            onBack={() => setOpenId(null)}
+          />
+        </Suspense>
       )}
       {session && view === 'routes' && !openId && (
         <MyRoutesPage
@@ -160,17 +226,10 @@ export default function App() {
         />
       )}
       {formOwner && (
-        <main className="page" hidden={!session || view !== 'trip'}>
-          <div className="intro">
-            <h1>Plan your days in Istanbul</h1>
-            <p>
-              Tell us when you are coming, what you can spend and what you enjoy. Rotala builds a
-              day-by-day route from real places, with their opening hours and ticket prices.
-            </p>
-          </div>
+        <main className="page planner" hidden={!session || view !== 'trip'}>
           <TripForm key={formOwner} onSubmit={planTrip} />
         </main>
       )}
-    </>
+    </FlightContext.Provider>
   )
 }

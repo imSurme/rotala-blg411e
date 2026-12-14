@@ -1,4 +1,5 @@
 /// <reference types="vitest/config" />
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
@@ -9,10 +10,33 @@ const testsDir = fileURLToPath(new URL('../tests/unit/frontend', import.meta.url
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  // Keep the kit independently cacheable and ship its attribution in the browser bundle.
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('/vendor/liquid-glass/') || id.includes('/node_modules/@ui-sdk/'))
+            return 'liquid-glass'
+        },
+        banner: (chunk) =>
+          chunk.name === 'liquid-glass'
+            ? '/*!\n' +
+              readFileSync(new URL('./vendor/liquid-glass/LICENSE', import.meta.url), 'utf8') +
+              '*/'
+            : '',
+      },
+    },
+  },
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
     // The tests sit outside this folder, so their package imports are resolved from here.
-    dedupe: ['react', 'react-dom', '@testing-library/react', '@testing-library/user-event', 'leaflet'],
+    dedupe: [
+      'react',
+      'react-dom',
+      '@testing-library/react',
+      '@testing-library/user-event',
+      'leaflet',
+    ],
   },
   server: {
     // The FastAPI backend (CONTRIBUTING §2); same-origin calls avoid CORS in development.

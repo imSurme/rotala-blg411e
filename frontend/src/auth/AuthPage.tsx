@@ -1,5 +1,9 @@
+import { GlassCard, GlassLens } from '@/components/ui/glass'
+import { submitAction } from '@/components/ui/formSubmit'
+import { Destination } from '@/components/layout/Destination'
+import { Action } from '@/components/ui/Action'
 import { WarningCircleIcon } from '@phosphor-icons/react'
-import { useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 
 import type { AuthResult } from '@/api/auth'
 import { SOMETHING_WENT_WRONG } from '@/api/http'
@@ -20,13 +24,13 @@ const COPY: Record<AuthMode, { title: string; lead: string; action: string; unav
   {
     login: {
       title: 'Welcome back',
-      lead: 'Log in to plan and keep your Istanbul trips.',
+      lead: 'Log in to plan your next trip or revisit a saved route.',
       action: 'Log in',
       unavailable: 'Logging in is not possible right now. Please try again later.',
     },
     register: {
       title: 'Create your account',
-      lead: 'Create an account to plan and keep your Istanbul trips.',
+      lead: 'Create an account to plan trips and save your routes.',
       action: 'Create account',
       unavailable: 'Registration is not possible right now. Please try again later.',
     },
@@ -57,9 +61,8 @@ export function AuthPage({ submit, onAuthenticated, notice }: AuthPageProps) {
     setFailure(NO_FAILURE)
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (inFlight.current) return
+  async function handleSubmit() {
+    if (inFlight.current) return false
     inFlight.current = true
     setSending(true)
     setFailure(NO_FAILURE)
@@ -67,7 +70,7 @@ export function AuthPage({ submit, onAuthenticated, notice }: AuthPageProps) {
       const result = await submit(mode, email, password)
       if (result.ok) {
         onAuthenticated(result.token, result.expiresIn, email.trim().toLowerCase(), mode)
-        return
+        return true
       }
       const next = failureOf(result, copy.unavailable)
       setFailure(next)
@@ -79,10 +82,28 @@ export function AuthPage({ submit, onAuthenticated, notice }: AuthPageProps) {
       inFlight.current = false
       setSending(false)
     }
+    return false
   }
 
   return (
-    <main className="page auth">
+    <main className="page auth entry">
+      <Destination auth>
+        <p className="slogan">
+          Your trip,
+          <br />
+          your pace.
+        </p>
+        <GlassCard
+          className="sample rounded-[23px]"
+          tint={0.65}
+          blur={12}
+          optics={{ borderColor: '#ffffff', borderAlpha: 0.45, borderWidth: 1 }}
+        >
+          <small>Sample trip</small>
+          <strong>Istanbul · 3 days</strong>
+          <span>Museums, markets &amp; historic sites</span>
+        </GlassCard>
+      </Destination>
       <div className="auth-card">
         <h1>{copy.title}</h1>
         <p className="auth-lead">{copy.lead}</p>
@@ -92,7 +113,8 @@ export function AuthPage({ submit, onAuthenticated, notice }: AuthPageProps) {
           </p>
         )}
 
-        <div className="tabs" role="tablist" aria-label="Account">
+        <div data-glass-host="" className="tabs liquid-track" role="tablist" aria-label="Account">
+          <GlassLens value={mode} />
           {(['login', 'register'] as const).map((tab) => (
             <button
               key={tab}
@@ -100,12 +122,31 @@ export function AuthPage({ submit, onAuthenticated, notice }: AuthPageProps) {
               role="tab"
               id={`tab-${tab}`}
               aria-selected={mode === tab}
+              tabIndex={mode === tab ? 0 : -1}
+              onKeyDown={(event) => {
+                const next =
+                  event.key === 'Home'
+                    ? 'login'
+                    : event.key === 'End'
+                      ? 'register'
+                      : ['ArrowRight', 'ArrowLeft'].includes(event.key)
+                        ? registering
+                          ? 'login'
+                          : 'register'
+                        : null
+                if (next) {
+                  event.preventDefault()
+                  switchTo(next)
+                  document.getElementById('tab-' + next)?.focus()
+                }
+              }}
               aria-controls="auth-form"
               className="tab"
               disabled={sending}
               onClick={() => switchTo(tab)}
             >
-              {tab === 'login' ? 'Log in' : 'Register'}
+              {mode === tab && <span data-glass-highlight="" aria-hidden="true" />}
+              <span>{tab === 'login' ? 'Log in' : 'Register'}</span>
             </button>
           ))}
         </div>
@@ -115,7 +156,7 @@ export function AuthPage({ submit, onAuthenticated, notice }: AuthPageProps) {
           role="tabpanel"
           aria-labelledby={`tab-${mode}`}
           className="auth-form"
-          onSubmit={handleSubmit}
+          onSubmit={submitAction}
           noValidate
         >
           <div className="field">
@@ -170,10 +211,7 @@ export function AuthPage({ submit, onAuthenticated, notice }: AuthPageProps) {
             </p>
           )}
 
-          <button type="submit" className="primary" disabled={sending}>
-            {sending && <span className="spinner" aria-hidden="true" />}
-            {copy.action}
-          </button>
+          <Action key={mode} run={handleSubmit} label={copy.action} busy={sending} />
         </form>
 
         {registering && <PrivacyNotice />}

@@ -53,13 +53,15 @@ describe('TripForm', () => {
     render(<TripForm onSubmit={vi.fn()} />)
 
     expect(screen.getByLabelText('Budget (TL)')).toHaveAccessibleDescription(
-      'For one traveler: entry fees, meals and local transport. Accommodation and shopping are not included.',
+      'Your total covers entry fees, meals and local transport for one traveler. It excludes accommodation and shopping.',
     )
   })
 
   it('sends every entered field (FR-18)', async () => {
     const user = userEvent.setup()
-    const onSubmit = vi.fn<(r: TripRequest) => Promise<SubmitResult>>().mockResolvedValue({ ok: true })
+    const onSubmit = vi
+      .fn<(r: TripRequest) => Promise<SubmitResult>>()
+      .mockResolvedValue({ ok: true })
     render(<TripForm onSubmit={onSubmit} />)
 
     await fillValidForm(user)
@@ -146,7 +148,9 @@ describe('TripForm', () => {
     await fillValidForm(user)
     await user.click(screen.getByRole('button', { name: 'Plan my trip' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('The accommodation must be in Istanbul')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'The accommodation must be in Istanbul',
+    )
   })
 
   it('shows a plain message when a refusal names nothing it can show', async () => {
@@ -159,7 +163,9 @@ describe('TripForm', () => {
     await fillValidForm(user)
     await user.click(screen.getByRole('button', { name: 'Plan my trip' }))
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong. Please try again.')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Something went wrong. Please try again.',
+    )
   })
 
   it('removes the old field messages when a later submit fails (FR-20)', async () => {
@@ -180,7 +186,9 @@ describe('TripForm', () => {
 
     await user.click(button)
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Something went wrong. Please try again.')
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Something went wrong. Please try again.',
+    )
     expect(screen.queryByText('Enter a budget greater than 0 TL')).not.toBeInTheDocument()
     expect(screen.getByLabelText('Budget (TL)')).not.toHaveAttribute('aria-invalid', 'true')
   })

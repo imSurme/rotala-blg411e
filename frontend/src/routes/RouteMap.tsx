@@ -1,7 +1,10 @@
+import { GlassButton } from '@/components/ui/glass'
+import { PlusIcon, MinusIcon } from '@phosphor-icons/react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
+import { basemap } from '@/cartography/basemap'
 import { TILE_URL, type LatLon, type MapPoints } from './mapPoints'
 
 const ISTANBUL: LatLon = [41.0082, 28.9784]
@@ -18,27 +21,57 @@ interface RouteMapProps {
   /** The accessible name of the map, e.g. "Map of day 1". */
   label: string
   tileUrl?: string
+  children?: ReactNode
+  onSelect?: (id: number) => void
+  selected?: number
 }
 
 /**
  * The map of one day (WBS-8.2): numbered markers for the visits in visit order joined by a line,
  * a separate marker for the accommodation, no marker for meal breaks, and the OpenStreetMap
- * credit linked to its copyright page. The markers only name their stop on hover, so they are
- * kept out of the tab order. When no tile can be loaded, or the map cannot be set up at all, the
+ * credit linked to its copyright page. Interactive markers share the timeline selection. When no tile can be loaded, or the map cannot be set up at all, the
  * map says so and the list and the credit stay usable; a single lost tile hides nothing.
  * Implements FR-56, FR-57, NFR-20, NFR-29 and UC-04 A2.
  */
-export function RouteMap({ points, label, tileUrl = TILE_URL }: RouteMapProps) {
+export function RouteMap({
+  points,
+  label,
+  tileUrl = TILE_URL,
+  children,
+  onSelect,
+  selected = -1,
+}: RouteMapProps) {
   const container = useRef<HTMLDivElement>(null)
   const [unavailable, setUnavailable] = useState(false)
 
+  const highlight = useRef<(index: number) => void>(undefined)
+  const zoom = useRef<((delta: number) => void) | undefined>(undefined)
+  const reset = useRef<() => void>(undefined)
   useEffect(() => {
+    let observer: ResizeObserver | undefined
+    const scope = container.current?.closest('#day-panel')
+    let afterSheet: (() => void) | undefined
     if (!container.current) return
     let map: L.Map | undefined
     try {
-      map = L.map(container.current, { attributionControl: false, scrollWheelZoom: false })
+      const m = (map = L.map(container.current, {
+        attributionControl: false,
+        scrollWheelZoom: false,
+        zoomControl: false,
+        zoomSnap: 0.25,
+      }))
+      zoom.current = (delta) => {
+        m.setZoom(m.getZoom() + delta)
+      }
+      L.control.scale({ imperial: false }).addTo(m)
+      const { accommodation, visits, line } = points
+      const stops = visits.map((v) => ({ coords: [v.lat, v.lon] as LatLon, n: v.name }))
+      if (accommodation)
+        stops.unshift({ coords: [accommodation.lat, accommodation.lon], n: 'Stay' })
+      const { vector, layer } = basemap(m, stops, tileUrl)
+      const markers: L.Marker[] = []
       let tileLoaded = false
-      L.tileLayer(tileUrl, { maxZoom: 19 })
+      layer
         .on('tileload', () => {
           tileLoaded = true
           setUnavailable(false)
@@ -48,44 +81,118 @@ export function RouteMap({ points, label, tileUrl = TILE_URL }: RouteMapProps) {
         })
         .addTo(map)
 
-      const { accommodation, visits, line } = points
+      const fit = () => {
+        if (!m.getContainer().offsetWidth && m.getZoom() !== undefined) return
+        m.invalidateSize({ animate: false })
+        if (line.length)
+          m.fitBounds(L.latLngBounds(line), {
+            paddingTopLeft: [45, 40],
+            paddingBottomRight: [55, Math.min(128, m.getSize().y * 0.35)],
+            maxZoom: 16,
+            animate: false,
+          })
+        else m.setView(ISTANBUL, 13)
+      }
+      fit()
+      reset.current = fit
       if (accommodation) {
         L.marker([accommodation.lat, accommodation.lon], {
           title: accommodation.name ?? 'Your accommodation',
           icon: pin('map-pin map-pin-home', 'H'),
           keyboard: false,
+          interactive: false,
         }).addTo(map)
       }
       for (const visit of visits) {
-        L.marker([visit.lat, visit.lon], {
+        const marker = L.marker([visit.lat, visit.lon], {
           title: `${visit.number}. ${visit.name}`,
           icon: pin('map-pin', String(visit.number)),
-          keyboard: false,
-        }).addTo(map)
+          keyboard: !!onSelect,
+        }).addTo(m)
+        markers.push(marker)
+        if (onSelect) {
+          marker.on('click', () => onSelect(visit.id))
+          const node = marker.getElement()
+          node?.setAttribute('aria-label', visit.number + '. Select ' + visit.name)
+          node?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              onSelect(visit.id)
+            }
+          })
+        }
       }
-      if (line.length > 1) L.polyline(line, { color: '#2349b8', weight: 3 }).addTo(map)
-
-      if (line.length > 0) map.fitBounds(L.latLngBounds(line), { padding: [28, 28], maxZoom: 16 })
-      else map.setView(ISTANBUL, 13)
+      if (!vector && line.length > 1)
+        L.polyline(line, { color: '#2349b8', weight: 4, dashArray: '2 7' }).addTo(m)
+      vector?.route(stops)
+      if (typeof ResizeObserver !== 'undefined') {
+        afterSheet = fit
+        scope?.addEventListener('sheetsettled', fit)
+        observer = new ResizeObserver(() => {
+          if (!scope?.hasAttribute('data-moving')) fit()
+        })
+        observer.observe(container.current)
+      }
+      highlight.current = (index) => {
+        vector?.focus(index < 0 ? -1 : index + Number(!!accommodation))
+        markers.forEach((marker, i) => {
+          const node = marker.getElement()
+          node?.classList.toggle('chosen', index === i)
+          marker.setZIndexOffset(index === i ? 1000 : 0)
+          if (onSelect) node?.setAttribute('aria-pressed', String(index === i))
+        })
+        if (markers[index])
+          m.panInside(markers[index].getLatLng(), {
+            paddingTopLeft: [32, 32],
+            paddingBottomRight: [45, Math.min(112, m.getSize().y * 0.35)],
+            animate: false,
+          })
+      }
     } catch {
       // E.g. a tile address with an unknown placeholder: the failure stays inside the map.
       setUnavailable(true)
     }
     return () => {
+      if (afterSheet) scope?.removeEventListener('sheetsettled', afterSheet)
+      observer?.disconnect()
+      highlight.current = undefined
+      zoom.current = undefined
+      reset.current = undefined
       map?.remove()
     }
-  }, [points, tileUrl])
+  }, [points, tileUrl, onSelect])
+  useEffect(() => {
+    highlight.current?.(selected)
+  }, [selected, points, tileUrl, onSelect])
 
   return (
     <section className="route-map" aria-label={label}>
       <div ref={container} className="route-map-canvas" />
+      {children}
+      <GlassButton tint={0.93} className="fit-map" onClick={() => reset.current?.()}>
+        Fit route
+      </GlassButton>
+      <div className="map-tools">
+        <GlassButton
+          tint={0.93}
+          aria-label="Zoom in"
+          icon={<PlusIcon weight="bold" />}
+          onClick={() => zoom.current?.(1)}
+        />
+        <GlassButton
+          tint={0.93}
+          aria-label="Zoom out"
+          icon={<MinusIcon weight="bold" />}
+          onClick={() => zoom.current?.(-1)}
+        />
+      </div>
       {unavailable && (
         <p role="status" className="map-unavailable">
           The map is not available right now.
         </p>
       )}
       <p className="map-credit">
-        ©{' '}
+        {points.line.length > 1 && 'Approximate path · '}©{' '}
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
           OpenStreetMap
         </a>{' '}

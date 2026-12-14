@@ -149,14 +149,63 @@ describe('App', () => {
     saveSession(ELENA, 3600, 'elena@example.com')
     const user = userEvent.setup()
     render(<App />)
-    fetchMock.mockResolvedValueOnce(json(501, { detail: 'Route planning is not available yet.' }))
+    const unavailable =
+      'Rotala could not plan a route right now. Please try again in a few minutes.'
+    fetchMock.mockResolvedValueOnce(json(503, { detail: unavailable }))
 
     await user.click(screen.getByRole('button', { name: 'Plan my trip' }))
 
     expect(new Headers(routeRequests()[0][1]?.headers).get('Authorization')).toBe(`Bearer ${ELENA}`)
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Route planning is not available yet.',
+    expect(await screen.findByRole('alert')).toHaveTextContent(unavailable)
+    expect(screen.getByLabelText('Budget (TL)')).toBeVisible()
+  })
+
+  it('opens the new draft in the route view after planning (FR-27, WBS-3.2)', async () => {
+    saveSession(ELENA, 3600, 'elena@example.com')
+    const user = userEvent.setup()
+    render(<App />)
+    fetchMock.mockResolvedValueOnce(json(201, STORED)).mockResolvedValueOnce(json(200, STORED))
+
+    await user.click(screen.getByRole('button', { name: 'Plan my trip' }))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Cultural Istanbul', level: 1 }),
+    ).toBeInTheDocument()
+    const opened = fetchMock.mock.calls.find(([url]) => url === `/api/v1/routes/${STORED.id}`)
+    expect(new Headers(opened?.[1]?.headers).get('Authorization')).toBe(`Bearer ${ELENA}`)
+    expect(screen.getByRole('button', { name: 'My routes' })).toHaveAttribute(
+      'aria-current',
+      'page',
     )
+    expect(screen.getByLabelText('Budget (TL)')).not.toBeVisible()
+  })
+
+  it('opens My routes, where the new draft is listed, when the answer has no readable id', async () => {
+    saveSession(ELENA, 3600, 'elena@example.com')
+    const user = userEvent.setup()
+    render(<App />)
+    fetchMock
+      .mockResolvedValueOnce(json(201, {}))
+      .mockResolvedValueOnce(json(200, { saved: [], drafts: [{ ...SUMMARY, title: null }] }))
+
+    await user.click(screen.getByRole('button', { name: 'Plan my trip' }))
+
+    expect(await screen.findByRole('heading', { name: 'My routes' })).toBeInTheDocument()
+  })
+
+  it("lets a late answer open nothing for another account's login", async () => {
+    saveSession(ELENA, 3600, 'elena@example.com')
+    const user = userEvent.setup()
+    render(<App />)
+    let answer: (response: Response) => void = () => {}
+    fetchMock.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    await user.click(screen.getByRole('button', { name: 'Plan my trip' }))
+
+    otherTab(CANER)
+    await act(async () => answer(json(201, STORED)))
+
+    expect(fetchMock.mock.calls.some(([url]) => url === `/api/v1/routes/${STORED.id}`)).toBe(false)
+    expect(screen.getByLabelText('Budget (TL)')).toBeVisible()
   })
 
   it('logs out: the token is gone, the form too, and the login page shows (FR-13)', async () => {
@@ -332,6 +381,7 @@ describe('App', () => {
         .mockResolvedValueOnce(json(200, { saved: [summary("Elena's trip")], drafts: [] }))
         .mockResolvedValueOnce(json(401, { detail: 'Not authenticated' }))
       await user.click(screen.getByRole('button', { name: 'My routes' }))
+      await user.click(await screen.findByRole('button', { name: 'Route actions' }))
       await user.click(await screen.findByRole('button', { name: 'Rename' }))
 
       await user.click(screen.getByRole('button', { name: 'Save' }))
@@ -470,4 +520,17 @@ describe('App', () => {
     await user.click(screen.getByRole('button', { name: 'Back to My routes' }))
     expect(await screen.findByRole('heading', { name: 'My routes' })).toBeInTheDocument()
   })
+})
+
+it('drops the form on explicit cross-tab logout (FR-13, #142)', async () => {
+  saveSession(ELENA, 3600, 'test@example.invalid')
+  render(<App />)
+  await userEvent.setup().type(screen.getByLabelText('Budget (TL)'), '100')
+  act(() => {
+    const oldValue = localStorage.getItem('rotala.session')
+    localStorage.removeItem('rotala.session')
+    window.dispatchEvent(new StorageEvent('storage', { key: 'rotala.session', oldValue }))
+  })
+  expect(screen.queryByLabelText('Budget (TL)')).toBeNull()
+  expect(screen.queryByText(/Your session has ended/)).toBeNull()
 })

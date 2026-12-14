@@ -6,7 +6,7 @@ export type LatLon = [number, number]
 /** What the map of one day shows. */
 export interface MapPoints {
   /** The day's visits in visit order, numbered 1, 2, 3, ...; meal breaks have no place. */
-  visits: { number: number; name: string; lat: number; lon: number }[]
+  visits: { id: number; number: number; name: string; lat: number; lon: number }[]
   accommodation: { name: string | null; lat: number; lon: number } | null
   /** From the accommodation, when there is one, through the visits in order. */
   line: LatLon[]
@@ -18,8 +18,9 @@ export function dayPoints(route: StoredRoute, dayNumber: number): MapPoints {
   const visits: MapPoints['visits'] = []
   for (const stop of day?.stops ?? []) {
     const place = stop.place_id == null ? undefined : route.places[String(stop.place_id)]
-    if (stop.kind !== 'visit' || !place) continue
+    if (stop.kind !== 'visit' || !place || stop.place_id == null) continue
     visits.push({
+      id: stop.place_id,
       number: visits.length + 1,
       name: place.name_en ?? place.name,
       lat: place.lat,

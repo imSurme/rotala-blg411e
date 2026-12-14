@@ -147,6 +147,9 @@ describe('MyRoutesPage', () => {
         routes: { saved: [{ ...CULTURAL, title: 'Istanbul in winter', version: 5 }], drafts: [] },
       })
     const { rename, user } = setup({ load })
+    await user.click(
+      (await card('Cultural Istanbul')).getByRole('button', { name: 'Route actions' }),
+    )
     await user.click((await card('Cultural Istanbul')).getByRole('button', { name: 'Rename' }))
 
     const input = screen.getByRole('textbox', { name: 'Title' })
@@ -162,6 +165,9 @@ describe('MyRoutesPage', () => {
 
   it('keeps the title when renaming is cancelled, and needs a title to save', async () => {
     const { rename, user } = setup()
+    await user.click(
+      (await card('Cultural Istanbul')).getByRole('button', { name: 'Route actions' }),
+    )
     await user.click((await card('Cultural Istanbul')).getByRole('button', { name: 'Rename' }))
 
     await user.clear(screen.getByRole('textbox', { name: 'Title' }))
@@ -179,6 +185,9 @@ describe('MyRoutesPage', () => {
         fieldErrors: { title: 'String should have at most 200 characters' },
       }),
     })
+    await user.click(
+      (await card('Cultural Istanbul')).getByRole('button', { name: 'Route actions' }),
+    )
     await user.click((await card('Cultural Istanbul')).getByRole('button', { name: 'Rename' }))
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
@@ -188,6 +197,7 @@ describe('MyRoutesPage', () => {
 
   it('keeps a saved route when the deletion is cancelled (FR-62, SC-04)', async () => {
     const { remove, user } = setup()
+    await user.click((await card('Old plan')).getByRole('button', { name: 'Route actions' }))
     await user.click((await card('Old plan')).getByRole('button', { name: 'Delete' }))
 
     expect(
@@ -205,6 +215,7 @@ describe('MyRoutesPage', () => {
       .mockResolvedValueOnce({ ok: true, routes: { saved: [CULTURAL, OLD_PLAN], drafts: [] } })
       .mockResolvedValueOnce({ ok: true, routes: { saved: [CULTURAL], drafts: [] } })
     const { remove, user } = setup({ load })
+    await user.click((await card('Old plan')).getByRole('button', { name: 'Route actions' }))
     await user.click((await card('Old plan')).getByRole('button', { name: 'Delete' }))
 
     await user.click((await card('Old plan')).getByRole('button', { name: 'Delete route' }))
@@ -227,6 +238,7 @@ describe('MyRoutesPage', () => {
         },
       })
     const { user } = setup({ load, remove: vi.fn<Remove>().mockResolvedValue(CONFLICT) })
+    await user.click((await card('Old plan')).getByRole('button', { name: 'Route actions' }))
     await user.click((await card('Old plan')).getByRole('button', { name: 'Delete' }))
     await user.click((await card('Old plan')).getByRole('button', { name: 'Delete route' }))
 
@@ -242,6 +254,9 @@ describe('MyRoutesPage', () => {
 
   it('shows a refused rename in its card and closes the title field (FR-63)', async () => {
     const { user } = setup({ rename: vi.fn<Change>().mockResolvedValue(CONFLICT) })
+    await user.click(
+      (await card('Cultural Istanbul')).getByRole('button', { name: 'Route actions' }),
+    )
     await user.click((await card('Cultural Istanbul')).getByRole('button', { name: 'Rename' }))
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
@@ -257,6 +272,7 @@ describe('MyRoutesPage', () => {
       .mockResolvedValueOnce({ ok: true, routes: { saved: [CULTURAL, OLD_PLAN], drafts: [] } })
       .mockResolvedValueOnce({ ok: true, routes: { saved: [CULTURAL], drafts: [] } })
     const { user } = setup({ load, rename: vi.fn<Change>().mockResolvedValue(NOT_FOUND) })
+    await user.click((await card('Old plan')).getByRole('button', { name: 'Route actions' }))
     await user.click((await card('Old plan')).getByRole('button', { name: 'Rename' }))
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
@@ -273,6 +289,7 @@ describe('MyRoutesPage', () => {
     const { user } = setup()
     const oldPlan = await card('Old plan')
 
+    await user.click(oldPlan.getByRole('button', { name: 'Route actions' }))
     await user.click(oldPlan.getByRole('button', { name: 'Delete' }))
     expect(oldPlan.getByRole('button', { name: 'Cancel' })).toHaveFocus()
     await user.click(oldPlan.getByRole('button', { name: 'Cancel' }))
@@ -316,4 +333,49 @@ describe('MyRoutesPage', () => {
     expect(onOpen).toHaveBeenNthCalledWith(1, CULTURAL.id)
     expect(onOpen).toHaveBeenNthCalledWith(2, DRAFT.id)
   })
+})
+
+it('opens card actions from a single menu, keeps a failed title and deletes drafts (FR-61–63)', async () => {
+  const { user, remove } = setup({
+    rename: vi
+      .fn<Change>()
+      .mockResolvedValue({ ok: false, fieldErrors: {}, message: 'Connection failed' }),
+  })
+  const item = await card('Cultural Istanbul')
+  await user.click(item.getByRole('button', { name: 'Route actions' }))
+  await user.click(item.getByRole('button', { name: 'Rename' }))
+  const input = item.getByRole('textbox', { name: 'Title' })
+  await user.clear(input)
+  await user.type(input, 'New title')
+  await user.click(item.getByRole('button', { name: 'Save' }))
+  await item.findByText('Connection failed')
+  await user.click(item.getByRole('button', { name: 'Rename' }))
+  expect(item.getByRole('textbox', { name: 'Title' })).toHaveValue('New title')
+  await user.click(item.getByRole('button', { name: 'Cancel' }))
+  const draft = await card('Draft')
+  await user.click(draft.getByRole('button', { name: 'Route actions' }))
+  await user.click(draft.getByRole('button', { name: 'Delete' }))
+  await user.click(draft.getByRole('button', { name: 'Delete route' }))
+  expect(remove).toHaveBeenCalledWith(DRAFT)
+})
+
+it('prevents a second card from changing while a request is pending (FR-63)', async () => {
+  let finish!: (result: SubmitResult) => void
+  const { user } = setup({
+    rename: vi.fn<Change>().mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    ),
+  })
+  const item = await card('Cultural Istanbul')
+  await user.click(item.getByRole('button', { name: 'Route actions' }))
+  await user.click(item.getByRole('button', { name: 'Rename' }))
+  await user.click(item.getByRole('button', { name: 'Save' }))
+  const other = await card('Old plan')
+  expect(other.getByRole('button', { name: 'Route actions' })).toBeDisabled()
+  finish(CONFLICT)
+  expect(await item.findByRole('alert')).toHaveTextContent(CHANGED)
+  expect(other.getByRole('button', { name: 'Route actions' })).toBeEnabled()
 })

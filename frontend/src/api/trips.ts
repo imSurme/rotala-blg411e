@@ -40,6 +40,7 @@ function requestBody(request: TripRequest): TripRequestBody {
     pace: request.pace || undefined,
     visitor_type: request.visitor_type,
     interests: request.interests,
+    accommodation: request.accommodation,
   }
   // Leaving out the empty fields keeps the body a TripRequestBody.
   return Object.fromEntries(
@@ -49,8 +50,10 @@ function requestBody(request: TripRequest): TripRequestBody {
 
 /**
  * Sends the trip request and turns the answer into what the form shows: the API's message next
- * to each invalid field (422), the API's own message for other refusals, and a plain message when
- * the API cannot be reached or gives no readable answer. Implements FR-18 and FR-20.
+ * to each invalid field (422, also `too_few_places` on the interests), the API's own message for
+ * other refusals (the daily limit's 429 says when to plan again, 503 asks to try later), and a
+ * plain message when the API cannot be reached or gives no readable answer. A created route (201)
+ * gives its id, so the app can open it. Implements FR-18, FR-20, FR-22, FR-27, FR-29 and NFR-04.
  *
  * `token` is the access token of the session that sends the request, or null (FR-14).
  */
@@ -61,7 +64,10 @@ export async function submitTripRequest(
   const response = await postJson(ROUTES_URL, requestBody(request), token)
   if (!response) return { ok: false, fieldErrors: {}, message: CONNECTION_FAILED }
 
-  if (response.ok) return { ok: true }
+  if (response.ok) {
+    const route = (await readJson(response)) as { id?: unknown } | null
+    return typeof route?.id === 'string' ? { ok: true, routeId: route.id } : { ok: true }
+  }
   if (response.status === 401) {
     return {
       ok: false,

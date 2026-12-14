@@ -1,4 +1,6 @@
-import { WarningCircleIcon } from '@phosphor-icons/react'
+import { useCoverFlight } from '@/motion/coverFlight'
+import { Cover } from '@/components/layout/Destination'
+import { DotsThreeIcon, ArrowUpRightIcon, WarningCircleIcon } from '@phosphor-icons/react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 
 import { SOMETHING_WENT_WRONG } from '@/api/http'
@@ -25,11 +27,12 @@ type ListState =
  * with the start date, the number of days and the last change in Istanbul time; drafts carry the
  * 7-day note. A saved route can be renamed, or deleted after a confirmation. A refusal shows in
  * the card that was changed; one for a route changed or deleted elsewhere offers a reload. Drafts
- * are not renamed or deleted here (FR-62 names saved routes, Q-65). "Open" leads to the route
+ * can also be deleted after confirmation (CR-03). "Open" leads to the route
  * view. Implements FR-60, FR-61, FR-62, FR-63, NFR-31 and US-24.
  */
 export function MyRoutesPage({ load, rename, remove, onPlanTrip, onOpen }: MyRoutesPageProps) {
   const [list, setList] = useState<ListState>({ status: 'loading' })
+  const [pending, setPending] = useState<string>()
   const [generation, setGeneration] = useState(0)
 
   useEffect(() => {
@@ -52,7 +55,10 @@ export function MyRoutesPage({ load, rename, remove, onPlanTrip, onOpen }: MyRou
   }
 
   /** A change that went through shows the list again; a refusal stays with its card. */
-  function settle(result: SubmitResult): SubmitResult {
+  async function settle(route: RouteSummary, change: () => Promise<SubmitResult>) {
+    setPending(route.id)
+    const result = await change()
+    setPending(undefined)
     if (result.ok) reload()
     return result
   }
@@ -76,62 +82,53 @@ export function MyRoutesPage({ load, rename, remove, onPlanTrip, onOpen }: MyRou
         </div>
       )}
 
-      {list.status === 'ready' && (
-        <>
-          <section className="routes-section" aria-labelledby="saved-title">
-            <h2 id="saved-title">Saved routes</h2>
-            {list.routes.saved.length === 0 ? (
-              <div className="routes-empty">
-                <p>No saved routes yet.</p>
-                <button type="button" className="secondary" onClick={onPlanTrip}>
-                  Plan a trip
-                </button>
-              </div>
-            ) : (
-              <ul className="route-list">
-                {list.routes.saved.map((route) => (
-                  <SavedRouteCard
-                    key={`${route.id}:${route.version}`}
-                    route={route}
-                    rename={async (title) => settle(await rename(route, title))}
-                    remove={async () => settle(await remove(route))}
-                    onReload={reload}
-                    onOpen={() => onOpen(route.id)}
-                  />
-                ))}
-              </ul>
-            )}
-          </section>
-
-          {list.routes.drafts.length > 0 && (
-            <section className="routes-section" aria-labelledby="drafts-title">
-              <h2 id="drafts-title">Drafts</h2>
-              <p className="hint">Drafts are deleted after 7 days without changes.</p>
-              <ul className="route-list">
-                {list.routes.drafts.map((route) => (
-                  <li key={route.id} className="route-card" aria-label="Draft">
-                    <RouteHeading title="Draft" route={route} />
-                    <div className="route-actions">
-                      <button
-                        type="button"
-                        className="chip-button chip-primary"
-                        onClick={() => onOpen(route.id)}
-                      >
-                        Open
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
+      {list.status === 'ready' &&
+        (list.routes.saved.length
+          ? (['saved', 'drafts'] as const)
+          : (['drafts', 'saved'] as const)
+        ).map((group) => {
+          const draft = group === 'drafts',
+            items = list.routes[group]
+          if (draft && !items.length) return null
+          return (
+            <section className="routes-section" key={group} aria-labelledby={group + '-title'}>
+              <h2 id={group + '-title'}>{draft ? 'Drafts' : 'Saved routes'}</h2>
+              {draft && <p className="hint">Drafts are deleted after 7 days without changes.</p>}
+              {items.length === 0 ? (
+                <div className="routes-empty">
+                  <p>No saved routes yet.</p>
+                  <button type="button" className="secondary" onClick={onPlanTrip}>
+                    Plan a trip
+                  </button>
+                </div>
+              ) : (
+                <ul className="route-list">
+                  {items.map((route, index) => (
+                    <SavedRouteCard
+                      key={route.id + ':' + route.version}
+                      index={draft ? index + 2 : index}
+                      draft={draft}
+                      locked={pending != null && pending !== route.id}
+                      route={route}
+                      rename={(title) => settle(route, () => rename(route, title))}
+                      remove={() => settle(route, () => remove(route))}
+                      onReload={reload}
+                      onOpen={() => onOpen(route.id)}
+                    />
+                  ))}
+                </ul>
+              )}
             </section>
-          )}
-        </>
-      )}
+          )
+        })}
     </main>
   )
 }
 
 interface SavedRouteCardProps {
+  index: number
+  draft: boolean
+  locked: boolean
   route: RouteSummary
   rename: (title: string) => Promise<SubmitResult>
   remove: () => Promise<SubmitResult>
@@ -153,8 +150,20 @@ type Mode = 'view' | 'renaming' | 'confirming'
  * button that opened it when the form closes without a change, so keyboard and screen reader
  * users stay at the card (NFR-20).
  */
-function SavedRouteCard({ route, rename, remove, onReload, onOpen }: SavedRouteCardProps) {
-  const title = route.title ?? 'Saved route'
+function SavedRouteCard({
+  index,
+  draft,
+  locked,
+  route,
+  rename,
+  remove,
+  onReload,
+  onOpen,
+}: SavedRouteCardProps) {
+  const takeOff = useCoverFlight()
+  const title = draft ? 'Draft' : (route.title ?? 'Saved route')
+  const [expanded, toggle] = useState(false)
+  const more = useRef<HTMLButtonElement>(null)
   const [mode, setMode] = useState<Mode>('view')
   const [draftTitle, setDraftTitle] = useState(title)
   const [titleError, setTitleError] = useState<string>()
@@ -180,10 +189,11 @@ function SavedRouteCard({ route, rename, remove, onReload, onOpen }: SavedRouteC
   }
 
   /** Closes the form and puts the focus back on the button that opened it. */
-  function close() {
+  function close(discard = true) {
+    toggle(true)
     returnTo.current = mode === 'renaming' ? 'rename' : 'delete'
     setMode('view')
-    setDraftTitle(title)
+    if (discard) setDraftTitle(title)
     setTitleError(undefined)
   }
 
@@ -202,23 +212,25 @@ function SavedRouteCard({ route, rename, remove, onReload, onOpen }: SavedRouteC
         reload: !!(result.conflict || result.notFound),
       })
     }
-    close()
+    close(false)
   }
 
   function submitTitle(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (locked || busy || !draftTitle.trim()) return
     void run(() => rename(draftTitle.trim()))
   }
 
   return (
     <li className="route-card" aria-label={title}>
+      <Cover index={index} routeId={route.id} />
       <RouteHeading title={title} route={route} />
 
       {problem && (
         <div role="alert" className="form-error routes-problem">
           <span>{problem.message}</span>
           {problem.reload && (
-            <button type="button" className="inline-link" onClick={onReload}>
+            <button type="button" className="inline-link" disabled={locked} onClick={onReload}>
               Reload
             </button>
           )}
@@ -227,25 +239,70 @@ function SavedRouteCard({ route, rename, remove, onReload, onOpen }: SavedRouteC
 
       {mode === 'view' && (
         <div className="route-actions">
-          <button type="button" className="chip-button chip-primary" onClick={onOpen}>
-            Open
-          </button>
           <button
-            ref={renameButton}
             type="button"
-            className="chip-button"
-            onClick={() => open('renaming')}
+            className="inline-link open-route"
+            disabled={locked}
+            onClick={(e) => {
+              takeOff(
+                e.currentTarget.closest('.route-card')?.querySelector<HTMLImageElement>('.cover') ??
+                  null,
+                route.id,
+                true,
+              )
+              onOpen()
+            }}
           >
-            Rename
+            Open <ArrowUpRightIcon aria-hidden="true" />
           </button>
-          <button
-            ref={deleteButton}
-            type="button"
-            className="chip-button chip-danger"
-            onClick={() => open('confirming')}
+          <div
+            className="card-menu"
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget)) toggle(false)
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                toggle(false)
+                more.current?.focus()
+              }
+            }}
           >
-            Delete
-          </button>
+            <button
+              type="button"
+              aria-expanded={expanded}
+              disabled={locked}
+              className="round glass"
+              aria-label="Route actions"
+              ref={more}
+              onClick={() => toggle(!expanded)}
+            >
+              <DotsThreeIcon weight="bold" />
+            </button>
+            {expanded && (
+              <div className="options">
+                {!draft && (
+                  <button
+                    disabled={locked}
+                    ref={renameButton}
+                    type="button"
+                    className="chip-button"
+                    onClick={() => open('renaming')}
+                  >
+                    Rename
+                  </button>
+                )}
+                <button
+                  disabled={locked}
+                  ref={deleteButton}
+                  type="button"
+                  className="chip-button chip-danger"
+                  onClick={() => open('confirming')}
+                >
+                  Delete
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -274,11 +331,16 @@ function SavedRouteCard({ route, rename, remove, onReload, onOpen }: SavedRouteC
             <button
               type="submit"
               className="chip-button chip-primary"
-              disabled={busy || draftTitle.trim() === ''}
+              disabled={locked || busy || draftTitle.trim() === ''}
             >
               Save
             </button>
-            <button type="button" className="chip-button" onClick={close} disabled={busy}>
+            <button
+              type="button"
+              className="chip-button"
+              onClick={() => close()}
+              disabled={locked || busy}
+            >
               Cancel
             </button>
           </div>
@@ -292,7 +354,7 @@ function SavedRouteCard({ route, rename, remove, onReload, onOpen }: SavedRouteC
             <button
               type="button"
               className="chip-button chip-danger-solid"
-              disabled={busy}
+              disabled={locked || busy}
               onClick={() => void run(remove)}
             >
               Delete route
@@ -301,8 +363,8 @@ function SavedRouteCard({ route, rename, remove, onReload, onOpen }: SavedRouteC
               ref={keepButton}
               type="button"
               className="chip-button"
-              onClick={close}
-              disabled={busy}
+              onClick={() => close()}
+              disabled={locked || busy}
             >
               Cancel
             </button>
