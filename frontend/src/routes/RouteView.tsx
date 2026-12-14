@@ -1,5 +1,7 @@
 import { GlassLens, GlassLayer } from '@/components/ui/glass'
 import { useCoverFlight } from '@/motion/coverFlight'
+import { useRouteMotion } from '@/motion/useRouteMotion'
+import { routeChanges } from './routeChanges'
 import { useSheet } from './useSheet'
 import {
   ArrowLeftIcon,
@@ -160,6 +162,13 @@ function LoadedRoute({
   const [busy, setBusy] = useState(false)
   const [problem, fail] = useState<Problem>()
   const [notice, say] = useState('')
+  useEffect(() => {
+    if (!notice) return
+    const timer = window.setTimeout(() => say(''), 3200)
+    return () => window.clearTimeout(timer)
+  }, [notice])
+  const [pendingEdit, setPendingEdit] = useState<Change['type']>()
+  const { list, capture } = useRouteMotion(route.version, day.day_number)
   const { sheet, settle, handle, panel } = useSheet()
   const tabs = useRef<(HTMLButtonElement | null)[]>([])
   const title = useRef<HTMLHeadingElement>(null)
@@ -201,6 +210,7 @@ function LoadedRoute({
   async function change(edit: Change) {
     if (ref.current || busy) return
     ref.current = true
+    setPendingEdit(edit.type)
     setBusy(true)
     fail(undefined)
     say('')
@@ -210,7 +220,9 @@ function LoadedRoute({
         fail(r)
         return
       }
-      mark(new Set())
+      capture()
+      setTextVersion((v) => v + 1)
+      mark(routeChanges(route, r.data).changes)
       apply(r.data)
       if (edit.type === 'add') {
         select(edit.day - 1)
@@ -226,37 +238,19 @@ function LoadedRoute({
       )
     } finally {
       setBusy(false)
+      setPendingEdit(undefined)
       ref.current = false
     }
   }
   const [textVersion, setTextVersion] = useState(0)
-  const [updates, mark] = useState<Set<number>>(new Set())
-  /** FR-48. Mark additions and changed visits, including moves between days. */
+  const [updates, mark] = useState(new Map<number, string>())
+  /** FR-48. Show the day containing the first changed visit. */
   function applyText(next: StoredRoute) {
-    const changed = new Set<number>()
-    let first: number | undefined
-    for (const day of next.route.days) {
-      const previous = plan.days[day.day_number - 1]?.stops ?? []
-      for (const stop of day.stops) {
-        if (stop.kind !== 'visit' || stop.place_id == null) continue
-        const old = previous.find((other) => other.place_id === stop.place_id)
-        if (
-          !old ||
-          old.position !== stop.position ||
-          old.arrival_minute !== stop.arrival_minute ||
-          old.departure_minute !== stop.departure_minute ||
-          old.travel_mode !== stop.travel_mode ||
-          old.travel_minutes_from_previous !== stop.travel_minutes_from_previous ||
-          old.cost_try !== stop.cost_try
-        ) {
-          changed.add(stop.place_id)
-          first ??= day.day_number - 1
-        }
-      }
-    }
-    mark(changed)
-    select(first ?? Math.min(dayIndex, next.route.days.length - 1))
-    pick(changed.values().next().value)
+    const { changes, firstDay } = routeChanges(route, next)
+    capture()
+    mark(changes)
+    select(firstDay == null ? Math.min(dayIndex, next.route.days.length - 1) : firstDay - 1)
+    pick(changes.keys().next().value)
     fail(undefined)
     say('')
     apply(next)
@@ -267,7 +261,7 @@ function LoadedRoute({
   }, [saved])
   const date = tripDay(trip.start_date, day.day_number)
   return (
-    <div className="route-layout" data-sheet={sheet}>
+    <div className="route-layout" data-sheet={sheet} data-changing={busy}>
       <div className="route-info">
         <header className="route-header">
           <Cover detail routeId={route.id} />
@@ -349,7 +343,7 @@ function LoadedRoute({
           pick={pick}
           details={show}
         />
-        <div className="day-list">
+        <div ref={list} className="day-list">
           <div className="sheet-controls">
             <div className="sheet-handle" aria-hidden="true" {...handle} />
             <div data-glass-host="" className="liquid-track sheet-switch">
@@ -398,11 +392,6 @@ function LoadedRoute({
               <PlusIcon aria-hidden="true" /> Add a place
             </button>
           </div>
-          {notice && (
-            <p className="notice" role="status">
-              {notice}
-            </p>
-          )}
           {problem && !adding && <Refusal error={problem} reload={onReload} />}
           <DayView
             key={day.day_number}
@@ -414,13 +403,16 @@ function LoadedRoute({
             select={pick}
             details={show}
             busy={busy}
-            change={(edit) => {
-              setTextVersion((v) => v + 1)
-              void change(edit)
-            }}
+            change={change}
           />
         </div>
       </section>
+      {notice && <p role="status" className="edit-progress edit-confirmed">{notice}</p>}
+      {pendingEdit && !adding && (
+        <p role="status" className="edit-progress">
+          {pendingEdit === 'move' ? 'Moving visit…' : pendingEdit === 'add' ? 'Adding visit…' : 'Removing visit…'}
+        </p>
+      )}
       <TextEditor
         key={textVersion}
         route={route}
@@ -444,10 +436,7 @@ function LoadedRoute({
             setAdding(false)
             fail(undefined)
           }}
-          add={(place, day) => {
-            setTextVersion((v) => v + 1)
-            void change({ type: 'add', place, day })
-          }}
+          add={(place, day) => void change({ type: 'add', place, day })}
         />
       )}
     </div>
@@ -483,7 +472,7 @@ function DayMap({
 }: {
   route: StoredRoute
   dayNumber: number
-  updates: Set<number>
+  updates: ReadonlyMap<number, string>
   active?: RouteStop
   pick: (id: number) => void
   details: (id: number) => void
@@ -539,7 +528,7 @@ function DayView({
   change,
   updates,
 }: {
-  updates: Set<number>
+  updates: ReadonlyMap<number, string>
   active?: number | null
   select: (id: number) => void
   details: (id: number) => void
@@ -610,7 +599,11 @@ function DayView({
                     {leg(stop, index === firstLeg && !!trip.accommodation, estimated)}
                   </p>
                 )}
-                {id != null && updates.has(id) && <span key={route.version} className="updated">Updated</span>}
+                {id != null && updates.has(id) && (
+                  <span key={route.version} className="updated">
+                    Updated<span>{updates.get(id)}</span>
+                  </span>
+                )}
                 <div className="stop-title">
                   <h3>
                     {id != null && place ? (

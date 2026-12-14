@@ -123,6 +123,25 @@ it('loads visit facts and filters unsafe URLs (FR-55)', async () => {
   expect(document.querySelector('a[href^="javascript:"]')).toBeNull()
   expect(fetcher.mock.calls[0][0]).toBe('/api/v1/routes/' + STORED.id + '/places/11')
 })
+it('shows a pending operation, then the actual changed positions on confirmation (FR-51–53)', async () => {
+  const { user, fetcher } = setup()
+  let confirm!: (answer: Response) => void
+  fetcher.mockReturnValueOnce(new Promise<Response>((resolve) => { confirm = resolve }))
+  await user.click(await screen.findByRole('button', { name: 'Move Sultan Ahmed Mosque down' }))
+  expect(screen.getByRole('status')).toHaveTextContent('Moving visit')
+  expect(screen.getAllByRole('listitem', { name: /Sultan|Topkapı/ })[0]).toHaveAccessibleName('Sultan Ahmed Mosque')
+  expect(screen.queryByText('Updated')).toBeNull()
+  const next = structuredClone(draft)
+  next.version++
+  const stops = next.route.days[0].stops
+  const [a, b] = stops
+  stops.splice(0, 2, { ...b, position: 1 }, { ...a, position: 2 })
+  confirm(response(next))
+  expect(await screen.findByText('Stop 1 → 2')).toBeVisible()
+  expect(screen.getByText('Stop 2 → 1')).toBeVisible()
+  expect(screen.queryByText(/Moving visit/)).toBeNull()
+  expect(screen.getAllByRole('listitem', { name: /Sultan|Topkapı/ })[0]).toHaveAccessibleName('Topkapı Palace')
+})
 it('moves a visit with its current version, then handles a conflict on removal (FR-50–53, FR-63)', async () => {
   const { user, fetcher } = setup()
   fetcher
@@ -195,6 +214,7 @@ it('marks changed visits and highlights the changed day after a text edit (FR-48
   await user.click(await screen.findByRole('button', { name: 'Reduce walking' }))
   await user.click(screen.getByRole('button', { name: 'Apply change' }))
   expect(await screen.findByText('Day 2 updated.')).toBeVisible()
+  expect(screen.getByText('09:20 → 09:35')).toBeVisible()
   expect(screen.getByRole('tab', { name: /Day 2/ })).toHaveAttribute('aria-selected', 'true')
   await waitFor(() => expect(document.querySelector('.map-pin.is-updated')).toBeTruthy())
   expect(

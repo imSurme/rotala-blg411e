@@ -195,6 +195,7 @@ export function AddVisit({
           {searching ? 'Searching…' : 'Search'}
         </button>
       </form>
+      {busy && <p role="status">Adding visit…</p>}
       {results?.length ? (
         <p className="hint">
           ©{' '}

@@ -23,7 +23,7 @@ interface RouteMapProps {
   tileUrl?: string
   children?: ReactNode
   onSelect?: (id: number) => void
-  updates?: ReadonlySet<number>
+  updates?: ReadonlyMap<number, string>
   selected?: number
 }
 
@@ -46,7 +46,8 @@ export function RouteMap({
   const container = useRef<HTMLDivElement>(null)
   const [unavailable, setUnavailable] = useState(false)
 
-  const highlight = useRef<(index: number) => void>(undefined)
+  const draw = useRef<((points: MapPoints, select: RouteMapProps['onSelect']) => void) | undefined>(undefined)
+  const highlight = useRef<(index: number, changes: RouteMapProps['updates']) => void>(undefined)
   const zoom = useRef<((delta: number) => void) | undefined>(undefined)
   const reset = useRef<() => void>(undefined)
   useEffect(() => {
@@ -67,11 +68,11 @@ export function RouteMap({
         m.setZoom(m.getZoom() + delta)
       }
       L.control.scale({ imperial: false }).addTo(m)
-      const { accommodation, visits, line } = points
-      const stops = visits.map((v) => ({ coords: [v.lat, v.lon] as LatLon, n: v.name }))
-      if (accommodation)
-        stops.unshift({ coords: [accommodation.lat, accommodation.lon], n: 'Stay' })
-      const { vector, layer } = basemap(m, stops, raster)
+      const { vector, layer } = basemap(m, [], raster)
+      const overlays = L.layerGroup().addTo(m)
+      let line: LatLon[] = []
+      let previous: MapPoints | undefined
+      let lastSelect: RouteMapProps['onSelect']
       const markers: L.Marker[] = []
       let tileLoaded = false
       layer
@@ -96,38 +97,56 @@ export function RouteMap({
           })
         else m.setView(ISTANBUL, 13)
       }
-      fit()
       reset.current = fit
-      if (accommodation) {
-        L.marker([accommodation.lat, accommodation.lon], {
-          title: accommodation.name ?? 'Your accommodation',
-          icon: pin('map-pin map-pin-home', 'H'),
-          keyboard: false,
-          interactive: false,
-        }).addTo(map)
-      }
-      for (const visit of visits) {
-        const marker = L.marker([visit.lat, visit.lon], {
-          title: `${visit.number}. ${visit.name}`,
-          icon: pin(updates?.has(visit.id) ? 'map-pin is-updated' : 'map-pin', String(visit.number)),
-          keyboard: !!onSelect,
-        }).addTo(m)
-        markers.push(marker)
-        if (onSelect) {
-          marker.on('click', () => onSelect(visit.id))
-          const node = marker.getElement()
-          node?.setAttribute('aria-label', visit.number + '. Select ' + visit.name)
-          node?.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault()
-              onSelect(visit.id)
-            }
-          })
+      // The tile layer and canvas outlive individual edits. Keep the user's framing
+      // when the same places are reordered, and skip geometry work for timing edits.
+      draw.current = (next, select) => {
+        const { accommodation, visits } = next
+        if (
+          lastSelect === select &&
+          (previous === next || JSON.stringify(previous) === JSON.stringify(next))
+        ) return
+        const refit = !previous || !line.length || !next.line.length ||
+          !L.latLngBounds(line).equals(L.latLngBounds(next.line))
+        line = next.line
+        previous = next
+        lastSelect = select
+        if (refit) fit()
+        overlays.clearLayers()
+        markers.length = 0
+        const stops = visits.map((v) => ({ coords: [v.lat, v.lon] as LatLon, n: v.name }))
+        if (accommodation) {
+          stops.unshift({ coords: [accommodation.lat, accommodation.lon], n: 'Stay' })
+          L.marker([accommodation.lat, accommodation.lon], {
+            title: accommodation.name ?? 'Your accommodation',
+            icon: pin('map-pin map-pin-home', 'H'),
+            keyboard: false,
+            interactive: false,
+          }).addTo(overlays)
         }
+        for (const visit of visits) {
+          const marker = L.marker([visit.lat, visit.lon], {
+            title: `${visit.number}. ${visit.name}`,
+            icon: pin('map-pin', String(visit.number)),
+            keyboard: !!select,
+          }).addTo(overlays)
+          markers.push(marker)
+          if (select) {
+            marker.on('click', () => select(visit.id))
+            const node = marker.getElement()
+            node?.setAttribute('aria-label', visit.number + '. Select ' + visit.name)
+            node?.addEventListener('keydown', (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                select(visit.id)
+              }
+            })
+          }
+        }
+        if (!vector && line.length > 1)
+          L.polyline(line, { color: '#2349b8', weight: 4, dashArray: '2 7' }).addTo(overlays)
+        vector?.route(stops)
       }
-      if (!vector && line.length > 1)
-        L.polyline(line, { color: '#2349b8', weight: 4, dashArray: '2 7' }).addTo(m)
-      vector?.route(stops)
       if (typeof ResizeObserver !== 'undefined') {
         afterSheet = fit
         scope?.addEventListener('sheetsettled', fit)
@@ -136,13 +155,16 @@ export function RouteMap({
         })
         observer.observe(container.current)
       }
-      highlight.current = (index) => {
+      highlight.current = (index, changes) => {
+        if (!previous) return
+        const { accommodation, visits } = previous
         vector?.focus(index < 0 ? -1 : index + Number(!!accommodation))
         markers.forEach((marker, i) => {
           const node = marker.getElement()
           node?.classList.toggle('chosen', index === i)
+          node?.querySelector('.map-pin')?.classList.toggle('is-updated', !!changes?.has(visits[i].id))
           marker.setZIndexOffset(index === i ? 1000 : 0)
-          if (onSelect) node?.setAttribute('aria-pressed', String(index === i))
+          if (lastSelect) node?.setAttribute('aria-pressed', String(index === i))
         })
         if (markers[index])
           m.panInside(markers[index].getLatLng(), {
@@ -158,6 +180,7 @@ export function RouteMap({
     return () => {
       if (afterSheet) scope?.removeEventListener('sheetsettled', afterSheet)
       observer?.disconnect()
+      draw.current = undefined
       highlight.current = undefined
       zoom.current = undefined
       reset.current = undefined
@@ -167,10 +190,15 @@ export function RouteMap({
         // A partially initialized map must not break navigation away from the route.
       }
     }
-  }, [points, tileUrl, onSelect, updates])
+  }, [tileUrl])
   useEffect(() => {
-    highlight.current?.(selected)
-  }, [selected, points, tileUrl, onSelect])
+    try {
+      draw.current?.(points, onSelect)
+      highlight.current?.(selected, updates)
+    } catch {
+      setUnavailable(true)
+    }
+  }, [points, tileUrl, onSelect, selected, updates])
 
   return (
     <section className="route-map" aria-label={label}>

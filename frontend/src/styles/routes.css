@@ -273,6 +273,7 @@
   background: var(--mist);
 }
 .stop[data-active='true'] {
+  z-index: 2;
   background: var(--wash);
 }
 .stop[data-active='true'] .stop-number,
@@ -337,8 +338,7 @@
 }
 .stop-body > .hint,
 .stop-why,
-.stop-body > .warnings,
-.day-list > .notice {
+.stop-body > .warnings {
   margin-top: 8px;
 }
 dialog {
@@ -512,8 +512,60 @@ dialog > section {
   }
 }
 
+.edit-progress {
+  position: fixed;
+  z-index: 1090;
+  top: calc(var(--bar) + 10px);
+  left: 50%;
+  translate: -50% 0;
+  pointer-events: none;
+  background: #18388f;
+  color: white;
+  padding: 9px 18px;
+  border-radius: 24px;
+  box-shadow: 0 6px 18px #14388824;
+  font-weight: 650;
+  font-size: 14px;
+}
+.route-layout[data-changing='true']::before {
+  position: fixed;
+  content: '';
+  z-index: 1090;
+  pointer-events: none;
+  top: var(--bar);
+  left: 0;
+  height: 3px;
+  width: 100%;
+  background: linear-gradient(90deg, transparent, #669bfd 26%, #724ff3, #47c7fc 74%, transparent);
+}
+.edit-confirmed {
+  background: var(--wash);
+  color: var(--blue-dark);
+  border: 1px solid #c2d7ff;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .route-layout[data-changing='true']::before {
+    animation: route-progress 1.35s ease-in-out infinite;
+  }
+  .edit-progress {
+    animation: route-pending .22s ease-out .12s backwards;
+  }
+  .edit-confirmed {
+    animation: route-pending .22s ease-out, route-pending .2s 3s reverse forwards;
+  }
+  @keyframes route-progress {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(100%); }
+  }
+  @keyframes route-pending {
+    from { opacity: 0; transform: translateY(-6px); }
+  }
+}
 .updated {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
   font-size: 12px;
   color: var(--blue-dark);
   font-weight: 750;
@@ -521,6 +573,11 @@ dialog > section {
   background: #d8e5ff;
   border-radius: 10px;
   margin-bottom: 5px;
+}
+.updated span {
+  font-variant-numeric: tabular-nums;
+  padding-left: 6px;
+  border-left: 1px solid #adc3f0;
 }
 .list-credit {
   margin-top: 10px;
