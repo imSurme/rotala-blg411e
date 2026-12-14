@@ -21,6 +21,7 @@ import pytest
 
 from data.scripts.clean_places import (
     CATEGORY_DEFAULTS,
+    DEFAULT_VERIFIED_PLACES_PATH,
     apply_verified_and_museum_data,
     clean_places_dataset,
     compute_popularity_score,
@@ -507,15 +508,28 @@ def test_processed_cleaned_places_artifact_complies_with_all_schema_constraints(
     cistern = by_osm[("way", 1184924695)]
     assert cistern["name_en"] == "Basilica Cistern"
     assert cistern["wikidata_id"] == "Q216511"
+    assert cistern["category_code"] == "museum"
+    assert cistern["extra_categories"] == ["attraction", "historic"]
     assert cistern["hours_status"] == "verified"
+    assert cistern["opening_hours_raw"] == "Mo-Su 09:00-18:00"
     assert cistern["hours_source_url"] == "https://yerebatansarnici.gov.tr/en/buy-ticket/"
+    assert cistern["hours_checked_at"] == "2026-12-13"
+    assert [
+        (iv["weekday"], iv["opens_minute"], iv["closes_minute"])
+        for iv in cistern["opening_hours_intervals"]
+    ] == [(day, 540, 1080) for day in range(7)]
     assert cistern["fee_status"] == "synthetic"
     cistern_fees = {f["visitor_type"]: f for f in cistern["fees"]}
     assert cistern_fees["foreign"]["amount"] == 2250.0
     assert cistern_fees["foreign"]["currency"] == "TRY"
     assert cistern_fees["foreign"]["is_synthetic"] is False
     assert cistern_fees["foreign"]["source_url"] == "https://yerebatansarnici.gov.tr/en/buy-ticket/"
+    assert cistern_fees["foreign"]["checked_at"] == "2026-12-13"
+    assert cistern_fees["citizen"]["amount"] == 100.0
+    assert cistern_fees["citizen"]["currency"] == "TRY"
     assert cistern_fees["citizen"]["is_synthetic"] is True
+    assert cistern_fees["citizen"]["source_url"] is None
+    assert cistern_fees["citizen"]["checked_at"] is None
 
     hagia = by_osm[("way", 109862851)]
     assert hagia["fee_status"] == "verified"
@@ -523,9 +537,40 @@ def test_processed_cleaned_places_artifact_complies_with_all_schema_constraints(
     assert hagia_fees["foreign"]["amount"] == 25.0
     assert hagia_fees["foreign"]["currency"] == "EUR"
     assert hagia_fees["foreign"]["is_synthetic"] is False
+    assert hagia_fees["foreign"]["checked_at"] == "2026-12-13"
     assert hagia_fees["citizen"]["amount"] == 0.0
     assert hagia_fees["citizen"]["currency"] == "TRY"
     assert hagia_fees["citizen"]["is_synthetic"] is False
+    assert hagia_fees["citizen"]["checked_at"] == "2026-12-13"
+
+    # Cross-check verified_places.json against cleaned_places.json for both #154 venues
+    verified_places = json.loads(DEFAULT_VERIFIED_PLACES_PATH.read_text(encoding="utf-8"))["places"]
+    for osm_str, cleaned_place in (
+        ("way/1184924695", cistern),
+        ("way/109862851", hagia),
+    ):
+        manual = verified_places[osm_str]
+        if "opening_hours" in manual:
+            assert manual["opening_hours"] == cleaned_place["opening_hours_raw"]
+            assert manual["hours_source_url"] == cleaned_place["hours_source_url"]
+            assert manual["hours_checked_at"] == cleaned_place["hours_checked_at"]
+            assert (
+                parse_opening_hours_to_intervals(manual["opening_hours"])
+                == cleaned_place["opening_hours_intervals"]
+            )
+        else:
+            assert cleaned_place["hours_status"] != "verified"
+        assert manual["fee_status"] == cleaned_place["fee_status"]
+        manual_fees = {f["visitor_type"]: f for f in manual["fees"]}
+        cleaned_fees = {f["visitor_type"]: f for f in cleaned_place["fees"]}
+        assert set(manual_fees) == set(cleaned_fees)
+        for vtype, m_fee in manual_fees.items():
+            c_fee = cleaned_fees[vtype]
+            assert m_fee["amount"] == c_fee["amount"]
+            assert m_fee["currency"] == c_fee["currency"]
+            assert m_fee["is_synthetic"] is c_fee["is_synthetic"]
+            assert m_fee.get("source_url") == c_fee.get("source_url")
+            assert m_fee.get("checked_at") == c_fee.get("checked_at")
 
 
 def test_clean_places_edge_cases_for_full_coverage() -> None:
@@ -758,15 +803,17 @@ def test_clean_places_dedupes_basilica_cistern_and_deactivates_demo_duplicates()
 
     cistern = by_id[1184924695]
     assert cistern["is_active"] is True
+    assert cistern["category_code"] == "museum"
+    assert cistern["extra_categories"] == ["attraction", "historic"]
     assert cistern["name_en"] == "Basilica Cistern"
     assert cistern["wikidata_id"] == "Q216511"
     assert cistern["wikidata_sitelinks"] == 41
     assert cistern["description"] == "cistern of Byzantine Constantinople"
     assert cistern["website"] == "https://yerebatansarnici.gov.tr/"
     assert cistern["address"] == "Yerebatan Caddesi 1, Fatih"
-    assert set(cistern["extra_categories"]) >= {"attraction", "museum"}
     assert by_id[11006008339]["is_active"] is False
     for inactive_id in (
+        11006008339,
         8120955,
         23272338,
         12243524937,
@@ -779,3 +826,16 @@ def test_clean_places_dedupes_basilica_cistern_and_deactivates_demo_duplicates()
         assert by_id[inactive_id]["is_active"] is False
         assert by_id[inactive_id]["fees"] == []
         assert by_id[inactive_id]["fee_status"] != "synthetic"
+
+    # Exit pin stays inactive via _DEACTIVATED_OVERRIDES even without Q216511 or cistern polygon
+    exit_no_qid = [
+        sample[0],
+        {k: v for k, v in sample[1].items() if k != "wikidata_id"},
+    ]
+    cleaned_no_qid = {p["osm_id"]: p for p in clean_places_dataset(exit_no_qid)}
+    assert cleaned_no_qid[1184924695]["is_active"] is True
+    assert cleaned_no_qid[11006008339]["is_active"] is False
+
+    exit_alone = clean_places_dataset([sample[1]])
+    assert len(exit_alone) == 1
+    assert exit_alone[0]["is_active"] is False

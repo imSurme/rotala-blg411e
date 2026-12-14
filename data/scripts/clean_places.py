@@ -98,7 +98,7 @@ _FEE_NUMERIC_RE = re.compile(
 # - way/326372295 ("Yıldız Sarayı Müze Müdürlüğü"): government agency Q108564974 -> None.
 # - way/498861682 ("Arnavutköy Aya Strati Taksiarhi Kilisesi"): Cunda Q25474782 -> None.
 # - way/1184924695 ("Yerebatan Sarnıcı"): link cistern polygon to Q216511 with clean English name
-#   and official KTB/VGM URL so `way > node` deduplication deactivates the exit pin
+#   and official KTB URL so `way > node` deduplication deactivates the exit pin
 #   `node/11006008339` ("Basilica Cistern (Exit)") (#154).
 _WIKIDATA_OVERRIDES: dict[tuple[str, int], dict[str, Any]] = {
     ("node", 1620494633): {
@@ -157,7 +157,7 @@ _WIKIDATA_OVERRIDES: dict[tuple[str, int], dict[str, Any]] = {
 # - relation/21597522 ("Tekfur Sarayı Müzesi") is a Byzantine palace museum missing `palace`.
 # - relation/4742554 ("Aya İrini Kilisesi") is a ticketed museum in Topkapı's courtyard, not free.
 # - way/23236783 ("Galata Kulesi") is operated as a DÖSİMM museum (`muze.gov.tr`), missing `museum`.
-# - way/1184924695 ("Yerebatan Sarnıcı") is a KTB/VGM MüzeKart museum (yerebatansarnici.gov.tr).
+# - way/1184924695 ("Yerebatan Sarnıcı") is a KTB MüzeKart museum (yerebatansarnici.gov.tr).
 _CATEGORY_OVERRIDES: dict[tuple[str, int], dict[str, Any]] = {
     ("way", 23236783): {
         "category_code": "museum",
@@ -184,8 +184,8 @@ _CATEGORY_OVERRIDES: dict[tuple[str, int], dict[str, Any]] = {
         "extra_categories": ["historic", "place_of_worship"],
     },
     ("way", 1184924695): {
-        "category_code": "historic",
-        "extra_categories": ["attraction", "museum"],
+        "category_code": "museum",
+        "extra_categories": ["attraction", "historic"],
     },
 }
 
@@ -264,6 +264,7 @@ _DEACTIVATED_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
         ("way", 324022454),  # Büyük Mabeyn Köşkü (inside Yıldız Palace complex)
         ("way", 324173876),  # Set Köşkü (inside Yıldız Palace complex)
         # Duplicate landmarks, closed venues, and non-public hotel/passage (#154)
+        ("node", 11006008339),  # Basilica Cistern (Exit) pin (superseded by way/1184924695)
         ("relation", 8120955),  # İbrahim Paşa Sarayı (same building as node/5113500256 TİEM)
         ("way", 23272338),  # Porta Aurea / Golden Gate (duplicate OSM pylon way of way/23272340)
         ("node", 12243524937),  # Fethiye Müzesi (closed on muze.gov.tr FET01; Camii active)

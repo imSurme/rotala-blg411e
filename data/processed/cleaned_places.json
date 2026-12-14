@@ -88920,10 +88920,10 @@
     "name": "Yerebatan Sarnıcı",
     "name_en": "Basilica Cistern",
     "description": "cistern of Byzantine Constantinople",
-    "category_code": "historic",
+    "category_code": "museum",
     "extra_categories": [
       "attraction",
-      "museum"
+      "historic"
     ],
     "lat": 41.0088628,
     "lon": 28.9776419,
