@@ -36,6 +36,7 @@
 | 1.1 | 2026-12-12 | Celil Aslan | §2–§5 | Updated | Use case steps and page layout |
 | 1.1 | 2026-12-13 | Celil Aslan | §3.4 | Updated | UC-10: unpublished non-museum fees |
 | 1.2 | 2026-12-13 | Celil Aslan | All | Updated | Full revision history (TA review); punctuation |
+| 1.3 | 2026-12-15 | İbrahim&nbsp;Mert&nbsp;Sürme | §2 | Updated | CR-13: small paid LLM tier (NFR-26) |
 
 ---
 
@@ -167,7 +168,7 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 | NFR-23 | Maintainability | Every endpoint **shall** appear in OpenAPI. | API | Contract |
 | NFR-24 | Maintainability | Code **shall** cite requirement IDs; requirement changes via CR only. | Code, tests | Review |
 | NFR-25 | Portability | System **shall** run via Docker Compose and Render with Neon. | System | Deploy |
-| NFR-26 | Cost | Services **shall** stay on free tiers; LLM usage tracked. | System | Sprint review |
+| NFR-26 | Cost | Services **shall** stay on free tiers, except a small, capped paid LLM tier for staging and the demo (CR-13); LLM usage tracked. | System | Sprint review |
 | NFR-27 | Data | Places, hours and fees **shall** come from database, never LLM. | FR-24–FR-43 | Tests |
 | NFR-28 | Accuracy | Amounts **shall** be exact decimal TL; times Istanbul time. | FR-30, FR-34, FR-35, FR-54 | Unit tests |
 | NFR-29 | Legal | Map **shall** credit OSM and follow tile policy. | FR-56, FR-57 | E2E |

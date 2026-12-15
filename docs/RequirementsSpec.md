@@ -11,7 +11,7 @@
 | **Group members** | Deniz İnan Doğan — 150220115, İbrahim Mert Sürme — 150220052, Celil Aslan — 150210703, Mustafa Çağşak — 150220060, Hikmet Gültekin — 150220321 |
 | **Instructor** | Prof. Dr. Tolga Ovatman, Assoc. Prof. Dr. Ayşe Tosun |
 | **Submission date** | 2026-11-08 |
-| **Document version** | 1.5 |
+| **Document version** | 1.6 |
 
 ---
 
@@ -35,6 +35,7 @@
 | 1.3 | 2026-12-06 | Celil Aslan (with Claude) | CR-03 (#128): FR-62, UC-07 A4 (Q-65) |
 | 1.4 | 2026-12-09 | İbrahim Mert Sürme (with Claude) | CR-04 (#138): FR-03, UC-10; SC-06 in `place_data.feature`: a top-100 fee that no official page publishes may be `osm` or `default` (Q-81) |
 | 1.5 | 2026-12-15 | İbrahim Mert Sürme | CR-09 (#180): UC-10 E1: a verified entry without source or date stops the cleaning step before anything is loaded |
+| 1.6 | 2026-12-15 | İbrahim Mert Sürme | CR-13 (#187): NFR-26: the LLM provider of staging and the demo may use a small paid tier with a monthly spending cap; development, testing and hosting stay on free tiers |
 
 **Changes to the Project Plan:**
 
@@ -234,7 +235,7 @@ Optional extensions (FR-67 to FR-70) are specified only so far as is needed to e
 | NFR-23 | Maintainability | Every API endpoint, with its request and response schemas and error responses, **shall** be documented in the OpenAPI description served by the backend.<br>*Rationale: D-02 acceptance; the frontend is built against the API contract.* | Backend API | Contract test comparing the routes with the OpenAPI document | Plan D-02 |
 | NFR-24 | Maintainability | Code that implements a requirement **shall** name the requirement ID in its docstring; acceptance tests **shall** be named after their scenario (`test_SC<nn>_<short_name>`); changes to approved requirements **shall** go through a change request (CR-##) that updates this document, the feature files and the tests together.<br>*Rationale: traceability from requirement to code and test (Week 4 slides 37–38).* | Code, tests, documents | Review checklist in pull requests; traceability check before each release | AGENTS.md; Recitation 2 |
 | NFR-25 | Portability | The system **shall** run locally with one Docker Compose command and in the cloud on Render (API and frontend) with Neon (PostgreSQL and PostGIS), configured only through environment variables.<br>*Rationale: D-06 acceptance; the same release runs in both places (NFR-06).* | Whole system | Fresh start from the README on a clean machine; deployment check (WBS-10.4) | Charter §4; Plan D-06 |
-| NFR-26 | Cost | Development, testing, hosting and the demo **shall** cost nothing: only free tiers are used, LLM usage is recorded (FR-28) and compared with the free-tier quotas at every sprint review, and behaviour at a quota limit is tested.<br>*Rationale: the project has no budget.* | Whole system | Usage check at each sprint review (WBS-11.2); rate-limit tests (WBS-10.3) | Plan v1.1 §1.4 (Cost) |
+| NFR-26 | Cost | Development, testing and hosting **shall** use free tiers; only the LLM provider of staging and the demo **may** use a small paid tier with a monthly spending cap, and the system **shall** still work with free-tier keys. LLM usage is recorded (FR-28) and compared with the quotas and the spending cap at every sprint review, and behaviour at a quota limit is tested.<br>*Rationale: the project has no budget; on the free tier the main LLM model often failed with a 503 or answered slowly, while a small paid tier answered every request in our measurement at a cost of well under one cent per call (CR-13).* | Whole system | Usage and spending check at each sprint review (WBS-11.2); rate-limit tests (WBS-10.3) | Plan v1.1 §1.4 (Cost); CR-13 |
 | NFR-27 | Data correctness | Every visit in a route **shall** refer to a place in Rotala's database, and every opening hour and fee used for validation **shall** come from the database, never from the LLM.<br>*Rationale: Project Plan; the core promise of Rotala.* | FR-24 to FR-43 | Tests that reject unknown place IDs (WBS-4.4); validation tests (WBS-5.2); database foreign key | Plan §1.4 (Data correctness) |
 | NFR-28 | Accuracy | Amounts **shall** be calculated in exact decimal arithmetic in Turkish lira with two decimals, so that every total of known amounts equals the sum of its parts; times **shall** be calculated in Istanbul time.<br>*Rationale: the budget check must be exact; a wrong time zone makes a closed place look open.* | FR-30, FR-34, FR-35, FR-54 | Unit tests with amounts that floats would round wrongly; time tests around midnight | DatabaseSchema §2 |
 | NFR-29 | Legal | The system **shall** credit OpenStreetMap as required by the ODbL (FR-57) and **shall** follow the OpenStreetMap tile usage policy: no bulk download or prefetching of tiles, normal browser caching, and a configurable tile address so that another provider can be used.<br>*Rationale: licence and usage-policy obligations of our data and map sources.* | FR-56, FR-57 | Inspection of the map configuration; E2E check of the credit | Plan §1.1 (Data); OSM copyright page; OSMF tile policy |
