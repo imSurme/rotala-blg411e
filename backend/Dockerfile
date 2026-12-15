@@ -29,4 +29,4 @@ USER rotala
 EXPOSE 8000
 
 # Apply pending migrations, then serve. Render sets $PORT; locally it defaults to 8000.
-CMD ["sh", "-c", "alembic -c backend/alembic.ini upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+CMD ["sh", "-c", "alembic -c backend/alembic.ini upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --no-access-log"]
