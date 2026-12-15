@@ -1,0 +1,102 @@
+classDiagram
+    class OverpassCollector {
+        +cache_path: Path
+        +bbox: BoundingBox
+        +endpoints: tuple~str~
+        +last_used_cache: bool
+        +collect(use_cache) list
+        -_fetch_overpass_payload() dict
+    }
+
+    class WikidataCollector {
+        +cache_path: Path
+        +endpoint: str
+        +batch_size: int
+        +last_used_cache: bool
+        +collect(ids, use_cache) dict
+        -_fetch_batches(qids) dict
+    }
+
+    class CollectPlaces {
+        <<utility>>
+        +audit_places_wikidata(p, cache_path) Result
+        +merge_osm_and_wikidata(osm, wd) list
+        +collect_istanbul_places(dir, cache) list
+        +build_coverage_report(recs, cache) list
+        +validate_wikidata_links(osm, wd) list
+    }
+
+    class CollectedPlaceRecord {
+        +osm_type: Literal
+        +osm_id: int
+        +wikidata_id: str | None
+        +name: str
+        +category_code: str
+        +lat: float
+        +lon: float
+        +wikidata_sitelinks: int | None
+    }
+
+    class CategoryCoverage {
+        +category_code: str
+        +place_count: int
+        +is_complete: bool
+        +used_cached_files: bool
+        +status_note: str | None
+    }
+
+    class CleanPlaces {
+        <<utility>>
+        +run_clean_pipeline(in, out, verified_path) list
+        +apply_verified_and_museum_data(p, ver) list
+        +resolve_duplicate_wikidata_places(p) list
+        +parse_opening_hours_to_intervals(raw) list
+        +is_within_istanbul_province(lon, lat) bool
+        +clean_places_dataset(raw) list
+    }
+
+    class LoadPlaces {
+        <<utility>>
+        +parse_incomplete_categories_from_report(p) set
+        +run_load_pipeline(in, coverage_report_path) dict
+        +load_places_to_db(places, session) dict
+        +format_load_report(stats) str
+    }
+
+    class GooglePlacesClient {
+        <<GooglePlacesLookup>>
+        -_api_key: str
+        -_base_url: str
+        -_timeout: float
+        +lookup_place(place) dict | None
+    }
+
+    class CheckGooglePlaces {
+        <<utility>>
+        +select_places_for_check(p, limit, keys) list
+        +check_places(p, client, check_date) Report
+        +compare_place_with_google(p, gp) Result
+        +format_verification_report(rep) str
+        +main(argv) int
+    }
+
+    class VerificationReport {
+        <<dataclass>>
+        +results: list~PlaceCheckResult~
+        +unchecked: list~dict~
+        +quota_reached: bool
+    }
+
+    class Place
+
+    CollectPlaces ..> OverpassCollector : runs
+    CollectPlaces ..> WikidataCollector : runs
+    CollectPlaces ..> "0..*" CollectedPlaceRecord : writes
+    CollectPlaces ..> "8" CategoryCoverage : writes
+    CollectedPlaceRecord "0..*" <.. CleanPlaces : reads
+    CleanPlaces <.. LoadPlaces : normalizers & JSON
+    LoadPlaces ..> "8" CategoryCoverage : completeness
+    LoadPlaces ..> "0..*" Place : upserts (CMP-08)
+    CleanPlaces <.. CheckGooglePlaces : cleaned JSON
+    CheckGooglePlaces ..> GooglePlacesClient : queries
+    CheckGooglePlaces ..> "1" VerificationReport : builds
