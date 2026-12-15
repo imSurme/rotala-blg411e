@@ -1,0 +1,599 @@
+# Software Engineering — Design Specification
+
+## Cover Page
+
+| Field | Details |
+|---|---|
+| **Course** | BLG 411E Software Engineering |
+| **Report name** | Design Specification |
+| **Project title** | Rotala – LLM-Powered Travel Route Planner |
+| **Group name / number** | enAI |
+| **Group members** | Deniz İnan Doğan (150220115), İbrahim Mert Sürme (150220052), Celil Aslan (150210703), Mustafa Çağşak (150220060), Hikmet Gültekin (150220321) |
+| **Instructor** | Prof. Dr. Tolga Ovatman, Assoc. Prof. Dr. Ayşe Tosun |
+| **Submission date** | 2026-12-20 |
+| **Document version** | 1.0 |
+
+---
+
+## Change Log
+
+> **Owner:** All five members · **Cap:** 200 words · **Reviewer:** Each author’s reviewer in issue #163
+
+| Version | Date | Author(s) | Section(s) affected | Change type | Description of change |
+| --- | --- | --- | --- | --- | --- |
+| 0.1 | 2026-12-15 | Celil Aslan | All | Added | Document skeleton, component list and use case mapping |
+|  |  | Deniz İnan Doğan |  |  |  |
+|  |  | İbrahim Mert Sürme |  |  |  |
+|  |  | Mustafa Çağşak |  |  |  |
+|  |  | Hikmet Gültekin |  |  |  |
+
+---
+
+## 1. Introduction
+
+> **Owner:** Hikmet · **Cap:** 200 words · **Reviewer:** Celil
+
+The introduction and cover share the 200-word cap.
+
+<div style="break-before: page"></div>
+
+## 2. System Architecture
+
+### 2.1 System Architecture Diagram
+
+> **Owner:** Celil · **Cap:** 650 words · **Reviewer:** Mustafa
+
+`docs/images/design/architecture.mmd` · `docs/images/design/architecture.png`
+
+#### Internal Components
+
+#### External Components
+
+**System architecture notes**
+
+**Architectural decisions and constraints**
+
+| Pattern | Where it appears | Why |
+| --- | --- | --- |
+|  |  |  |
+
+### 2.2 Component (Package) Diagram
+
+> **Owner:** Celil · **Cap:** 550 words · **Reviewer:** Mustafa
+
+`docs/images/design/components.mmd` · `docs/images/design/components.png`
+
+**Component diagram notes** · The API entry point (`backend/app/main.py` and `backend/app/api/`) has no component ID. Under `backend/app/`, `core/`, `schemas/errors.py` and `schemas/dates.py` provide shared support. Short paths below start there.
+
+| ID | Component | Code on main | Plan task |
+| --- | --- | --- | --- |
+| CMP-01 | Web app | `frontend/src/` | T-02, T-03, T-06–T-09 |
+| CMP-02 | Accounts and administration | `backend/app/auth/`, `admin/` | T-02 |
+| CMP-03 | Candidate selection and place search | `backend/app/candidates/`, `places/`, `geo/` | T-03, T-04, T-07 |
+| CMP-04 | Route generation and text edits (LLM) | `backend/app/generation/`, `llm/` | T-04, T-06 |
+| CMP-05 | Route engine | `backend/app/route_engine/` | T-05 |
+| CMP-06 | Saved routes and manual edits | `backend/app/saved_routes/`, `manual_edits/` | T-07, T-09 |
+| CMP-07 | Place data pipeline | `data/scripts/` | T-01 |
+| CMP-08 | Data model | `backend/app/models/`, `db/`, `backend/migrations/` | T-01, T-02 |
+
+#### Component and Service Responsibilities
+
+| Component | Responsibility | Inputs | Outputs | Provided interface | Dependencies |
+| --- | --- | --- | --- | --- | --- |
+| CMP-01 |  |  |  |  |  |
+| CMP-02 |  |  |  |  |  |
+| CMP-03 |  |  |  |  |  |
+| CMP-04 |  |  |  |  |  |
+| CMP-05 |  |  |  |  |  |
+| CMP-06 |  |  |  |  |  |
+| CMP-07 |  |  |  |  |  |
+| CMP-08 |  |  |  |  |  |
+| API entry point |  |  |  |  |  |
+
+<div style="break-before: page"></div>
+
+## 3. Low Level Design
+
+### 3.1 Class Diagrams
+
+> **Owner:** Hikmet · **Cap:** 40 words · **Reviewer:** Celil
+
+#### 3.1.1 CMP-01 — Web app
+
+> **Owner:** Hikmet · **Cap:** 120 words · **Reviewer:** Celil
+
+`docs/images/design/cmp-01-class.mmd` · `docs/images/design/cmp-01-class.png`
+
+#### 3.1.2 CMP-02 — Accounts and administration
+
+> **Owner:** Celil · **Cap:** 120 words · **Reviewer:** Mustafa
+
+`docs/images/design/cmp-02-class.mmd` · `docs/images/design/cmp-02-class.png`
+
+#### 3.1.3 CMP-03 — Candidate selection and place search
+
+> **Owner:** Deniz · **Cap:** 120 words · **Reviewer:** İbrahim
+
+`docs/images/design/cmp-03-class.mmd` · `docs/images/design/cmp-03-class.png`
+
+#### 3.1.4 CMP-04 — Route generation and text edits (LLM)
+
+> **Owner:** İbrahim · **Cap:** 120 words · **Reviewer:** Deniz
+
+`docs/images/design/cmp-04-class.mmd` · `docs/images/design/cmp-04-class.png`
+
+#### 3.1.5 CMP-05 — Route engine
+
+> **Owner:** Mustafa · **Cap:** 120 words · **Reviewer:** Celil
+
+`docs/images/design/cmp-05-class.mmd` · `docs/images/design/cmp-05-class.png`
+
+#### 3.1.6 CMP-06 — Saved routes and manual edits
+
+> **Owner:** Celil · **Cap:** 120 words · **Reviewer:** Mustafa
+
+`docs/images/design/cmp-06-class.mmd` · `docs/images/design/cmp-06-class.png`
+
+#### 3.1.7 CMP-07 — Place data pipeline
+
+> **Owner:** Deniz · **Cap:** 120 words · **Reviewer:** İbrahim
+
+`docs/images/design/cmp-07-class.mmd` · `docs/images/design/cmp-07-class.png`
+
+#### 3.1.8 CMP-08 — Data model
+
+> **Owner:** Celil · **Cap:** 120 words · **Reviewer:** Mustafa
+
+`docs/images/design/cmp-08-class.mmd` · `docs/images/design/cmp-08-class.png`
+
+<div style="break-before: page"></div>
+
+### 3.2 Sequence or Collaboration Diagrams
+
+#### 3.2.1 Use Case Design Coverage Matrix
+
+> **Owner:** Hikmet · **Cap:** 250 words · **Reviewer:** Celil
+
+The Product Owner excluded optional UC-12 to UC-14 from the Requirements Analysis. This matrix follows that scope.
+
+| Use case ID | Use case name | Related functional requirement ID(s) | Participating component ID(s) | Diagram reference |
+| --- | --- | --- | --- | --- |
+| UC-01 | Register an account | FR-08, FR-09, FR-10 | CMP-01, CMP-02, CMP-08 | <a href="#uc-01">§3.2.2</a> |
+| UC-02 | Log in and log out | FR-11, FR-12, FR-13, FR-14, FR-17 | CMP-01, CMP-02, CMP-08 | <a href="#uc-02">§3.2.3</a> |
+| UC-03 | Plan a trip route | FR-18 to FR-29, FR-64<br>FR-30 to FR-43 through UC-08 | CMP-01, CMP-02, CMP-03, CMP-04, CMP-05, CMP-06, CMP-08 | <a href="#uc-03">§3.2.4</a> |
+| UC-04 | View route and map | FR-54, FR-55, FR-56, FR-57, FR-58, FR-60 | CMP-01, CMP-02, CMP-05, CMP-06, CMP-08 | <a href="#uc-04">§3.2.5</a> |
+| UC-05 | Edit route in natural language | FR-23, FR-43, FR-44, FR-45, FR-46, FR-47, FR-48, FR-49, FR-63 | CMP-01, CMP-02, CMP-03, CMP-04, CMP-05, CMP-06, CMP-08 | <a href="#uc-05">§3.2.6</a> |
+| UC-06 | Edit route manually | FR-43, FR-50, FR-51, FR-52, FR-53, FR-63 | CMP-01, CMP-02, CMP-03, CMP-05, CMP-06, CMP-08 | <a href="#uc-06">§3.2.7</a> |
+| UC-07 | Save and manage routes | FR-15, FR-59, FR-60, FR-61, FR-62, FR-63, FR-64 | CMP-01, CMP-02, CMP-05, CMP-06, CMP-08 | <a href="#uc-07">§3.2.8</a> |
+| UC-08 | Validate and repair route | FR-30, FR-31, FR-32, FR-33, FR-34, FR-35, FR-36, FR-37, FR-38, FR-39, FR-40, FR-41, FR-42, FR-43 | CMP-03, CMP-04, CMP-05, CMP-08 | <a href="#uc-08">§3.2.9</a> |
+| UC-09 | Collect and load place data | FR-01, FR-02, FR-04, FR-06, FR-65 | CMP-07, CMP-08 | <a href="#uc-09">§3.2.10</a> |
+| UC-10 | Verify place hours and fees | FR-03, FR-05, FR-07 | CMP-07, CMP-08 | <a href="#uc-10">§3.2.11</a> |
+| UC-11 | Administer places and LLM usage | FR-16, FR-60, FR-65, FR-66 | CMP-02, CMP-03, CMP-08 | <a href="#uc-11">§3.2.12</a> |
+
+<div style="break-before: page"></div>
+
+<a id="uc-01"></a>
+
+#### 3.2.2 UC-01 — Register an account
+
+> **Owner:** Celil · **Cap:** 190 words · **Reviewer:** Mustafa
+
+| Field | Description |
+| --- | --- |
+| **Use case ID** | UC-01 |
+| **Use case name** | Register an account |
+| **Related Project Plan task(s)** | T-02 (WBS-2.2, WBS-2.3) |
+| **Related functional requirement(s)** | FR-08, FR-09, FR-10 |
+| **Actor(s)** | UT-01 — Guest (primary) |
+| **Participating components** | CMP-01 — Web app, CMP-02 — Accounts and administration, CMP-08 — Data model |
+| **Pre-condition(s)** |  |
+| **Post-condition(s)** |  |
+
+**Sequence diagram**
+
+`docs/images/design/uc-01-sequence.mmd` · `docs/images/design/uc-01-sequence.png`
+
+The registration notice omits the legal basis required by NFR-16. Q-70 remains open.
+
+**Main success flow**
+
+**Alternative / exception flows**
+
+<a id="uc-02"></a>
+
+#### 3.2.3 UC-02 — Log in and log out
+
+> **Owner:** Celil · **Cap:** 190 words · **Reviewer:** Mustafa
+
+| Field | Description |
+| --- | --- |
+| **Use case ID** | UC-02 |
+| **Use case name** | Log in and log out |
+| **Related Project Plan task(s)** | T-02 (WBS-2.2, WBS-2.3) |
+| **Related functional requirement(s)** | FR-11, FR-12, FR-13, FR-14, FR-17 |
+| **Actor(s)** | UT-01 — Guest (log in)<br>UT-02 — Traveler (log out, delete account)<br>UT-03 — Administrator (log out) |
+| **Participating components** | CMP-01 — Web app, CMP-02 — Accounts and administration, CMP-08 — Data model |
+| **Pre-condition(s)** |  |
+| **Post-condition(s)** |  |
+
+**Sequence diagram**
+
+`docs/images/design/uc-02-sequence.mmd` · `docs/images/design/uc-02-sequence.png`
+
+**Main success flow**
+
+**Alternative / exception flows**
+
+<div style="break-before: page"></div>
+
+<a id="uc-03"></a>
+
+#### 3.2.4 UC-03 — Plan a trip route
+
+> **Owner:** İbrahim · **Cap:** 300 words · **Reviewer:** Deniz
+
+| Field | Description |
+| --- | --- |
+| **Use case ID** | UC-03 |
+| **Use case name** | Plan a trip route |
+| **Related Project Plan task(s)** | T-03 (WBS-3.1, WBS-3.2), T-04 (WBS-4.2 to WBS-4.4)<br>T-05 through UC-08 |
+| **Related functional requirement(s)** | FR-18 to FR-29, FR-64<br>FR-30 to FR-43 through UC-08 |
+| **Actor(s)** | UT-02 — Traveler (primary)<br>UT-05 — LLM provider, UT-06 — Routing service (secondary, through UC-08) |
+| **Participating components** | CMP-01 — Web app, CMP-02 — Accounts and administration, CMP-03 — Candidate selection and place search, CMP-04 — Route generation and text edits (LLM), CMP-05 — Route engine, CMP-06 — Saved routes and manual edits, CMP-08 — Data model |
+| **Pre-condition(s)** |  |
+| **Post-condition(s)** |  |
+
+**Sequence diagram**
+
+`docs/images/design/uc-03-sequence.mmd` · `docs/images/design/uc-03-sequence.png`
+
+Planned work covers opening the generated route (#147) and choosing accommodation on the map (#150).
+
+**Main success flow**
+
+**Alternative / exception flows**
+
+<a id="uc-04"></a>
+
+#### 3.2.5 UC-04 — View route and map
+
+> **Owner:** Hikmet · **Cap:** 190 words · **Reviewer:** Celil
+
+| Field | Description |
+| --- | --- |
+| **Use case ID** | UC-04 |
+| **Use case name** | View route and map |
+| **Related Project Plan task(s)** | T-08 (WBS-8.1, WBS-8.2) |
+| **Related functional requirement(s)** | FR-54, FR-55, FR-56, FR-57, FR-58, FR-60 |
+| **Actor(s)** | UT-02 — Traveler (primary)<br>UT-09 — Map tile server (secondary) |
+| **Participating components** | CMP-01 — Web app, CMP-02 — Accounts and administration, CMP-05 — Route engine, CMP-06 — Saved routes and manual edits, CMP-08 — Data model |
+| **Pre-condition(s)** |  |
+| **Post-condition(s)** |  |
+
+**Sequence diagram**
+
+`docs/images/design/uc-04-sequence.mmd` · `docs/images/design/uc-04-sequence.png`
+
+Stop details and the transport estimate in the web app are planned under #147.
+
+**Main success flow**
+
+**Alternative / exception flows**
+
+<div style="break-before: page"></div>
+
+<a id="uc-05"></a>
+
+#### 3.2.6 UC-05 — Edit route in natural language
+
+> **Owner:** İbrahim · **Cap:** 300 words · **Reviewer:** Deniz
+
+| Field | Description |
+| --- | --- |
+| **Use case ID** | UC-05 |
+| **Use case name** | Edit route in natural language |
+| **Related Project Plan task(s)** | T-06 (WBS-6.1 to WBS-6.3) |
+| **Related functional requirement(s)** | FR-23, FR-43, FR-44, FR-45, FR-46, FR-47, FR-48, FR-49, FR-63 |
+| **Actor(s)** | UT-02 — Traveler (primary)<br>UT-05 — LLM provider (secondary)<br>UT-06 — Routing service (through UC-08) |
+| **Participating components** | CMP-01 — Web app, CMP-02 — Accounts and administration, CMP-03 — Candidate selection and place search, CMP-04 — Route generation and text edits (LLM), CMP-05 — Route engine, CMP-06 — Saved routes and manual edits, CMP-08 — Data model |
+| **Pre-condition(s)** |  |
+| **Post-condition(s)** |  |
+
+**Sequence diagram**
+
+`docs/images/design/uc-05-sequence.mmd` · `docs/images/design/uc-05-sequence.png`
+
+The prompt is on main. The endpoint (#144) and screen (#149) are planned.
+
+**Main success flow**
+
+**Alternative / exception flows**
+
+<a id="uc-06"></a>
+
+#### 3.2.7 UC-06 — Edit route manually
+
+> **Owner:** Mustafa · **Cap:** 190 words · **Reviewer:** Celil
+
+| Field | Description |
+| --- | --- |
+| **Use case ID** | UC-06 |
+| **Use case name** | Edit route manually |
+| **Related Project Plan task(s)** | T-07 (WBS-7.1, WBS-7.2) |
+| **Related functional requirement(s)** | FR-43, FR-50, FR-51, FR-52, FR-53, FR-63 |
+| **Actor(s)** | UT-02 — Traveler (primary)<br>UT-06 — Routing service (through UC-08) |
+| **Participating components** | CMP-01 — Web app, CMP-02 — Accounts and administration, CMP-03 — Candidate selection and place search, CMP-05 — Route engine, CMP-06 — Saved routes and manual edits, CMP-08 — Data model |
+| **Pre-condition(s)** |  |
+| **Post-condition(s)** |  |
+
+**Sequence diagram**
+
+`docs/images/design/uc-06-sequence.mmd` · `docs/images/design/uc-06-sequence.png`
+
+The manual edit screen is planned under #148. The API is on main.
+
+**Main success flow**
+
+**Alternative / exception flows**
+
+<div style="break-before: page"></div>
+
+<a id="uc-07"></a>
+
+#### 3.2.8 UC-07 — Save and manage routes
+
+> **Owner:** Hikmet · **Cap:** 190 words · **Reviewer:** Celil
+
+| Field | Description |
+| --- | --- |
+| **Use case ID** | UC-07 |
+| **Use case name** | Save and manage routes |
+| **Related Project Plan task(s)** | T-09 (WBS-9.1, WBS-9.2) |
+| **Related functional requirement(s)** | FR-15, FR-59, FR-60, FR-61, FR-62, FR-63, FR-64 |
+| **Actor(s)** | UT-02 — Traveler (primary) |
+| **Participating components** | CMP-01 — Web app, CMP-02 — Accounts and administration, CMP-05 — Route engine, CMP-06 — Saved routes and manual edits, CMP-08 — Data model |
+| **Pre-condition(s)** |  |
+| **Post-condition(s)** |  |
+
+**Sequence diagram**
+
+`docs/images/design/uc-07-sequence.mmd` · `docs/images/design/uc-07-sequence.png`
+
+Draft deletion in My routes is planned under #128. The API already accepts it.
+
+**Main success flow**
+
+**Alternative / exception flows**
+
+<a id="uc-08"></a>
+
+#### 3.2.9 UC-08 — Validate and repair route
+
+> **Owner:** Mustafa · **Cap:** 300 words · **Reviewer:** Celil
+
+| Field | Description |
+| --- | --- |
+| **Use case ID** | UC-08 |
+| **Use case name** | Validate and repair route |
+| **Related Project Plan task(s)** | T-05 (WBS-5.1 to WBS-5.3) |
+| **Related functional requirement(s)** | FR-30, FR-31, FR-32, FR-33, FR-34, FR-35, FR-36, FR-37, FR-38, FR-39, FR-40, FR-41, FR-42, FR-43 |
+| **Actor(s)** | No primary actor (included by UC-03, UC-05 and UC-06)<br>UT-06 — Routing service and UT-05 — LLM provider (secondary) |
+| **Participating components** | CMP-03 — Candidate selection and place search, CMP-04 — Route generation and text edits (LLM), CMP-05 — Route engine, CMP-08 — Data model |
+| **Pre-condition(s)** |  |
+| **Post-condition(s)** |  |
+
+**Sequence diagram**
+
+`docs/images/design/uc-08-sequence.mmd` · `docs/images/design/uc-08-sequence.png`
+
+LLM correction and a reason for each unscheduled required place are planned under #52 (A4, FR-41).
+
+**Main success flow**
+
+**Alternative / exception flows**
+
+<div style="break-before: page"></div>
+
+<a id="uc-09"></a>
+
+#### 3.2.10 UC-09 — Collect and load place data
+
+> **Owner:** Deniz · **Cap:** 190 words · **Reviewer:** İbrahim
+
+| Field | Description |
+| --- | --- |
+| **Use case ID** | UC-09 |
+| **Use case name** | Collect and load place data |
+| **Related Project Plan task(s)** | T-01 (WBS-1.1, WBS-1.2) |
+| **Related functional requirement(s)** | FR-01, FR-02, FR-04, FR-06, FR-65 |
+| **Actor(s)** | UT-04 — Data maintainer (primary)<br>UT-07 — Place data sources (secondary) |
+| **Participating components** | CMP-07 — Place data pipeline, CMP-08 — Data model |
+| **Pre-condition(s)** |  |
+| **Post-condition(s)** |  |
+
+**Sequence diagram**
+
+`docs/images/design/uc-09-sequence.mmd` · `docs/images/design/uc-09-sequence.png`
+
+At step 7 the loader reports one combined count for inserts and updates.
+
+**Main success flow**
+
+**Alternative / exception flows**
+
+<a id="uc-10"></a>
+
+#### 3.2.11 UC-10 — Verify place hours and fees
+
+> **Owner:** Deniz · **Cap:** 190 words · **Reviewer:** İbrahim
+
+| Field | Description |
+| --- | --- |
+| **Use case ID** | UC-10 |
+| **Use case name** | Verify place hours and fees |
+| **Related Project Plan task(s)** | T-01 (WBS-1.3, WBS-1.4) |
+| **Related functional requirement(s)** | FR-03, FR-05, FR-07 |
+| **Actor(s)** | UT-04 — Data maintainer (primary)<br>UT-08 — Google Places API (secondary) |
+| **Participating components** | CMP-07 — Place data pipeline, CMP-08 — Data model |
+| **Pre-condition(s)** |  |
+| **Post-condition(s)** |  |
+
+**Sequence diagram**
+
+`docs/images/design/uc-10-sequence.mmd` · `docs/images/design/uc-10-sequence.png`
+
+At step 3 the loader reads the cleaned file, so the cleaner runs first and applies the manual file. Permanent closures are a list in the cleaner's code (A3). A verified entry without a source or date stops the cleaner with an error (E1).
+
+**Main success flow**
+
+**Alternative / exception flows**
+
+<div style="break-before: page"></div>
+
+<a id="uc-11"></a>
+
+#### 3.2.12 UC-11 — Administer places and LLM usage
+
+> **Owner:** İbrahim · **Cap:** 190 words · **Reviewer:** Deniz
+
+| Field | Description |
+| --- | --- |
+| **Use case ID** | UC-11 |
+| **Use case name** | Administer places and LLM usage |
+| **Related Project Plan task(s)** | T-02 (WBS-2.2)<br>supports T-01 and T-11 |
+| **Related functional requirement(s)** | FR-16, FR-60, FR-65, FR-66 |
+| **Actor(s)** | UT-03 — Administrator (primary) |
+| **Participating components** | CMP-02 — Accounts and administration, CMP-03 — Candidate selection and place search, CMP-08 — Data model |
+| **Pre-condition(s)** |  |
+| **Post-condition(s)** |  |
+
+**Sequence diagram**
+
+`docs/images/design/uc-11-sequence.mmd` · `docs/images/design/uc-11-sequence.png`
+
+At step 1 the search requires a route owned by the caller and excludes its existing visits.
+
+**Main success flow**
+
+**Alternative / exception flows**
+
+<div style="break-before: page"></div>
+
+### 3.3 Data Flow Diagram
+
+#### 3.3.1 Level 0 — Context Diagram
+
+> **Owner:** Mustafa · **Cap:** 100 words · **Reviewer:** Celil
+
+`docs/images/design/dfd-level-0.drawio` · `docs/images/design/dfd-level-0.png`
+
+**Diagram notes**
+
+#### 3.3.2 Level 1 — Main System Processes
+
+> **Owner:** Mustafa · **Cap:** 450 words · **Reviewer:** Celil
+
+`docs/images/design/dfd-level-1.drawio` · `docs/images/design/dfd-level-1.png`
+
+| Process ID | Process name | Input data flows | Output data flows | Related data store(s) | Related FR / UC ID(s) |
+| --- | --- | --- | --- | --- | --- |
+| 1.0 | Manage place data |  |  |  |  |
+| 2.0 | Plan route |  |  |  |  |
+| 3.0 | Edit route |  |  |  |  |
+| 4.0 | Validate and repair route |  |  |  |  |
+| 5.0 | Show and manage routes |  |  |  |  |
+| 6.0 | Manage accounts |  |  |  |  |
+| 7.0 | Administer places and LLM usage |  |  |  |  |
+
+**Diagram notes**
+
+Process 2.0 in the Requirements Analysis shows a planning notice. A successful `POST /api/v1/routes` also returns the full stored route.
+
+<div style="break-before: page"></div>
+
+#### 3.3.3 Level 2 — 1.0 Manage place data
+
+> **Owner:** Deniz · **Cap:** 230 words · **Reviewer:** İbrahim
+
+| Field | Description |
+| --- | --- |
+| **Parent process ID and name** | 1.0 Manage place data |
+| **Related Project Plan subtask** |  |
+| **Related use case(s)** |  |
+| **Related functional requirement(s)** |  |
+| **Reason for decomposition** |  |
+
+`docs/images/design/dfd-level-2-place-data.drawio` · `docs/images/design/dfd-level-2-place-data.png`
+
+| Subprocess ID | Subprocess name | Input data | Output data | Purpose |
+| --- | --- | --- | --- | --- |
+| 1.1 | Collect raw places |  |  |  |
+| 1.2 | Clean and enrich places |  |  |  |
+| 1.3 | Load and reconcile places |  |  |  |
+| 1.4 | Check live hours |  |  |  |
+
+**Diagram notes**
+
+For process 1.4, the Google Places check reads `cleaned_places.json` by default. The original diagram shows a read from D1.
+
+#### 3.3.4 Level 2 — 2.0 Plan route
+
+> **Owner:** İbrahim · **Cap:** 230 words · **Reviewer:** Deniz
+
+| Field | Description |
+| --- | --- |
+| **Parent process ID and name** | 2.0 Plan route |
+| **Related Project Plan subtask** |  |
+| **Related use case(s)** |  |
+| **Related functional requirement(s)** |  |
+| **Reason for decomposition** |  |
+
+`docs/images/design/dfd-level-2-plan-route.drawio` · `docs/images/design/dfd-level-2-plan-route.png`
+
+| Subprocess ID | Subprocess name | Input data | Output data | Purpose |
+| --- | --- | --- | --- | --- |
+| 2.1 | Check trip request |  |  |  |
+| 2.2 | Select candidate places |  |  |  |
+| 2.3 | Generate draft itinerary |  |  |  |
+| 2.4 | Store draft route |  |  |  |
+
+**Diagram notes**
+
+If Level 1 shows the returned route from process 2.0 to the traveler, show the same flow here so that the levels balance.
+
+<div style="break-before: page"></div>
+
+#### 3.3.5 Level 2 — 4.0 Validate and repair route
+
+> **Owner:** Mustafa · **Cap:** 230 words · **Reviewer:** Celil
+
+| Field | Description |
+| --- | --- |
+| **Parent process ID and name** | 4.0 Validate and repair route |
+| **Related Project Plan subtask** |  |
+| **Related use case(s)** |  |
+| **Related functional requirement(s)** |  |
+| **Reason for decomposition** |  |
+
+`docs/images/design/dfd-level-2-validate-route.drawio` · `docs/images/design/dfd-level-2-validate-route.png`
+
+| Subprocess ID | Subprocess name | Input data | Output data | Purpose |
+| --- | --- | --- | --- | --- |
+| 4.1 | Get travel times |  |  |  |
+| 4.2 | Build timeline |  |  |  |
+| 4.3 | Check route |  |  |  |
+| 4.4 | Repair route |  |  |  |
+
+**Diagram notes**
+
+#### DFD Updates from Requirements Analysis
+
+> **Owner:** All five members · **Cap:** 120 words · **Reviewer:** Each author’s reviewer in issue #163
+
+| Diagram / process affected | Change from Requirements Analysis | Reason for change | Related requirement or design component |
+| --- | --- | --- | --- |
+| Level 0 |  |  |  |
+| Level 1 |  |  |  |
+| Level 2 · 1.0 |  |  |  |
+| Level 2 · 2.0 |  |  |  |
+| Level 2 · 4.0 |  |  |  |
