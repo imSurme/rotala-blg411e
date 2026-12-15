@@ -1,24 +1,28 @@
 """A text edit that regenerates the route with the route LLM (WBS-6.2, #144).
 
 Implements FR-23, FR-24 to FR-26, FR-38 to FR-40, FR-43, FR-47 (BR-04, BR-06, BR-12; Q-82, Q-83,
-Q-85, Q-88, Q-89, Q-90; PO decisions of 12 to 14 Dec). A changed category weight or more days
+Q-85, Q-88 to Q-92; PO decisions of 12 to 15 Dec). A changed category weight or more days
 (`merge_edit(...).regenerate`) go through the generation pipeline with the route's new
 constraints, keeping places:
 
-1. **Kept places** (Q-82): more days keep every place; a weight of 0 drops the places whose
+1. **Kept places** (Q-82), of the days that stay (BR-13): more days keep every place; a weight
+   of 0 drops the places whose
    effective weight (`effective_category_weight`, FR-22: main or extra category) becomes 0; a
    weight lowered to 1 also those whose effective weight goes down; a raised weight (to 2, from
    0 to 1, or a category added to the interests, Q-85) keeps only the required places. With
    several changes the most restrictive one wins. Removed places never stay (BR-06).
 2. **Candidates** of the new interests and constraints, with the kept places added as required
    for this query only (stored constraints are not changed), so the prompt can name them. Fewer
-   candidates than days change nothing (`too_few_places`, FR-22), without an LLM call.
+   candidates open on some trip day than days change nothing (`too_few_places`, FR-22), before
+   any place data or LLM call. The place data is loaded in a session of its own and committed at
+   once, so the travel-time cache is not held during the LLM calls.
 3. **Unavailable required places** (Q-90): inactive (not a candidate) or closed on every trip
    day; they stay required but are not sent, counted or planned, and a notice names them.
 4. **The route LLM** with `required_ids` = required + kept places (Q-83), within the attempts
    the parser left (Q-88) and up to `REPAIR_SECONDS` before the deadline (Q-77). A required place
    the answer leaves out is added like a text addition (`day_for`, Q-84); with every day at 13
-   visits the answer is not usable (Q-83).
+   visits the answer is not usable (Q-83). An addition with a named day is moved to it, in the
+   answer and in Rotala's own route (Q-91).
 5. **No usable answer:** for a weight of 0 alone, the category's visits that are not required
    are removed from the stored route as in an edit without the LLM, the gaps stay and the reply
    says so (`gaps_not_filled`); if a day would be left empty, and for every other change,
@@ -26,6 +30,8 @@ constraints, keeping places:
 6. **Repair** (`repair_or_own_route`, shared with generation): the kept places are required, so
    neither the repair nor Rotala's own route replaces them. Visits that stay keep their planned
    costs (FR-43). No route (a day after 48:00, or too many required places) changes nothing.
+   An addition the repair still moves off its named day is named (`place_moved_to_another_day`,
+   Q-91).
 7. **Explanations:** a stored one stays, else the LLM's, else none (Q-82, Q-78);
    `EXPLANATIONS_UNAVAILABLE` only on Rotala's own route when no visit has an explanation (Q-89).
 
@@ -57,9 +63,15 @@ from app.llm.client import LLMClient
 from app.llm.edit_parser import RouteEdit
 from app.llm.prompts import PromptCandidate, TripPreferences
 from app.llm.route_generation import REPAIR_SECONDS, generate_llm_route
-from app.manual_edits.service import DayDoesNotFitError, PlannedVisit, planned_visits, recalculate
+from app.manual_edits.service import (
+    MAX_VISITS_PER_DAY,
+    DayDoesNotFitError,
+    PlannedVisit,
+    planned_visits,
+    recalculate,
+)
 from app.models import Place, PlaceExtraCategory, Route
-from app.route_engine.distance import OrsClient
+from app.route_engine.distance import Coordinate, OrsClient
 from app.route_engine.validate import PlaceData, TripRules, load_place_data, visits_of
 from app.route_engine.warning_codes import EXPLANATIONS_UNAVAILABLE
 from app.schemas import route as route_format
@@ -77,6 +89,7 @@ from app.text_edits.apply import (
     day_for,
     interests_of,
     merge_edit,
+    moved_from_named_day,
     rules_for,
     with_planned_fees,
 )
@@ -95,13 +108,17 @@ def regenerate(
     ors: OrsClient | None,
     deadline: float,
     clock: Callable[[], float] = time.monotonic,
+    sessions: Callable[[], Session] | None = None,
 ) -> Applied | Unchanged:
     """Regenerate the route for an edit that needs the route LLM (see the module docstring).
 
     `llm` is the route client (its calls are logged by its recorder, FR-28); `attempts_left` are
     the attempts the parser left (0 to 3, Q-88). `deadline` is a `clock()` value 25 s after the
     edit request started (BR-12): the repair ends then, the LLM calls `REPAIR_SECONDS` earlier.
-    Raises ValueError for an edit that needs no route LLM.
+    `sessions` opens the session that loads the place data and commits the travel-time cache
+    before the LLM calls, apart from the route's transaction, which keeps the route locked
+    (Celil, #164); without it, `db` is used (tests). Raises ValueError for an edit that needs no
+    route LLM.
     """
     stored_interests = interests_of(db, route)
     merged = merge_edit(route, stored_interests, edit)
@@ -116,7 +133,13 @@ def regenerate(
     levels = _Levels(stored_interests, old_weights, merged.interests, new_weights)
 
     removed = set(edit.remove_place_ids)
-    staying = [p for p in stored_visits if p not in removed]
+    # Only the days that stay (BR-13): fewer days drop the others' places (Deniz, Celil, #164).
+    staying = [
+        v.place_id
+        for day in stored_days[: merged.day_count]
+        for v in day
+        if v.place_id not in removed
+    ]
     required = set(merged.constraints["required_place_ids"])
     weights_of = _effective_weights(db, staying, levels)
     kept = (
@@ -131,18 +154,19 @@ def regenerate(
     )
 
     candidates = _candidates(db, route, merged, required | kept, settings)
-    if len(candidates) < merged.day_count:
-        return Unchanged(notices=[*notices, Notice(code="too_few_places")])
     closed = _closed_on_every_day(candidates, route, merged.day_count)
     candidate_ids = [c.id for c in candidates if c.id not in closed]
+    if len(candidate_ids) < merged.day_count:  # FR-22, before any place data or LLM call
+        return Unchanged(notices=[*notices, Notice(code="too_few_places")])
     unavailable = sorted(required - set(candidate_ids))
     notices += [Notice(code="required_place_unavailable", place_id=p) for p in unavailable]
     keep = (required | kept) & set(candidate_ids)
 
     data = with_planned_fees(
-        load_place_data(db, candidate_ids, ors=ors, accommodation=accommodation_of(db, route)),
+        _place_data(db, sessions, candidate_ids, ors, accommodation_of(db, route)),
         list(stored_visits.values()),
     )
+    named = {a.place_id: a.day for a in edit.add_places if a.day is not None}
     rules = rules_for(route, merged, settings)
 
     answer: LLMRoute | None = None
@@ -173,6 +197,8 @@ def regenerate(
         visits = _with_left_out(
             db, [[s.place_id for s in d.stops] for d in answer.days], keep, data, rules
         )
+        if visits is not None:
+            visits = on_named_days(visits, named, keep)
     elif (
         levels.zeroed
         and not (levels.raised or levels.lowered_to_one)
@@ -192,9 +218,11 @@ def regenerate(
         )
         if isinstance(fallback, Applied):
             gaps = [Notice(code="gaps_not_filled")] if dropped else []
-            return replace(
-                fallback, notices=[*fallback.notices, *notices[len(merged.notices) :], *gaps]
-            )
+            # A required stop the stored route keeps is named by `apply_to_stored` (Q-90 note),
+            # once (Deniz, #164).
+            planned = set().union(*visits_of(fallback.plan))
+            ours = [n for n in notices[len(merged.notices) :] if n.place_id not in planned]
+            return replace(fallback, notices=[*fallback.notices, *ours, *gaps])
         if not any(n.code == "last_visit_of_day" for n in fallback.notices):
             return fallback
         keep |= (set(staying) - dropped) & set(candidate_ids)  # Q-82: an empty day: own route
@@ -208,6 +236,7 @@ def regenerate(
         required=keep,
         deadline=deadline,
         clock=clock,
+        arrange=lambda own: on_named_days(own, named, keep),
     )
     if isinstance(checked, DayDoesNotFit):
         return Unchanged(
@@ -215,6 +244,7 @@ def regenerate(
         )
     if isinstance(checked, RequiredPlacesDoNotFit):
         return Unchanged(notices=[*notices, Notice(code="required_places_do_not_fit")])
+    notices += moved_from_named_day(edit, visits_of(checked.route))
     return _recalculated(db, route, merged, checked, answer, stored_visits, settings, ors, notices)
 
 
@@ -298,6 +328,52 @@ def _closed_on_every_day(
         WEEKDAY_NAMES[(route.start_date + timedelta(days=n)).weekday()] for n in range(day_count)
     }
     return {c.id for c in candidates if weekdays <= set(c.closed_weekdays)}
+
+
+def _place_data(
+    db: Session,
+    sessions: Callable[[], Session] | None,
+    place_ids: Sequence[int],
+    ors: OrsClient | None,
+    accommodation: Coordinate | None,
+) -> PlaceData:
+    """`load_place_data` in a session of its own, committed at once (FR-31), so the travel-time
+    cache rows are not held during the LLM calls (as generation does; Celil, #164)."""
+    if sessions is None:
+        return load_place_data(db, place_ids, ors=ors, accommodation=accommodation)
+    with sessions() as session:
+        data = load_place_data(session, place_ids, ors=ors, accommodation=accommodation)
+        session.commit()
+    return data
+
+
+def on_named_days(
+    visits: Sequence[Sequence[int]], named: dict[int, int], keep: set[int]
+) -> list[list[int]]:
+    """Q-91 (PO, 15 Dec; Celil, #164): each addition with a named day moved to that day as its
+    last visit, unless the day has 13 visits (BR-04). A day it leaves empty takes the named day's
+    last visit that is neither named nor kept (else neither named), or the place stays."""
+    days = [list(day) for day in visits]
+    for place_id, number in named.items():
+        target = number - 1
+        current = next((i for i, day in enumerate(days) if place_id in day), None)
+        if current is None or current == target or not 0 <= target < len(days):
+            continue
+        if len(days[target]) >= MAX_VISITS_PER_DAY:
+            continue
+        days[current].remove(place_id)
+        days[target].append(place_id)
+        if days[current]:
+            continue
+        others = [p for p in reversed(days[target]) if p not in named]
+        spare = next((p for p in others if p not in keep), next(iter(others), None))
+        if spare is None:  # only named places there: leave this one where it was
+            days[target].remove(place_id)
+            days[current].append(place_id)
+            continue
+        days[target].remove(spare)
+        days[current].append(spare)
+    return days
 
 
 def _with_left_out(

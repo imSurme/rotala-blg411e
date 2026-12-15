@@ -1,14 +1,14 @@
 """A text edit from the request to the stored route (WBS-6.2, #144; UC-05).
 
 Implements FR-23, FR-28, FR-29, FR-44 to FR-48, FR-63, BR-10, BR-12, BR-13, NFR-04 and NFR-05
-(Q-62, Q-82 to Q-90). The steps of `edit_route_by_text`:
+(Q-62, Q-82 to Q-92). The steps of `edit_route_by_text`:
 
 1. Lock the route by id and owner and compare the version (404 for another user's route,
    FR-15; 409 for any other version, FR-63). The row stays locked until the commit, so two
    edits of one version cannot both pass.
 2. Refuse at the day's limit of text edits early (429, FR-29), then add the count just before
    the parser's first LLM call, in a session of its own (`count_text_edit`), so it is kept when
-   the edit fails later.
+   the edit fails later. With no time left for that call, 503 without a count, as generation.
 3. Parse the sentence (`parse_edit`, WBS-6.1) within `EDIT_PARSE_SECONDS`; only the day count
    and the route's place names reach the LLM, masked (NFR-15). No LLM provider → 503 (UC-05 E2).
    A clarification or a rejection changes nothing.
@@ -19,8 +19,9 @@ Implements FR-23, FR-28, FR-29, FR-44 to FR-48, FR-63, BR-10, BR-12, BR-13, NFR-
 5. Store an applied edit as the next version (`store_edit`, BR-10), link the request's
    `llm_calls` rows to the route (DatabaseSchema §3.4) and commit once (NFR-05).
 
-Any database error, or a call log that cannot be written (FR-28), rolls back and answers 503
-(NFR-04); the count stays, as for route generation.
+Any database error (a user row held by an account deletion too: the count waits at most 2 s),
+a call log that cannot be written (FR-28) or a trip day after 31 Dec 9999 rolls back and answers
+503 (NFR-04); the count stays, as for route generation.
 """
 
 import contextlib
@@ -127,7 +128,8 @@ def edit_route_by_text(
             started=started,
             now=now,
         )
-    except SQLAlchemyError as error:  # 404, 409, 429 and 503 pass through as they are
+    # OverflowError: a trip day after 31 Dec 9999 (as generation; Deniz, #164).
+    except (SQLAlchemyError, OverflowError) as error:  # 404, 409, 429, 503 pass through as they are
         with contextlib.suppress(SQLAlchemyError):
             db.rollback()
         logger.warning("Text edit stopped: %s", type(error).__name__)
@@ -153,6 +155,9 @@ def _edit(
     stored_interests = interests_of(db, route)
     context = _context(db, route, stored_interests)
 
+    if time.monotonic() >= started + EDIT_PARSE_SECONDS:  # no LLM call could start: no count
+        logger.warning("Text edit stopped: no time left for the parser before counting")
+        raise _unavailable()
     counted_at = clock.utcnow()  # the day of the count, also when the request began before 00:00
     if not count_text_edit(sessions, user.id, today=today_in_istanbul(counted_at), limit=limit):
         raise text_edit_limit_reached(limit, counted_at)
@@ -183,6 +188,7 @@ def _edit(
             parsed,
             stored_interests,
             settings=settings,
+            sessions=sessions,
             llm=route_client(settings, recorder, completion=completion),
             attempts_left=max(0, MAX_ATTEMPTS - parser.attempts_started),
             deadline=started + GENERATION_SECONDS,
@@ -206,6 +212,7 @@ def _apply(
     stored_interests: Sequence[str],
     *,
     settings: Settings,
+    sessions: SessionFactory,
     llm: LLMClient,
     attempts_left: int,
     deadline: float,
@@ -230,14 +237,22 @@ def _apply(
             ors=ors,
             deadline=deadline,
             clock=time.monotonic,
+            sessions=sessions,
         )
     else:
         outcome = apply_without_llm(
             db, route, edit, settings=settings, client=ors, deadline=deadline, clock=time.monotonic
         )
 
+    # The parser names a place already in the route by its id only (Deniz, #164).
+    names = _names(db, [n.place_id for n in parsed.notices if n.place_id and not n.place_name])
     parser_notices = [
-        TextEditNotice(code=n.code, place_id=n.place_id, place_name=n.place_name, minutes=n.minutes)
+        TextEditNotice(
+            code=n.code,
+            place_id=n.place_id,
+            place_name=n.place_name or (None if n.place_id is None else names.get(n.place_id)),
+            minutes=n.minutes,
+        )
         for n in parsed.notices
     ]
     if not isinstance(outcome, Applied):

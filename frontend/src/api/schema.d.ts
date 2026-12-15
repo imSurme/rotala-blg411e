@@ -967,14 +967,14 @@ export interface components {
         /**
          * TextEditNotice
          * @description A part of the request that changed nothing, or a word about the result (BR-13, Q-82 to
-         *     Q-90). `minutes` only for `walking_limit_ignored`.
+         *     Q-92). `minutes` only for `walking_limit_ignored`.
          */
         TextEditNotice: {
             /**
              * Code
              * @enum {string}
              */
-            code: "walking_limit_ignored" | "place_already_in_route" | "place_not_in_route" | "category_not_an_interest" | "last_visit_of_day" | "day_full" | "route_full" | "required_place_unavailable" | "day_does_not_fit" | "gaps_not_filled" | "too_few_places" | "required_places_do_not_fit";
+            code: "walking_limit_ignored" | "place_already_in_route" | "place_not_in_route" | "category_not_an_interest" | "last_visit_of_day" | "day_full" | "route_full" | "required_place_unavailable" | "day_does_not_fit" | "gaps_not_filled" | "too_few_places" | "required_places_do_not_fit" | "place_moved_to_another_day";
             /** Place Id */
             place_id?: number | null;
             /** Place Name */

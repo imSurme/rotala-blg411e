@@ -170,6 +170,18 @@ def test_a_day_count_other_than_the_plans_is_refused_before_anything_changes(
     assert stop_days(db_session, route.id) == [1, 2, 3]
 
 
+def test_a_plan_with_another_number_of_days_is_refused_without_a_day_count(
+    db_session: Session, route: Route, places: list[int]
+) -> None:
+    """Deniz on #164: without `day_count` the plan must have the route's number of days."""
+    with pytest.raises(ValueError, match="day"):
+        replace_route_plan(db_session, route, plan(places[:2]))
+
+    row = route_row(db_session, route.id)
+    assert (row.day_count, row.version) == (3, 1)
+    assert stop_days(db_session, route.id) == [1, 2, 3]
+
+
 def test_a_failure_leaves_the_old_interests_once_the_caller_rolls_back(
     engine: Engine, session: Session, make_traveler: Callable[[], User]
 ) -> None:

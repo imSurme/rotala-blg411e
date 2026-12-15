@@ -29,9 +29,9 @@ from app.llm.prompts import parse_route_answer as parse_route_format
 from app.schemas.llm_route import LLMRoute
 
 MAX_ATTEMPTS = 3  # BR-12, FR-25: the first answer and at most two retries with the error
-# BR-12, UC-08: the LLM calls and the repair end 25 s after the request started; then Rotala's
-# own ordering is used. One deadline for the attempts, the repair's corrections (FR-39) and the
-# deterministic repair; the rest of NFR-01's 30 s is for storing the draft (Q-77).
+# BR-12, UC-08: the repair ends 25 s after the request started, and the LLM calls
+# `REPAIR_SECONDS` before it; without a usable answer by then Rotala's own ordering is used. The
+# rest of NFR-01's 30 s is for storing the draft (Q-77).
 GENERATION_SECONDS = 25.0
 # Of those 25 s, the last REPAIR_SECONDS are kept for the repair: the LLM attempts end that much
 # earlier, so Rotala's own route is still repaired when every model hangs until its timeout
@@ -93,10 +93,10 @@ def generate_llm_route(
     again with only that answer (cut to `MAX_ANSWER_CHARS`) and its error (FR-25), not the
     earlier ones. An attempt in which every model failed ends the loop at once: the chain has
     just been tried, and trying it again would only spend quota and time. `deadline` is a value
-    of the client's clock, `GENERATION_SECONDS` after the request started (BR-12, Q-77): no LLM
-    call starts after it, in any attempt. It is required so that no caller can leave the calls
-    unbounded. The caller ends it `REPAIR_SECONDS` before the repair's own deadline, so the
-    repair still has time after the calls (Q-77).
+    of the client's clock after which no LLM call starts, in any attempt: the caller passes
+    `GENERATION_SECONDS` after the request started minus `REPAIR_SECONDS`, so the repair, which
+    ends at `GENERATION_SECONDS`, still has time after the calls (BR-12, Q-77). It is required so
+    that no caller can leave the calls unbounded.
     """
     if not 1 <= max_attempts <= MAX_ATTEMPTS:
         raise ValueError(f"max_attempts must be 1 to {MAX_ATTEMPTS} (BR-12), not {max_attempts}")

@@ -5,6 +5,7 @@ the day again when the Istanbul date has changed (text edits too) and refuses at
 """
 
 import threading
+import time
 import uuid
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -12,6 +13,7 @@ from datetime import date
 
 import pytest
 from sqlalchemy import Engine, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.generation.usage import count_generation, count_text_edit
@@ -184,3 +186,31 @@ def test_parallel_text_edit_counts_stop_exactly_at_the_limit(
 
     assert sorted(results) == [False] * 4 + [True] * 2
     assert counts(engine, user_id) == (TODAY, 0, 2)
+
+
+def test_a_count_waits_at_most_a_moment_for_a_locked_user_row(
+    engine: Engine, sessions: sessionmaker[Session], user_id: uuid.UUID
+) -> None:
+    """Celil on #164: an account deletion holding the user row cannot keep a text edit (which
+    holds its route) waiting into a deadlock; the count gives up (`lock_timeout`), so the edit
+    answers 503. The other session lets go after 8 s."""
+    locked = threading.Event()
+
+    def hold() -> None:
+        with engine.connect() as other:
+            other.execute(text("SELECT id FROM users WHERE id = :id FOR UPDATE"), {"id": user_id})
+            locked.set()
+            time.sleep(8)
+            other.rollback()
+
+    holder = threading.Thread(target=hold)
+    holder.start()
+    try:
+        assert locked.wait(10)
+        started = time.monotonic()
+        with pytest.raises(OperationalError):
+            count_text_edit(sessions, user_id, today=TODAY, limit=20)
+        assert time.monotonic() - started < 5
+    finally:
+        holder.join()
+    assert counts(engine, user_id) == (None, 0, 0)

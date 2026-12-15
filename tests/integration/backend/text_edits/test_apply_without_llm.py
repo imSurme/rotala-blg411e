@@ -16,6 +16,7 @@ is a straight-line estimate (FR-32), which is information, not a violation.
 
 import time
 from collections.abc import Callable, Sequence
+from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -239,7 +240,7 @@ def test_the_check_uses_the_planned_costs_so_a_fee_raised_since_needs_no_repair(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """FR-43: planned free, the Spice Bazaar costs 3,000 TL now. With its planned cost the route
-    keeps a budget of 3,000 TL, so nothing is repaired: Topkapı stays and the bazaar costs 0.00."""
+    keeps a budget of 3,700 TL, so nothing is repaired: Topkapı stays and the bazaar costs 0.00."""
     route = stored(
         db_session,
         caner,
@@ -576,3 +577,177 @@ def test_a_route_with_an_accommodation_is_edited_from_it(
     assert isinstance(result, Applied)
     first = result.plan.days[0].stops[0]
     assert first.travel_minutes_from_previous is not None  # the leg from the accommodation
+
+
+# --- Reviews of #164 (Deniz, Celil; PO decisions of 15 Dec) ---------------------------------------
+
+
+def test_an_addition_after_the_only_visit_of_a_day_is_removed_does_not_fail(
+    db_session: Session, caner: Any, places: dict[str, int], api_settings: Any
+) -> None:
+    """Deniz on #164: Q-84's check of a day must not validate the emptied day (a 500 before).
+    The Süleymaniye Mosque goes to day 2, so day 1 would be empty (Q-86)."""
+    route = two_days(db_session, caner, places)
+    edit = RouteEdit(
+        remove_place_ids=[places["hagia_sophia"]],
+        add_places=[PlaceAddition(place_id=places["suleymaniye_mosque"])],
+    )
+
+    result = apply(db_session, route, edit, api_settings)
+
+    assert result == Unchanged(
+        notices=[Notice(code="last_visit_of_day", place_id=places["hagia_sophia"], day=1)]
+    )
+
+
+def test_the_nearest_day_check_validates_only_the_day_it_tries(
+    db_session: Session,
+    caner: Any,
+    places: dict[str, int],
+    api_settings: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Deniz on #164: one day at a time, from that day's date, so another day's state never
+    hides or adds a problem."""
+    route = two_days(db_session, caner, places)
+    checked: list[tuple[list[list[int]], Any]] = []
+    real_validate = apply_module.validate_route
+
+    def spy(visits: Any, data: Any, rules: Any) -> Any:
+        checked.append(([list(day) for day in visits], rules.start_date))
+        return real_validate(visits, data, rules)
+
+    monkeypatch.setattr(apply_module, "validate_route", spy)
+
+    apply(
+        db_session,
+        route,
+        RouteEdit(add_places=[PlaceAddition(place_id=places["pera"])]),
+        api_settings,
+    )
+
+    first = checked[0]
+    assert first[0] == [[places["galata"], places["pera"]]]
+    assert first[1] == route.start_date + timedelta(days=1)
+
+
+def test_adding_a_required_place_that_is_not_planned_plans_it(
+    db_session: Session, caner: Any, places: dict[str, int], api_settings: Any
+) -> None:
+    """Deniz on #164: the place is already the last required one, so the constraints do not
+    change; the addition still changes the route."""
+    route = two_days(
+        db_session, caner, places, constraints={"required_place_ids": [places["pera"]]}
+    )
+    edit = RouteEdit(add_places=[PlaceAddition(place_id=places["pera"])])
+
+    result = apply(db_session, route, edit, api_settings)
+
+    assert isinstance(result, Applied)
+    assert places["pera"] in {p for day in visit_ids(result.plan) for p in day}
+
+
+def test_a_place_of_a_dropped_day_is_added_like_a_new_place_with_its_planned_fee(
+    db_session: Session, caner: Any, places: dict[str, int], api_settings: Any
+) -> None:
+    """Q-92 (PO, 15 Dec; Celil 5 on #164): "Make it 1 day and add Galata Tower" with Galata Tower
+    on day 2. It goes to the remaining day at its planned 950 TL, although it costs more now."""
+    route = stored(
+        db_session,
+        caner,
+        [[visit(places["hagia_sophia"], "0.00")], [visit(places["galata"], "950.00")]],
+        interests=("place_of_worship", "viewpoint"),
+    )
+    db_session.execute(
+        text("UPDATE place_fees SET amount = 1200 WHERE place_id = :id"), {"id": places["galata"]}
+    )
+    edit = RouteEdit(day_count=1, add_places=[PlaceAddition(place_id=places["galata"])])
+
+    result = apply(db_session, route, edit, api_settings)
+
+    assert isinstance(result, Applied)
+    assert sorted(visit_ids(result.plan)[0]) == sorted([places["hagia_sophia"], places["galata"]])
+    assert visit_stop(result.plan, places["galata"]).cost_try == Decimal("950.00")
+    assert result.merged.constraints["required_place_ids"] == [places["galata"]]
+
+
+def test_additions_with_a_named_day_are_placed_first(
+    db_session: Session, caner: Any, places: dict[str, int], api_settings: Any
+) -> None:
+    """Celil on #164: day 1 has 12 visits. The Süleymaniye Mosque (no day) is nearest to day 1;
+    placed first, it would fill the day and Hagia Sophia (day 1) would get `day_full`."""
+    fillers = [add_filler(db_session, number) for number in range(1, 13)]
+    route = stored(
+        db_session,
+        caner,
+        [[visit(place_id, "0.00") for place_id in fillers], [visit(places["belgrad_forest"])]],
+        interests=("historic", "park"),
+        pace="intensive",
+    )
+    edit = RouteEdit(
+        add_places=[
+            PlaceAddition(place_id=places["suleymaniye_mosque"]),
+            PlaceAddition(place_id=places["hagia_sophia"], day=1),
+        ]
+    )
+
+    result = apply(db_session, route, edit, api_settings)
+
+    assert isinstance(result, Applied)
+    days = visit_ids(result.plan)
+    assert places["hagia_sophia"] in days[0]
+    assert places["suleymaniye_mosque"] in days[1]
+
+
+def test_a_refusal_keeps_the_notices_gathered_before_it(
+    db_session: Session, caner: Any, places: dict[str, int], api_settings: Any
+) -> None:
+    """Deniz on #164: "No museums" (not an interest) and an addition to a full day."""
+    fillers = [add_filler(db_session, number) for number in range(1, 14)]
+    route = stored(
+        db_session,
+        caner,
+        [[visit(place_id, "0.00") for place_id in fillers], [visit(places["galata"])]],
+        interests=("historic", "viewpoint"),
+        pace="intensive",
+    )
+    edit = RouteEdit(
+        category_weights={"museum": 0},
+        add_places=[PlaceAddition(place_id=places["pera"], day=1)],
+    )
+
+    result = apply(db_session, route, edit, api_settings)
+
+    assert result == Unchanged(
+        notices=[
+            Notice(code="category_not_an_interest", category="museum"),
+            Notice(code="day_full", place_id=places["pera"], day=1),
+        ]
+    )
+
+
+@pytest.mark.parametrize("why", ["inactive", "closed"])
+def test_a_required_visit_that_is_no_longer_available_stays_and_is_named(
+    db_session: Session, caner: Any, places: dict[str, int], api_settings: Any, why: str
+) -> None:
+    """Q-90 note (PO, 15 Dec): without the route LLM the traveler did not ask to change it, so
+    the visit stays (FR-41 warns on the route view) and the reply names it. The trip starts on
+    Saturday 26 Dec (two days: Saturday, Sunday)."""
+    if why == "inactive":
+        db_session.execute(
+            text("UPDATE places SET is_active = false WHERE id = :id"), {"id": places["galata"]}
+        )
+    else:
+        db_session.execute(
+            text("DELETE FROM place_opening_hours WHERE place_id = :id AND weekday IN (5, 6)"),
+            {"id": places["galata"]},
+        )
+    route = two_days(
+        db_session, caner, places, constraints={"required_place_ids": [places["galata"]]}
+    )
+
+    result = apply(db_session, route, RouteEdit(budget_try=Decimal("9000.00")), api_settings)
+
+    assert isinstance(result, Applied)
+    assert places["galata"] in visit_ids(result.plan)[1]
+    assert result.notices == [Notice(code="required_place_unavailable", place_id=places["galata"])]

@@ -2557,7 +2557,8 @@
               "day_does_not_fit",
               "gaps_not_filled",
               "too_few_places",
-              "required_places_do_not_fit"
+              "required_places_do_not_fit",
+              "place_moved_to_another_day"
             ],
             "title": "Code"
           },
@@ -2632,7 +2633,7 @@
           "code"
         ],
         "title": "TextEditNotice",
-        "description": "A part of the request that changed nothing, or a word about the result (BR-13, Q-82 to\nQ-90). `minutes` only for `walking_limit_ignored`."
+        "description": "A part of the request that changed nothing, or a word about the result (BR-13, Q-82 to\nQ-92). `minutes` only for `walking_limit_ignored`."
       },
       "TextEditRejected": {
         "properties": {

@@ -93,6 +93,9 @@ def _count(
     limit: int,
 ) -> bool:
     with sessions() as session:
+        # The user's row may be held by an account deletion that waits for the route a text edit
+        # holds: give up at once instead of a deadlock, so the request answers 503 (Celil, #164).
+        session.execute(text("SET LOCAL lock_timeout = '2s'"))
         counted = session.execute(
             statement, {"today": today, "id": user_id, "limit": limit}
         ).scalar_one_or_none()

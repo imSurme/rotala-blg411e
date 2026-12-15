@@ -22,13 +22,14 @@ keeping places (Q-82, PO decisions of 12-14 Dec):
 The LLM is a script (`ScriptedLLM`); travel times are straight-line estimates (`ors=None`).
 """
 
+import json
 import time
 from collections.abc import Callable, Sequence
 from decimal import Decimal
 from typing import Any
 
 import pytest
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.orm import Session
 from tests.integration.backend.generation.support import (
     ScriptedLLM,
@@ -613,3 +614,284 @@ def test_a_day_after_48_00_in_the_final_recalculation_changes_nothing(
     result = run(db_session, route, RouteEdit(day_count=3), api_settings, client)
 
     assert result == Unchanged(notices=[Notice(code="day_does_not_fit", day=3)])
+
+
+# --- Reviews of #164 (Deniz, Celil; PO decisions of 15 Dec) ---------------------------------------
+
+
+def test_too_few_places_open_on_the_trip_days_change_nothing_before_loading_place_data(
+    db_session: Session,
+    caner: Any,
+    places: dict[str, int],
+    api_settings: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Deniz on #164: a third viewpoint is closed on every trip day (Saturday to Monday), so two
+    remain for three days (FR-22): no place data, no LLM call."""
+    closed = add_filler(db_session, 1, category="viewpoint")
+    db_session.execute(
+        text("DELETE FROM place_opening_hours WHERE place_id = :id AND weekday IN (5, 6, 0)"),
+        {"id": closed},
+    )
+    route = stored(
+        db_session,
+        caner,
+        [[visit(places["galata"])], [visit(places["camlica"])]],
+        interests=("viewpoint",),
+    )
+
+    def no_data(*_: Any, **__: Any) -> Any:
+        raise AssertionError("no place data for too few places")
+
+    monkeypatch.setattr(regenerate_module, "load_place_data", no_data)
+    client, script = llm(from_prompt())
+
+    result = run(db_session, route, RouteEdit(day_count=3), api_settings, client)
+
+    assert result == Unchanged(notices=[Notice(code="too_few_places")])
+    assert script.calls == []
+
+
+def test_fewer_days_and_a_weight_keep_only_the_places_of_the_remaining_days(
+    db_session: Session, caner: Any, places: dict[str, int], api_settings: Any
+) -> None:
+    """Deniz and Celil on #164: "Make it 1 day, no museums" keeps Topkapı (day 1), not day 2's
+    places, which "1 day" drops (BR-13)."""
+    route = stored(
+        db_session,
+        caner,
+        [
+            [visit(places["archaeology"]), visit(places["topkapi"])],
+            [visit(places["galata"]), visit(places["hagia_sophia"])],
+        ],
+        interests=("museum", "palace", "viewpoint", "place_of_worship"),
+    )
+    client, script = llm(from_prompt())
+
+    result = run(
+        db_session,
+        route,
+        RouteEdit(day_count=1, category_weights={"museum": 0}),
+        api_settings,
+        client,
+    )
+
+    assert required_ids(script) == {places["topkapi"]}
+    assert isinstance(result, Applied)
+    assert len(result.plan.days) == 1
+
+
+def test_fewer_days_and_a_weight_without_an_answer_keep_no_place_of_a_dropped_day(
+    db_session: Session,
+    caner: Any,
+    places: dict[str, int],
+    api_settings: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Deniz and Celil on #164: day 1 had only the museum, so Rotala's own route is built (Q-82);
+    Galata Tower (dropped day 2) is not one of its required places."""
+    route = stored(
+        db_session,
+        caner,
+        [[visit(places["archaeology"])], [visit(places["galata"])]],
+        interests=("museum", "palace", "viewpoint"),
+    )
+    required: list[set[int]] = []
+    real = regenerate_module.repair_or_own_route
+
+    def spy(*args: Any, **kwargs: Any) -> Any:
+        required.append(set(kwargs["required"]))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(regenerate_module, "repair_or_own_route", spy)
+    client, _ = llm(rate_limited(MAIN), rate_limited(FALLBACK))
+
+    result = run(
+        db_session,
+        route,
+        RouteEdit(day_count=1, category_weights={"museum": 0}),
+        api_settings,
+        client,
+    )
+
+    assert required == [set()]
+    assert isinstance(result, Applied)
+    assert len(result.plan.days) == 1
+
+
+def pera_first(messages: list[dict[str, str]]) -> str:
+    """An answer that puts Pera Museum on day 1, whatever day the traveler named."""
+    build = from_prompt()(messages)
+    days = [[s["place_id"] for s in day["stops"]] for day in json.loads(build)["days"]]
+    pera = next(p for day in days for p in day if p in PERA)
+    days = [[p for p in day if p != pera] for day in days]
+    days[0].insert(0, pera)
+    return answer(*(day or [days[0].pop()] for day in days))
+
+
+PERA: set[int] = set()
+
+
+@pytest.mark.parametrize("with_answer", [True, False], ids=["llm_answer", "own_route"])
+@pytest.mark.parametrize(
+    ("edit_of", "day"),
+    [
+        (lambda pera: RouteEdit(day_count=3, add_places=[PlaceAddition(place_id=pera, day=3)]), 3),
+        (
+            lambda pera: RouteEdit(
+                category_weights={"viewpoint": 2}, add_places=[PlaceAddition(place_id=pera, day=2)]
+            ),
+            2,
+        ),
+    ],
+    ids=["three_days_pera_on_day_3", "more_viewpoints_pera_on_day_2"],
+)
+def test_an_addition_keeps_its_named_day_when_the_route_is_regenerated(
+    db_session: Session,
+    caner: Any,
+    places: dict[str, int],
+    api_settings: Any,
+    with_answer: bool,
+    edit_of: Callable[[int], RouteEdit],
+    day: int,
+) -> None:
+    """Q-91 (PO, 15 Dec; Celil 1 on #164): the LLM answer puts Pera Museum on day 1; Rotala's own
+    route places required places best first. Either way it ends on the day the traveler named."""
+    PERA.clear()
+    PERA.add(places["pera"])
+    route = stored(
+        db_session,
+        caner,
+        [[visit(places["topkapi"])], [visit(places["galata"])]],
+        interests=("palace", "viewpoint", "museum"),
+    )
+    steps = (pera_first,) if with_answer else (rate_limited(MAIN), rate_limited(FALLBACK))
+    client, _ = llm(*steps)
+
+    result = run(db_session, route, edit_of(places["pera"]), api_settings, client)
+
+    assert isinstance(result, Applied)
+    assert places["pera"] in visit_ids(result.plan)[day - 1]
+    assert not [n for n in result.notices if n.code == "place_moved_to_another_day"]
+
+
+def test_an_addition_the_repair_moves_from_its_named_day_is_named(
+    db_session: Session,
+    caner: Any,
+    places: dict[str, int],
+    api_settings: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Q-91: still `applied`, with `place_moved_to_another_day` and the day it ended on. The
+    repair is replaced by one that moves Pera Museum to day 1."""
+    route = stored(
+        db_session,
+        caner,
+        [[visit(places["topkapi"])], [visit(places["galata"])]],
+        interests=("palace", "viewpoint", "museum"),
+    )
+    real = regenerate_module.repair_or_own_route
+
+    def moves_pera(visits: Any, *args: Any, **kwargs: Any) -> Any:
+        days = [[p for p in day if p != places["pera"]] for day in visits]
+        days[0].append(places["pera"])
+        return real(days, *args, **kwargs)
+
+    monkeypatch.setattr(regenerate_module, "repair_or_own_route", moves_pera)
+    client, _ = llm(from_prompt())
+    edit = RouteEdit(day_count=3, add_places=[PlaceAddition(place_id=places["pera"], day=3)])
+
+    result = run(db_session, route, edit, api_settings, client)
+
+    assert isinstance(result, Applied)
+    assert places["pera"] in visit_ids(result.plan)[0]
+    assert Notice(code="place_moved_to_another_day", place_id=places["pera"], day=1) in (
+        result.notices
+    )
+
+
+def test_the_travel_time_cache_is_committed_in_its_own_session_before_the_llm_call(
+    db_session: Session,
+    caner: Any,
+    places: dict[str, int],
+    api_settings: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Celil 3 on #164: the route's transaction keeps its lock until the edit is stored, so the
+    cache rows must not wait in it during the LLM calls."""
+    route = stored(
+        db_session,
+        caner,
+        [[visit(places["topkapi"])], [visit(places["galata"])]],
+        interests=("palace", "viewpoint", "museum"),
+    )
+    events: list[str] = []
+
+    def factory() -> Session:
+        session = Session(
+            bind=db_session.connection(),
+            join_transaction_mode="create_savepoint",
+            autoflush=False,
+            expire_on_commit=False,
+        )
+        event.listen(session, "after_commit", lambda _: events.append("commit"))
+        return session
+
+    real_load = regenerate_module.load_place_data
+
+    def spy(session: Session, *args: Any, **kwargs: Any) -> Any:
+        events.append("load in the route's session" if session is db_session else "load")
+        return real_load(session, *args, **kwargs)
+
+    monkeypatch.setattr(regenerate_module, "load_place_data", spy)
+    build = from_prompt()
+
+    def first_call(messages: list[dict[str, str]]) -> str:
+        events.append("llm")
+        return build(messages)
+
+    client, _ = llm(first_call)
+
+    result = regenerate(
+        db_session,
+        route,
+        RouteEdit(day_count=3),
+        settings=api_settings,
+        llm=client,
+        attempts_left=2,
+        ors=None,
+        deadline=time.monotonic() + 25,
+        sessions=factory,
+    )
+
+    assert isinstance(result, Applied)
+    assert events[:3] == ["load", "commit", "llm"]
+
+
+def test_a_required_stop_the_weight_0_fallback_keeps_is_named_once(
+    db_session: Session, caner: Any, places: dict[str, int], api_settings: Any
+) -> None:
+    """Deniz on #164: Hagia Sophia is required and no longer active. Without an answer, "no
+    museums" keeps it in the stored route (Q-90 note), so the reply names it once."""
+    db_session.execute(
+        text("UPDATE places SET is_active = false WHERE id = :id"), {"id": places["hagia_sophia"]}
+    )
+    route = stored(
+        db_session,
+        caner,
+        [
+            [visit(places["hagia_sophia"]), visit(places["archaeology"])],
+            [visit(places["galata"])],
+        ],
+        interests=("museum", "place_of_worship", "viewpoint"),
+        constraints={"required_place_ids": [places["hagia_sophia"]]},
+    )
+    client, _ = llm(rate_limited(MAIN), rate_limited(FALLBACK))
+
+    result = run(db_session, route, RouteEdit(category_weights={"museum": 0}), api_settings, client)
+
+    assert isinstance(result, Applied)
+    assert places["hagia_sophia"] in visit_ids(result.plan)[0]
+    named = [n for n in result.notices if n.code == "required_place_unavailable"]
+    assert named == [Notice(code="required_place_unavailable", place_id=places["hagia_sophia"])]
+    assert Notice(code="gaps_not_filled") in result.notices

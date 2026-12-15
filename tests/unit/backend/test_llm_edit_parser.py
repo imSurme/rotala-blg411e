@@ -1142,3 +1142,22 @@ def test_removal_matches_the_beginning_of_a_route_name(name: str, place_id: int)
     result, _ = run("Remove it", changes(remove(name)), route=ONLY_LITTLE_HAGIA_SOPHIA)
 
     assert result == accepted(remove_place_ids=[place_id])
+
+
+def test_a_place_of_a_day_the_sentence_drops_is_added_like_a_new_place() -> None:
+    """Q-92 (PO, 15 Dec; Celil 5 on #164): Hagia Sophia is on day 2, which "1 day" drops, so it
+    is in the route no more; Galata Tower (day 1) stays and is already in the route."""
+    result, _ = run(
+        "Make it 1 day and add Hagia Sophia and Galata Tower",
+        changes(
+            days(1),
+            add("Hagia Sophia", place_id=103),
+            add("Galata Tower", place_id=101),
+        ),
+    )
+
+    assert result == accepted(
+        notices=[EditNotice(code="place_already_in_route", place_id=101)],
+        day_count=1,
+        add_places=[PlaceAddition(place_id=103)],
+    )

@@ -43,6 +43,7 @@ NoticeCode = Literal[
     "gaps_not_filled",
     "too_few_places",
     "required_places_do_not_fit",
+    "place_moved_to_another_day",  # Q-91: `day` is the day the place ended on
 ]
 ClarificationReason = Literal[
     "llm",
@@ -93,7 +94,7 @@ class TextEditChange(BaseModel):
 
 class TextEditNotice(BaseModel):
     """A part of the request that changed nothing, or a word about the result (BR-13, Q-82 to
-    Q-90). `minutes` only for `walking_limit_ignored`."""
+    Q-92). `minutes` only for `walking_limit_ignored`."""
 
     code: NoticeCode
     place_id: int | None = None

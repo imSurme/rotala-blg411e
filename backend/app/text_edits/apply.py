@@ -1,6 +1,7 @@
 """Apply a parsed text edit to a stored route (WBS-6.2, #144).
 
-Implements FR-23, FR-38, FR-39, FR-43, FR-47 (BR-04, BR-06, BR-13; Q-82, Q-84, Q-85, Q-86).
+Implements FR-23, FR-38, FR-39, FR-43, FR-47 (BR-04, BR-06, BR-13; Q-82, Q-84 to Q-86, Q-90 to
+Q-92).
 
 - **Merging** (`merge_edit`, no database): the parser's `RouteEdit` (absolute values, WBS-6.1)
   becomes the route's new budget, days, interests and `RouteConstraints`. A removed place moves
@@ -11,15 +12,20 @@ Implements FR-23, FR-38, FR-39, FR-43, FR-47 (BR-04, BR-06, BR-13; Q-82, Q-84, Q
 - **Without the route LLM** (`apply_without_llm`, PO decision of 14 Dec, Q-82):
   1. Removals, fewer days (the last days go; their required places move to a remaining day as
      an added place does, Q-84, so the daily load never drops one; only when every remaining day
-     has 13 visits is it named in a notice and kept required, FR-41) and additions (Q-84) are
-     applied, and the only visit of a day is never left out (Q-86, after all changes).
+     has 13 visits is it named in a notice and kept required, FR-41) and additions (Q-84; those
+     with a named day first; a place of a dropped day is added like a new one with its planned
+     cost, Q-92) are applied, and the only visit of a day is never left out (Q-86, after all
+     changes). A refusal keeps the notices gathered before it.
   2. The days with an addition or a removal are reordered (FR-38); the others keep their order.
   3. The route is checked with the visits' planned costs (FR-43, BR-01). Without a failed check of
      FR-34 to FR-36 nothing else changes and a gap is not filled.
   4. With one, it is repaired (FR-39) with the candidates of the new constraints: never a
      required place, and the visits that stay keep their planned costs.
   5. The result is recalculated as a manual edit is (`recalculate`, FR-43): kept visits keep
-     their costs and explanations, new ones get the current fee and no explanation (Q-68).
+     their costs and explanations, new ones get the current fee and no explanation (Q-68). A
+     required visit that is no longer active or is closed on every trip day stays (the traveler
+     did not ask to change it; FR-41 warns on the route view) and is named (Q-90 note); an
+     addition the repair moved off its named day is named with the day it ended on (Q-91).
   A day that still does not fit (after 48:00) leaves the route unchanged (like Q-69).
 - **Storing** (`store_edit`): one `replace_route_plan` with the new budget, days and interests,
   so `version` increases by exactly one (BR-10); the caller commits once (NFR-05).
@@ -30,7 +36,7 @@ Nothing here calls an LLM. The caller locks the route (`lock_route_for_change`) 
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any, Literal
 
@@ -38,7 +44,7 @@ from geoalchemy2 import Geometry
 from sqlalchemy import cast, func, select
 from sqlalchemy.orm import Session
 
-from app.candidates.selection import select_candidates
+from app.candidates.selection import resolve_closed_weekdays, select_candidates
 from app.core.config import Settings
 from app.llm.edit_parser import RouteEdit
 from app.manual_edits.service import (
@@ -52,7 +58,7 @@ from app.manual_edits.service import (
     with_place_removed,
     with_place_required,
 )
-from app.models import Place, Route, RouteInterest
+from app.models import Place, PlaceOpeningHours, Route, RouteInterest
 from app.route_engine.costs import day_plan_costs
 from app.route_engine.distance import Coordinate, OrsClient
 from app.route_engine.load import daily_load_limit
@@ -63,7 +69,7 @@ from app.route_engine.validate import PlaceData, TripRules, load_place_data, val
 from app.route_engine.warning_codes import DAY_DOES_NOT_FIT, DAY_OVERLOADED
 from app.saved_routes.service import replace_route_plan
 from app.schemas import route as route_format
-from app.schemas.candidate import CandidateQueryParams, RouteConstraints
+from app.schemas.candidate import WEEKDAY_NAMES, CandidateQueryParams, RouteConstraints
 
 DEFAULT_WEIGHT = 1  # a category without a stored weight (FR-22)
 
@@ -81,6 +87,8 @@ NoticeCode = Literal[
     "gaps_not_filled",  # Q-82: a weight of 0 without a usable LLM answer
     "too_few_places",  # FR-22: fewer candidates than days
     "required_places_do_not_fit",  # BR-04: more required places than the days hold
+    # Q-91: an addition with a named day that the repair moved; `day` is the day it ended on.
+    "place_moved_to_another_day",
 ]
 
 
@@ -156,6 +164,10 @@ def merge_edit(route: Any, interests: Sequence[str], edit: RouteEdit) -> MergedE
         or budget_try != route.budget_try
         or day_count != route.day_count
         or constraints != stored.model_dump()
+        # A required place that is not planned stays at the tail of `required_place_ids` when it
+        # is added again, but the addition still plans it (Deniz, #164).
+        or bool(edit.add_places)
+        or bool(edit.remove_place_ids)
     )
     return MergedEdit(
         budget_try=budget_try,
@@ -225,15 +237,19 @@ def apply_to_stored(
 
     added_ids = [a.place_id for a in edit.add_places]
     moved: list[PlannedVisit] = []
+    # Q-92: a place of a dropped day counts as in the route no more; added again, it keeps its
+    # planned cost (BR-01).
+    left: dict[int, PlannedVisit] = {}
     if merged.day_count < len(days):  # BR-13: the last days go, their required places move
-        moved = [v for day in days[merged.day_count :] for v in day if v.place_id in required]
+        left = {v.place_id: v for day in days[merged.day_count :] for v in day}
+        moved = [v for v in left.values() if v.place_id in required and v.place_id not in added_ids]
         days = days[: merged.day_count]
         touched = {index for index in touched if index < merged.day_count}
 
     all_ids = [v.place_id for day in days for v in day] + [v.place_id for v in moved] + added_ids
     data = with_planned_fees(
         load_place_data(db, all_ids, ors=client, accommodation=accommodation_of(db, route)),
-        [*(v for day in days for v in day), *moved],
+        [*(v for day in days for v in day), *left.values()],
     )
     rules = rules_for(route, merged, settings)
 
@@ -245,27 +261,29 @@ def apply_to_stored(
         days[index].append(visit)
         touched.add(index)
 
-    for addition in edit.add_places:
-        new = PlannedVisit(place_id=addition.place_id, added=True)
+    # A named day first, so a place without one cannot fill it (Celil, #164).
+    for addition in sorted(edit.add_places, key=lambda a: a.day is None):
+        new = left.get(addition.place_id, PlannedVisit(place_id=addition.place_id, added=True))
         if addition.day is not None:
             if len(days[addition.day - 1]) >= MAX_VISITS_PER_DAY:
-                return Unchanged(
-                    notices=[Notice(code="day_full", place_id=addition.place_id, day=addition.day)]
-                )
+                full = Notice(code="day_full", place_id=addition.place_id, day=addition.day)
+                return Unchanged(notices=[*notices, full])
             index = addition.day - 1
         else:
-            index = day_for(db, _ids(days), addition.place_id, data, rules)
-            if index is None:
-                return Unchanged(notices=[Notice(code="route_full", place_id=addition.place_id)])
+            found = day_for(db, _ids(days), addition.place_id, data, rules)
+            if found is None:
+                return Unchanged(
+                    notices=[*notices, Notice(code="route_full", place_id=addition.place_id)]
+                )
+            index = found
         days[index].append(new)
         touched.add(index)
 
     for index, day in enumerate(days):  # Q-86, after all changes of the sentence
         if not day:
             place_id = next(p for i, p in sorted(removals) if i == index)
-            return Unchanged(
-                notices=[Notice(code="last_visit_of_day", place_id=place_id, day=index + 1)]
-            )
+            last = Notice(code="last_visit_of_day", place_id=place_id, day=index + 1)
+            return Unchanged(notices=[*notices, last])
 
     days = _reordered(days, touched, route, data, rules, deadline=deadline, clock=clock)
     if validate_route(_ids(days), data, rules).violations:
@@ -276,6 +294,16 @@ def apply_to_stored(
             return Unchanged(notices=[*notices, repaired])
         days = repaired
 
+    notices += [
+        Notice(code="required_place_unavailable", place_id=place_id)
+        for place_id in unavailable_places(
+            db,
+            [v.place_id for day in days for v in day if v.place_id in required],
+            route.start_date,
+            merged.day_count,
+        )
+    ]
+    notices += moved_from_named_day(edit, _ids(days))
     try:
         plan = recalculate(
             db,
@@ -349,13 +377,49 @@ def _nearest_day(
             continue
         if not must_fit:
             return index
-        trial = [[*ids, place_id] if i == index else list(ids) for i, ids in enumerate(days)]
-        problems = validate_route(trial, data, rules).warnings
-        if not any(
-            w.code in (DAY_OVERLOADED, DAY_DOES_NOT_FIT) and w.day == index + 1 for w in problems
-        ):
+        # Only this day, on its own date: another day (even an emptied one) neither fails the
+        # check nor hides a problem of this one (Deniz, #164).
+        day_rules = replace(rules, start_date=rules.start_date + timedelta(days=index))
+        problems = validate_route([[*days[index], place_id]], data, day_rules).warnings
+        if not any(w.code in (DAY_OVERLOADED, DAY_DOES_NOT_FIT) and w.day == 1 for w in problems):
             return index
     return None
+
+
+def unavailable_places(
+    db: Session, place_ids: Sequence[int], start_date: date, day_count: int
+) -> list[int]:
+    """Of the given places, those no longer active or closed on every weekday of the trip by
+    their real hours (Q-90, issue #26), in the given order."""
+    if not place_ids:
+        return []
+    rows = db.execute(
+        select(
+            Place.id,
+            Place.is_active,
+            Place.hours_status,
+            select(func.array_agg(PlaceOpeningHours.weekday.distinct()))
+            .where(PlaceOpeningHours.place_id == Place.id)
+            .scalar_subquery(),
+        ).where(Place.id.in_(place_ids))
+    ).all()
+    weekdays = {WEEKDAY_NAMES[(start_date + timedelta(days=n)).weekday()] for n in range(day_count)}
+    gone = {
+        place_id
+        for place_id, active, hours_status, open_weekdays in rows
+        if not active or weekdays <= set(resolve_closed_weekdays(hours_status, open_weekdays))
+    }
+    return [p for p in dict.fromkeys(place_ids) if p in gone]
+
+
+def moved_from_named_day(edit: RouteEdit, days: Sequence[Sequence[int]]) -> list[Notice]:
+    """Q-91: an addition with a named day that is planned on another day (the repair moved it)."""
+    day_of = {p: number for number, day in enumerate(days, start=1) for p in day}
+    return [
+        Notice(code="place_moved_to_another_day", place_id=a.place_id, day=day_of[a.place_id])
+        for a in edit.add_places
+        if a.day is not None and a.place_id in day_of and day_of[a.place_id] != a.day
+    ]
 
 
 def _distances(db: Session, place_id: int, others: Sequence[int]) -> dict[int, float]:

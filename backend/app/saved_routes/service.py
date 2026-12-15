@@ -276,13 +276,15 @@ def replace_route_plan(
     FR-64). `constraints` is stored when given; the caller validates it (`RouteConstraints`).
     Flushed, not committed: the caller builds its answer first and commits once (NFR-05).
 
-    A text edit (WBS-6.2) may also give the new `budget_try`, `day_count` (it must be the plan's
-    number of days) and `route_interests` (Q-85; replaced like the stops, a code given twice is
-    kept once). They are set here, with everything else, so `version` still increases by exactly
-    one; the caller never sets them on `route` itself (BR-10).
+    The plan must have the route's number of days, or `day_count`'s. A text edit (WBS-6.2) may
+    also give the new `budget_try`, `day_count` and `route_interests` (Q-85; replaced like the
+    stops, a code given twice is kept once). They are set here, with everything else, so
+    `version` still increases by exactly one; the caller never sets them on `route` itself
+    (BR-10).
     """
-    if day_count is not None and day_count != len(plan.days):
-        raise ValueError(f"the route has {len(plan.days)} days, not day_count {day_count}")
+    days = route.day_count if day_count is None else day_count  # Deniz, #164
+    if days != len(plan.days):
+        raise ValueError(f"the plan has {len(plan.days)} days, the route {days}")
     if route_interests is not None and not route_interests:
         raise ValueError("a route needs at least one interest")
     db.execute(delete(RouteStop).where(RouteStop.route_id == route.id))

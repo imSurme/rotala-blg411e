@@ -33,6 +33,7 @@ from tests.unit.backend.edit_cases import add, budget, changes, days, remove, wa
 
 from app.llm.call_log import DbCallRecorder
 from app.models import LlmCall, Route, User
+from app.text_edits import regenerate as regenerate_module
 from app.text_edits import service as service_module
 
 pytestmark = pytest.mark.integration
@@ -497,6 +498,7 @@ def test_without_a_login_the_answer_is_401(api_client: TestClient, route: Route)
         {"text": "Set the budget to 9000 TL", "colour": "red"},
         {"text": "Set the budget to 9000 TL", "version": 0},
         {"text": "Set the budget to 9000 TL", "clarification": {"question": "?"}},
+        {"text": "Set the budget\x00 to 9000 TL"},  # Deniz, #164: before the count
     ],
 )
 def test_an_invalid_body_gets_422_without_an_llm_call(
@@ -658,3 +660,110 @@ def test_a_database_error_while_storing_changes_nothing(
         select(func.count()).select_from(Route).where(Route.budget_try == Decimal("9000.00"))
     )
     assert count == 0
+
+
+# --- Reviews of #164 (Deniz, Celil) ---------------------------------------------------------------
+
+
+def test_a_place_already_in_the_route_is_named(
+    app: FastAPI,
+    api_client: TestClient,
+    headers: dict[str, str],
+    places: dict[str, int],
+    route: Route,
+) -> None:
+    """Deniz on #164: the parser's notice carries only the id; the answer names the place."""
+    use_llm(app, ScriptedLLM(parsed(add("Galata Tower", place_id=places["galata"]))))
+
+    body = edit(api_client, route, headers, "Add Galata Tower").json()
+
+    assert body["status"] == "unchanged"
+    assert [(n["code"], n["place_id"], n["place_name"]) for n in body["notices"]] == [
+        ("place_already_in_route", places["galata"], "Galata Kulesi")
+    ]
+
+
+def test_a_trip_that_would_end_after_9999_gives_503_not_500(
+    app: FastAPI,
+    api_client: TestClient,
+    db_session: Session,
+    caner: User,
+    headers: dict[str, str],
+    places: dict[str, int],
+) -> None:
+    """Deniz on #164: "Make it 2 days" on a 1-day route of 31 Dec 9999 (as generation, NFR-04)."""
+    route = store_route(
+        db_session,
+        caner,
+        [[visit(places["topkapi"]), LUNCH, DINNER]],
+        interests=("palace", "viewpoint"),
+        start_date=date(9999, 12, 31),
+    )
+    db_session.commit()  # the route outlives the endpoint's rollback (the test's savepoint)
+    use_llm(app, ScriptedLLM(parsed(days(2))))
+
+    response = edit(api_client, route, headers, "Make it 2 days")
+
+    assert response.status_code == 503
+    assert version_of(db_session, route) == route.version
+
+
+def test_no_time_left_before_the_parser_gives_503_without_a_count_or_an_llm_call(
+    app: FastAPI,
+    api_client: TestClient,
+    db_session: Session,
+    caner: User,
+    headers: dict[str, str],
+    route: Route,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Celil on #164: as generation, the time is checked before the count."""
+    monkeypatch.setattr(service_module, "EDIT_PARSE_SECONDS", 0)
+    script = ScriptedLLM(parsed(budget(9000)))
+    use_llm(app, script)
+
+    response = edit(api_client, route, headers, "Set the budget to 9000 TL")
+
+    assert response.status_code == 503
+    assert script.calls == []
+    assert text_edits(db_session, caner) == (None, 0)
+
+
+def test_an_addition_the_repair_moved_from_its_named_day_is_applied_with_a_notice(
+    app: FastAPI,
+    api_client: TestClient,
+    headers: dict[str, str],
+    places: dict[str, int],
+    route: Route,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Q-91 (PO, 15 Dec): the repair is replaced by one that moves the Archaeology Museums to
+    day 1, although the traveler named day 3."""
+    museums = places["archaeology"]
+    real = regenerate_module.repair_or_own_route
+
+    def moves_them(visits: Any, *args: Any, **kwargs: Any) -> Any:
+        days_ = [[p for p in day if p != museums] for day in visits]
+        days_[0].append(museums)
+        return real(days_, *args, **kwargs)
+
+    monkeypatch.setattr(regenerate_module, "repair_or_own_route", moves_them)
+
+    def three_days(messages: list[dict[str, str]]) -> str:
+        data = prompt_data(messages)
+        ids = [c["id"] for c in data["candidates"]]
+        return answer(ids[0:2], ids[2:4], ids[4:6])
+
+    use_llm(app, ScriptedLLM(parsed(days(3), add("Archaeology Museums", day=3)), three_days))
+
+    body = edit(api_client, route, headers, "Make it 3 days, Archaeology Museums on day 3").json()
+
+    assert body["status"] == "applied"
+    assert {
+        "code": "place_moved_to_another_day",
+        "place_id": museums,
+        "place_name": PLACES["archaeology"].name,
+        "day": 1,
+        "category": None,
+        "minutes": None,
+    } in body["notices"]
