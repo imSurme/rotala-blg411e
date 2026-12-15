@@ -125,41 +125,65 @@ def test_warns_for_each_missing_provider_key() -> None:
 
 
 def test_blank_keys_from_env_example_count_as_missing() -> None:
-    """A `.env` copied from `.env.example` without filling it in has blank keys."""
-    settings = Settings(
-        _env_file=None, gemini_api_key=SecretStr(""), groq_api_key=SecretStr(" "), ors_api_key=None
-    )
-
-    warnings = missing_key_warnings(settings)
-
-    assert len(warnings) == 3
-    assert "route generation answers 503" in warnings[1]
-
-
-def test_503_note_follows_the_configured_route_chain() -> None:
-    """With LLM_ROUTE_MODELS on Gemini only, a missing Gemini key alone stops generation."""
+    """A `.env` copied from `.env.example` without filling it in has blank keys. Generation then
+    plans Rotala's own route (FR-26); only text edits answer 503 (UC-05 E2)."""
     settings = Settings(
         _env_file=None,
-        gemini_api_key=None,
-        groq_api_key=SecretStr("q-secret-value"),
-        ors_api_key=SecretStr("o-secret-value"),
-        llm_route_models=("gemini/gemini-3.5-flash-lite",),
+        gemini_api_key=SecretStr(""),
+        groq_api_key=SecretStr(" "),
+        ors_api_key=None,
+        llm_route_models=None,
     )
+
+    gemini, groq, ors = missing_key_warnings(settings)
+
+    assert gemini == "GEMINI_API_KEY is not set: every LLM call to Gemini fails"
+    assert groq == (
+        "GROQ_API_KEY is not set: every LLM call to Groq fails"
+        "; every new route is Rotala's own, without explanations"
+        "; every text edit answers 503"
+    )
+    assert ors.startswith("ORS_API_KEY")
+
+
+@pytest.mark.parametrize(
+    ("missing", "model"),
+    [
+        ("gemini_api_key", "gemini/gemini-3.5-flash-lite"),
+        ("groq_api_key", "groq/openai/gpt-oss-120b"),
+    ],
+)
+def test_own_route_note_follows_the_configured_route_chain(missing: str, model: str) -> None:
+    """With LLM_ROUTE_MODELS on one provider, its missing key alone leaves generation without an
+    LLM. Text edits have their own chain and still reach the other provider."""
+    keys = {
+        "gemini_api_key": SecretStr("g"),
+        "groq_api_key": SecretStr("q"),
+        "ors_api_key": SecretStr("o"),
+        missing: None,
+    }
+    settings = Settings(_env_file=None, llm_route_models=(model,), **keys)
 
     (warning,) = missing_key_warnings(settings)
 
-    assert warning.startswith("GEMINI_API_KEY")
-    assert warning.endswith("route generation answers 503")
+    assert warning.startswith(missing.upper())
+    assert warning.endswith(" fails; every new route is Rotala's own, without explanations")
 
 
-def test_no_503_note_while_one_provider_of_the_chain_has_a_key() -> None:
-    settings = Settings(
-        _env_file=None, gemini_api_key=None, groq_api_key=SecretStr("q"), ors_api_key=SecretStr("o")
-    )
+@pytest.mark.parametrize("missing", ["gemini_api_key", "groq_api_key"])
+def test_no_note_while_one_provider_of_each_chain_has_a_key(missing: str) -> None:
+    keys = {
+        "gemini_api_key": SecretStr("g"),
+        "groq_api_key": SecretStr("q"),
+        "ors_api_key": SecretStr("o"),
+        missing: None,
+    }
+    settings = Settings(_env_file=None, llm_route_models=None, **keys)
 
     (warning,) = missing_key_warnings(settings)
 
-    assert "503" not in warning
+    assert warning.startswith(missing.upper())
+    assert ";" not in warning
 
 
 def test_a_level_set_on_purpose_is_kept(settings: Settings) -> None:
