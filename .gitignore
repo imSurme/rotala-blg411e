@@ -20,6 +20,9 @@ htmlcov/
 # Node / frontend
 node_modules/
 dist/
+# Playwright results and reports (tests/e2e)
+tests/e2e/.results/
+tests/e2e/.report/
 
 # Editors and operating systems
 .idea/
