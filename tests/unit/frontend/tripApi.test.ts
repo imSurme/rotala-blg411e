@@ -100,10 +100,25 @@ describe('submitTripRequest', () => {
     expect(new Headers(fetchMock.mock.calls[0][1]?.headers).has('Authorization')).toBe(false)
   })
 
-  it('accepts a created route', async () => {
-    stubFetch(json(201, {}))
+  it('names the created route, so the app can open it (UC-03 step 9)', async () => {
+    stubFetch(json(201, { id: 'the-route', status: 'draft' }))
 
-    expect(await submitTripRequest(FILLED, 'the-token')).toEqual({ ok: true })
+    expect(await submitTripRequest(FILLED, 'the-token')).toEqual({
+      ok: true,
+      routeId: 'the-route',
+    })
+  })
+
+  it.each([
+    ['no id', () => json(201, {})],
+    ['an id that is not a text', () => json(201, { id: 7 })],
+    ['an empty id', () => json(201, { id: '' })],
+    ['no JSON', () => new Response('<html></html>', { status: 201 })],
+  ])('reports a created route without its id for an answer with %s', async (_, answer) => {
+    stubFetch(answer())
+
+    // Not a failure: the draft is stored, and planning again would use up the daily limit.
+    expect(await submitTripRequest(FILLED, 'the-token')).toEqual({ ok: true, routeId: null })
   })
 
   it("shows the API's message next to each invalid field (FR-20, SC-05)", async () => {

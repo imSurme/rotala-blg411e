@@ -39,8 +39,9 @@ checks at `/health` and `/health/ready`. Open the [staging trip planner](https:/
   with `READY`, or with `NOT READY` when the demo has to run locally (R-01): `docker compose up
   --build`, then <http://localhost:8080> (see [Demo fallback](#demo-fallback)). Neon suspends the
   database again after about 5 minutes without queries, so run the script once more right before
-  the demo starts. Opening the trip planner does not wake it: the page sends no request until it
-  is used.
+  the demo starts. Opening the staging trip planner starts the wake-up too: the page asks
+  `/health/ready` once when it loads. It shows neither the answer nor a failure, so only the
+  script tells you that both are awake.
 - After a deploy and before a demo, once the API is awake, check staging with
   `uv run python scripts/smoke_staging.py --email <test account>`. It checks that the API and its
   database answer, that the frontend loads and its bundle contains the API's address, that the

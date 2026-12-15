@@ -11,7 +11,7 @@
 | **Group members** | Deniz İnan Doğan — 150220115, İbrahim Mert Sürme — 150220052, Celil Aslan — 150210703, Mustafa Çağşak — 150220060, Hikmet Gültekin — 150220321 |
 | **Instructor** | Prof. Dr. Tolga Ovatman, Assoc. Prof. Dr. Ayşe Tosun |
 | **Submission date** | 2026-11-08 |
-| **Document version** | 1.4 |
+| **Document version** | 1.5 |
 
 ---
 
@@ -34,6 +34,7 @@
 | 1.2 | 2026-12-05 | İbrahim Mert Sürme (with Claude) | CR-02 (#130): FR-03, UC-10, the data maintainer's scenario, the Introduction; SC-06 in `place_data.feature`: hours are verified wherever an official page publishes them, otherwise `osm`, `default` or `unknown` without a source URL |
 | 1.3 | 2026-12-06 | Celil Aslan (with Claude) | CR-03 (#128): FR-62, UC-07 A4 (Q-65) |
 | 1.4 | 2026-12-09 | İbrahim Mert Sürme (with Claude) | CR-04 (#138): FR-03, UC-10; SC-06 in `place_data.feature`: a top-100 fee that no official page publishes may be `osm` or `default` (Q-81) |
+| 1.5 | 2026-12-15 | İbrahim Mert Sürme | CR-09 (#180): UC-10 E1: a verified entry without source or date stops the cleaning step before anything is loaded |
 
 **Changes to the Project Plan:**
 
@@ -1122,7 +1123,7 @@ The places are loaded (UC-09), and the top 100 list is computed.
 
 **Exception / error flows (if applicable):**
 
-- **E1 — Verified entry without source or date (occurs at step 4):** The database rejects the entry and the loader lists it in its report.
+- **E1 — Verified entry without source or date (occurs at step 3):** The cleaning step stops with an error before anything is loaded; the data maintainer corrects the manual file and repeats step 3 (CR-09).
 
 **Post-condition(s):**  
 The top 100 places have hours and fees checked against official sources, with URLs and dates, wherever an official page publishes them; other hours are `osm`, `default` or `unknown`, and a fee that no official page publishes is `osm`, the category default, synthetic (museums) or unknown, never verified (FR-03). Every active museum has fees for both visitor types; no Google content is stored.

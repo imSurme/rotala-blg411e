@@ -30,6 +30,7 @@ docker compose up -d db    # PostGIS on localhost:5432
 | Lint and format | `uv run ruff check . --fix` and `uv run ruff format .` |
 | Frontend checks (as in CI) | in `frontend/`: `npm ci`, then `npm run typecheck`, `npm run lint`, `npm test` and `npm run build` |
 | Regenerate the frontend's API types (after any API change) | in `frontend/`, after `npm ci`: `npm run api-types`, then commit `frontend/src/api/openapi.json` and `frontend/src/api/schema.d.ts`. CI fails while they differ from the API, and `npm run typecheck` fails while the frontend sends a field the API no longer has or lacks one it requires |
+| End-to-end smoke tests (`tests/e2e/`) | `docker compose up -d --build`, then in `frontend/`: `npx playwright install chromium` (once) and `npm run e2e`; see [tests/e2e/README.md](tests/e2e/README.md) |
 | Add a dependency | `uv add <package>` (backend) · `uv add --group dev <package>` · `uv add --group data <package>` |
 
 Integration tests (`tests/integration/`) need the database from `docker compose up -d db`, except
