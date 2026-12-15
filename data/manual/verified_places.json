@@ -1,7 +1,7 @@
 {
   "_meta": {
     "description": "Live-verified opening hours and entry fees for Istanbul landmarks and museums whose official pages publish them (WBS-1.3, #55, FR-03, FR-05).",
-    "last_updated_at": "2026-12-13",
+    "last_updated_at": "2026-12-15",
     "notes": "Only values explicitly shown on the linked official page are marked verified; last_entry_minute is set only when stated on the source page (Q-14b). Places without published official hours (mosques, open-air street monuments, sites under construction) remain osm or default with FR-42/BR-03 warnings, and unpublished fees remain default, unknown, or synthetic (museums, FR-05). Prices are recorded in published currency (EUR or TRY) per DatabaseSchema.md §3.1 Q-15."
   },
   "places": {
@@ -64,13 +64,15 @@
     },
     "way/335374188": {
       "name": "İstanbul Arkeoloji Müzeleri",
+      "visit_minutes": 120,
       "opening_hours": "Mo-Su 09:00-18:30",
       "last_entry_minute": 1050,
       "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=IAR01&DistId=IAR",
-      "hours_checked_at": "2026-11-24",
+      "hours_checked_at": "2026-12-15",
       "fee_status": "synthetic",
+      "notes": "Three-building complex on one 15 EUR foreign / MüzeKart citizen ticket: Archaeological Museum, Tiled Pavilion (Çinili Köşk), and Museum of Ancient Oriental Art (Eski Şark Eserleri Müzesi, confirmed open after restoration; main building upper floor closed per muze.gov.tr IAR01, checked 2026-12-15); visit_minutes=120 covers all three units (#167).",
       "fees": [
-        {"visitor_type": "foreign", "amount": 15.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html", "checked_at": "2026-11-24"},
+        {"visitor_type": "foreign", "amount": 15.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://muze.gov.tr/muze-detay?SectionId=IAR01&DistId=IAR", "checked_at": "2026-12-15"},
         {"visitor_type": "citizen", "amount": 100.0, "currency": "TRY", "is_synthetic": true}
       ]
     },
@@ -178,18 +180,6 @@
         {"visitor_type": "citizen", "amount": 250.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.muze500.com/tr/ziyaret.html", "checked_at": "2026-11-24"}
       ]
     },
-    "way/103339339": {
-      "name": "Çinili Köşk",
-      "opening_hours": "Mo-Su 09:00-18:30",
-      "last_entry_minute": 1050,
-      "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=IAR01&DistId=IAR",
-      "hours_checked_at": "2026-11-24",
-      "fee_status": "synthetic",
-      "fees": [
-        {"visitor_type": "foreign", "amount": 15.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html", "checked_at": "2026-11-24"},
-        {"visitor_type": "citizen", "amount": 120.0, "currency": "TRY", "is_synthetic": true}
-      ]
-    },
     "way/1041976901": {
       "name": "Miniatürk",
       "opening_hours": "Tu-Su 10:00-18:00",
@@ -257,18 +247,6 @@
       "fees": [
         {"visitor_type": "foreign", "amount": 280.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/7/Ihlamur-Kasri", "checked_at": "2026-11-24"},
         {"visitor_type": "citizen", "amount": 100.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/7/Ihlamur-Kasri", "checked_at": "2026-11-24"}
-      ]
-    },
-    "way/103339340": {
-      "name": "Eski Şark Eserleri Müzesi",
-      "opening_hours": "Mo-Su 09:00-18:30",
-      "last_entry_minute": 1050,
-      "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=IAR01&DistId=IAR",
-      "hours_checked_at": "2026-11-24",
-      "fee_status": "synthetic",
-      "fees": [
-        {"visitor_type": "foreign", "amount": 15.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html", "checked_at": "2026-11-24"},
-        {"visitor_type": "citizen", "amount": 100.0, "currency": "TRY", "is_synthetic": true}
       ]
     },
     "way/1112132469": {

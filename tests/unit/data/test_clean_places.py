@@ -464,8 +464,6 @@ def test_processed_cleaned_places_artifact_complies_with_all_schema_constraints(
         ("way", 335415778),  # Topkapı Sarayı
         ("relation", 4742554),  # Aya İrini Kilisesi
         ("way", 335374188),  # İstanbul Arkeoloji Müzeleri
-        ("way", 103339339),  # Çinili Köşk
-        ("way", 103339340),  # Eski Şark Eserleri Müzesi
         ("node", 4477143891),  # Yıldız Sarayı
         ("way", 326354955),  # Şehir Müzesi (not confirmed on Yıldız Sarayı ticket)
         ("way", 326370631),  # Saray Tiyatrosu ve Sahne Sanatları Müzesi (unconfirmed on ticket)
@@ -488,6 +486,8 @@ def test_processed_cleaned_places_artifact_complies_with_all_schema_constraints(
         ("node", 4966376521),  # Turkuazoo / SEA LIFE Istanbul — permanently closed (2025-01-01)
         ("way", 498861861),  # Çırağan Sarayı — luxury hotel (Kempinski), not a public sight
         ("way", 895150392),  # Çırağan Sarayı Geçidi — private passage next to the hotel
+        ("way", 103339339),  # Çinili Köşk — unit of way/335374188 Archaeology Museums (#167)
+        ("way", 103339340),  # Eski Şark Eserleri Müzesi — unit of way/335374188 (#167)
     ]
     for osm_key in deactivated_demo_cleanup:
         assert osm_key not in by_osm, f"Demo cleanup item {osm_key} must be inactive (#154)"
@@ -501,6 +501,7 @@ def test_processed_cleaned_places_artifact_complies_with_all_schema_constraints(
         ("way", 23272340),  # Porta Aurea / Golden Gate (single active way)
         ("way", 136456159),  # Fethiye Camii (Pammakaristos Church)
         ("relation", 18146537),  # Koca Sinan Paşa Külliyesi (canonical relation)
+        ("way", 335374188),  # İstanbul Arkeoloji Müzeleri (covers all 3 units, #167)
     ]:
         assert osm_key in by_osm, f"Surviving canonical place {osm_key} must stay active (#154)"
         assert by_osm[osm_key]["is_active"] is True
@@ -543,23 +544,30 @@ def test_processed_cleaned_places_artifact_complies_with_all_schema_constraints(
     assert hagia_fees["citizen"]["is_synthetic"] is False
     assert hagia_fees["citizen"]["checked_at"] == "2026-12-13"
 
-    # Cross-check verified_places.json against cleaned_places.json for both #154 venues
+    assert by_osm[("way", 335374188)]["visit_minutes"] == 120
+    assert by_osm[("way", 335374188)]["hours_checked_at"] == "2026-12-15"
+
+    # Cross-check verified_places.json against cleaned_places.json for #154 & #167 venues
     verified_places = json.loads(DEFAULT_VERIFIED_PLACES_PATH.read_text(encoding="utf-8"))["places"]
     for osm_str, cleaned_place in (
         ("way/1184924695", cistern),
         ("way/109862851", hagia),
+        ("way/335374188", by_osm[("way", 335374188)]),
     ):
         manual = verified_places[osm_str]
         if "opening_hours" in manual:
             assert manual["opening_hours"] == cleaned_place["opening_hours_raw"]
             assert manual["hours_source_url"] == cleaned_place["hours_source_url"]
             assert manual["hours_checked_at"] == cleaned_place["hours_checked_at"]
-            assert (
-                parse_opening_hours_to_intervals(manual["opening_hours"])
-                == cleaned_place["opening_hours_intervals"]
-            )
+            expected_intervals = parse_opening_hours_to_intervals(manual["opening_hours"])
+            if manual.get("last_entry_minute") is not None:
+                for iv in expected_intervals:
+                    iv["last_entry_minute"] = int(manual["last_entry_minute"])
+            assert expected_intervals == cleaned_place["opening_hours_intervals"]
         else:
             assert cleaned_place["hours_status"] != "verified"
+        if "visit_minutes" in manual:
+            assert manual["visit_minutes"] == cleaned_place["visit_minutes"]
         assert manual["fee_status"] == cleaned_place["fee_status"]
         manual_fees = {f["visitor_type"]: f for f in manual["fees"]}
         cleaned_fees = {f["visitor_type"]: f for f in cleaned_place["fees"]}
@@ -796,6 +804,22 @@ def test_clean_places_dedupes_basilica_cistern_and_deactivates_demo_duplicates()
             "lat": 41.044252,
             "lon": 29.015111,
         },
+        {
+            "osm_type": "way",
+            "osm_id": 103339339,
+            "name": "Çinili Köşk",
+            "category_code": "museum",
+            "lat": 41.0120223,
+            "lon": 28.9812383,
+        },
+        {
+            "osm_type": "way",
+            "osm_id": 103339340,
+            "name": "Eski Şark Eserleri Müzesi",
+            "category_code": "museum",
+            "lat": 41.011393,
+            "lon": 28.9804023,
+        },
     ]
     cleaned = clean_places_dataset(sample)
     apply_verified_and_museum_data(cleaned, verified_places={})
@@ -822,6 +846,8 @@ def test_clean_places_dedupes_basilica_cistern_and_deactivates_demo_duplicates()
         4966376521,
         498861861,
         895150392,
+        103339339,
+        103339340,
     ):
         assert by_id[inactive_id]["is_active"] is False
         assert by_id[inactive_id]["fees"] == []

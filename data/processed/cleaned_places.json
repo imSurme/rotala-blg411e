@@ -29206,90 +29206,64 @@
     "website": null,
     "wikidata_sitelinks": 17,
     "osm_tag_completeness": 0.7143,
-    "opening_hours_raw": "Mo-Su 09:00-18:30",
+    "opening_hours_raw": "Tu-Su 09:00-19:00",
     "fee_raw": "yes",
-    "is_active": true,
-    "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=IAR01&DistId=IAR",
+    "is_active": false,
+    "hours_source_url": null,
     "popularity_score": 0.5955,
-    "hours_status": "verified",
+    "hours_status": "osm",
     "opening_hours_intervals": [
-      {
-        "weekday": 0,
-        "opens_minute": 540,
-        "closes_minute": 1110,
-        "last_entry_minute": 1050,
-        "valid_from": null,
-        "valid_to": null
-      },
       {
         "weekday": 1,
         "opens_minute": 540,
-        "closes_minute": 1110,
-        "last_entry_minute": 1050,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 2,
         "opens_minute": 540,
-        "closes_minute": 1110,
-        "last_entry_minute": 1050,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 3,
         "opens_minute": 540,
-        "closes_minute": 1110,
-        "last_entry_minute": 1050,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 4,
         "opens_minute": 540,
-        "closes_minute": 1110,
-        "last_entry_minute": 1050,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 5,
         "opens_minute": 540,
-        "closes_minute": 1110,
-        "last_entry_minute": 1050,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 6,
         "opens_minute": 540,
-        "closes_minute": 1110,
-        "last_entry_minute": 1050,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "synthetic",
-    "fees": [
-      {
-        "visitor_type": "foreign",
-        "amount": 15.0,
-        "currency": "EUR",
-        "is_synthetic": false,
-        "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html",
-        "checked_at": "2026-11-24"
-      },
-      {
-        "visitor_type": "citizen",
-        "amount": 120.0,
-        "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
-      }
-    ],
-    "hours_checked_at": "2026-11-24"
+    "fee_status": "unknown",
+    "fees": []
   },
   {
     "osm_type": "way",
@@ -29306,90 +29280,64 @@
     "website": "http://www.istanbularkeoloji.gov.tr/",
     "wikidata_sitelinks": 8,
     "osm_tag_completeness": 0.8571,
-    "opening_hours_raw": "Mo-Su 09:00-18:30",
+    "opening_hours_raw": "Tu-Su 09:00-19:00",
     "fee_raw": "yes",
-    "is_active": true,
-    "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=IAR01&DistId=IAR",
+    "is_active": false,
+    "hours_source_url": null,
     "popularity_score": 0.4998,
-    "hours_status": "verified",
+    "hours_status": "osm",
     "opening_hours_intervals": [
-      {
-        "weekday": 0,
-        "opens_minute": 540,
-        "closes_minute": 1110,
-        "last_entry_minute": 1050,
-        "valid_from": null,
-        "valid_to": null
-      },
       {
         "weekday": 1,
         "opens_minute": 540,
-        "closes_minute": 1110,
-        "last_entry_minute": 1050,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 2,
         "opens_minute": 540,
-        "closes_minute": 1110,
-        "last_entry_minute": 1050,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 3,
         "opens_minute": 540,
-        "closes_minute": 1110,
-        "last_entry_minute": 1050,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 4,
         "opens_minute": 540,
-        "closes_minute": 1110,
-        "last_entry_minute": 1050,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 5,
         "opens_minute": 540,
-        "closes_minute": 1110,
-        "last_entry_minute": 1050,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 6,
         "opens_minute": 540,
-        "closes_minute": 1110,
-        "last_entry_minute": 1050,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "synthetic",
-    "fees": [
-      {
-        "visitor_type": "foreign",
-        "amount": 15.0,
-        "currency": "EUR",
-        "is_synthetic": false,
-        "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html",
-        "checked_at": "2026-11-24"
-      },
-      {
-        "visitor_type": "citizen",
-        "amount": 100.0,
-        "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
-      }
-    ],
-    "hours_checked_at": "2026-11-24"
+    "fee_status": "unknown",
+    "fees": []
   },
   {
     "osm_type": "way",
@@ -59343,8 +59291,8 @@
         "amount": 15.0,
         "currency": "EUR",
         "is_synthetic": false,
-        "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html",
-        "checked_at": "2026-11-24"
+        "source_url": "https://muze.gov.tr/muze-detay?SectionId=IAR01&DistId=IAR",
+        "checked_at": "2026-12-15"
       },
       {
         "visitor_type": "citizen",
@@ -59355,7 +59303,8 @@
         "checked_at": null
       }
     ],
-    "hours_checked_at": "2026-11-24"
+    "visit_minutes": 120,
+    "hours_checked_at": "2026-12-15"
   },
   {
     "osm_type": "way",
