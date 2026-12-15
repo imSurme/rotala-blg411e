@@ -7,13 +7,13 @@ lost and its warnings would reach the console only through Python's last-resort 
 import logging
 import sys
 import time
-from collections.abc import Collection
+from collections.abc import Collection, Iterable
 
 from pydantic import SecretStr
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.config import Settings
-from app.llm.client import ROUTE_MODELS
+from app.llm.client import EDIT_MODELS, ROUTE_MODELS
 
 APP_LOGGER = "app"
 REQUEST_LOGGER = "app.requests"
@@ -41,12 +41,18 @@ def _missing(key: SecretStr | None) -> bool:
     return key is None or not key.get_secret_value().strip()
 
 
+def _all_missing(chain: Iterable[str], missing: Collection[str]) -> bool:
+    """Every model of the chain belongs to a provider without a key."""
+    return all(model.split("/", 1)[0] in missing for model in chain)
+
+
 def missing_key_warnings(settings: Settings) -> list[str]:
     """One message per provider key that is not set; never a key's value.
 
-    Implements NFR-32: a missing key is visible at startup instead of only as a 503 later.
-    The LLM chains use Gemini and Groq (WBS-4.3, EI-01, EI-02); travel times
-    use ORS (EI-03).
+    Implements NFR-32: a missing key and its effect are visible at startup.
+    The LLM chains use Gemini and Groq (WBS-4.3, EI-01, EI-02); travel times use ORS (EI-03).
+    When no model of a chain can be called, route generation still plans Rotala's own route
+    (FR-26), but a text edit answers 503 (UC-05 E2).
     """
     warnings = []
     missing = {
@@ -58,9 +64,10 @@ def missing_key_warnings(settings: Settings) -> list[str]:
         warnings.append("GEMINI_API_KEY is not set: every LLM call to Gemini fails")
     if "groq" in missing:
         warnings.append("GROQ_API_KEY is not set: every LLM call to Groq fails")
-    route_chain = settings.llm_route_models or ROUTE_MODELS
-    if missing and all(model.split("/", 1)[0] in missing for model in route_chain):
-        warnings[-1] += "; route generation answers 503"
+    if _all_missing(settings.llm_route_models or ROUTE_MODELS, missing):
+        warnings[-1] += "; every new route is Rotala's own, without explanations"
+    if _all_missing(EDIT_MODELS, missing):
+        warnings[-1] += "; every text edit answers 503"
     if _missing(settings.ors_api_key):
         warnings.append("ORS_API_KEY is not set: travel times are straight-line estimates")
     return warnings
