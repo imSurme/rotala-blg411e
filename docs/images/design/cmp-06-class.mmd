@@ -1,0 +1,85 @@
+---
+config:
+  layout: dagre
+  htmlLabels: false
+  class:
+    padding: 7
+    nodeSpacing: 12
+    rankSpacing: 42
+  themeCSS: ".edgeTerminals:nth-last-child(-n+2) { translate: 6px 0; } .methods-group { letter-spacing: -0.6px; word-spacing: -1px; } .edgeTerminals, .edgeTerminals * { font-size: 18px !important; }"
+---
+classDiagram
+    direction TB
+    class saved["saved_routes.service"] {
+        <<utility>>
+        +create_draft(db:Session, user:User, trip:TripRequest, plan:schemas.Route, now:datetime) StoredRoute
+        +list_routes(db:Session, user:User) MyRoutes
+        +stored_route(db:Session, route:models.Route) StoredRoute
+        +visit_details(db:Session, route:models.Route, place_id:int, eur_try_rate:Decimal) VisitDetails
+        +set_title(db:Session, route:models.Route, title:str) None
+        +delete_route(db:Session, route:models.Route) None
+        +replace_route_plan(db:Session, route:models.Route, plan:schemas.Route, constraints:Mapping?) None
+    }
+    class edits["manual_edits.service"] {
+        <<utility>>
+        +planned_visits(db:Session, route:models.Route) Days
+        +add_visit(db:Session, days:Days, place_id:int, day:int) Days
+        +move_visit(days:Days, place_id:int, direction:Direction) Days
+        +remove_visit(days:Days, place_id:int) Days
+        +recalculate(db:Session, route:models.Route, days:Days, settings:Settings, client:OrsClient?) schemas.Route
+    }
+    class VisitAdd {
+        +Version version
+        +PlaceId place_id
+        +StrictInt day
+    }
+    class VisitMove {
+        +Version version
+        +Literal~up,down~ direction
+    }
+    class PlannedVisit {
+        +int place_id
+        +Decimal? cost_try
+        +bool added
+    }
+    class StoredRoute {
+        +UUID id
+        +RouteStatus status
+        +int version
+        +schemas.Route route
+    }
+    class MyRoutes {
+        +list~RouteSummary~ drafts
+        +list~RouteSummary~ saved
+    }
+    class RouteSummary {
+        +UUID id
+        +str? title
+        +int version
+    }
+    class DayTotal {
+        +int day_number
+        +Money cost_try
+    }
+    class VisitDetails {
+        +int place_id
+        +date date
+        +int arrival_minute
+        +Money? planned_cost_try
+        +HoursOnDate hours
+        +CurrentFee current_fee
+    }
+    class api["API entry point"] {
+        <<utility>>
+    }
+    style api fill:#fff,stroke:#6A5ACD
+    edits <.. api
+    edits ..> PlannedVisit
+    api ..> VisitAdd
+    VisitMove <.. api
+    api ..> saved
+    saved ..> VisitDetails
+    saved ..> StoredRoute
+    saved ..> MyRoutes
+    MyRoutes "1" *-- "0..*" RouteSummary
+    StoredRoute "1" *-- "1..7" DayTotal

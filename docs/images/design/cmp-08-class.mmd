@@ -1,0 +1,82 @@
+---
+config:
+  htmlLabels: false
+  class:
+    padding: 6
+    nodeSpacing: 24
+    rankSpacing: 42
+  themeCSS: ".edgeTerminals, .edgeTerminals * { font-size: 18px !important; }"
+---
+classDiagram
+    direction TB
+    class User {
+        +UUID id
+        +str email
+        +str role
+    }
+    class Route {
+        +UUID id
+        +UUID user_id
+        +str status
+        +int version
+    }
+    class RouteInterest {
+        +UUID route_id
+        +str category_code
+    }
+    class RouteStop {
+        +UUID route_id
+        +int position
+        +str kind
+        +int? place_id
+    }
+    class LlmCall {
+        +UUID? route_id
+        +str provider
+        +str outcome
+    }
+    class Category {
+        +str code
+        +str name_en
+    }
+    class Place {
+        +int id
+        +str name
+        +str category_code
+        +bool is_active
+    }
+    class PlaceExtraCategory {
+        +int place_id
+        +str category_code
+    }
+    class PlaceOpeningHours {
+        +int place_id
+        +int weekday
+        +int opens_minute
+        +int closes_minute
+    }
+    class PlaceFee {
+        +int place_id
+        +str visitor_type
+        +Decimal amount
+        +str currency
+    }
+    class TravelTime {
+        +int origin_place_id
+        +int destination_place_id
+        +str mode
+        +int duration_seconds
+    }
+    User "1" *-- "0..*" Route
+    Route "1" *-- "0..*" RouteInterest
+    Route "1" *-- "0..*" RouteStop
+    Route "0..1" -- "0..*" LlmCall
+    RouteInterest "0..*" -- "1" Category
+    RouteStop "0..*" -- "0..1" Place
+    Category "1" -- "0..*" Place : main
+    Category "1" -- "0..*" PlaceExtraCategory
+    Place "1" *-- "0..*" PlaceExtraCategory
+    Place "1" *-- "0..*" PlaceOpeningHours
+    Place "1" *-- "0..3" PlaceFee
+    TravelTime "0..*" -- "1" Place : origin
+    TravelTime "0..*" -- "1" Place : destination

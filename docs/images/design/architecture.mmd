@@ -1,0 +1,35 @@
+---
+config:
+  themeCSS: ".cluster-label { translate: -110px 3px; }"
+  flowchart:
+    padding: 8
+    minNodeWidth: 75
+    nodeSpacing: 12
+    rankSpacing: 26
+---
+flowchart TB
+    Visitor(["Traveler or guest"])
+    Admin(["Administrator"])
+    Maint(["Data maintainer"])
+    subgraph sys["Rotala"]
+        Browser["CMP-01 Web app<br/>React + Leaflet<br/>User’s browser"]
+        Web["Static files<br/>Render CDN"]
+        Docs["Interactive API docs<br/>Administrator’s browser"]
+        API["API entry point,<br/>CMP-02 to 06 and CMP-08<br/>FastAPI · Render, Frankfurt"]
+        DB[("PostgreSQL + PostGIS<br/>Neon · Frankfurt")]
+        Pipe["CMP-07 Place data pipeline<br/>Maintainer’s computer"]
+        Browser -->|HTTPS · assets| Web
+        Browser -->|HTTPS · REST| API
+        Docs -->|HTTPS · REST| API
+        API -->|PostgreSQL · SQL| DB
+        Pipe -->|PostgreSQL · load| DB
+    end
+    Visitor -->|Uses| Browser
+    Admin -->|Uses| Docs
+    Maint -->|Runs| Pipe
+    Browser -->|HTTPS| OSM["OpenStreetMap<br/>tiles"]
+    API -->|HTTPS| LLM["Gemini and Groq<br/>LLM providers"]
+    API -->|HTTPS| ORS["OpenRouteService<br/>Matrix"]
+    Pipe -->|HTTPS| O["Overpass<br/>OSM"]
+    Pipe -->|HTTPS| W["Wikidata<br/>SPARQL"]
+    Pipe -->|HTTPS| G["Google Places<br/>Text Search"]

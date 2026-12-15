@@ -1,0 +1,71 @@
+---
+config:
+  sequence:
+    mirrorActors: false
+    width: 120
+    height: 26
+    actorMargin: 46
+    boxMargin: 3.5
+    boxTextMargin: 4
+    messageMargin: 2
+    diagramMarginX: 8
+    diagramMarginY: 6
+    actorFontSize: 18
+    messageFontSize: 18
+    noteFontSize: 18
+  themeCSS: ".messageText { transform: translateY(-10px); letter-spacing: -0.45px; } .messageText:has(+ path), .messageText:has(+ .messageText + path) { translate: -193px -1px; } .sectionTitle { font-size: 18px !important; } .sectionTitle, .loopText { translate: 108px 0; transform: translateY(10px); } .sectionTitle, .messageText, .loopText, .loopText tspan { paint-order: stroke; stroke: white !important; stroke-width: 4px !important; stroke-linejoin: round; } .messageText, .actor, .actor tspan, .labelText, .loopText, .loopText tspan { font-size: 18px !important; }"
+---
+sequenceDiagram
+    actor U as User
+    participant W as Web app
+    participant A as API
+    participant S as CMP-02
+    participant D as PostgreSQL
+    U->>W: Email, password
+    W->>A: POST /api/v1/auth/login
+    A->>S: begin_attempt(email, ip)
+    break A2 blocked
+        A-->>W: 429 Retry-After
+        W-->>U: Show waiting time
+    end
+    A->>S: authenticate(db, email, password)
+    S->>D: Look up valid email
+    break E1 unavailable
+        A-->>W: 5xx or no reply
+        W-->>U: Try again later
+    end
+    S->>S: verify_password(password_hash, password)<br/>or verify_dummy(password)
+    break A1 denied
+        S-->>A: None
+        A-->>W: 401 incorrect credentials
+        W-->>U: Email or password is incorrect
+    end
+    S->>D: Commit login time
+    S-->>A: User
+    A->>S: record_success(email, ip)
+    A->>S: create_access_token(user.id, secret)
+    S-->>A: Signed token
+    A-->>W: 200 TokenResponse
+    W-->>U: My routes
+    alt Log out
+        U->>W: Log out
+    else A3 expired token
+        W->>A: GET /api/v1/routes
+        A-->>W: 401 login required
+    else A4 delete account
+        U->>W: Confirm password
+        W->>A: POST /api/v1/account/delete
+        A->>S: decode_access_token(token, secret)
+        A->>D: Read user and role
+        A->>S: [traveler] begin_attempt(email, ip)
+        A->>S: [OK] verify_password(password_hash, password)
+        break A4 refusal
+            A-->>W: 403 administrator · 429 blocked<br/>422 wrong password
+            W-->>U: Error · stay signed in
+        end
+        A->>S: delete_account(db, user)
+        S->>D: Commit deletion
+        A->>S: record_success(email, ip)
+        A-->>W: 204 No Content
+    end
+    W-->>U: Clear session · Log in

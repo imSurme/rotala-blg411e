@@ -1,0 +1,87 @@
+---
+config:
+  htmlLabels: false
+  layout: dagre
+  flowchart:
+    nodeSpacing: 8
+    rankSpacing: 24
+  class:
+    diagramPadding: 3
+    padding: 7
+    nodeSpacing: 8
+    rankSpacing: 25
+  themeCSS: ".edgeTerminals:last-child { translate: -13px -8px; } .edgeTerminals:not(:last-child) { translate: 8px 2px; } .label-group { letter-spacing: -0.55px; } .methods-group { letter-spacing: -0.9px; word-spacing: -1.2px; } .edgeTerminals, .edgeTerminals * { font-size: 18px !important; }"
+---
+classDiagram
+    direction LR
+    class service["auth.service"] {
+        <<utility>>
+        +register_user(db:Session, email:str, password:str) User
+        +authenticate(db:Session, email:str, password:str) User?
+        +delete_account(db:Session, user:User) None
+    }
+    class tokens["auth.tokens"] {
+        <<utility>>
+        +create_access_token(user_id:UUID, secret:str, now:datetime?) str
+        +decode_access_token(token:str, secret:str) UUID
+    }
+    class passwords["auth.passwords"] {
+        <<utility>>
+        +hash_password(password:str) str
+        +verify_password(password_hash:str, password:str) bool
+        +verify_dummy(password:str) None
+    }
+    class LoginThrottle {
+        -int _max_keys
+        +begin_attempt(email:str, ip:str) int?
+        +record_success(email:str, ip:str) None
+    }
+    class RegisterRequest {
+        +NewEmail email
+        +NewPassword password
+    }
+    class LoginRequest {
+        +str email
+        +str password
+    }
+    class places["admin.places"] {
+        <<utility>>
+        +set_place_active(db:Session, place_id:int, is_active:bool) Place
+        +admin_deactivated_places(db:Session) Sequence~Row~
+    }
+    class usage["admin.llm_usage"] {
+        <<utility>>
+        +llm_usage(db:Session, start:date, end:date) LlmUsageReport
+    }
+    class LlmUsageReport {
+        +date from_
+        +date to
+    }
+    class LlmUsageDay {
+        +date date
+        +int requests
+    }
+    class TokenResponse {
+        +str access_token
+        +int expires_in
+    }
+    class AccountDeletionRequest {
+        +str password
+    }
+    class api["API entry point"] {
+        <<utility>>
+    }
+    style api fill:#fff,stroke:#6A5ACD
+    api ..> RegisterRequest
+    api ..> LoginRequest
+    api ..> AccountDeletionRequest
+    api ..> service
+    api ..> LoginThrottle
+    passwords <.. service
+    api ..> passwords
+    api ..> tokens
+    api ..> TokenResponse
+    api ..> places
+    api ..> usage
+    usage ..> LlmUsageReport
+    LlmUsageDay "1..31" --* "1" LlmUsageReport

@@ -1,0 +1,61 @@
+---
+config:
+  sequence:
+    mirrorActors: false
+    width: 128
+    height: 32
+    actorMargin: 43
+    boxMargin: 6
+    boxTextMargin: 6
+    messageMargin: 5
+    diagramMarginX: 8
+    diagramMarginY: 6
+    actorFontSize: 18
+    messageFontSize: 18
+    noteFontSize: 18
+  themeCSS: ".messageText { transform: translateY(-10px); } .messageText:has(+ path), .messageText:has(+ .messageText + path) { translate: -132px -1px; } .sectionTitle { font-size: 18px !important; } .sectionTitle, .loopText { translate: 50px 0; transform: translateY(10px); } .sectionTitle, .messageText, .loopText, .loopText tspan { paint-order: stroke; stroke: white !important; stroke-width: 4px !important; stroke-linejoin: round; } .labelText, .loopText, .loopText tspan { font-size: 18px !important; }"
+---
+sequenceDiagram
+    actor U as Guest
+    participant W as Web app
+    participant A as API
+    participant S as CMP-02
+    participant D as PostgreSQL
+    U->>W: Register
+    W-->>U: Rules and notice
+    U->>W: Email, password
+    W->>A: POST /api/v1/auth/register
+    break A2 / A3 invalid
+        A-->>W: 422 field errors
+        W-->>U: Correct input
+    end
+    A->>S: register_user(db, email, password)
+    S->>D: Check email
+    break A1 email in use
+        D-->>S: Match
+        S-->>A: EmailTakenError
+        A-->>W: 422 email_taken
+        W-->>U: Edit email or log in
+    end
+    D-->>S: No match
+    S->>S: hash_password(password)
+    S->>D: Insert traveler and commit
+    alt A1 insert clash
+        D-->>S: Duplicate email
+        S->>D: Roll back
+        S-->>A: EmailTakenError
+        A-->>W: 422 email_taken
+        W-->>U: Edit email or log in
+    else E1 write fails
+        D-->>S: Write fails
+        S-->>A: Error
+        A-->>W: 5xx or no reply
+        W-->>U: Try again later
+    else Committed
+        D-->>S: Account
+        S-->>A: User
+        A->>S: create_access_token(user.id, secret)
+        S-->>A: Signed token
+        A-->>W: 201 TokenResponse
+        W-->>U: Plan a trip
+    end
