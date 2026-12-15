@@ -14,6 +14,15 @@ text edit's regeneration does, and reports how many of them each valid answer in
 
     uv run python backend/scripts/llm_smoke_check.py --required 4 --runs 3 --pause 10
 
+The 15 Dec trip (#189): `--hard` sends the local test trip that went wrong on 15 Dec (from
+Monday 21 Dec, 3 days, foreign visitor, economy, 6,000 TL, intensive, museum + palace +
+historic) with its 60 real candidates and their fees (`llm_smoke_hard_trip.json`), and adds the
+figures of #189 to each answer: fees against the entry budget, visit minutes per day against the
+day's visit minutes, areas per day and areas repeated across days:
+
+    uv run python backend/scripts/llm_smoke_check.py --hard --runs 5 --pause 10 \\
+        --models gemini/gemini-3.8-flash gemini/gemini-3.5-flash-lite groq/openai/gpt-oss-120b
+
 `--reasoning-effort` overrides the client's `ROUTE_REASONING_EFFORT` ("low"); LiteLLM maps it to
 the thinking level on Gemini 3 and to the reasoning effort on Groq's gpt-oss.
 
@@ -53,7 +62,11 @@ import os
 import sys
 import time
 from collections import Counter
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import date, timedelta
+from decimal import Decimal
+from functools import partial
 from pathlib import Path
 from statistics import median
 from typing import Any
@@ -66,6 +79,7 @@ import litellm
 from pydantic import ValidationError
 
 from app.core.config import Settings
+from app.llm.areas import area_of
 from app.llm.client import (
     EDIT_MODELS,
     EDIT_REASONING_EFFORT,
@@ -78,16 +92,36 @@ from app.llm.client import (
 from app.llm.edit_parser import EditRequest, parse_edit
 from app.llm.edit_prompts import build_edit_messages
 from app.llm.prompts import (
-    DAILY_LOAD_MINUTES,
     PromptCandidate,
     TripPreferences,
     build_route_messages,
     parse_route_answer,
+    strip_code_fence,
 )
+from app.llm.route_generation import check_route_answer
+from app.llm.route_inputs import day_visit_minutes, entry_budget_try
+from app.route_engine.costs import day_plan_costs
+from app.route_engine.load import daily_load_limit
 from app.schemas.candidate import WEEKDAY_NAMES
 from app.schemas.llm_route import LLMRoute
+from app.schemas.trip import BudgetLevel, Pace
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+HARD_TRIP_FILE = Path(__file__).resolve().with_name("llm_smoke_hard_trip.json")
+# BR-12: one LLM call may take at most 10 s.
+CALL_LIMIT_MS = 10_000
+# The day plan amounts and loads of BR-11 (the settings' defaults, not the .env).
+_DEFAULTS = Settings(_env_file=None)
+
+
+def _budgets(budget: str, level: BudgetLevel, pace: Pace, day_count: int) -> dict[str, int]:
+    """The entry budget and the visit minutes of a day, as the endpoint computes them (#189)."""
+    plan = day_plan_costs(_DEFAULTS, level)
+    return {
+        "entry_budget_try": entry_budget_try(Decimal(budget), plan, day_count),
+        "day_visit_minutes": day_visit_minutes(daily_load_limit(_DEFAULTS, pace)),
+    }
+
 
 TINY_MESSAGES = [
     {"role": "system", "content": "Answer with JSON only."},
@@ -102,6 +136,7 @@ TRIP = TripPreferences(
     interests=["museum", "palace", "historic"],
     pace="normal",
     budget_level="mid_range",
+    **_budgets("15000.00", "mid_range", "normal", 3),  # 7,500 TL for entries, 335 min a day
 )
 _PLACES: list[tuple[str, str | None, str, list[str], str, int]] = [
     ("Ayasofya", "Hagia Sophia", "place_of_worship", ["historic"], "Fatih", 60),
@@ -159,8 +194,55 @@ _CLOSED_WEEKDAYS: dict[str, list[str]] = {
     "Sakıp Sabancı Müzesi": ["Monday"],
     "Deniz Müzesi": ["Sunday", "Monday"],
 }
+# #189: location (for the area only, never sent) and the fee for a foreign visitor in whole lira
+# (None = unknown), from our database on 15 Dec; places it lacks have a location from a map and
+# an unknown fee.
+_LOCATIONS_AND_FEES: dict[str, tuple[float, float, int | None]] = {
+    "Ayasofya": (41.0085, 28.9800, None),
+    "Topkapı Sarayı": (41.0128, 28.9840, 2750),
+    "Sultanahmet Camii": (41.0054, 28.9766, 0),
+    "Yerebatan Sarnıcı": (41.0085, 28.9784, None),
+    "İstanbul Arkeoloji Müzeleri": (41.0117, 28.9812, 570),
+    "Türk ve İslam Eserleri Müzesi": (41.0063, 28.9749, 646),
+    "Kapalıçarşı": (41.0110, 28.9683, 0),
+    "Mısır Çarşısı": (41.0165, 28.9711, 0),
+    "Süleymaniye Camii": (41.0162, 28.9638, 0),
+    "Gülhane Parkı": (41.0131, 28.9823, 0),
+    "Kariye Camii": (41.0312, 28.9390, None),
+    "Fethiye Camii": (41.0291, 28.9464, 0),
+    "Rüstem Paşa Camii": (41.0177, 28.9687, 0),
+    "Büyük Saray Mozaikleri Müzesi": (41.0058, 28.9770, None),
+    "Dolmabahçe Sarayı": (41.0390, 28.9996, 2000),
+    "Yıldız Parkı": (41.0483, 29.0169, 0),
+    "Çırağan Sarayı": (41.0435, 29.0153, None),
+    "Deniz Müzesi": (41.0411, 29.0057, 250),
+    "Ortaköy Camii": (41.0473, 29.0272, None),
+    "Galata Kulesi": (41.0256, 28.9742, 1140),
+    "Pera Müzesi": (41.0318, 28.9752, 450),
+    "İstanbul Modern": (41.0259, 28.9828, None),
+    "Masumiyet Müzesi": (41.0309, 28.9798, 250),
+    "Rahmi M. Koç Müzesi": (41.0421, 28.9485, 250),
+    "İstiklal Caddesi": (41.0340, 28.9790, None),
+    "Galata Mevlevihanesi": (41.0287, 28.9737, None),
+    "Aynalıkavak Kasrı": (41.0405, 28.9555, None),
+    "Beylerbeyi Sarayı": (41.0427, 29.0400, 800),
+    "Kız Kulesi": (41.0211, 29.0041, 1026),
+    "Çamlıca Tepesi": (41.0275, 29.0690, None),
+    "Mihrimah Sultan Camii": (41.0268, 29.0160, 0),
+    "Küçüksu Kasrı": (41.0784, 29.0649, 300),
+    "Rumeli Hisarı": (41.0849, 29.0561, 228),
+    "Sakıp Sabancı Müzesi": (41.1060, 29.0556, None),
+    "Emirgan Korusu": (41.1090, 29.0528, 0),
+    "Moda Sahili": (40.9820, 29.0240, None),
+    "Haydarpaşa Garı": (40.9966, 29.0190, None),
+    "Miniatürk": (41.0599, 28.9488, 900),
+    "Panorama 1453 Tarih Müzesi": (41.0182, 28.9204, 250),
+    "Eyüp Sultan Camii": (41.0480, 28.9337, 0),
+}
 if not set(_CLOSED_WEEKDAYS) <= {place[0] for place in _PLACES}:
     raise SystemExit("_CLOSED_WEEKDAYS names a place that is not in _PLACES")
+if set(_LOCATIONS_AND_FEES) != {place[0] for place in _PLACES}:
+    raise SystemExit("_LOCATIONS_AND_FEES must have exactly the places of _PLACES")
 CANDIDATES = [
     PromptCandidate(
         place_id=100 + n,
@@ -169,11 +251,50 @@ CANDIDATES = [
         main_category=main,
         extra_categories=extra,
         district=district,
+        area=area_of(*_LOCATIONS_AND_FEES[name][:2]),
         visit_minutes=minutes,
+        fee_try=_LOCATIONS_AND_FEES[name][2],
         closed_weekdays=_CLOSED_WEEKDAYS.get(name, []),
     )
     for n, (name, name_en, main, extra, district, minutes) in enumerate(_PLACES, start=1)
 ]
+
+# #189: the 15 Dec local trip (`--hard`): Monday 21 Dec, 3 days, foreign visitor, economy,
+# 6,000 TL (2,850 TL for entries), intensive (380 visit minutes a day), museum + palace +
+# historic, no accommodation, with the 60 candidates candidate selection chose for it.
+HARD_TRIP = TripPreferences(
+    start_date=date(2026, 12, 21),  # Monday, Tuesday, Wednesday
+    day_count=3,
+    interests=["museum", "palace", "historic"],
+    pace="intensive",
+    budget_level="economy",
+    **_budgets("6000.00", "economy", "intensive", 3),
+)
+
+
+def _hard_candidates() -> list[PromptCandidate]:
+    rows = json.loads(HARD_TRIP_FILE.read_text(encoding="utf-8"))["candidates"]
+    return [
+        PromptCandidate(
+            **{k: v for k, v in row.items() if k not in ("lat", "lon")},
+            area=area_of(row["lat"], row["lon"]),
+        )
+        for row in rows
+    ]
+
+
+HARD_CANDIDATES = _hard_candidates()
+
+
+@dataclass(frozen=True)
+class RouteRequest:
+    """A fixed route request of this script: the trip and its candidates."""
+
+    name: str
+    trip: TripPreferences
+    candidates: list[PromptCandidate]
+
+
 # Q-83 (#144): `--required N` sends the first N of these as required_ids, as a text edit's
 # regeneration does. Places outside the trip's interests and in other districts come first, the
 # ones a model would leave out most likely; all are open on the trip's days.
@@ -198,6 +319,13 @@ if not set(_REQUIRED_ORDER) <= set(_ID_BY_NAME) or any(
     raise SystemExit("_REQUIRED_ORDER names a place that is not a candidate or has closed days")
 
 
+def route_request(hard: bool, required: int) -> RouteRequest:
+    """The request to send: the 15 Dec trip (`--hard`) or `TRIP` with `required` places."""
+    if hard:
+        return RouteRequest("15 Dec trip", HARD_TRIP, HARD_CANDIDATES)
+    return RouteRequest("made-up trip", required_trip(required), CANDIDATES)
+
+
 def required_trip(count: int) -> TripPreferences:
     """`TRIP` with the first `count` places of `_REQUIRED_ORDER` as required_ids (Q-83)."""
     ids = frozenset(_ID_BY_NAME[name] for name in _REQUIRED_ORDER[:count])
@@ -207,11 +335,16 @@ def required_trip(count: int) -> TripPreferences:
 class Probe:
     """Wraps `litellm.completion` and `parse_route_answer` to keep facts, never text."""
 
-    def __init__(self, json_mode: bool = True) -> None:
+    def __init__(
+        self, json_mode: bool = True, check: Callable[[str], LLMRoute] | None = None
+    ) -> None:
         self.json_mode = json_mode
+        # The endpoint's check (FR-25: exact day count, candidates only), or the format only.
+        self.check = check or parse_route_answer
         self.error_class: str | None = None
         self.status_code: int | None = None
         self.validation: list[str] = []
+        self.end_closed = False  # #189: a valid answer whose broken JSON end the code closed
         self.records: list[LLMCallRecord] = []
 
     def completion(self, **kwargs: Any) -> Any:
@@ -227,12 +360,20 @@ class Probe:
 
     def parse(self, text: str) -> LLMRoute:
         try:
-            return parse_route_answer(text)
+            route = self.check(text)
+            try:
+                json.loads(strip_code_fence(text))
+            except ValueError:
+                self.end_closed = True
+            return route
         except ValidationError as error:
             # Locations and error types only: the messages can quote the answer.
             self.validation = [
                 f"{'.'.join(map(str, e['loc'])) or '<root>'}:{e['type']}" for e in error.errors()
             ]
+            raise
+        except ValueError as error:
+            self.validation = [str(error)]  # FR-25: day count or place ids, never answer text
             raise
 
     def parse_tiny(self, text: str) -> dict[str, Any]:
@@ -250,30 +391,51 @@ class Probe:
         self.records.extend(batch)
 
 
-def _matches_interests(candidate: PromptCandidate) -> bool:
-    return bool({candidate.main_category, *candidate.extra_categories} & set(TRIP.interests))
+def _matches_interests(candidate: PromptCandidate, trip: TripPreferences) -> bool:
+    return bool({candidate.main_category, *candidate.extra_categories} & set(trip.interests))
 
 
-def _weekday(day_number: int) -> str:
-    return WEEKDAY_NAMES[(TRIP.start_date + timedelta(days=day_number - 1)).weekday()]
+def _weekday(trip: TripPreferences, day_number: int) -> str:
+    return WEEKDAY_NAMES[(trip.start_date + timedelta(days=day_number - 1)).weekday()]
 
 
-def _closed_on_a_trip_day(candidate: PromptCandidate) -> bool:
-    trip_weekdays = {_weekday(n) for n in range(1, TRIP.day_count + 1)}
+def _closed_on_a_trip_day(candidate: PromptCandidate, trip: TripPreferences) -> bool:
+    trip_weekdays = {_weekday(trip, n) for n in range(1, trip.day_count + 1)}
     return bool(set(candidate.closed_weekdays) & trip_weekdays)
 
 
-def check_route(route: LLMRoute, required: frozenset[int] = frozenset()) -> str:
+@dataclass(frozen=True)
+class RouteFigures:
+    """The figures of one valid answer, for the summary table (#189)."""
+
+    interest_match: int  # % of the chosen places
+    fees_known: int  # sum of the known fees of the chosen places, TL
+    fees_unknown: int  # chosen places with an unknown fee
+    within_entry_budget: bool  # known fees within the entry budget
+    days_over_visit_minutes: int  # days whose visit minutes exceed the day's visit minutes
+    visit_minutes: list[int]  # per day
+    areas_repeated: int  # areas planned on more than one day
+    closed_day_visits: int
+    text: str
+
+
+def check_route(
+    route: LLMRoute, request: RouteRequest, required: frozenset[int] = frozenset()
+) -> RouteFigures:
     """Format and quality figures computed from our candidate data, never from the answer text.
 
-    districts/day: distinct districts per day (lower = better grouped). interest_match: share of
-    the chosen places whose main or extra category is one of the trip's interests. visit_min/day:
-    visit minutes per day, to compare with the pace's daily load (travel time not included).
-    closed_day_visits: visits planned on one of the place's closed_weekdays (issue #26; should
-    be 0, the route engine removes them anyway). required_in: required places in the route, with
-    `--required` only (Q-83; should be all of them).
+    districts/day and areas/day: distinct districts and areas per day (lower = better grouped).
+    areas_repeated: areas planned on more than one day (#189: lower = more of the city).
+    interest_match: share of the chosen places whose main or extra category is one of the trip's
+    interests. visit_min/day: visit minutes per day against the day's visit minutes of the prompt
+    (#189; travel not included). fees: the known fees of the chosen places against the entry
+    budget, and how many fees are unknown (#189, Q-94). closed_day_visits: visits planned on one
+    of the place's closed_weekdays (issue #26; should be 0, the route engine removes them
+    anyway). required_in: required places in the route, with `--required` only (Q-83; should be
+    all of them).
     """
-    by_id = {c.place_id: c for c in CANDIDATES}
+    trip = request.trip
+    by_id = {c.place_id: c for c in request.candidates}
     ids = [stop.place_id for day in route.days for stop in day.stops]
     unknown = sum(1 for i in ids if i not in by_id)
     repeated = sum(n - 1 for n in Counter(ids).values() if n > 1)
@@ -281,23 +443,91 @@ def check_route(route: LLMRoute, required: frozenset[int] = frozenset()) -> str:
     longest = max(len(stop.explanation) for day in route.days for stop in day.stops)
     chosen = [[by_id[s.place_id] for s in day.stops if s.place_id in by_id] for day in route.days]
     districts = "/".join(str(len({c.district for c in day})) for day in chosen)
+    day_areas = [{c.area for c in day} for day in chosen]
+    areas_repeated = sum(n > 1 for n in Counter(a for areas in day_areas for a in areas).values())
     places = [c for day in chosen for c in day]
-    match = round(100 * sum(map(_matches_interests, places)) / len(places)) if places else 0
-    minutes = "/".join(str(sum(c.visit_minutes for c in day)) for day in chosen)
+    match = (
+        round(100 * sum(_matches_interests(c, trip) for c in places) / len(places)) if places else 0
+    )
+    minutes = [sum(c.visit_minutes for c in day) for day in chosen]
+    fees_known = sum(c.fee_try for c in places if c.fee_try is not None)
+    fees_unknown = sum(c.fee_try is None for c in places)
     closed = sum(
-        _weekday(day.day_number) in by_id[stop.place_id].closed_weekdays
+        _weekday(trip, day.day_number) in by_id[stop.place_id].closed_weekdays
         for day in route.days
         for stop in day.stops
         if stop.place_id in by_id
     )
-    figures = (
+    text = (
         f"days={len(route.days)} visits/day={per_day} unknown_ids={unknown} "
         f"repeated={repeated} longest_explanation={longest} districts/day={districts} "
-        f"interest_match={match}% visit_min/day={minutes} closed_day_visits={closed}"
+        f"areas/day={'/'.join(str(len(a)) for a in day_areas)} areas_repeated={areas_repeated} "
+        f"interest_match={match}% "
+        f"visit_min/day={'/'.join(map(str, minutes))} of {trip.day_visit_minutes} "
+        f"fees={fees_known}/{trip.entry_budget_try} TL unknown_fees={fees_unknown} "
+        f"closed_day_visits={closed}"
     )
     if required:
-        figures += f" required_in={len(required & set(ids))}/{len(required)}"
-    return figures
+        text += f" required_in={len(required & set(ids))}/{len(required)}"
+    return RouteFigures(
+        interest_match=match,
+        fees_known=fees_known,
+        fees_unknown=fees_unknown,
+        within_entry_budget=fees_known <= trip.entry_budget_try,
+        days_over_visit_minutes=sum(m > trip.day_visit_minutes for m in minutes),
+        visit_minutes=minutes,
+        areas_repeated=areas_repeated,
+        closed_day_visits=closed,
+        text=text,
+    )
+
+
+def print_route_summary(
+    request: RouteRequest,
+    figures: dict[str, list[RouteFigures]],
+    latencies: dict[str, list[int]],
+    calls: int,
+    ends_closed: dict[str, int],
+) -> None:
+    """One row per model for the PR (#189): the valid answers' figures and the latencies."""
+    trip = request.trip
+    print(
+        f"\n{request.name}: entry budget {trip.entry_budget_try} TL, "
+        f"{trip.day_visit_minutes} visit minutes a day"
+    )
+    print(
+        "| Model | Valid | Known fees within the entry budget | Known fees, median (TL) "
+        "| Unknown fees, median | Interest match, median | Days over the visit minutes "
+        "| Visit minutes per day, median | Areas repeated, median | Closed-day visits "
+        "| Latency median / max (ms) | Calls over 10 s | JSON end closed |"
+    )
+    print("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    for model, rows in figures.items():
+        times = latencies[model]
+        valid = len(rows)
+
+        def med(values: list[int]) -> str:
+            return str(round(median(values))) if values else "-"
+
+        per_day = (
+            "/".join(med([r.visit_minutes[d] for r in rows]) for d in range(trip.day_count))
+            if rows
+            else "-"
+        )
+        print(
+            f"| {model} | {valid}/{calls} "
+            f"| {sum(r.within_entry_budget for r in rows)}/{valid} "
+            f"| {med([r.fees_known for r in rows])} "
+            f"| {med([r.fees_unknown for r in rows])} "
+            f"| {med([r.interest_match for r in rows])}% "
+            f"| {sum(r.days_over_visit_minutes for r in rows)} of {valid * trip.day_count} "
+            f"| {per_day} "
+            f"| {med([r.areas_repeated for r in rows])} "
+            f"| {sum(r.closed_day_visits for r in rows)} "
+            f"| {med(times)} / {max(times) if times else '-'} "
+            f"| {sum(t > CALL_LIMIT_MS for t in times)} "
+            f"| {ends_closed[model]} |"
+        )
 
 
 # --- Edit parsing (--edit) ----------------------------------------------------------------------
@@ -509,6 +739,11 @@ def main() -> int:
         help=f"route only: send N (0 to {len(_REQUIRED_ORDER)}) candidates as required_ids (Q-83)",
     )
     parser.add_argument(
+        "--hard",
+        action="store_true",
+        help="route only: send the 15 Dec trip with its 60 real candidates and fees (#189)",
+    )
+    parser.add_argument(
         "--edit", action="store_true", help="send the edit-parser sentences instead of a route"
     )
     parser.add_argument(
@@ -527,14 +762,17 @@ def main() -> int:
         args.required and (args.edit or args.tiny)
     ):
         parser.error(f"--required takes 0 to {len(_REQUIRED_ORDER)}, for the route prompt only")
+    if args.hard and (args.required or args.edit or args.tiny):
+        parser.error("--hard is a route request of its own: not with --required, --edit, --tiny")
     if args.edit:
         return run_edit(args)
-    trip = required_trip(args.required)
+    request = route_request(args.hard, args.required)
+    trip = request.trip
     args.models = args.models or list(ROUTE_MODELS)
     args.reasoning_effort = args.reasoning_effort or ROUTE_REASONING_EFFORT
 
     if args.dump_prompt:
-        system, user = build_route_messages(trip, CANDIDATES)
+        system, user = build_route_messages(trip, request.candidates)
         args.dump_prompt.write_text(
             f"=== System instructions ===\n{system['content']}\n\n"
             f"=== Prompt (user message) ===\n{user['content']}\n",
@@ -552,34 +790,50 @@ def main() -> int:
         return 2
     if args.tiny:
         messages = TINY_MESSAGES
-        request = "tiny JSON request"
+        what = "tiny JSON request"
     else:
-        messages = build_route_messages(trip, CANDIDATES)
-        request = f"{TRIP.day_count} days, {len(CANDIDATES)} candidates"
+        messages = build_route_messages(trip, request.candidates)
+        what = f"{request.name}, {trip.day_count} days, {len(request.candidates)} candidates"
         if trip.required_ids:
-            request += f", {len(trip.required_ids)} required"
+            what += f", {len(trip.required_ids)} required"
     print(
-        f"request: {request}, {sum(len(m['content']) for m in messages)} prompt characters, "
+        f"request: {what}, {sum(len(m['content']) for m in messages)} prompt characters, "
         f"reasoning_effort={args.reasoning_effort}, "
         f"json_mode={'off' if args.no_json_mode else 'on'}"
     )
     if not args.tiny:
-        matching = sum(map(_matches_interests, CANDIDATES))
+        cs = request.candidates
+        matching = sum(_matches_interests(c, trip) for c in cs)
         print(
-            f"baseline: {matching}/{len(CANDIDATES)} candidates match the interests "
-            f"({round(100 * matching / len(CANDIDATES))}%), "
-            f"daily load for {TRIP.pace} pace {DAILY_LOAD_MINUTES[TRIP.pace]} min incl. travel, "
-            f"{sum(map(_closed_on_a_trip_day, CANDIDATES))} candidates closed on a trip day"
+            f"baseline: {matching}/{len(cs)} candidates match the interests "
+            f"({round(100 * matching / len(cs))}%), "
+            f"{trip.day_visit_minutes} visit minutes a day for {trip.pace} pace, "
+            f"entry budget {trip.entry_budget_try} TL, "
+            f"{sum(c.fee_try is None for c in cs)} candidates with an unknown fee, "
+            f"{len({c.area for c in cs})} areas, "
+            f"{sum(_closed_on_a_trip_day(c, trip) for c in cs)} candidates closed on a trip day"
         )
     print()
 
     rows = []
     required_in: dict[str, list[int]] = {model: [] for model in args.models}
+    figures: dict[str, list[RouteFigures]] = {model: [] for model in args.models}
+    latencies: dict[str, list[int]] = {model: [] for model in args.models}
+    ends_closed: dict[str, int] = dict.fromkeys(args.models, 0)
     calls = [model for model in args.models for _ in range(args.runs)]
     for index, model in enumerate(calls):
         if index:
             time.sleep(args.pause)
-        probe = Probe(json_mode=not args.no_json_mode)
+        probe = Probe(
+            json_mode=not args.no_json_mode,
+            check=None
+            if args.tiny
+            else partial(
+                check_route_answer,
+                candidate_ids=frozenset(c.place_id for c in request.candidates),
+                day_count=trip.day_count,
+            ),
+        )
         client = LLMClient(
             (model,),
             probe.record,
@@ -592,8 +846,15 @@ def main() -> int:
         result = client.attempt("generate", messages, parse)
         [call] = probe.records or [None]
         details = ""
+        if call is not None:
+            latencies[model].append(call.latency_ms)
         if result.status == "ok" and isinstance(result.value, LLMRoute):
-            details = check_route(result.value, trip.required_ids)
+            checked = check_route(result.value, request, trip.required_ids)
+            figures[model].append(checked)
+            details = checked.text
+            if probe.end_closed:
+                ends_closed[model] += 1
+                details += " json_end_closed=yes"
             included = len(
                 trip.required_ids & {s.place_id for d in result.value.days for s in d.stops}
             )
@@ -621,6 +882,8 @@ def main() -> int:
     print("|---|---|---|---|---|---|")
     for row in rows:
         print("| " + " | ".join("-" if v is None else str(v) for v in row) + " |")
+    if not args.tiny:
+        print_route_summary(request, figures, latencies, args.runs, ends_closed)
     if trip.required_ids:
         # Q-83: share of the required places the valid answers included (should be 100%).
         print(
