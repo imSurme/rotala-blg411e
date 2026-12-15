@@ -11,7 +11,7 @@
 | **Group members** | Deniz İnan Doğan (150220115), İbrahim Mert Sürme (150220052), Celil Aslan (150210703), Mustafa Çağşak (150220060), Hikmet Gültekin (150220321) |
 | **Instructor** | Prof. Dr. Tolga Ovatman, Assoc. Prof. Dr. Ayşe Tosun |
 | **Submission date** | 2026-11-29 |
-| **Document version** | 1.2 |
+| **Document version** | 1.3 |
 
 ---
 
@@ -36,7 +36,7 @@
 | 1.1 | 2026-12-12 | Celil Aslan | §2–§5 | Updated | Use case steps and page layout |
 | 1.1 | 2026-12-13 | Celil Aslan | §3.4 | Updated | UC-10: unpublished non-museum fees |
 | 1.2 | 2026-12-13 | Celil Aslan | All | Updated | Full revision history (TA review); punctuation |
-| 1.3 | 2026-12-15 | İbrahim&nbsp;Mert&nbsp;Sürme | §2 | Updated | CR-13: small paid LLM tier (NFR-26) |
+| 1.3 | 2026-12-15 | İbrahim&nbsp;Mert&nbsp;Sürme | §2 | Updated | CR-13: small paid LLM tier (NFR-26, C-03) |
 
 ---
 
@@ -176,7 +176,7 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 | NFR-31 | Localization | UI **shall** use English, TL and 24-hour times. | UI | E2E |
 | NFR-32 | Operability | Backend **should** log requests without personal data. | Backend | Log check |
 
-**Notes.** NFR-01–NFR-03 measured post-warm-up (EI-08). *Interfaces:* **EI-01–EI-07**: §3.1 UT-05–UT-09; **EI-08**: Render and Neon. *Constraints:* **C-01** Charter stack; **C-02** LLM only selects, orders, explains and parses; **C-03** free tiers; **C-04** Istanbul web app; **C-05** PR reviews, `v1.0.0` 25 Dec; **C-06** ODbL, CC0, no Google content. *Assumptions:* **A-01** online browser; **A-02** single traveler per route; **A-03** free tiers hold; **A-04** top-100 rechecked pre-demo; **A-05** closures deactivated; **A-06** manual EUR rate; **A-07** KVKK-minded prototype.
+**Notes.** NFR-01–NFR-03 measured post-warm-up (EI-08). *Interfaces:* **EI-01–EI-07**: §3.1 UT-05–UT-09; **EI-08**: Render and Neon. *Constraints:* **C-01** Charter stack; **C-02** LLM only selects, orders, explains and parses; **C-03** free tiers, except the staging and demo LLM; **C-04** Istanbul web app; **C-05** PR reviews, `v1.0.0` 25 Dec; **C-06** ODbL, CC0, no Google content. *Assumptions:* **A-01** online browser; **A-02** single traveler per route; **A-03** free tiers hold; **A-04** top-100 rechecked pre-demo; **A-05** closures deactivated; **A-06** manual EUR rate; **A-07** KVKK-minded prototype.
 
 ---
 
