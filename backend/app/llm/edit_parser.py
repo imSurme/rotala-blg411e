@@ -432,7 +432,6 @@ class _Resolver:
     def __init__(self, route: EditRouteContext, find_places: PlaceLookup) -> None:
         self.route = route
         self.find_places = find_places
-        self.route_ids = {p.place_id for p in route.places}
         self.budgets: list[Decimal] = []
         self.day_counts: list[int] = []
         self.walking: list[int] = []
@@ -615,7 +614,10 @@ class _Resolver:
 
         saved = self.route.constraints.category_weights
         merged = {**saved, **weights}
-        if all(merged.get(i, _DEFAULT_WEIGHT) == 0 for i in self.route.interests):
+        # A category the sentence prefers is added to the interests (Q-85, WBS-6.2), so it counts
+        # here too (Deniz, review of #159).
+        added = [c for c, w in weights.items() if c not in self.route.interests and w > 0]
+        if not added and all(merged.get(i, _DEFAULT_WEIGHT) == 0 for i in self.route.interests):
             interests = ", ".join(_label(i) for i in self.route.interests)
             raise _clarify(
                 "all_interests_excluded",
@@ -630,8 +632,11 @@ class _Resolver:
             notices.append(EditNotice(code="walking_limit_ignored", minutes=walking))
             walking = None
         new_places: list[PlaceAddition] = []
+        # Q-92 (PO, 15 Dec): a place counts as in the route only when its day stays; one on a
+        # day that a shorter trip drops is added like a new place.
+        staying = {p.place_id for p in self.route.places if p.day <= last_day}
         for place_id, day in additions.items():
-            if place_id in self.route_ids:
+            if place_id in staying:
                 notices.append(EditNotice(code="place_already_in_route", place_id=place_id))
             else:
                 new_places.append(PlaceAddition(place_id=place_id, day=day))

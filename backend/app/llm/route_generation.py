@@ -29,9 +29,9 @@ from app.llm.prompts import parse_route_answer as parse_route_format
 from app.schemas.llm_route import LLMRoute
 
 MAX_ATTEMPTS = 3  # BR-12, FR-25: the first answer and at most two retries with the error
-# BR-12, UC-08: the LLM calls and the repair end 25 s after the request started; then Rotala's
-# own ordering is used. One deadline for the attempts, the repair's corrections (FR-39) and the
-# deterministic repair; the rest of NFR-01's 30 s is for storing the draft (Q-77).
+# BR-12, UC-08: the repair ends 25 s after the request started, and the LLM calls
+# `REPAIR_SECONDS` before it; without a usable answer by then Rotala's own ordering is used. The
+# rest of NFR-01's 30 s is for storing the draft (Q-77).
 GENERATION_SECONDS = 25.0
 # Of those 25 s, the last REPAIR_SECONDS are kept for the repair: the LLM attempts end that much
 # earlier, so Rotala's own route is still repaired when every model hangs until its timeout
@@ -84,18 +84,22 @@ def generate_llm_route(
     *,
     client: LLMClient,
     deadline: float,
+    max_attempts: int = MAX_ATTEMPTS,
 ) -> LLMRouteResult:
     """Ask the LLM for a route of the candidates. Implements FR-24, FR-25, FR-26 and BR-12.
 
-    At most `MAX_ATTEMPTS` attempts; after an invalid answer the next attempt sends the first
-    messages again with only that answer (cut to `MAX_ANSWER_CHARS`) and its error (FR-25), not
-    the earlier ones. An attempt in which every model failed ends the loop at once: the chain has
+    At most `max_attempts` attempts (`MAX_ATTEMPTS`; a text edit's regeneration gets the ones
+    its parser left, Q-88); after an invalid answer the next attempt sends the first messages
+    again with only that answer (cut to `MAX_ANSWER_CHARS`) and its error (FR-25), not the
+    earlier ones. An attempt in which every model failed ends the loop at once: the chain has
     just been tried, and trying it again would only spend quota and time. `deadline` is a value
-    of the client's clock, `GENERATION_SECONDS` after the request started (BR-12, Q-77): no LLM
-    call starts after it, in any attempt. It is required so that no caller can leave the calls
-    unbounded. The caller passes the same deadline to the repair, for its LLM corrections and
-    the deterministic repair alike.
+    of the client's clock after which no LLM call starts, in any attempt: the caller passes
+    `GENERATION_SECONDS` after the request started minus `REPAIR_SECONDS`, so the repair, which
+    ends at `GENERATION_SECONDS`, still has time after the calls (BR-12, Q-77). It is required so
+    that no caller can leave the calls unbounded.
     """
+    if not 1 <= max_attempts <= MAX_ATTEMPTS:
+        raise ValueError(f"max_attempts must be 1 to {MAX_ATTEMPTS} (BR-12), not {max_attempts}")
     if not candidates:
         raise ValueError("route generation needs at least one candidate")
     prompt = build_route_messages(trip, list(candidates))
@@ -105,7 +109,7 @@ def generate_llm_route(
         candidate_ids=frozenset(c.place_id for c in candidates),
         day_count=trip.day_count,
     )
-    for attempt in range(1, MAX_ATTEMPTS + 1):
+    for attempt in range(1, max_attempts + 1):
         result = client.attempt("generate", messages, parse, deadline=deadline)
         if result.status == "no_provider":
             return LLMRouteResult(None, attempt, fallback_reason="no_provider")
@@ -116,7 +120,7 @@ def generate_llm_route(
             {"role": "assistant", "content": (result.raw_text or "")[:MAX_ANSWER_CHARS]},
             {"role": "user", "content": _feedback(result.error or "")},
         ]
-    return LLMRouteResult(None, MAX_ATTEMPTS, fallback_reason="invalid_output")
+    return LLMRouteResult(None, max_attempts, fallback_reason="invalid_output")
 
 
 def _feedback(error: str) -> str:

@@ -618,6 +618,39 @@ def test_saved_zero_weights_count_for_the_interest_check() -> None:
     assert result.reason == "all_interests_excluded"
 
 
+def test_a_category_added_in_the_same_sentence_counts_for_the_interest_check() -> None:
+    """Deniz on #159: "more parks" adds parks to the interests (Q-85), so leaving out every chosen
+    interest in the same sentence still leaves one; no question."""
+    result, _ = run(
+        "No museums, viewpoints or historic places, more parks",
+        changes(
+            weight("museum", "none"),
+            weight("viewpoint", "none"),
+            weight("historic", "none"),
+            weight("park", "more"),
+        ),
+    )
+
+    assert result == accepted(
+        category_weights={"museum": 0, "viewpoint": 0, "historic": 0, "park": 2}
+    )
+
+
+def test_no_for_a_category_outside_the_interests_does_not_count_as_one() -> None:
+    result, _ = run(
+        "No museums, viewpoints, historic places or parks",
+        changes(
+            weight("museum", "none"),
+            weight("viewpoint", "none"),
+            weight("historic", "none"),
+            weight("park", "none"),
+        ),
+    )
+
+    assert isinstance(result, EditClarification)
+    assert result.reason == "all_interests_excluded"
+
+
 def test_excluding_some_interests_is_fine() -> None:
     result, _ = run(
         "No museums or viewpoints",
@@ -1109,3 +1142,22 @@ def test_removal_matches_the_beginning_of_a_route_name(name: str, place_id: int)
     result, _ = run("Remove it", changes(remove(name)), route=ONLY_LITTLE_HAGIA_SOPHIA)
 
     assert result == accepted(remove_place_ids=[place_id])
+
+
+def test_a_place_of_a_day_the_sentence_drops_is_added_like_a_new_place() -> None:
+    """Q-92 (PO, 15 Dec; Celil 5 on #164): Hagia Sophia is on day 2, which "1 day" drops, so it
+    is in the route no more; Galata Tower (day 1) stays and is already in the route."""
+    result, _ = run(
+        "Make it 1 day and add Hagia Sophia and Galata Tower",
+        changes(
+            days(1),
+            add("Hagia Sophia", place_id=103),
+            add("Galata Tower", place_id=101),
+        ),
+    )
+
+    assert result == accepted(
+        notices=[EditNotice(code="place_already_in_route", place_id=101)],
+        day_count=1,
+        add_places=[PlaceAddition(place_id=103)],
+    )

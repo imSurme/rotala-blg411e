@@ -837,3 +837,16 @@ def test_works_with_litellm_mock_responses(recorder, records) -> None:
     assert result.status == "ok"
     assert records[0].outcome == "ok"
     assert records[0].prompt_tokens is not None
+
+
+# --- Q-88: the attempts of one text edit ---------------------------------------------------------
+
+
+def test_the_client_counts_the_attempts_it_started(make_client) -> None:
+    """A text edit's parser and regeneration share three attempts (Q-88, WBS-6.2)."""
+    client, _ = make_client({MAIN: response("not json")})
+
+    assert client.attempts_started == 0
+    attempt(client)
+    attempt(client)
+    assert client.attempts_started == 2

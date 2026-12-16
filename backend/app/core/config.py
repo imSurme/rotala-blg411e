@@ -106,6 +106,8 @@ class Settings(BaseSettings):
     straight_line_driving_kmh: float = Field(default=25.0, gt=0, allow_inf_nan=False)
     # Route generations per traveler and Istanbul calendar day (FR-29, Q-30; WBS-4.4).
     route_generations_per_day: int = Field(default=5, gt=0)
+    # Text edits per traveler and Istanbul calendar day (FR-29, Q-30; WBS-6.2).
+    text_edits_per_day: int = Field(default=20, gt=0)
 
     @field_validator("database_url")
     @classmethod

@@ -10,7 +10,8 @@ from collections.abc import Collection
 from decimal import Decimal
 from typing import Annotated, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic_core import PydanticCustomError
 
 from app.llm.prompts import strip_code_fence
 from app.schemas.candidate import RouteConstraints
@@ -28,8 +29,19 @@ from app.schemas.trip import CategoryCode  # defined once there (Q-56)
 
 MAX_REQUEST_LENGTH = 1000  # the edit box's limit is WBS-6.2/6.3; this keeps the prompt small
 
+
+def _no_nul(text: str) -> str:
+    # PostgreSQL text cannot hold U+0000, and a NUL is no part of a request: a 422 before the
+    # count, as for a route title (Deniz, #164).
+    if "\x00" in text:
+        raise PydanticCustomError("string_contains_nul", "The text cannot contain a NUL character")
+    return text
+
+
 RequestText = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_REQUEST_LENGTH)
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_REQUEST_LENGTH),
+    AfterValidator(_no_nul),
 ]
 _CATEGORIES = ", ".join(get_args(CategoryCode))
 
