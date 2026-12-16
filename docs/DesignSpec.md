@@ -22,7 +22,7 @@
 | Version | Date | Author(s) | Section(s) affected | Change type | Description of change |
 | --- | --- | --- | --- | --- | --- |
 | 0.1 | 2026-12-15 | Celil Aslan | All | Added | Document skeleton, component list and use case mapping |
-| 0.2 | 2026-12-15 | Deniz İnan Doğan | §3.1.3, §3.1.7, §3.2.10, §3.2.11, §3.3.3, DFD Updates | Added | CMP-03 and CMP-07 class diagrams, UC-09 and UC-10 sequences, updated Level 2 DFD for 1.0 |
+| 0.2 | 2026-12-16 | Deniz İnan Doğan | §3.1.3, §3.1.7, §3.2.10, §3.2.11, §3.3.3, DFD Updates | Added | CMP-03 and CMP-07 class diagrams, UC-09 and UC-10 sequences, updated Level 2 DFD for 1.0 |
 |  |  | İbrahim Mert Sürme |  |  |  |
 |  |  | Mustafa Çağşak |  |  |  |
 |  |  | Hikmet Gültekin |  |  |  |
@@ -116,7 +116,7 @@ The introduction and cover share the 200-word cap.
 
 ![CMP-03 class diagram](images/design/cmp-03-class.png)
 
-`CMP-03` groups three utilities (`candidates/selection.py`, `places/search.py`, `geo/istanbul.py`) and owns `schemas/candidate.py` and `schemas/place.py`. `CandidateSelection` queries active PostGIS places matching chosen interests or `required_place_ids`, converts EUR fees via `Settings.eur_try_rate`, resolves Istanbul districts and real `closed_weekdays`, filters `removed_place_ids` and mainland-trip islands, and ranks up to 60 `CandidatePlace` records (plus active required places) city-wide (`select_candidates_for_route` enforces `user_id` ownership). `PlaceSearch` matches active places by Turkish-folded name (`app.core.text.fold`) or main category, excluding current route stops and reusing `resolve_district`. `IstanbulGeo` caches `istanbul_boundary.json` for database-free ray-casting checks.
+`CMP-03` groups three utilities (`candidates/selection.py`, `places/search.py`, `geo/istanbul.py`) and owns `schemas/candidate.py` and `schemas/place.py`. `CandidateSelection` queries active PostGIS places matching interests or `required_place_ids`, converts EUR fees via `Settings.eur_try_rate`, resolves districts and real `closed_weekdays`, filters `removed_place_ids` and mainland-trip islands, and ranks up to 60 `CandidatePlace` records city-wide (plus active required places; planned #183: at most 20 per district while other districts qualify; `select_candidates_for_route` enforces `user_id` ownership). `PlaceSearch` matches active places by folded name (`app.core.text.fold`) or main category, excluding route stops and reusing `resolve_district`. `IstanbulGeo` caches `istanbul_boundary.json` for database-free ray-casting in the trip request's accommodation check (`CMP-04`).
 
 #### 3.1.4 CMP-04 — Route generation and text edits (LLM)
 
@@ -142,7 +142,7 @@ The introduction and cover share the 200-word cap.
 
 ![CMP-07 class diagram](images/design/cmp-07-class.png)
 
-`CMP-07` implements the four-stage offline pipeline in `data/scripts/`. `CollectPlaces` runs `OverpassCollector` (using `BoundingBox`, mirror fallback and dated caches) and `WikidataCollector` (batched SPARQL), audits Wikidata links, and writes `collected_places.json` and `coverage_report.json`. `CleanPlaces` filters to Istanbul's province polygon, deduplicates shared Wikidata IDs, parses OSM hours and fees, and overlays `verified_places.json` plus dual museum visitor fees. `LoadPlaces` upserts `CMP-08` `Place` tables in one transaction while preserving administrator deactivations and incomplete categories. `CheckGooglePlaces` uses `GooglePlacesLookup`/`GooglePlacesClient` to compare `cleaned_places.json` against Google Places transiently without persisting Google data (`NFR-30`).
+`CMP-07` implements the four-stage offline pipeline in `data/scripts/`. `CollectPlaces` runs `OverpassCollector` (using `BoundingBox`, mirror fallback and dated caches) and `WikidataCollector` (batched SPARQL), audits Wikidata links, and writes `collected_places.json` and `coverage_report.json`. `CleanPlaces` filters to Istanbul's province polygon, deduplicates shared Wikidata IDs, parses OSM hours and fees, and overlays `verified_places.json` plus dual museum visitor fees. `LoadPlaces` upserts `CMP-08` `Place` tables in one transaction while preserving administrator deactivations and incomplete categories. `CheckGooglePlaces` queries Google Places through the `GooglePlacesLookup` interface (implemented by `GooglePlacesClient`) to check `cleaned_places.json` transiently without persisting Google data (`NFR-30`).
 
 #### 3.1.8 CMP-08 — Data model
 
@@ -412,22 +412,24 @@ LLM correction and a reason for each unscheduled required place are planned unde
 | **Related functional requirement(s)** | FR-01, FR-02, FR-04, FR-06, FR-65 |
 | **Actor(s)** | UT-04 — Data maintainer (primary)<br>UT-07 — Place data sources (secondary) |
 | **Participating components** | CMP-07 — Place data pipeline, CMP-08 — Data model |
-| **Pre-condition(s)** | Migrations applied; UT-04 has database credentials and network access. |
+| **Pre-condition(s)** | Migrations applied; database credentials and network access available. |
 | **Post-condition(s)** | At least 300 active places span eight categories; incomplete categories keep active state (A1, A2); E1 leaves no partial place. |
 
 **Sequence diagram**
 
 ![UC-09 collect and load place data](images/design/uc-09-sequence.png)
 
+The loader reports inserted and updated places as one number (`places_upserted`); the spec counts them separately.
+
 **Main success flow**
 
-UT-04 runs `collect_istanbul_places` (Overpass and Wikidata), `run_clean_pipeline` (filter, deduplicate, normalize) and `run_load_pipeline`. `LoadPlaces` upserts `Place` rows, replaces child tables, keeps administrator deactivations (FR-65), deactivates missing places in complete categories, and prints one combined upserted count plus deactivated, rejected and admin-kept counts.
+UT-04 runs `collect_istanbul_places`, `run_clean_pipeline` and `run_load_pipeline`. `LoadPlaces` upserts places, replaces child tables, keeps administrator deactivations (FR-65), deactivates missing places in complete categories, and prints upserted, deactivated, rejected and admin-kept counts.
 
 **Alternative / exception flows**
 
-- **A1:** Source errors reuse cached files and mark categories incomplete (no deactivation).
-- **A2:** Invalid records are rejected and prevent deactivation in their categories.
-- **A3:** Identical re-runs upsert without duplicates.
+- **A1:** Source errors reuse caches and mark categories incomplete (no deactivation).
+- **A2:** Invalid records are rejected and block category deactivation.
+- **A3:** Re-runs upsert without duplicates.
 - **E1:** Database errors roll back cleanly.
 
 <a id="uc-10"></a>
@@ -445,23 +447,25 @@ UT-04 runs `collect_istanbul_places` (Overpass and Wikidata), `run_clean_pipelin
 | **Actor(s)** | UT-04 — Data maintainer (primary)<br>UT-08 — Google Places API (secondary) |
 | **Participating components** | CMP-07 — Place data pipeline, CMP-08 — Data model |
 | **Pre-condition(s)** | Places loaded (UC-09); top 100 ranked. |
-| **Post-condition(s)** | Official top-100 hours and fees verified with sources and dates; active museums have both fees; no Google data stored. |
+| **Post-condition(s)** | Top-100 hours and fees verified with source and date where an official page publishes them, else osm, default, synthetic (museums) or unknown; every active museum has both fees; no Google data stored. |
 
 **Sequence diagram**
 
 ![UC-10 verify place hours and fees](images/design/uc-10-sequence.png)
 
+A place closed for good is listed in the cleaner's `_DEACTIVATED_OVERRIDES`, not in the manual file as the spec says.
+
 **Main success flow**
 
-UT-04 checks official sites and edits `verified_places.json`. At step 3, `CleanPlaces` applies it before `LoadPlaces` upserts verified data. `CheckGooglePlaces` compares `cleaned_places.json` with UT-08 and prints transient discrepancies; UT-04 re-checks flagged sites and repeats step 3.
+UT-04 edits `verified_places.json` from official sites; `CleanPlaces` applies it, `LoadPlaces` upserts, and `CheckGooglePlaces` reports transient UT-08 discrepancies.
 
 **Alternative / exception flows**
 
-- **A1:** Unpublished museum fees use synthetic amounts without URLs.
-- **A2:** Quota limits stop checks and list unchecked places.
-- **A3:** Permanent closures sit in cleaner `_DEACTIVATED_OVERRIDES` or UC-11.
-- **A4:** Unpublished hours stay `osm`, `default` or `unknown`.
-- **E1:** Missing source or date stops cleaner before load (CR-09).
+- **A1:** Unpublished museum fees are synthetic, unsourced.
+- **A2:** Quota stops checks, listing unchecked places.
+- **A3:** Closures use `_DEACTIVATED_OVERRIDES` or UC-11.
+- **A4:** Unpublished hours stay `osm`, `default`, `unknown`.
+- **E1:** Missing source or date halts cleaner (CR-09).
 
 <div style="break-before: page"></div>
 

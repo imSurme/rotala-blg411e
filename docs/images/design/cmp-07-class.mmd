@@ -4,8 +4,7 @@ classDiagram
         +bbox: BoundingBox
         +endpoints: tuple~str~
         +last_used_cache: bool
-        +collect(use_cache) list
-        -_fetch_overpass_payload() dict
+        +collect(use_cache: bool) list~RawOsmPlace~
     }
 
     class WikidataCollector {
@@ -13,17 +12,16 @@ classDiagram
         +endpoint: str
         +batch_size: int
         +last_used_cache: bool
-        +collect(ids, use_cache) dict
-        -_fetch_batches(qids) dict
+        +collect(wikidata_ids: Sequence~str~, use_cache: bool) dict~str, WikidataEntity~
     }
 
     class CollectPlaces {
         <<utility>>
-        +audit_places_wikidata(p, cache_path) Result
-        +merge_osm_and_wikidata(osm, wd) list
-        +collect_istanbul_places(dir, cache) list
-        +build_coverage_report(recs, cache) list
-        +validate_wikidata_links(osm, wd) list
+        +collect_istanbul_places(output_dir: Path, use_cache: bool) list~CollectedPlaceRecord~
+        +merge_osm_and_wikidata(osm_places: Sequence~RawOsmPlace~, wikidata_map: Mapping) list~CollectedPlaceRecord~
+        +build_coverage_report(records: Sequence~CollectedPlaceRecord~, used_cached_files: bool) list~CategoryCoverage~
+        +validate_wikidata_links(osm_places: Sequence~RawOsmPlace~, wikidata_map: Mapping) list~WikidataValidationIssue~
+        +audit_places_wikidata(places: Sequence~Mapping~, cache_path: Path) WikidataAuditResult
     }
 
     class CollectedPlaceRecord {
@@ -47,37 +45,41 @@ classDiagram
 
     class CleanPlaces {
         <<utility>>
-        +run_clean_pipeline(in, out, verified_path) list
-        +apply_verified_and_museum_data(p, ver) list
-        +resolve_duplicate_wikidata_places(p) list
-        +parse_opening_hours_to_intervals(raw) list
-        +is_within_istanbul_province(lon, lat) bool
-        +clean_places_dataset(raw) list
+        +run_clean_pipeline(input_path: Path, output_path: Path, verified_path: Path | None) list~dict~
+        +parse_opening_hours_to_intervals(raw_hours: str | None) list~dict~
+        +is_within_istanbul_province(lon: float, lat: float) bool
+        +clean_places_dataset(raw_places: list~dict~) list~dict~
+        +apply_verified_and_museum_data(places: list~dict~, verified_places: Mapping) list~dict~
+        +resolve_duplicate_wikidata_places(places: list~dict~) list~dict~
     }
 
     class LoadPlaces {
         <<utility>>
-        +parse_incomplete_categories_from_report(p) set
-        +run_load_pipeline(in, coverage_report_path) dict
-        +load_places_to_db(places, session) dict
-        +format_load_report(stats) str
+        +run_load_pipeline(input_path: Path, coverage_report_path: Path | None) dict~str, Any~
+        +parse_incomplete_categories_from_report(coverage_report_path: Path) set~str~
+        +format_load_report(stats: Mapping) str
+        +load_places_to_db(places_data: list~dict~, session: Session) dict~str, Any~
+    }
+
+    class GooglePlacesLookup {
+        <<interface>>
+        +lookup_place(place: Mapping) Mapping | None
     }
 
     class GooglePlacesClient {
-        <<GooglePlacesLookup>>
         -_api_key: str
         -_base_url: str
         -_timeout: float
-        +lookup_place(place) dict | None
+        +lookup_place(place: Mapping) Mapping | None
     }
 
     class CheckGooglePlaces {
         <<utility>>
-        +select_places_for_check(p, limit, keys) list
-        +check_places(p, client, check_date) Report
-        +compare_place_with_google(p, gp) Result
-        +format_verification_report(rep) str
-        +main(argv) int
+        +check_places(places: Sequence~Mapping~, client: GooglePlacesLookup) VerificationReport
+        +compare_place_with_google(place: Mapping, google_place: Mapping | None) PlaceCheckResult
+        +format_verification_report(report: VerificationReport) str
+        +select_places_for_check(places: Sequence~Mapping~, limit: int) list~Mapping~
+        +main(argv: Sequence~str~ | None) int
     }
 
     class VerificationReport {
@@ -98,5 +100,6 @@ classDiagram
     LoadPlaces ..> "8" CategoryCoverage : completeness
     LoadPlaces ..> "0..*" Place : upserts (CMP-08)
     CleanPlaces <.. CheckGooglePlaces : cleaned JSON
-    CheckGooglePlaces ..> GooglePlacesClient : queries
+    CheckGooglePlaces ..> GooglePlacesLookup : client
+    GooglePlacesClient ..|> GooglePlacesLookup
     CheckGooglePlaces ..> "1" VerificationReport : builds
