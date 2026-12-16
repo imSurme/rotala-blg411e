@@ -10,20 +10,28 @@ same prompt:
   `TRAVEL_SHARE` for travel, rounded down to 5 minutes. Travel is not known before the route is
   ordered, so a share of the load is set aside for it.
 - **Candidates:** WBS-4.2's prompt fields (`to_prompt_candidate_dict`, Deniz) plus the fee for
-  the traveler's visitor type (`estimated_fee_try`, chosen by candidate selection like the route
-  engine's `lookup_fee`, BR-01) in whole lira rounded up, and the area of the location
-  (`areas.area_of`). The location, the distance to the accommodation, the popularity and the
-  score stay out (NFR-15).
+  the traveler's visitor type in whole lira rounded up, and the area of the location
+  (`areas.area_of`). For a new route the fee is `estimated_fee_try` (chosen by candidate
+  selection like the route engine's `lookup_fee`, BR-01); a regeneration sends the fees the
+  engine checks (`engine_fees`), so a kept visit carries its planned fee (FR-43, Celil on #194).
+- **Privacy boundary (NFR-15, PO 16 Dec, Q-94):** the location, the distance to the
+  accommodation, the popularity and the score stay out. The candidates are sent in candidate
+  selection's ranking order, and that ranking includes the distance to the accommodation (0.15 of
+  the score; a hotel changes the rank of 3 to 4 of 60 candidates). So the raw fields are never
+  sent, but the order, the fees and the entry budget let a provider infer a little: roughly the
+  part of the city the traveler stays in, the visitor type (from the fees) and the budget level's
+  money left for entries. The PO accepted this on 16 Dec.
 """
 
 import math
+from collections.abc import Mapping
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 
 from app.candidates.selection import to_prompt_candidate_dict
 from app.llm.areas import area_of
 from app.llm.prompts import PromptCandidate, TripPreferences
-from app.route_engine.costs import DayPlanCosts
-from app.route_engine.validate import TripRules
+from app.route_engine.costs import DayPlanCosts, lookup_fee
+from app.route_engine.validate import PlaceData, TripRules
 from app.schemas.candidate import CandidatePlace
 from app.schemas.llm_route import PlaceId
 from app.schemas.trip import BudgetLevel, CategoryCode, Pace
@@ -45,10 +53,29 @@ def day_visit_minutes(load_limit: int) -> int:
     return max(5, minutes)
 
 
-def prompt_candidate(candidate: CandidatePlace) -> PromptCandidate:
+def engine_fees(data: PlaceData, rules: TripRules) -> dict[int, Decimal | None]:
+    """The fee in lira the route engine checks for each place of `data` (`lookup_fee`, BR-01;
+    None = unknown). With `with_planned_fees`, a kept visit's is its planned fee (FR-43)."""
+    return {
+        place_id: lookup_fee(fees, rules.visitor_type, rules.eur_try_rate).amount_try
+        for place_id, fees in data.fees.items()
+    }
+
+
+def prompt_candidate(
+    candidate: CandidatePlace, fees: Mapping[int, Decimal | None] | None = None
+) -> PromptCandidate:
     """The prompt's view of a candidate: its fields, its fee and its area. Implements FR-24 and
-    NFR-15 (#189)."""
-    fee = candidate.estimated_fee_try
+    NFR-15 (#189).
+
+    The fee is `fees[candidate.id]` when given (a regeneration: the fees the engine checks,
+    `engine_fees`), else the candidate's `estimated_fee_try` (BR-01, FR-43, FR-47).
+    """
+    fee = (
+        fees[candidate.id]
+        if fees is not None and candidate.id in fees
+        else (candidate.estimated_fee_try)
+    )
     return PromptCandidate(
         **to_prompt_candidate_dict(candidate),
         area=area_of(candidate.lat, candidate.lon),

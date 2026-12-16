@@ -19,6 +19,7 @@ from app.llm.prompts import (
     close_json_end,
     parse_route_answer,
 )
+from app.llm.route_generation import check_route_answer
 from app.llm.route_inputs import prompt_candidate
 from app.schemas import trip as trip_schema
 from app.schemas.candidate import WEEKDAY_NAMES, CandidatePlace
@@ -162,7 +163,7 @@ def test_every_day_carries_its_target_visit_minutes() -> None:
     assert [day["target_visit_minutes"] for day in days] == [380, 380, 380]
 
 
-ENTRY_RULE = 'Keep the sum of the "fee_try" of all visits within {} TL'
+ENTRY_RULE = 'keep the sum of the "fee_try" of all visits within {} TL'
 
 
 def test_system_message_gives_the_entry_budget() -> None:
@@ -177,7 +178,6 @@ def test_entry_budget_rule_keeps_the_interests_first() -> None:
     # 15 Dec: the budget repair swapped expensive palaces for 7 free mosques (not an interest).
     text = system_text(messages())
 
-    assert "prefer cheaper or free places that match the interests" in text
     assert "never choose places outside the interests only because they are free" in text
 
 
@@ -190,13 +190,44 @@ def test_entry_budget_rule_says_an_unknown_fee_is_not_free() -> None:
     assert "never choose places with a null fee to stay within the entry budget" in text
 
 
-def test_filling_the_days_comes_before_the_entry_budget() -> None:
-    # PO (Q-94): measured 15 Dec, Flash Lite left days 2 and 3 with 2-4 visits to keep the
-    # budget; the route engine warns about an exceeded budget (FR-35, BUDGET_EXCEEDED).
+def test_the_entry_budget_comes_before_filling_the_days() -> None:
+    # PO 16 Dec (Q-94 changed, Celil on #194): the budget is the traveler's limit; on the 15 Dec
+    # fixture 15 visits of 2,558 TL fill every day within 2,850 TL, yet 0 of 15 answers kept it.
+    text = system_text(messages(entry_budget_try=2850))
+
+    assert "The entry budget comes first" in text
+    assert "fill the days with free or cheap places that match the interests" in text
+    assert "There is no budget per day" in text
+    assert (
+        "Only when the entry budget and the interests together leave too few places to fill "
+        "the days, fill them anyway with the cheapest places that match the interests" in text
+    )
+    assert "Filling every day comes first" not in text
+    assert "even if the fees then go over the entry budget" not in text
+
+
+def test_day_fees_are_not_asked_for_by_default() -> None:
     text = system_text(messages())
 
-    assert "Filling every day comes first" in text
-    assert "even if the fees then go over the entry budget" in text
+    assert "day_fee_try" not in text
+
+
+def test_day_fees_can_be_asked_for_in_a_measurement() -> None:
+    # #194 (Celil, point 3): a trial behind llm_smoke_check.py's --day-fees; the code never
+    # trusts the number (FR-35 computes the fees itself).
+    msgs = build_route_messages(trip(), [candidate(1), candidate(2)], ask_day_fees=True)
+    text = system_text(msgs)
+
+    assert 'write in "day_fee_try" the sum of the "fee_try" of its visits' in text
+    assert '{"days": [{"day_number": 1, "day_fee_try": 0, "stops": [{"place_id"' in text
+    assert user_data(msgs) == user_data(messages())  # only the rules change
+
+
+def test_an_answer_with_day_fees_is_parsed() -> None:
+    data = answer([3, 1], [2])
+    data["days"][0]["day_fee_try"] = 1200
+
+    assert route_ids(json.dumps(data)) == [[3, 1], [2]]
 
 
 def test_system_message_gives_the_area_rules() -> None:
@@ -631,14 +662,14 @@ def test_invalid_answer_raises_a_validation_error(text: str) -> None:
 REQUIRED_RULE = 'Include every place in "required_ids" in the route'
 
 
-# Short sha256 of the generation prompt per pace, as measured (#189, 15 Dec: fees, entry budget,
-# visit minutes and areas; before: c73a1010707d, ...): a change to any rule or key of the
-# generation prompt fails here, and is measured again before the hash is updated (like the edit
-# prompt's `prompt_hash`).
+# Short sha256 of the generation prompt per pace, as measured (#194, 16 Dec: the entry budget
+# before filling the days, Q-94 changed; before: 32a7dd4e456c, f78567e19cf0, f6dd27700c29, the
+# 15 Dec prompt of #189): a change to any rule or key of the generation prompt fails here, and is
+# measured again before the hash is updated (like the edit prompt's `prompt_hash`).
 GENERATION_PROMPT_HASHES = {
-    "relaxed": "32a7dd4e456c",
-    "normal": "f78567e19cf0",
-    "intensive": "f6dd27700c29",
+    "relaxed": "3eb03ee80503",
+    "normal": "fdf9debcff61",
+    "intensive": "42b7873a7169",
 }
 
 
@@ -701,6 +732,12 @@ def test_required_ids_are_checked(value: set[object]) -> None:
 # mode: 2 to 4 of 5 long answers lost the last "]}" or had a stray character there)
 
 FULL = json.dumps(answer([3, 1], [2]), separators=(",", ":"))  # ends with }]}]}
+# The end of a real 3.8 Flash answer of 16 Dec (`.local-notes/pr-194-after/invalid-after-1.txt`):
+# after the last closed day the model wrote instruction text instead of "]}".
+LEAKED_TEXT = (
+    " any comments inside the json block. If a user requests multiple JSON, always return a "
+    "single parseable JSON array. Do not include any extra text outside of the JSON string."
+)
 
 
 def route_ids(text: str) -> list[list[int]]:
@@ -711,12 +748,20 @@ def route_ids(text: str) -> list[list[int]]:
     "broken",
     [
         pytest.param(FULL[:-2], id="last-bracket-and-brace-missing"),  # as invalid-1, 15 Dec
-        pytest.param(FULL[:-3] + "引}", id="stray-character-instead-of-the-bracket"),  # invalid-2
+        # invalid-2, 15 Dec: the last day closed, a stray character instead of the "days" "]"
+        pytest.param(FULL[:-2] + "引}", id="stray-character-instead-of-the-days-bracket"),
+        pytest.param(FULL[:-2] + "}", id="days-bracket-missing-before-the-root-brace"),
+        # 16 Dec, 3.8 Flash with --day-fees: instruction text instead of the last "]}"
+        pytest.param(FULL[:-2] + LEAKED_TEXT, id="text-instead-of-the-days-bracket"),
+        pytest.param(FULL[:-2] + "\n" + LEAKED_TEXT + "]}", id="text-then-the-closing-brackets"),
+        pytest.param(FULL[:-3] + "引}", id="stray-character-instead-of-the-day-brace"),
         pytest.param(FULL[:-2] + "\n", id="missing-end-then-newline"),
         pytest.param(FULL[:-1], id="last-brace-missing"),
         pytest.param(FULL + "\nEnjoy your trip!", id="text-after-the-json"),
         pytest.param("```json\n" + FULL[:-2] + "\n```", id="in-a-code-fence"),
-        pytest.param(FULL[:-2] + ",", id="trailing-comma"),
+        pytest.param(FULL[:-3] + "引}\n", id="stray-character-then-closers-and-a-newline"),
+        pytest.param(FULL[:-1] + "引}", id="stray-character-before-the-last-brace"),
+        pytest.param(FULL[:-2] + "]}", id="complete-after-closing"),
     ],
 )
 def test_a_broken_end_of_the_answer_is_closed(broken: str) -> None:
@@ -740,6 +785,50 @@ def test_an_answer_that_is_not_just_unclosed_stays_invalid(broken: str) -> None:
     # Only missing closing brackets are added; a cut answer is not completed (FR-25).
     with pytest.raises(ValidationError):
         parse_route_answer(broken)
+
+
+# Celil's review of #194: only the measured end cases are closed; anything that could hide a
+# visit stays invalid, so the answer is retried, the next model asked, or Rotala's own route used.
+TWO_STOPS = (
+    '{"days":[{"day_number":1,"stops":[{"place_id":1,"explanation":"A"},'
+    '{"place_id":2,"explanation":"B"}]}]}'
+)
+ONE_STOP_CUT = '{"days":[{"day_number":1,"stops":[{"place_id":1,"explanation":"A"}'
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        pytest.param(TWO_STOPS.replace("},{", "},引{"), id="stray-character-inside"),  # Celil
+        pytest.param(TWO_STOPS.replace("},{", "}引,{"), id="stray-character-before-a-comma"),
+        pytest.param(TWO_STOPS.replace("},{", "}],{"), id="wrong-bracket-inside"),
+        pytest.param(ONE_STOP_CUT, id="cut-after-a-complete-stop"),
+        pytest.param(ONE_STOP_CUT + ",", id="cut-after-a-stop-and-a-comma"),
+        pytest.param(ONE_STOP_CUT + "]", id="day-object-left-open"),
+        pytest.param(FULL[:-2] + ",", id="cut-after-a-day-and-a-comma"),
+        pytest.param(FULL + FULL, id="two-root-objects"),
+        pytest.param(FULL + '\n{"days":[]}', id="a-second-object-after-text"),
+        pytest.param(FULL + ' "note"', id="a-string-after-the-root"),
+        pytest.param(FULL[:-2] + ' note {"day_number":3}', id="text-then-a-day-after-the-days"),
+        pytest.param(FULL[:-2] + " note, [4]", id="text-then-an-array-after-the-days"),
+        pytest.param(FULL[:-2] + ' note "x"]}', id="text-then-a-string-after-the-days"),
+        pytest.param(ONE_STOP_CUT + LEAKED_TEXT, id="text-after-an-open-stop-list"),
+        pytest.param(FULL[:-3] + "引引}", id="two-stray-characters"),
+        pytest.param(FULL[:-3] + "引x}", id="stray-character-then-text"),
+    ],
+)
+def test_a_broken_answer_that_could_hide_visits_stays_invalid(broken: str) -> None:
+    with pytest.raises(ValidationError):
+        parse_route_answer(broken)
+    assert close_json_end(broken) is None
+
+
+def test_celils_example_does_not_become_a_one_stop_route() -> None:
+    # Before the fix, the second visit was dropped and a one-stop route passed check_route_answer.
+    broken = TWO_STOPS.replace("},{", "},引{")
+
+    with pytest.raises(ValidationError):
+        check_route_answer(broken, candidate_ids=frozenset({1, 2}), day_count=1)
 
 
 def test_a_closed_answer_is_still_checked() -> None:

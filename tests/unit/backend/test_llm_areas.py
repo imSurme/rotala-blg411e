@@ -106,6 +106,40 @@ def test_the_bosphorus_separates_the_sides(lat: float, lon: float, asian: bool) 
     assert is_asian_side(lat, lon) is asian
 
 
+# Celil's review of #194: places on both shores where the strait is narrow (41.06 to 41.13), from
+# our database (16 Dec) and candidate selection's Beykoz/Kanlıca anchor, which was European.
+@pytest.mark.parametrize(
+    ("lat", "lon", "asian"),
+    [
+        pytest.param(41.1000, 29.0650, True, id="beykoz-kanlica-anchor"),
+        pytest.param(41.0999, 29.0660, True, id="kanlica-mosque"),
+        pytest.param(41.0851, 29.0675, True, id="anadolu-hisari-mosque"),
+        pytest.param(41.0818, 29.0668, True, id="anadolu-hisari-namazgah"),
+        pytest.param(41.0741, 29.0582, True, id="kandilli-mosque"),
+        pytest.param(41.0641, 29.0552, True, id="vanikoy-mosque"),
+        pytest.param(41.0784, 29.0649, True, id="kucuksu-pavilion"),
+        pytest.param(41.0768, 29.0441, False, id="bebek-mosque"),
+        pytest.param(41.0759, 29.0438, False, id="bebek-park"),
+        pytest.param(41.0682, 29.0436, False, id="arnavutkoy-church"),
+        pytest.param(41.0827, 29.0535, False, id="asiyan-museum"),
+        pytest.param(41.1045, 29.0563, False, id="emirgan-mosque"),
+        pytest.param(41.1060, 29.0556, False, id="sakip-sabanci-museum"),
+        pytest.param(41.1150, 29.0550, False, id="istinye-mosque"),
+        pytest.param(41.1192, 29.0652, False, id="yenikoy-mosque"),
+        pytest.param(41.1261, 29.0703, False, id="palais-yenikoy"),
+        pytest.param(41.1160, 29.0951, True, id="pasabahce-mosque"),
+    ],
+)
+def test_coastal_places_on_the_narrow_bosphorus_are_on_their_shore(
+    lat: float, lon: float, asian: bool
+) -> None:
+    assert is_asian_side(lat, lon) is asian
+
+
+def test_the_beykoz_kanlica_anchor_is_on_the_asian_bosphorus() -> None:
+    assert area_of(41.1000, 29.0650) == "Asian Bosphorus"
+
+
 def test_every_area_is_named_and_has_known_neighbours() -> None:
     assert set(NEIGHBOURS) == set(AREA_NAMES)
     for area, neighbours in NEIGHBOURS.items():

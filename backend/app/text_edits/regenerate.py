@@ -58,7 +58,7 @@ from app.generation.checked_route import (
 from app.llm.client import LLMClient
 from app.llm.edit_parser import RouteEdit
 from app.llm.route_generation import REPAIR_SECONDS, generate_llm_route
-from app.llm.route_inputs import prompt_candidate, trip_preferences
+from app.llm.route_inputs import engine_fees, prompt_candidate, trip_preferences
 from app.manual_edits.service import (
     MAX_VISITS_PER_DAY,
     DayDoesNotFitError,
@@ -168,6 +168,7 @@ def regenerate(
     answer: LLMRoute | None = None
     llm_deadline = deadline - REPAIR_SECONDS
     if llm is not None and attempts_left > 0 and clock() < llm_deadline:
+        fees = engine_fees(data, rules)  # a kept visit's planned fee too (Celil on #194)
         result = generate_llm_route(
             trip_preferences(
                 day_count=merged.day_count,
@@ -177,7 +178,7 @@ def regenerate(
                 rules=rules,  # the edit's budget and days (#189)
                 required_ids=frozenset(keep),
             ),
-            [prompt_candidate(c) for c in candidates if c.id not in closed],
+            [prompt_candidate(c, fees) for c in candidates if c.id not in closed],
             client=llm,
             deadline=llm_deadline,
             max_attempts=attempts_left,
