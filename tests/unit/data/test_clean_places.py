@@ -547,12 +547,95 @@ def test_processed_cleaned_places_artifact_complies_with_all_schema_constraints(
     assert by_osm[("way", 335374188)]["visit_minutes"] == 120
     assert by_osm[("way", 335374188)]["hours_checked_at"] == "2026-12-15"
 
+    # PR #190 review (FR-03 / @SC-06): 3 newly-entered Top-100 museums at cutoff 0.5484
+    toy = by_osm[("way", 573564519)]
+    assert toy["hours_status"] == "verified"
+    assert toy["opening_hours_raw"] == "Tu-Fr 10:00-18:00; Sa-Su 10:00-18:30"
+    assert toy["hours_source_url"] == "https://istanbuloyuncakmuzesi.com/pages/sss"
+    assert toy["hours_checked_at"] == "2026-12-16"
+    assert [
+        (iv["weekday"], iv["opens_minute"], iv["closes_minute"])
+        for iv in toy["opening_hours_intervals"]
+    ] == [
+        (1, 600, 1080),
+        (2, 600, 1080),
+        (3, 600, 1080),
+        (4, 600, 1080),
+        (5, 600, 1110),
+        (6, 600, 1110),
+    ]
+    assert toy["fee_status"] == "verified"
+    toy_fees = {f["visitor_type"]: f for f in toy["fees"]}
+    assert toy_fees["foreign"]["amount"] == 420.0
+    assert toy_fees["foreign"]["currency"] == "TRY"
+    assert toy_fees["foreign"]["is_synthetic"] is False
+    assert toy_fees["foreign"]["source_url"] == "https://istanbuloyuncakmuzesi.com/pages/iletisim"
+    assert toy_fees["foreign"]["checked_at"] == "2026-12-16"
+    assert toy_fees["citizen"]["amount"] == 350.0
+    assert toy_fees["citizen"]["currency"] == "TRY"
+    assert toy_fees["citizen"]["is_synthetic"] is False
+    assert toy_fees["citizen"]["source_url"] == "https://istanbuloyuncakmuzesi.com/pages/iletisim"
+    assert toy_fees["citizen"]["checked_at"] == "2026-12-16"
+
+    ataturk_sisli = by_osm[("way", 698165879)]
+    ibb_url = "https://ataturkkitapligi.ibb.gov.tr/tr/Kitaplik/Muzelerimiz/Ataturk-Muzesi/2"
+    assert ataturk_sisli["hours_status"] == "verified"
+    assert ataturk_sisli["opening_hours_raw"] == "Tu-Su 09:00-17:00"
+    assert ataturk_sisli["hours_source_url"] == ibb_url
+    assert ataturk_sisli["hours_checked_at"] == "2026-12-16"
+    assert [
+        (iv["weekday"], iv["opens_minute"], iv["closes_minute"])
+        for iv in ataturk_sisli["opening_hours_intervals"]
+    ] == [(day, 540, 1020) for day in range(1, 7)]
+    assert ataturk_sisli["fee_status"] == "verified"
+    ataturk_fees = {f["visitor_type"]: f for f in ataturk_sisli["fees"]}
+    for vtype in ("foreign", "citizen"):
+        assert ataturk_fees[vtype]["amount"] == 0.0
+        assert ataturk_fees[vtype]["currency"] == "TRY"
+        assert ataturk_fees[vtype]["is_synthetic"] is False
+        assert ataturk_fees[vtype]["source_url"] == ibb_url
+        assert ataturk_fees[vtype]["checked_at"] == "2026-12-16"
+
+    aviation = by_osm[("way", 1508373585)]
+    eba_url = (
+        "https://okuldisiogrenme-cdn-large.eba.gov.tr/"
+        "mekan-detay/istanbul-hava-kuvvetleri-muzesi-5611"
+    )
+    assert aviation["hours_status"] == "verified"
+    assert aviation["opening_hours_raw"] == "Tu-Fr 09:00-17:00; Sa-Su 10:00-18:00"
+    assert aviation["hours_source_url"] == eba_url
+    assert aviation["hours_checked_at"] == "2026-12-16"
+    assert [
+        (iv["weekday"], iv["opens_minute"], iv["closes_minute"])
+        for iv in aviation["opening_hours_intervals"]
+    ] == [
+        (1, 540, 1020),
+        (2, 540, 1020),
+        (3, 540, 1020),
+        (4, 540, 1020),
+        (5, 600, 1080),
+        (6, 600, 1080),
+    ]
+    assert aviation["fee_status"] == "synthetic"
+    aviation_fees = {f["visitor_type"]: f for f in aviation["fees"]}
+    assert aviation_fees["foreign"]["amount"] == 250.0
+    assert aviation_fees["foreign"]["is_synthetic"] is True
+    assert aviation_fees["foreign"]["source_url"] is None
+    assert aviation_fees["foreign"]["checked_at"] is None
+    assert aviation_fees["citizen"]["amount"] == 100.0
+    assert aviation_fees["citizen"]["is_synthetic"] is True
+    assert aviation_fees["citizen"]["source_url"] is None
+    assert aviation_fees["citizen"]["checked_at"] is None
+
     # Cross-check verified_places.json against cleaned_places.json for #154 & #167 venues
     verified_places = json.loads(DEFAULT_VERIFIED_PLACES_PATH.read_text(encoding="utf-8"))["places"]
     for osm_str, cleaned_place in (
         ("way/1184924695", cistern),
         ("way/109862851", hagia),
         ("way/335374188", by_osm[("way", 335374188)]),
+        ("way/573564519", toy),
+        ("way/698165879", ataturk_sisli),
+        ("way/1508373585", aviation),
     ):
         manual = verified_places[osm_str]
         if "opening_hours" in manual:
@@ -568,17 +651,18 @@ def test_processed_cleaned_places_artifact_complies_with_all_schema_constraints(
             assert cleaned_place["hours_status"] != "verified"
         if "visit_minutes" in manual:
             assert manual["visit_minutes"] == cleaned_place["visit_minutes"]
-        assert manual["fee_status"] == cleaned_place["fee_status"]
-        manual_fees = {f["visitor_type"]: f for f in manual["fees"]}
-        cleaned_fees = {f["visitor_type"]: f for f in cleaned_place["fees"]}
-        assert set(manual_fees) == set(cleaned_fees)
-        for vtype, m_fee in manual_fees.items():
-            c_fee = cleaned_fees[vtype]
-            assert m_fee["amount"] == c_fee["amount"]
-            assert m_fee["currency"] == c_fee["currency"]
-            assert m_fee["is_synthetic"] is c_fee["is_synthetic"]
-            assert m_fee.get("source_url") == c_fee.get("source_url")
-            assert m_fee.get("checked_at") == c_fee.get("checked_at")
+        if "fee_status" in manual:
+            assert manual["fee_status"] == cleaned_place["fee_status"]
+            manual_fees = {f["visitor_type"]: f for f in manual["fees"]}
+            cleaned_fees = {f["visitor_type"]: f for f in cleaned_place["fees"]}
+            assert set(manual_fees) == set(cleaned_fees)
+            for vtype, m_fee in manual_fees.items():
+                c_fee = cleaned_fees[vtype]
+                assert m_fee["amount"] == c_fee["amount"]
+                assert m_fee["currency"] == c_fee["currency"]
+                assert m_fee["is_synthetic"] is c_fee["is_synthetic"]
+                assert m_fee.get("source_url") == c_fee.get("source_url")
+                assert m_fee.get("checked_at") == c_fee.get("checked_at")
 
 
 def test_clean_places_edge_cases_for_full_coverage() -> None:

@@ -72987,12 +72987,12 @@
     "website": "https://istanbuloyuncakmuzesi.com/",
     "wikidata_sitelinks": 11,
     "osm_tag_completeness": 0.8571,
-    "opening_hours_raw": "Tu-Fr 10:00-18:00; Sa-Su 10.00-18.30",
+    "opening_hours_raw": "Tu-Fr 10:00-18:00; Sa-Su 10:00-18:30",
     "fee_raw": null,
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://istanbuloyuncakmuzesi.com/pages/sss",
     "popularity_score": 0.5484,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 1,
@@ -73047,21 +73047,22 @@
     "fees": [
       {
         "visitor_type": "foreign",
-        "amount": 350.0,
+        "amount": 420.0,
         "currency": "TRY",
         "is_synthetic": false,
-        "source_url": "https://istanbuloyuncakmuzesi.com/",
-        "checked_at": "2026-11-24"
+        "source_url": "https://istanbuloyuncakmuzesi.com/pages/iletisim",
+        "checked_at": "2026-12-16"
       },
       {
         "visitor_type": "citizen",
         "amount": 350.0,
         "currency": "TRY",
         "is_synthetic": false,
-        "source_url": "https://istanbuloyuncakmuzesi.com/",
-        "checked_at": "2026-11-24"
+        "source_url": "https://istanbuloyuncakmuzesi.com/pages/iletisim",
+        "checked_at": "2026-12-16"
       }
-    ]
+    ],
+    "hours_checked_at": "2026-12-16"
   },
   {
     "osm_type": "way",
@@ -74729,25 +74730,17 @@
     "website": null,
     "wikidata_sitelinks": 11,
     "osm_tag_completeness": 0.8571,
-    "opening_hours_raw": "Mo-We,Fr-Sa 09:00-16:00",
+    "opening_hours_raw": "Tu-Su 09:00-17:00",
     "fee_raw": "no",
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://ataturkkitapligi.ibb.gov.tr/tr/Kitaplik/Muzelerimiz/Ataturk-Muzesi/2",
     "popularity_score": 0.5484,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
-      {
-        "weekday": 0,
-        "opens_minute": 540,
-        "closes_minute": 960,
-        "last_entry_minute": null,
-        "valid_from": null,
-        "valid_to": null
-      },
       {
         "weekday": 1,
         "opens_minute": 540,
-        "closes_minute": 960,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -74755,7 +74748,15 @@
       {
         "weekday": 2,
         "opens_minute": 540,
-        "closes_minute": 960,
+        "closes_minute": 1020,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 3,
+        "opens_minute": 540,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -74763,7 +74764,7 @@
       {
         "weekday": 4,
         "opens_minute": 540,
-        "closes_minute": 960,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -74771,31 +74772,40 @@
       {
         "weekday": 5,
         "opens_minute": 540,
-        "closes_minute": 960,
+        "closes_minute": 1020,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 6,
+        "opens_minute": 540,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "synthetic",
+    "fee_status": "verified",
     "fees": [
       {
         "visitor_type": "foreign",
-        "amount": 250.0,
+        "amount": 0.0,
         "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
+        "is_synthetic": false,
+        "source_url": "https://ataturkkitapligi.ibb.gov.tr/tr/Kitaplik/Muzelerimiz/Ataturk-Muzesi/2",
+        "checked_at": "2026-12-16"
       },
       {
         "visitor_type": "citizen",
-        "amount": 100.0,
+        "amount": 0.0,
         "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
+        "is_synthetic": false,
+        "source_url": "https://ataturkkitapligi.ibb.gov.tr/tr/Kitaplik/Muzelerimiz/Ataturk-Muzesi/2",
+        "checked_at": "2026-12-16"
       }
-    ]
+    ],
+    "hours_checked_at": "2026-12-16"
   },
   {
     "osm_type": "way",
@@ -102395,17 +102405,17 @@
     "website": "http://www.hho.edu.tr/muze/muze.htm",
     "wikidata_sitelinks": 11,
     "osm_tag_completeness": 0.8571,
-    "opening_hours_raw": "Tu-Fr 09:00-16:30; Sa-Su 10:00-17:30",
+    "opening_hours_raw": "Tu-Fr 09:00-17:00; Sa-Su 10:00-18:00",
     "fee_raw": null,
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://okuldisiogrenme-cdn-large.eba.gov.tr/mekan-detay/istanbul-hava-kuvvetleri-muzesi-5611",
     "popularity_score": 0.5484,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 1,
         "opens_minute": 540,
-        "closes_minute": 990,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -102413,7 +102423,7 @@
       {
         "weekday": 2,
         "opens_minute": 540,
-        "closes_minute": 990,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -102421,7 +102431,7 @@
       {
         "weekday": 3,
         "opens_minute": 540,
-        "closes_minute": 990,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -102429,7 +102439,7 @@
       {
         "weekday": 4,
         "opens_minute": 540,
-        "closes_minute": 990,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -102437,7 +102447,7 @@
       {
         "weekday": 5,
         "opens_minute": 600,
-        "closes_minute": 1050,
+        "closes_minute": 1080,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -102445,7 +102455,7 @@
       {
         "weekday": 6,
         "opens_minute": 600,
-        "closes_minute": 1050,
+        "closes_minute": 1080,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -102469,7 +102479,8 @@
         "source_url": null,
         "checked_at": null
       }
-    ]
+    ],
+    "hours_checked_at": "2026-12-16"
   },
   {
     "osm_type": "way",
