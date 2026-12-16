@@ -1,0 +1,62 @@
+---
+config:
+  sequence:
+    mirrorActors: false
+    width: 72
+    height: 32
+    actorMargin: 2
+    boxMargin: 6
+    boxTextMargin: 6
+    messageMargin: 5
+    diagramMarginX: 8
+    diagramMarginY: 6
+    actorFontSize: 18
+    messageFontSize: 18
+    noteFontSize: 18
+  themeCSS: ".messageText { transform: translateY(-10px); } .sectionTitle { font-size: 18px !important; } .sectionTitle, .loopText { translate: 50px 0; transform: translateY(10px); } .sectionTitle, .messageText, .loopText, .loopText tspan { paint-order: stroke; stroke: white !important; stroke-width: 4px !important; stroke-linejoin: round; } .labelText, .loopText, .loopText tspan { font-size: 18px !important; }"
+---
+sequenceDiagram
+    actor U as Traveler
+    participant W as Web app
+    participant A as API
+    participant C as CMP-03
+    participant E as CMP-05
+    participant G as CMP-04
+    participant S as CMP-06
+    participant L as LLM provider
+    U->>W: Edit sentence
+    Note over U,W: Edit box: planned #35;149
+    W->>A: POST /api/v1/routes/{route_id}/text-edits
+    A->>G: edit_route_by_text(db, user, route_id, body)
+    break E1 other version, not own route, daily limit
+        G-->>A: 409, 404, 429
+    end
+    G->>G: parse_edit(request, route, client, find_places)
+    loop at most 3 attempts in 15 s
+        G->>L: Edit prompt, text masked
+        L-->>G: LLMEditAnswer or error
+    end
+    G->>C: find_places_by_name(session, text, limit)
+    break E2 no provider answered
+        G-->>A: 503
+    end
+    alt A1 unclear request
+        G-->>A: clarification, question, options
+    else A2, A6 unsupported, A3 unknown place, A4 days outside 1-7
+        G-->>A: rejected, reason, supported_changes
+    else supported changes
+        G->>G: merge_edit(route, interests, edit)
+        alt category weight or more days
+            G->>G: regenerate(db, route, edit, llm, attempts_left)
+            G->>C: select_candidates(session, params)
+            G->>L: Route prompt with required_ids
+            G->>E: repair_route(visits_by_day, data, rules)
+        else budget, walking, fewer days, add, remove
+            G->>G: apply_without_llm(db, route, edit)
+            G->>E: repair_route(visits_by_day, data, rules)
+        end
+        G->>S: replace_route_plan(db, route, plan)
+        G-->>A: applied, route, changes, notices
+    end
+    A-->>W: 200 TextEditResult
+    W-->>U: Route, summary

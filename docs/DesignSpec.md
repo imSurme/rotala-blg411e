@@ -23,7 +23,7 @@
 | --- | --- | --- | --- | --- | --- |
 | 0.1 | 2026-12-15 | Celil Aslan | All | Added | Document skeleton, component list and use case mapping |
 |  |  | Deniz İnan Doğan |  |  |  |
-|  |  | İbrahim Mert Sürme |  |  |  |
+| 0.3 | 2026-12-16 | İbrahim Mert Sürme (with Claude) | §3.1.4, §3.2.4, §3.2.6, §3.2.12, §3.3.4, DFD Updates | Added | CMP-04 class diagrams, UC-03, UC-05 and UC-11 sequences, updated Level 2 DFD for 2.0 |
 |  |  | Mustafa Çağşak |  |  |  |
 |  |  | Hikmet Gültekin |  |  |  |
 
@@ -120,7 +120,17 @@ The introduction and cover share the 200-word cap.
 
 > **Owner:** İbrahim · **Cap:** 120 words · **Reviewer:** Deniz
 
-`docs/images/design/cmp-04-class.mmd` · `docs/images/design/cmp-04-class.png`
+CMP-04 also holds `text_edits/`. The first figure shows its operations, the second the schema files it owns (`trip.py`, `llm_route.py`, `llm_edit.py`) and the parser's `RouteEdit`. Operations list domain parameters only: the injected settings, session factory, `completion`, `started`, `now`, `deadline` and `clock` are left out, as are defaults.
+
+`LLMClient.attempt` tries the models of a chain in order and returns `ok`, `invalid_output` or `no_provider`. `DbCallRecorder` writes each call's `llm_calls` row in its own transaction (FR-28). `generate_llm_route` and `parse_edit` send an invalid answer back with its error, at most twice (BR-12). `repair_or_own_route` hands the answer, or Rotala's own ordering, to CMP-05.
+
+<div style="break-before: page"></div>
+
+![CMP-04 operations](images/design/cmp-04-class.png)
+
+![CMP-04 schemas](images/design/cmp-04-class-schemas.png)
+
+<div style="break-before: page"></div>
 
 #### 3.1.5 CMP-05 — Route engine
 
@@ -240,18 +250,42 @@ The registration notice omits the legal basis required by NFR-16. Q-70 remains o
 | **Related functional requirement(s)** | FR-18 to FR-29, FR-64<br>FR-30 to FR-43 through UC-08 |
 | **Actor(s)** | UT-02 — Traveler (primary)<br>UT-05 — LLM provider, UT-06 — Routing service (secondary, through UC-08) |
 | **Participating components** | CMP-01 — Web app, CMP-02 — Accounts and administration, CMP-03 — Candidate selection and place search, CMP-04 — Route generation and text edits (LLM), CMP-05 — Route engine, CMP-06 — Saved routes and manual edits, CMP-08 — Data model |
-| **Pre-condition(s)** |  |
-| **Post-condition(s)** |  |
-
-**Sequence diagram**
-
-`docs/images/design/uc-03-sequence.mmd` · `docs/images/design/uc-03-sequence.png`
-
-Planned work covers opening the generated route (#147) and choosing accommodation on the map (#150).
+| **Pre-condition(s)** | The traveler is logged in; the database holds active places. |
+| **Post-condition(s)** | A draft route is stored with its LLM calls linked; after A1, A3, A7 or E1 nothing is. |
 
 **Main success flow**
 
+1. `POST /api/v1/routes` carries the form; the API validates it (FR-19).
+2. CMP-04 checks the daily count; CMP-03 selects candidates (FR-22, FR-23).
+3. CMP-05 loads place data; the generation is counted (FR-29).
+4. `generate_llm_route` sends the prompt without personal data and checks the answer (FR-24, FR-25).
+5. `repair_or_own_route` passes it to CMP-05 (UC-08).
+6. CMP-06's `create_draft` stores it and deletes expired drafts (FR-27, FR-64).
+7. CMP-04 links the LLM calls; the API returns 201.
+
 **Alternative / exception flows**
+
+**A1, E2.** 422 names invalid fields; 401 asks to log in.
+
+**A2.** All are used.
+
+**A3.** 422 `too_few_places`, before any LLM call.
+
+**A4, A5.** An invalid answer returns with its error; a failing model passes to the next. At most 3 attempts in 22 s (BR-12).
+
+**A6.** CMP-05 orders the candidates, without explanations (FR-26).
+
+**A7.** 429 with `Retry-After`.
+
+**E1.** 503; also when Rotala's own route leaves a day too long (Q-87, not in the Specification).
+
+<div style="break-before: page"></div>
+
+**Sequence diagram**
+
+![UC-03 route generation sequence](images/design/uc-03-sequence.png)
+
+<div style="break-before: page"></div>
 
 <a id="uc-04"></a>
 
@@ -296,18 +330,40 @@ Stop details and the transport estimate in the web app are planned under #147.
 | **Related functional requirement(s)** | FR-23, FR-43, FR-44, FR-45, FR-46, FR-47, FR-48, FR-49, FR-63 |
 | **Actor(s)** | UT-02 — Traveler (primary)<br>UT-05 — LLM provider (secondary)<br>UT-06 — Routing service (through UC-08) |
 | **Participating components** | CMP-01 — Web app, CMP-02 — Accounts and administration, CMP-03 — Candidate selection and place search, CMP-04 — Route generation and text edits (LLM), CMP-05 — Route engine, CMP-06 — Saved routes and manual edits, CMP-08 — Data model |
-| **Pre-condition(s)** |  |
-| **Post-condition(s)** |  |
-
-**Sequence diagram**
-
-`docs/images/design/uc-05-sequence.mmd` · `docs/images/design/uc-05-sequence.png`
-
-The prompt is on main. The endpoint (#144) and screen (#149) are planned.
+| **Pre-condition(s)** | The traveler has opened their route at its current version. |
+| **Post-condition(s)** | The route is stored at the next version with the change in its constraints, or is unchanged. |
 
 **Main success flow**
 
+1. `POST /api/v1/routes/{route_id}/text-edits` carries `version` and `text`.
+2. CMP-04 locks the route, checks the version and daily count, and counts the edit (FR-29).
+3. `parse_edit` masks e-mail addresses and phone numbers (NFR-15) and returns a `RouteEdit` (FR-45).
+4. A category weight or more days calls `regenerate`, keeping the route's places as `required_ids`; other changes call `apply_without_llm`. Both repair through CMP-05 (UC-08).
+5. CMP-06 stores the next version (BR-10); the API returns 200 `applied` with `changes` (FR-48).
+
+The edit box (#149) is planned. Unchanged routes also answer 200, with their own `status`.
+
 **Alternative / exception flows**
+
+**A1.** `clarification` with a question and `options`; the answer returns with the original request (BR-13).
+
+**A2–A4, A6.** `rejected` with the supported changes; Turkish works like English (FR-49).
+
+**A5.** `applied`, with a budget warning.
+
+**E1.** 409 for another version, 404 for another traveler's route.
+
+**E2.** 503; the edit still counts.
+
+The Specification has no flow for 429 or `unchanged` (Q-86).
+
+<div style="break-before: page"></div>
+
+**Sequence diagram**
+
+![UC-05 text edit sequence](images/design/uc-05-sequence.png)
+
+<div style="break-before: page"></div>
 
 <a id="uc-06"></a>
 
@@ -464,18 +520,32 @@ At step 3 the loader reads the cleaned file, so the cleaner runs first and appli
 | **Related functional requirement(s)** | FR-16, FR-60, FR-65, FR-66 |
 | **Actor(s)** | UT-03 — Administrator (primary) |
 | **Participating components** | CMP-02 — Accounts and administration, CMP-03 — Candidate selection and place search, CMP-08 — Data model |
-| **Pre-condition(s)** |  |
-| **Post-condition(s)** |  |
-
-**Sequence diagram**
-
-`docs/images/design/uc-11-sequence.mmd` · `docs/images/design/uc-11-sequence.png`
-
-At step 1 the search requires a route owned by the caller and excludes its existing visits.
+| **Pre-condition(s)** | The caller has the role `admin` (BR-08). |
+| **Post-condition(s)** | The place's active state is changed; the usage summary holds no personal data. |
 
 **Main success flow**
 
+1. On the API documentation page, `GET /api/v1/places/search` finds it.
+2. `PATCH /api/v1/admin/places/{place_id}` with `is_active` false deactivates it (FR-65).
+3. CMP-03 stops offering it; its routes warn (FR-60).
+4. `GET /api/v1/admin/llm-usage` takes `from` and `to`.
+5. It returns daily requests by provider and outcome, and tokens (FR-66).
+
+The search at step 1 needs a route of the caller and excludes its visits.
+
 **Alternative / exception flows**
+
+**A1.** `?deactivated=true` lists them; `PATCH` reactivates (409 on a Wikidata conflict).
+
+**A2.** Zeros; over 31 days: 422.
+
+**E1.** 401 without a token, 403 for a traveler.
+
+<div style="break-before: page"></div>
+
+**Sequence diagram**
+
+![UC-11 administration sequence](images/design/uc-11-sequence.png)
 
 <div style="break-before: page"></div>
 
@@ -543,23 +613,23 @@ For process 1.4, the Google Places check reads `cleaned_places.json` by default.
 | Field | Description |
 | --- | --- |
 | **Parent process ID and name** | 2.0 Plan route |
-| **Related Project Plan subtask** |  |
-| **Related use case(s)** |  |
-| **Related functional requirement(s)** |  |
-| **Reason for decomposition** |  |
+| **Related Project Plan subtask** | T-03 (WBS-3.1, WBS-3.2), T-04 (WBS-4.2 to WBS-4.4) |
+| **Related use case(s)** | UC-03 |
+| **Related functional requirement(s)** | FR-18 to FR-29, FR-64 |
+| **Reason for decomposition** | Separates the request checks, candidate selection (CMP-03), the LLM calls (CMP-04) and storing (CMP-06), each with its own data stores. |
 
-`docs/images/design/dfd-level-2-plan-route.drawio` · `docs/images/design/dfd-level-2-plan-route.png`
+![DFD Level 2 of 2.0 Plan route](images/design/dfd-level-2-plan-route.png)
 
 | Subprocess ID | Subprocess name | Input data | Output data | Purpose |
 | --- | --- | --- | --- | --- |
-| 2.1 | Check trip request |  |  |  |
-| 2.2 | Select candidate places |  |  |  |
-| 2.3 | Generate draft itinerary |  |  |  |
-| 2.4 | Store draft route |  |  |  |
+| 2.1 | Check trip request | Trip request; Daily usage | Checked trip request; Planning notice | Validate the form (FR-19); refuse over the daily limit (FR-29). |
+| 2.2 | Select candidate places | Checked trip request; Active places | Candidates, trip values; Planning notice | Rank up to 60 candidates (FR-22, FR-23). |
+| 2.3 | Generate draft itinerary | Candidates, trip values; Proposed itinerary | Route prompt; Daily usage; LLM call record; Draft itinerary | Count the generation, ask the LLM and check its answer (FR-24 to FR-26). |
+| 2.4 | Store draft route | Checked route | Draft route; Expired-draft deletion; LLM call record; Planning notice | Store the draft, link its LLM calls (FR-27, FR-28, FR-64). |
 
 **Diagram notes**
 
-If Level 1 shows the returned route from process 2.0 to the traveler, show the same flow here so that the levels balance.
+Planning notice is a refusal (422, 429, 503) or, from 2.4, the stored route of the 201 answer; Level 1 balances with one flow. Without a usable answer (FR-26) 2.3 sends no itinerary and 4.0 orders the candidates itself.
 
 <div style="break-before: page"></div>
 
@@ -595,5 +665,5 @@ If Level 1 shows the returned route from process 2.0 to the traveler, show the s
 | Level 0 |  |  |  |
 | Level 1 |  |  |  |
 | Level 2 · 1.0 |  |  |  |
-| Level 2 · 2.0 |  |  |  |
+| Level 2 · 2.0 | Added `2.4 → D5` and `2.4 → Traveler` | The code links the LLM calls to the stored draft and returns it with 201 | FR-27, FR-28, CMP-04, CMP-06 |
 | Level 2 · 4.0 |  |  |  |
