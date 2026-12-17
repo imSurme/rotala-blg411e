@@ -565,7 +565,7 @@ def test_apply_verified_validation_and_loader_date_parsing() -> None:
 
 
 def test_cr14_verified_venues_and_gateless_monuments_match_cleaned_dataset() -> None:
-    """CR-14 (#195): 7 verified venues match verified_places.json; gated sites stay unknown."""
+    """CR-14 (#195): 8 verified venues match verified_places.json; gated sites stay unknown."""
     verified_doc = json.loads(VERIFIED_PLACES_PATH.read_text(encoding="utf-8"))
     verified_places = verified_doc["places"]
     cleaned = json.loads(CLEANED_PLACES_PATH.read_text(encoding="utf-8"))
@@ -579,6 +579,7 @@ def test_cr14_verified_venues_and_gateless_monuments_match_cleaned_dataset() -> 
         "way/520568808": (250.0, "TRY", 250.0, "TRY", 1050),
         "way/884165212": (350.0, "TRY", 350.0, "TRY", 1080),
         "way/1035943038": (400.0, "TRY", 50.0, "TRY", None),
+        "way/1033333873": (0.0, "TRY", 0.0, "TRY", None),
     }
     for key, (f_amt, f_cur, c_amt, c_cur, last_entry) in expected_verified.items():
         v_entry = verified_places[key]
@@ -611,6 +612,6 @@ def test_cr14_verified_venues_and_gateless_monuments_match_cleaned_dataset() -> 
     assert by_key["relation/4473230"]["fees"] == []
     assert by_key["way/1120852417"]["fee_status"] == "default"
     assert by_key["way/1120852417"]["fees"] == []
-    for gated_key in ("way/1033333873", "way/151790453"):
+    for gated_key in ("node/5602054323", "way/151790453"):
         assert by_key[gated_key]["fee_status"] == "unknown"
         assert by_key[gated_key]["fees"] == []

@@ -83253,8 +83253,25 @@
     "popularity_score": 0.6047,
     "hours_status": "unknown",
     "opening_hours_intervals": [],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 0.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://akmistanbul.gov.tr/",
+        "checked_at": "2026-12-17"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 0.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://akmistanbul.gov.tr/",
+        "checked_at": "2026-12-17"
+      }
+    ]
   },
   {
     "osm_type": "way",

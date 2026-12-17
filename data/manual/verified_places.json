@@ -516,6 +516,15 @@
         {"visitor_type": "foreign", "amount": 400.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://seyahatdergisi.com/mekan/yedikule-hisari/", "checked_at": "2026-12-17"},
         {"visitor_type": "citizen", "amount": 50.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://seyahatdergisi.com/mekan/yedikule-hisari/", "checked_at": "2026-12-17"}
       ]
+    },
+    "way/1033333873": {
+      "name": "Atatürk Kültür Merkezi",
+      "fee_status": "verified",
+      "notes": "Daytime sightseeing of the foyer, AKM Gallery, and library is free; concerts, opera, and theatre performances require separate per-event tickets (#195).",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://akmistanbul.gov.tr/", "checked_at": "2026-12-17"},
+        {"visitor_type": "citizen", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://akmistanbul.gov.tr/", "checked_at": "2026-12-17"}
+      ]
     }
   }
 }
