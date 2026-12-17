@@ -34,6 +34,8 @@ TRIP = TripPreferences(
     interests=["museum", "palace"],
     pace="relaxed",
     budget_level="mid_range",
+    entry_budget_try=7500,
+    day_visit_minutes=240,
 )
 CANDIDATES = [
     PromptCandidate(
@@ -41,7 +43,9 @@ CANDIDATES = [
         name=f"Place {place_id}",
         main_category="museum",
         district="Fatih",
+        area="Historic Peninsula",
         visit_minutes=60,
+        fee_try=0,
     )
     for place_id in CANDIDATE_IDS
 ]
@@ -67,7 +71,9 @@ def candidate(place_id: int, visit_minutes: int = 60) -> PromptCandidate:
         name=f"Place {place_id}",
         main_category="museum",
         district="Fatih",
+        area="Historic Peninsula",
         visit_minutes=visit_minutes,
+        fee_try=0,
     )
 
 

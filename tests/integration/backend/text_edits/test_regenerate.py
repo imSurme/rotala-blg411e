@@ -41,10 +41,12 @@ from tests.integration.backend.manual_edits.edit_data import PLACES, add_filler,
 from tests.integration.backend.saved_routes.route_data import LUNCH, store_route, visit
 
 from app.generation.checked_route import DayDoesNotFit, RequiredPlacesDoNotFit
+from app.generation.route_inputs import entry_budget_try
 from app.llm.client import LLMCallRecord, LLMClient
 from app.llm.edit_parser import PlaceAddition, RouteEdit
 from app.manual_edits.service import DayDoesNotFitError
 from app.models import Route
+from app.route_engine.costs import day_plan_costs
 from app.schemas import route as route_format
 from app.text_edits import regenerate as regenerate_module
 from app.text_edits.apply import Applied, Notice, Unchanged
@@ -197,6 +199,49 @@ def test_more_days_keep_every_place_and_explanations_follow_the_stored_ones(
     assert explanation(result.plan, places["archaeology"]) == f"LLM {places['archaeology']}."
     assert explanation(result.plan, places["pera"]) == f"LLM {places['pera']}."
     assert "EXPLANATIONS_UNAVAILABLE" not in route_codes(result.plan)
+
+
+def test_the_prompt_gives_kept_visits_their_planned_fees_and_follows_the_edit(
+    db_session: Session, caner: Any, places: dict[str, int], api_settings: Any
+) -> None:
+    """The prompt's fees are the ones the engine checks (BR-01, FR-43, FR-47; Celil on #194).
+
+    Topkapı was planned at 500 TL (the database now says 1,500), Archaeology with an unknown fee
+    (now 600), Galata as free (now 25 EUR): the prompt sends 500, null and 0. A place not in the
+    route (İstanbul Modern, 800) gets the database fee. The entry budget and the days are the
+    edit's.
+    """
+    route = stored(
+        db_session,
+        caner,
+        [
+            [visit(places["topkapi"], cost="500.00"), visit(places["archaeology"], cost=None)],
+            [visit(places["galata"], cost="0.00")],
+        ],
+        interests=("palace", "museum", "viewpoint"),
+    )
+    client, script = llm(from_prompt())
+
+    run(
+        db_session,
+        route,
+        RouteEdit(day_count=3, budget_try=Decimal("9000.00")),
+        api_settings,
+        client,
+    )
+
+    data = prompt_data(script.calls[0][1])
+    fees = {c["id"]: c["fee_try"] for c in data["candidates"]}
+    assert fees[places["topkapi"]] == 500
+    assert fees[places["archaeology"]] is None
+    assert fees[places["galata"]] == 0
+    assert fees[places["istanbul_modern"]] == 800
+    assert len(data["trip"]["days"]) == 3
+    plan = day_plan_costs(api_settings, "mid_range")
+    assert (
+        f"within {entry_budget_try(Decimal('9000.00'), plan, 3)} TL"
+        in script.calls[0][1][0]["content"]
+    )
 
 
 @pytest.mark.parametrize(

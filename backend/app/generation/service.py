@@ -48,16 +48,17 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api.errors import field_error
-from app.candidates.selection import select_candidates, to_prompt_candidate_dict
+from app.candidates.selection import select_candidates
 from app.core import clock
 from app.core.clock import today_in_istanbul
 from app.core.config import Settings
 from app.db.session import get_sessionmaker
 from app.generation.checked_route import DayDoesNotFit, RepairedRoute, repair_or_own_route
+from app.generation.route_inputs import engine_fees, prompt_candidate, trip_preferences
 from app.generation.usage import count_generation, daily_limit_reached, has_generations_left
 from app.llm.call_log import DbCallRecorder
 from app.llm.client import route_client
-from app.llm.prompts import PromptCandidate, TripPreferences
+from app.llm.prompts import TripPreferences
 from app.llm.route_generation import GENERATION_SECONDS, REPAIR_SECONDS, generate_llm_route
 from app.models import LlmCall, User
 from app.route_engine.costs import day_plan_costs
@@ -177,11 +178,15 @@ def _generate_route(
     if not count_generation(sessions, user.id, today=today_in_istanbul(counted_at), limit=limit):
         raise daily_limit_reached(limit, counted_at)
 
+    rules = _rules(trip, settings)
+    # The fees the route engine checks (BR-01), so the prompt and the repair read one source;
+    # as a text edit's regeneration does (Deniz on #194).
+    fees = engine_fees(data, rules)
     recorder = DbCallRecorder(sessions)
     try:
         result = generate_llm_route(
-            _preferences(trip),
-            [PromptCandidate(**to_prompt_candidate_dict(c)) for c in candidates],
+            _preferences(trip, rules),
+            [prompt_candidate(c, fees) for c in candidates],
             client=route_client(settings, recorder, completion=completion),
             deadline=llm_deadline,
         )
@@ -203,7 +208,7 @@ def _generate_route(
         if result.route is None
         else [[stop.place_id for stop in day.stops] for day in result.route.days],
         data,
-        _rules(trip, settings),
+        rules,
         day_count=trip.day_count,
         candidates=[candidate.id for candidate in candidates],
         required=set(),  # a trip request has no required places (TripRequest)
@@ -273,14 +278,15 @@ def _candidate_query(trip: TripRequest, settings: Settings) -> CandidateQueryPar
     )
 
 
-def _preferences(trip: TripRequest) -> TripPreferences:
-    """Only what the prompt may carry (NFR-15): no accommodation, budget or visitor type."""
-    return TripPreferences(
-        start_date=trip.start_date,
+def _preferences(trip: TripRequest, rules: TripRules) -> TripPreferences:
+    """Only what the prompt may carry (NFR-15): no accommodation, budget amount or visitor type;
+    the entry budget and the visit minutes of a day come from `rules` (#189)."""
+    return trip_preferences(
         day_count=trip.day_count,
         interests=list(trip.interests),
         pace=trip.pace,
         budget_level=trip.budget_level,
+        rules=rules,
     )
 
 
