@@ -1,0 +1,49 @@
+---
+config:
+  sequence:
+    mirrorActors: false
+    width: 72
+    height: 32
+    actorMargin: 2
+    boxMargin: 6
+    boxTextMargin: 6
+    messageMargin: 5
+    diagramMarginX: 8
+    diagramMarginY: 6
+    actorFontSize: 18
+    messageFontSize: 18
+    noteFontSize: 18
+  themeCSS: ".messageText { transform: translateY(-10px); } .sectionTitle { font-size: 18px !important; } .sectionTitle, .loopText { transform: translateY(10px); } .sectionTitle, .messageText, .loopText, .loopText tspan { paint-order: stroke; stroke: white !important; stroke-width: 4px !important; stroke-linejoin: round; } .labelText, .loopText, .loopText tspan { font-size: 18px !important; }"
+---
+sequenceDiagram
+    participant G as CMP-04
+    participant E as CMP-05
+    participant D as Places, Travel times
+    participant R as Routing service
+    participant L as LLM provider
+    G->>E: load_place_data(session, candidates and visits, ors, accommodation)
+    E->>D: Hours, fees, visit times, cached legs
+    E->>R: Missing pairs, legs from the accommodation
+    alt A1 routing service down or island leg
+        E->>E: Straight-line estimates (FR-32)
+    else
+        R-->>E: Walking and driving times
+    end
+    E->>D: New travel times
+    opt A3 no usable answer (FR-26, Q-87)
+        G->>E: own_route(candidates, data, rules, day_count, required)
+    end
+    G->>E: repair_route(visits_by_day, data, rules, required, candidates, deadline)
+    E->>E: reorder_route (FR-38)
+    loop while violations remain and time is left (BR-12)
+        E->>E: validate_route: timeline, hours, costs, load (FR-30 to FR-37)
+        E->>E: move, replace or remove a visit (FR-39)
+    end
+    opt A4 LLM correction: planned #35;52
+        E->>L: Correction prompt
+        L-->>E: Corrected itinerary
+    end
+    break E1 own route still has a day past 48:00
+        E-->>G: DayDoesNotFit, the API answers 503
+    end
+    E-->>G: Repair: best route by FR-40, warnings (FR-42)

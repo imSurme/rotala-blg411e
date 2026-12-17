@@ -1,0 +1,110 @@
+---
+config:
+  layout: elk
+  elk:
+    nodePlacementStrategy: SIMPLE
+    layeringStrategy: COFFMAN_GRAHAM
+    layeringLayerBound: 4
+  htmlLabels: false
+  fontSize: 11
+  class:
+    diagramPadding: 3
+    padding: 6
+    nodeSpacing: 14
+    rankSpacing: 26
+  themeCSS: ".edge-pattern-dashed { stroke-dasharray: 3 3 !important; } .methods-group { letter-spacing: -0.9px; word-spacing: -2px; } .members-group { letter-spacing: -0.3px; } .edgeTerminals, .edgeTerminals * { font-size: 18px !important; }"
+---
+classDiagram
+    direction TB
+    class repair["route_engine. repair"] {
+        <<utility>>
+        +repair_route(visits_by_day, data, rules, required, candidates, correct, deadline, clock) Repair
+    }
+    class fallback["route_engine. fallback"] {
+        <<utility>>
+        +own_route(candidates, data, rules, day_count, required) list[list[int]]
+    }
+    class reorder["route_engine. reorder"] {
+        <<utility>>
+        +reorder_route(visits_by_day, data, rules, deadline, clock, cache) list[list[int]]
+        +day_travel_minutes(visits, travel, rules) int
+    }
+    class validate["route_engine. validate"] {
+        <<utility>>
+        +load_place_data(session, place_ids, ors, accommodation) PlaceData
+        +validate_route(visits_by_day, data, rules, cache) Validation
+        +revalidate_route(route, data, rules) Validation
+    }
+    class timeline["route_engine. timeline"] {
+        <<utility>>
+        +build_timeline(visits_by_day, start_date, visit_minutes, travel, hours, plan, max_walking_minutes, times, cache) tuple[Route|None, list[RouteWarning]]
+        +choose_leg(walking, driving, limit) tuple[Mode, TravelEstimate]
+    }
+    class checks["route_engine. hours, costs, load"] {
+        <<utility>>
+        +check_opening_hours(route, start_date, places) list[RouteWarning]
+        +check_costs(route, places, visitor_type, budget_try, plan, eur_try_rate) CostCheck
+        +check_day_load(route, limit, day_end) list[RouteWarning]
+    }
+    class distance["route_engine. distance"] {
+        <<utility>>
+        +get_travel_matrix(session, place_ids, mode, client, straight_line) dict
+        +get_travel_from_point(session, origin, place_ids, mode, client, straight_line) dict
+    }
+    class PlaceData {
+        +hours, fees, visit_minutes
+        +travel: TravelTimes
+    }
+    class TripRules {
+        +start_date, visitor_type, budget_try
+        +plan, eur_try_rate, load_limit
+        +times, max_walking_minutes
+    }
+    class Validation {
+        +route: Route|None
+        +warnings: list[RouteWarning]
+        +total_try: Decimal|None
+        +complete: bool
+        +violations() int
+    }
+    class Repair {
+        +visits_by_day: list[list[int]]
+        +validation: Validation
+        +llm_calls: int
+    }
+    class Route["schemas.route. Route"] {
+        +days: list[RouteDay]
+        +total_cost_try: Decimal
+        +total_travel_minutes: int
+        +warnings: list[RouteWarning]
+    }
+    class RouteDay["schemas.route. RouteDay"] {
+        +day_number: int
+        +stops: list[RouteStop]
+    }
+    class RouteStop["schemas.route. RouteStop"] {
+        +position, kind, place_id, label
+        +arrival_minute, departure_minute
+        +travel_minutes_from_previous, travel_mode
+        +cost_try, explanation
+    }
+    class RouteWarning["schemas.route. RouteWarning"] {
+        +code: WarningCode
+        +day: int|None
+        +position: int|None
+    }
+    repair ..> reorder : uses
+    repair ..> validate : uses
+    fallback ..> reorder : uses
+    reorder ..> timeline : uses
+    validate ..> timeline : uses
+    validate ..> checks : uses
+    validate ..> distance : uses
+    validate ..> PlaceData : creates
+    validate ..> TripRules : reads
+    repair ..> Repair : returns
+    Repair "1" *-- "1" Validation
+    Validation "1" o-- "0..1" Route
+    Route "1" *-- "1..7" RouteDay
+    RouteDay "1" *-- "1..15" RouteStop
+    Route "1" *-- "0..*" RouteWarning

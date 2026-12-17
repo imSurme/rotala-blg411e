@@ -1,0 +1,55 @@
+---
+config:
+  sequence:
+    mirrorActors: false
+    width: 72
+    height: 32
+    actorMargin: 2
+    boxMargin: 6
+    boxTextMargin: 6
+    messageMargin: 5
+    diagramMarginX: 8
+    diagramMarginY: 6
+    actorFontSize: 18
+    messageFontSize: 18
+    noteFontSize: 18
+  themeCSS: ".messageText { transform: translateY(-10px); } .sectionTitle { font-size: 18px !important; } .sectionTitle, .loopText { transform: translateY(10px); } .sectionTitle, .messageText, .loopText, .loopText tspan { paint-order: stroke; stroke: white !important; stroke-width: 4px !important; stroke-linejoin: round; } .labelText, .loopText, .loopText tspan { font-size: 18px !important; }"
+---
+sequenceDiagram
+    actor U as Traveler
+    participant W as Web app
+    participant A as API
+    participant S as CMP-06
+    participant E as CMP-05
+    participant R as Routing service
+    U->>W: Remove, move or add a visit
+    Note over U,W: Edit screen:<br/>planned #35;148
+    W->>A: DELETE …/visits/{place_id}, POST …/move or POST …/visits
+    A->>S: lock_route_for_change(db, route_id, user, version)
+    break E1 other version, not own route
+        S-->>A: 409, 404
+    end
+    A->>S: planned_visits(db, route)
+    A->>S: remove_visit, move_visit or add_visit(days, …)
+    break A1 only visit of a day, day full, unknown place
+        S-->>A: 422
+    end
+    A->>S: recalculate(db, route, days, settings, client)
+    S->>E: get_travel_matrix, get_travel_from_point
+    E->>R: Missing pairs
+    alt E2 routing service down
+        E-->>S: Straight-line estimates, TRAVEL_ESTIMATED
+    else
+        R-->>E: Walking and driving times
+        E-->>S: TravelTimes
+    end
+    S->>E: build_timeline(days in the traveler's order, …)
+    break A3 a day ends after 48:00 (Q-69)
+        E-->>A: 422 day_does_not_fit
+    end
+    S->>E: check_costs, check_opening_hours, check_day_load
+    E-->>S: Route with warnings (A2: no repair, FR-53)
+    A->>S: replace_route_plan(db, route, plan, constraints)
+    A->>A: commit once (NFR-05)
+    A-->>W: 200 StoredRoute, version + 1
+    W-->>U: Updated day, map and warnings
