@@ -83663,8 +83663,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 400.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://seyahatdergisi.com/mekan/yedikule-hisari/",
+        "checked_at": "2026-12-17"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 50.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://seyahatdergisi.com/mekan/yedikule-hisari/",
+        "checked_at": "2026-12-17"
+      }
+    ]
   },
   {
     "osm_type": "way",

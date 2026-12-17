@@ -507,6 +507,15 @@
         {"visitor_type": "foreign", "amount": 350.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.borusancontemporary.com/en/visit", "checked_at": "2026-12-17"},
         {"visitor_type": "citizen", "amount": 350.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.borusancontemporary.com/en/visit", "checked_at": "2026-12-17"}
       ]
+    },
+    "way/1035943038": {
+      "name": "Yedikule Zindanları",
+      "fee_status": "verified",
+      "notes": "50 TRY Turkish citizen / 400 TRY foreign visitor admission per seyahatdergisi.com (fatih.bel.tr publishes visiting hours without a fee page) (#195).",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 400.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://seyahatdergisi.com/mekan/yedikule-hisari/", "checked_at": "2026-12-17"},
+        {"visitor_type": "citizen", "amount": 50.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://seyahatdergisi.com/mekan/yedikule-hisari/", "checked_at": "2026-12-17"}
+      ]
     }
   }
 }
