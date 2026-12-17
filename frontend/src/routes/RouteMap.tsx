@@ -5,7 +5,7 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { basemap, prepareRaster } from '@/cartography/basemap'
+import { tileLayer } from './tileLayer'
 import { TILE_URL, type LatLon, type MapPoints } from './mapPoints'
 
 const ISTANBUL: LatLon = [41.0082, 28.9784]
@@ -58,7 +58,7 @@ export function RouteMap({
     if (!container.current) return
     let map: L.Map | undefined
     try {
-      const raster = prepareRaster(tileUrl)
+      const tiles = tileLayer(tileUrl)
       const m = (map = L.map(container.current, {
         attributionControl: false,
         scrollWheelZoom: false,
@@ -69,14 +69,13 @@ export function RouteMap({
         m.setZoom(m.getZoom() + delta)
       }
       L.control.scale({ imperial: false }).addTo(m)
-      const { vector, layer } = basemap(m, [], raster)
       const overlays = L.layerGroup().addTo(m)
       let line: LatLon[] = []
       let previous: MapPoints | undefined
       let lastSelect: RouteMapProps['onSelect']
       const markers: L.Marker[] = []
       let tileLoaded = false
-      layer
+      tiles
         .on('tileload', () => {
           tileLoaded = true
           setUnavailable(false)
@@ -99,7 +98,7 @@ export function RouteMap({
         else m.setView(ISTANBUL, 13)
       }
       reset.current = fit
-      // The tile layer and canvas outlive individual edits. Keep the user's framing
+      // The tile layer outlives individual edits. Keep the user's framing
       // when the same places are reordered, and skip geometry work for timing edits.
       draw.current = (next, select) => {
         const { accommodation, visits } = next
@@ -118,9 +117,7 @@ export function RouteMap({
         if (refit) fit()
         overlays.clearLayers()
         markers.length = 0
-        const stops = visits.map((v) => ({ coords: [v.lat, v.lon] as LatLon, n: v.name }))
         if (accommodation) {
-          stops.unshift({ coords: [accommodation.lat, accommodation.lon], n: 'Stay' })
           L.marker([accommodation.lat, accommodation.lon], {
             title: accommodation.name ?? 'Your accommodation',
             icon: pin('map-pin map-pin-home', 'H'),
@@ -147,11 +144,10 @@ export function RouteMap({
             })
           }
         }
-        if (!vector && line.length > 1) {
-          const path = L.polyline(line, { color: '#2349b8', weight: 4, dashArray: '2 7' }).addTo(overlays)
-          if (trace) traceRoute([[path]], performance.now())
+        if (line.length > 1) {
+          const path = L.polyline(line, { color: '#2349b8', weight: 4 }).addTo(overlays)
+          if (trace) traceRoute(path)
         }
-        vector?.route(stops, trace)
       }
       if (typeof ResizeObserver !== 'undefined') {
         afterSheet = fit
@@ -163,8 +159,7 @@ export function RouteMap({
       }
       highlight.current = (index, changes) => {
         if (!previous) return
-        const { accommodation, visits } = previous
-        vector?.focus(index < 0 ? -1 : index + Number(!!accommodation))
+        const { visits } = previous
         markers.forEach((marker, i) => {
           const node = marker.getElement()
           node?.classList.toggle('chosen', index === i)

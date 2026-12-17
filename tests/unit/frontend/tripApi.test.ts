@@ -100,18 +100,25 @@ describe('submitTripRequest', () => {
     expect(new Headers(fetchMock.mock.calls[0][1]?.headers).has('Authorization')).toBe(false)
   })
 
-  it('gives the id of the created draft, so the app can open it (FR-27)', async () => {
-    stubFetch(json(201, { id: 'route-1', version: 1, title: null }))
+  it('names the created route, so the app can open it (UC-03 step 9)', async () => {
+    stubFetch(json(201, { id: 'the-route', status: 'draft' }))
 
-    expect(await submitTripRequest(FILLED, 'the-token')).toEqual({ ok: true, routeId: 'route-1' })
+    expect(await submitTripRequest(FILLED, 'the-token')).toEqual({
+      ok: true,
+      routeId: 'the-route',
+    })
   })
 
-  it('accepts a created route without a readable id', async () => {
-    stubFetch(json(201, {}))
-    expect(await submitTripRequest(FILLED, 'the-token')).toStrictEqual({ ok: true })
+  it.each([
+    ['no id', () => json(201, {})],
+    ['an id that is not a text', () => json(201, { id: 7 })],
+    ['an empty id', () => json(201, { id: '' })],
+    ['no JSON', () => new Response('<html></html>', { status: 201 })],
+  ])('reports a created route without its id for an answer with %s', async (_, answer) => {
+    stubFetch(answer())
 
-    stubFetch(json(201, { id: 42 }))
-    expect(await submitTripRequest(FILLED, 'the-token')).toStrictEqual({ ok: true })
+    // Not a failure: the draft is stored, and planning again would use up the daily limit.
+    expect(await submitTripRequest(FILLED, 'the-token')).toEqual({ ok: true, routeId: null })
   })
 
   it('names the interests when too few places match them for the trip (FR-22)', async () => {

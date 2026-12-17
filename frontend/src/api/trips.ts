@@ -24,6 +24,9 @@ type TripRequestFields = { [K in keyof ApiTripRequest]: ApiTripRequest[K] | unde
 /** What is sent: the fields without the empty ones. */
 type TripRequestBody = Partial<ApiTripRequest>
 
+/** A planned trip: the id of the new draft, or null when the answer does not name it. */
+export type PlanResult = { ok: true; routeId: string | null } | Extract<SubmitResult, { ok: false }>
+
 /**
  * The request body of `POST /api/v1/routes` (contract in #41). Empty fields are left out, so the
  * API names them as missing instead of reporting a parsing error (#41, Q3). `interests` is always
@@ -52,21 +55,22 @@ function requestBody(request: TripRequest): TripRequestBody {
  * Sends the trip request and turns the answer into what the form shows: the API's message next
  * to each invalid field (422, also `too_few_places` on the interests), the API's own message for
  * other refusals (the daily limit's 429 says when to plan again, 503 asks to try later), and a
- * plain message when the API cannot be reached or gives no readable answer. A created route (201)
- * gives its id, so the app can open it. Implements FR-18, FR-20, FR-22, FR-27, FR-29 and NFR-04.
+ * plain message when the API cannot be reached or gives no readable answer. A 201 is a success
+ * even when its body cannot be read: the draft is stored, and planning again would use up the
+ * daily limit (FR-29). Implements FR-18, FR-20, FR-22, FR-27, FR-29 and NFR-04.
  *
  * `token` is the access token of the session that sends the request, or null (FR-14).
  */
 export async function submitTripRequest(
   request: TripRequest,
   token: string | null,
-): Promise<SubmitResult> {
+): Promise<PlanResult> {
   const response = await postJson(ROUTES_URL, requestBody(request), token)
   if (!response) return { ok: false, fieldErrors: {}, message: CONNECTION_FAILED }
 
   if (response.ok) {
     const route = (await readJson(response)) as { id?: unknown } | null
-    return typeof route?.id === 'string' ? { ok: true, routeId: route.id } : { ok: true }
+    return { ok: true, routeId: typeof route?.id === 'string' && route.id ? route.id : null }
   }
   if (response.status === 401) {
     return {

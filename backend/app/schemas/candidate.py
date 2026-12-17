@@ -17,6 +17,7 @@ from app.schemas.route import Label, Money
 from app.schemas.trip import CategoryCode, VisitorType
 
 DEFAULT_MAX_CANDIDATES = 60
+DEFAULT_MAX_PER_DISTRICT = 20
 DEFAULT_REFERENCE_RADIUS_METERS = 15000.0
 MAX_WALKING_MINUTES = 20  # BR-11, BR-13: at most 20 minutes per leg
 
@@ -82,6 +83,7 @@ class CandidateQueryParams(BaseModel):
     accommodation_lat: Annotated[float, Field(ge=40.7, le=41.7)] | None = None
     constraints: RouteConstraints = Field(default_factory=RouteConstraints)
     max_candidates: Annotated[StrictInt, Field(ge=1, le=100)] = DEFAULT_MAX_CANDIDATES
+    max_per_district: Annotated[StrictInt, Field(ge=1, le=100)] = DEFAULT_MAX_PER_DISTRICT
     reference_radius_meters: Annotated[float, Field(gt=0.0)] = DEFAULT_REFERENCE_RADIUS_METERS
     exclude_islands: bool = True
     eur_try_rate: Annotated[Decimal, Field(gt=0)] | None = None

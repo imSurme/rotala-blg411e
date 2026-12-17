@@ -534,3 +534,35 @@ def test_check_names_every_place_that_is_not_a_candidate() -> None:
 def test_check_needs_candidates() -> None:
     with pytest.raises(ValueError, match="candidate"):
         generate_llm_route(TRIP, [], client=LLMClient((MAIN,), Recorder()), deadline=100.0)
+
+
+# --- Q-88: the attempts a text edit's parser left ------------------------------------------------
+
+
+def test_max_attempts_limits_the_attempts() -> None:
+    not_a_candidate = answer([11], [12], [999])
+    completion = ScriptedCompletion(not_a_candidate, not_a_candidate, not_a_candidate)
+    clock = FakeClock()
+    client = LLMClient((MAIN, FALLBACK), Recorder(), completion=completion, clock=clock)
+
+    result = generate_llm_route(
+        TRIP,
+        CANDIDATES,
+        client=client,
+        deadline=clock.now + GENERATION_SECONDS,
+        max_attempts=1,
+    )
+
+    assert len(completion.calls) == 1
+    assert (result.route, result.attempts) == (None, 1)
+    assert result.fallback_reason == "invalid_output"
+
+
+@pytest.mark.parametrize("max_attempts", [0, 4])
+def test_max_attempts_stays_within_br_12(max_attempts: int) -> None:
+    client = LLMClient((MAIN,), Recorder(), completion=ScriptedCompletion(), clock=FakeClock())
+
+    with pytest.raises(ValueError, match="max_attempts"):
+        generate_llm_route(
+            TRIP, CANDIDATES, client=client, deadline=200.0, max_attempts=max_attempts
+        )

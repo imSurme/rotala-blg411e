@@ -14,7 +14,9 @@ from app.core.config import Settings
 from app.generation.usage import (
     daily_limit_reached,
     has_generations_left,
+    has_text_edits_left,
     seconds_until_midnight,
+    text_edit_limit_reached,
 )
 
 TODAY = date(2026, 12, 18)
@@ -99,3 +101,69 @@ def test_the_openapi_document_declares_retry_after_and_the_default_limit() -> No
     assert answer["headers"]["Retry-After"]["schema"]["type"] == "integer"
     assert "ROUTE_GENERATIONS_PER_DAY" in answer["description"]
     assert "default" in answer["description"]
+
+
+# --- Text edits (FR-29; WBS-6.2, #144) ----------------------------------------------------------
+
+
+def test_the_text_edit_limit_is_20_by_default_and_read_from_the_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("TEXT_EDITS_PER_DAY", raising=False)
+    assert Settings(_env_file=None).text_edits_per_day == 20
+
+    monkeypatch.setenv("TEXT_EDITS_PER_DAY", "3")
+    assert Settings(_env_file=None).text_edits_per_day == 3
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "twenty"])
+def test_a_text_edit_limit_below_one_is_refused(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("TEXT_EDITS_PER_DAY", value)
+
+    with pytest.raises(ValueError, match="text_edits_per_day"):
+        Settings(_env_file=None)
+
+
+@pytest.mark.parametrize(
+    ("usage_day", "text_edits", "left"),
+    [
+        (None, 0, True),  # never counted
+        (TODAY, 19, True),
+        (TODAY, 20, False),
+        (TODAY, 21, False),  # the limit was lowered during the day
+        (date(2026, 12, 17), 20, True),  # yesterday's count
+    ],
+)
+def test_the_early_text_edit_check_reads_todays_count(
+    usage_day: date | None, text_edits: int, left: bool
+) -> None:
+    user = SimpleNamespace(usage_day=usage_day, text_edits=text_edits)
+
+    assert has_text_edits_left(user, TODAY, limit=20) is left  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("limit", "text"),
+    [
+        (
+            20,
+            "You have used your 20 text edits today. You can edit by text again after midnight,"
+            " Istanbul time. Manual editing is still available.",
+        ),
+        (
+            1,
+            "You have used your 1 text edit today. You can edit by text again after midnight,"
+            " Istanbul time. Manual editing is still available.",
+        ),
+    ],
+)
+def test_the_text_edit_429_says_how_many_and_that_manual_editing_works(
+    limit: int, text: str
+) -> None:
+    error = text_edit_limit_reached(limit, datetime(2026, 12, 18, 9, 0, tzinfo=UTC))
+
+    assert error.status_code == 429
+    assert error.detail == text
+    assert error.headers == {"Retry-After": str(12 * 3600)}

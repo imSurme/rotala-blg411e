@@ -59,7 +59,7 @@ export type SubmitResult =
   | {
       ok: true
       /** The draft the API created for a trip request (201 of POST /api/v1/routes, FR-27). */
-      routeId?: string
+      routeId?: string | null
     }
   | {
       ok: false

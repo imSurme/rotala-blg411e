@@ -5,6 +5,7 @@ the day again when the Istanbul date has changed (text edits too) and refuses at
 """
 
 import threading
+import time
 import uuid
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -12,9 +13,10 @@ from datetime import date
 
 import pytest
 from sqlalchemy import Engine, text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.generation.usage import count_generation
+from app.generation.usage import count_generation, count_text_edit
 from app.models import User
 
 pytestmark = pytest.mark.integration
@@ -118,3 +120,97 @@ def test_parallel_counts_stop_exactly_at_the_limit(
 
     assert sorted(results) == [False] * 4 + [True] * 2
     assert counts(engine, user_id) == (TODAY, 2, 0)
+
+
+# --- Text edits (FR-29; WBS-6.2, #144) ----------------------------------------------------------
+
+
+def test_the_first_text_edit_starts_the_day(
+    engine: Engine, sessions: sessionmaker[Session], user_id: uuid.UUID
+) -> None:
+    assert count_text_edit(sessions, user_id, today=TODAY, limit=20)
+    assert counts(engine, user_id) == (TODAY, 0, 1)
+
+
+def test_a_text_edit_on_the_same_day_adds_one_and_keeps_the_generations(
+    engine: Engine, sessions: sessionmaker[Session], user_id: uuid.UUID
+) -> None:
+    set_counts(engine, user_id, TODAY, 5, 7)
+
+    assert count_text_edit(sessions, user_id, today=TODAY, limit=20)
+    assert counts(engine, user_id) == (TODAY, 5, 8)
+
+
+def test_a_text_edit_on_a_new_day_starts_both_counts_again(
+    engine: Engine, sessions: sessionmaker[Session], user_id: uuid.UUID
+) -> None:
+    set_counts(engine, user_id, date(2026, 12, 17), 5, 20)
+
+    assert count_text_edit(sessions, user_id, today=TODAY, limit=20)
+    assert counts(engine, user_id) == (TODAY, 0, 1)
+
+
+def test_at_the_text_edit_limit_nothing_is_counted(
+    engine: Engine, sessions: sessionmaker[Session], user_id: uuid.UUID
+) -> None:
+    """Five generations used up do not block text edits: the limits are separate (FR-29)."""
+    set_counts(engine, user_id, TODAY, 5, 20)
+
+    assert not count_text_edit(sessions, user_id, today=TODAY, limit=20)
+    assert counts(engine, user_id) == (TODAY, 5, 20)
+
+
+def test_a_text_edit_count_survives_a_rollback_of_the_callers_session(
+    engine: Engine, sessions: sessionmaker[Session], user_id: uuid.UUID
+) -> None:
+    with Session(engine) as caller:
+        caller.execute(text("SELECT 1"))
+        assert count_text_edit(sessions, user_id, today=TODAY, limit=20)
+        caller.rollback()
+
+    assert counts(engine, user_id) == (TODAY, 0, 1)
+
+
+def test_parallel_text_edit_counts_stop_exactly_at_the_limit(
+    engine: Engine, sessions: sessionmaker[Session], user_id: uuid.UUID
+) -> None:
+    workers = 6
+    start = threading.Barrier(workers, timeout=30)
+
+    def count_once(_: int) -> bool:
+        start.wait()
+        return count_text_edit(sessions, user_id, today=TODAY, limit=2)
+
+    with ThreadPoolExecutor(workers) as pool:
+        results = list(pool.map(count_once, range(workers)))
+
+    assert sorted(results) == [False] * 4 + [True] * 2
+    assert counts(engine, user_id) == (TODAY, 0, 2)
+
+
+def test_a_count_waits_at_most_a_moment_for_a_locked_user_row(
+    engine: Engine, sessions: sessionmaker[Session], user_id: uuid.UUID
+) -> None:
+    """Celil on #164: an account deletion holding the user row cannot keep a text edit (which
+    holds its route) waiting into a deadlock; the count gives up (`lock_timeout`), so the edit
+    answers 503. The other session lets go after 8 s."""
+    locked = threading.Event()
+
+    def hold() -> None:
+        with engine.connect() as other:
+            other.execute(text("SELECT id FROM users WHERE id = :id FOR UPDATE"), {"id": user_id})
+            locked.set()
+            time.sleep(8)
+            other.rollback()
+
+    holder = threading.Thread(target=hold)
+    holder.start()
+    try:
+        assert locked.wait(10)
+        started = time.monotonic()
+        with pytest.raises(OperationalError):
+            count_text_edit(sessions, user_id, today=TODAY, limit=20)
+        assert time.monotonic() - started < 5
+    finally:
+        holder.join()
+    assert counts(engine, user_id) == (None, 0, 0)

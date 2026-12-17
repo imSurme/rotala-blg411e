@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { basemap } from '@/cartography/basemap'
+import { tileLayer } from '@/routes/tileLayer'
 import type { Accommodation } from './types'
 
-/** FR-18, FR-57. The center is keyboard-selectable after panning with the arrow keys. */
+/**
+ * The accommodation picker. The map follows the chosen point only, so typing the stay's name
+ * keeps the map, its zoom and its tiles. A map that cannot be set up or removed stays inside the
+ * picker, and the trip can be planned without a stay.
+ * FR-18, FR-57, NFR-29. The center is keyboard-selectable after panning with the arrow keys.
+ */
 export default function StayPicker({
   value,
   choose,
@@ -15,31 +20,42 @@ export default function StayPicker({
   const node = useRef<HTMLDivElement>(null)
   const map = useRef<L.Map | null>(null)
   const [offline, setOffline] = useState(false)
+  const lat = value?.lat
+  const lon = value?.lon
   useEffect(() => {
     if (!node.current) return
-    const m = L.map(node.current, { scrollWheelZoom: false, attributionControl: false })
-    map.current = m
-    m.setView(value ? [value.lat, value.lon] : [41.018, 28.978], value ? 16 : 12)
-    let loaded = false
+    let m: L.Map | undefined
+    setOffline(false)
     try {
-      basemap(m)
-        .layer.on('tileerror', () => {
+      const tiles = tileLayer()
+      m = L.map(node.current, { scrollWheelZoom: false, attributionControl: false })
+      const created = m
+      const chosen = lat !== undefined && lon !== undefined
+      created.setView(chosen ? [lat, lon] : [41.018, 28.978], chosen ? 16 : 12)
+      let loaded = false
+      tiles
+        .on('tileerror', () => {
           if (!loaded) setOffline(true)
         })
         .on('tileload', () => {
           loaded = true
           setOffline(false)
         })
-        .addTo(m)
+        .addTo(created)
+      created.on('click', (e) => created.panTo(e.latlng, { animate: false }))
+      map.current = created
     } catch {
       setOffline(true)
     }
-    m.on('click', (e) => m.panTo(e.latlng, { animate: false }))
     return () => {
-      m.remove()
       map.current = null
+      try {
+        m?.remove()
+      } catch {
+        // A partially initialized map must not take the trip form down with it.
+      }
     }
-  }, [value])
+  }, [lat, lon])
   return (
     <div className="stay-map">
       <p className="hint">

@@ -97,6 +97,9 @@ _FEE_NUMERIC_RE = re.compile(
 # - node/12002547773 ("File Market"): retail company Q112228237 -> None.
 # - way/326372295 ("Yıldız Sarayı Müze Müdürlüğü"): government agency Q108564974 -> None.
 # - way/498861682 ("Arnavutköy Aya Strati Taksiarhi Kilisesi"): Cunda Q25474782 -> None.
+# - way/1184924695 ("Yerebatan Sarnıcı"): link cistern polygon to Q216511 with clean English name
+#   and official KTB URL so `way > node` deduplication deactivates the exit pin
+#   `node/11006008339` ("Basilica Cistern (Exit)") (#154).
 _WIKIDATA_OVERRIDES: dict[tuple[str, int], dict[str, Any]] = {
     ("node", 1620494633): {
         "wikidata_id": "Q66537010",
@@ -138,15 +141,23 @@ _WIKIDATA_OVERRIDES: dict[tuple[str, int], dict[str, Any]] = {
         "description": "Greek Orthodox church in Arnavutköy, Beşiktaş, Istanbul",
         "wikidata_sitelinks": None,
     },
+    ("way", 1184924695): {
+        "wikidata_id": "Q216511",
+        "name_en": "Basilica Cistern",
+        "description": "cistern of Byzantine Constantinople",
+        "wikidata_sitelinks": 41,
+        "website": "https://yerebatansarnici.gov.tr/",
+    },
 }
 
-# Known OSM category omissions identified in Issues #40 & #44 (FR-04, FR-22, FR-35):
+# Known OSM category omissions identified in Issues #40, #44 & #154 (FR-04, FR-22, FR-35):
 # - way/24826707 ("Dolmabahçe Sarayı") is tagged only `leisure=park` in OSM.
 # - way/61736367 ("Beylerbeyi Sarayı") is tagged only `tourism=museum` in OSM.
 # - node/4477143891 ("Yıldız Sarayı") is tagged only `tourism=attraction` in OSM.
 # - relation/21597522 ("Tekfur Sarayı Müzesi") is a Byzantine palace museum missing `palace`.
 # - relation/4742554 ("Aya İrini Kilisesi") is a ticketed museum in Topkapı's courtyard, not free.
 # - way/23236783 ("Galata Kulesi") is operated as a DÖSİMM museum (`muze.gov.tr`), missing `museum`.
+# - way/1184924695 ("Yerebatan Sarnıcı") is a KTB MüzeKart museum (yerebatansarnici.gov.tr).
 _CATEGORY_OVERRIDES: dict[tuple[str, int], dict[str, Any]] = {
     ("way", 23236783): {
         "category_code": "museum",
@@ -171,6 +182,10 @@ _CATEGORY_OVERRIDES: dict[tuple[str, int], dict[str, Any]] = {
     ("relation", 4742554): {
         "category_code": "museum",
         "extra_categories": ["historic", "place_of_worship"],
+    },
+    ("way", 1184924695): {
+        "category_code": "museum",
+        "extra_categories": ["attraction", "historic"],
     },
 }
 
@@ -197,7 +212,7 @@ _PAID_FEE_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
 
 # Non-public terraces, closed restoration venues, non-place nodes, unlinked duplicate/spam pins,
 # palace sub-parts visited on the parent palace ticket, and palace gates that are not visits of
-# their own (Issues #40, #44, #55; Q-54, FR-02, FR-22). Parent palaces, separately listed verified
+# their own (Issues #40, #44, #55, #154; Q-54, FR-02, FR-22). Parent palaces, separately listed
 # museums (e.g. Milli Saraylar Resim Müzesi, Saray Koleksiyonları Müzesi, Dolmabahçe Saat Müzesi,
 # Aya İrini, İstanbul Arkeoloji Müzeleri), and OSM-named Yıldız museums not confirmed on the
 # Yıldız Sarayı ticket (`millisaraylar.gov.tr/Lokasyon/5/Yildiz-Sarayi`) stay active.
@@ -248,6 +263,19 @@ _DEACTIVATED_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
         ("way", 1272157516),  # SARNIÇ CISTERN (inside Topkapı Palace Second/Third Courtyard)
         ("way", 324022454),  # Büyük Mabeyn Köşkü (inside Yıldız Palace complex)
         ("way", 324173876),  # Set Köşkü (inside Yıldız Palace complex)
+        # Duplicate landmarks, closed venues, and non-public hotel/passage (#154)
+        ("node", 11006008339),  # Basilica Cistern (Exit) pin (superseded by way/1184924695)
+        ("relation", 8120955),  # İbrahim Paşa Sarayı (same building as node/5113500256 TİEM)
+        ("way", 23272338),  # Porta Aurea / Golden Gate (duplicate OSM pylon way of way/23272340)
+        ("node", 12243524937),  # Fethiye Müzesi (closed on muze.gov.tr FET01; Camii active)
+        ("node", 3374678647),  # Koca Sinan Paşa Külliyesi (duplicate of relation/18146537)
+        ("node", 2514747643),  # Turkuazoo Akvaryum (dup of node/4966376521; closed 2025-01-01)
+        ("node", 4966376521),  # Turkuazoo / SEA LIFE Istanbul (permanently closed 2025-01-01)
+        ("way", 498861861),  # Çırağan Sarayı (operates as Kempinski hotel, not a public sight)
+        ("way", 895150392),  # Çırağan Sarayı Geçidi (`access=private` passage next to hotel)
+        # Archaeology Museums sub-units on the same 15 EUR / MüzeKart ticket (Q-54, #167)
+        ("way", 103339339),  # Çinili Köşk (unit of way/335374188 İstanbul Arkeoloji Müzeleri)
+        ("way", 103339340),  # Eski Şark Eserleri Müzesi (unit of way/335374188)
     }
 )
 
@@ -763,6 +791,14 @@ def apply_verified_and_museum_data(
         )
         entry = verified_places.get(osm_key_str)
         if entry is not None:
+            visit_minutes_raw = entry.get("visit_minutes")
+            if visit_minutes_raw is not None:
+                if isinstance(visit_minutes_raw, bool) or not isinstance(visit_minutes_raw, int):
+                    raise ValueError(f"Invalid visit_minutes on {osm_key_str}")
+                if visit_minutes_raw <= 0 or visit_minutes_raw > 32767:
+                    raise ValueError(f"visit_minutes must be in 1..32767 on {osm_key_str}")
+                p["visit_minutes"] = visit_minutes_raw
+
             has_hours_override = any(
                 entry.get(field) is not None
                 for field in ("opening_hours", "hours_source_url", "hours_checked_at")

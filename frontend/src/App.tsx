@@ -23,6 +23,11 @@ import { TripForm } from '@/trip/TripForm'
 import type { SubmitResult, TripRequest } from '@/trip/types'
 
 const RouteView = lazy(() => import('@/routes/RouteView').then((m) => ({ default: m.RouteView })))
+/**
+ * The pages share the window's scroll position, so a route opened from the bottom of the form (or
+ * of a long list) would show its middle, without the title, the day tabs and the totals.
+ */
+const scrollToTop = () => window.scrollTo(0, 0)
 
 export const SESSION_ENDED = 'Your session has ended. Log in again to continue.'
 export const ACCOUNT_DELETED = 'Your account and all your routes have been deleted.'
@@ -57,9 +62,9 @@ const saveRoute = async (route: StoredRoute, title: string) =>
  * page that was open (UC-02 A3). The
  * trip form belongs to the account that opened it: it comes back only if the same account logs
  * in again; any other account gets a fresh form, so a traveler never sees another one's trip
- * (NFR-15). "My routes" and the account page are remounted for each account. A planned trip
- * opens its new draft in the route view. A request is answered for the session that sent it
- * (`withSession`). Implements FR-13, FR-14, FR-17, FR-27 and UC-02 A3.
+ * (NFR-15). "My routes" and the account page are remounted for each account. A request is
+ * answered for the session that sent it (`withSession`). A planned trip opens as the new draft in
+ * the route view (UC-03 step 9). Implements FR-13, FR-14, FR-17 and UC-02 A3.
  */
 export default function App() {
   const flight = useRef<Flight | null>(null)
@@ -76,7 +81,8 @@ export default function App() {
   const shown = useRef(view)
   useLayoutEffect(() => {
     shown.current = view
-    if (document.documentElement.scrollTop) document.documentElement.scrollTop = 0
+    // Before the browser paints the new page; a page already at its top is left alone.
+    if (document.documentElement.scrollTop) scrollToTop()
   }, [view, openId, session?.userId])
   useEffect(() => {
     function signedOut(event: StorageEvent) {
@@ -117,7 +123,8 @@ export default function App() {
         ...result,
         open: () => {
           if (currentSession() !== sender || shown.current !== 'trip') return
-          setOpenId(result.routeId ?? null)
+          setOpenId(result.routeId)
+          scrollToTop()
           setView('routes')
         },
       }
@@ -158,7 +165,7 @@ export default function App() {
             e.preventDefault()
             setView('trip')
             setOpenId(null)
-            document.documentElement.scrollTop = 0
+            scrollToTop()
           }}
         >
           <PathIcon size={32} weight="bold" aria-hidden="true" />
@@ -214,7 +221,10 @@ export default function App() {
           rename={renameSaved}
           remove={deleteSaved}
           onPlanTrip={() => setView('trip')}
-          onOpen={setOpenId}
+          onOpen={(id) => {
+            setOpenId(id)
+            scrollToTop()
+          }}
         />
       )}
       {session && view === 'account' && (
