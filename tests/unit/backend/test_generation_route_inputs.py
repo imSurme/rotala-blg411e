@@ -1,7 +1,8 @@
 """Issue #189 (WBS-4.3): what the code computes for the route prompt from our data.
 
-The entry budget, the visit minutes of a day and each candidate's fee and area; the visitor
-type, the accommodation and anything derived from it never reach the prompt (NFR-15).
+The entry budget, the visit minutes of a day and each candidate's fee and area. No raw field of
+the visitor type or the accommodation (location, distance) and no score reaches the prompt
+(NFR-15); the candidates' order still depends a little on the accommodation (PO 16 Dec, Q-94).
 """
 
 import json
@@ -12,18 +13,19 @@ from typing import Any
 import pytest
 
 from app.core.config import Settings
-from app.llm.prompts import build_route_messages
-from app.llm.route_inputs import (
+from app.generation.route_inputs import (
     TRAVEL_SHARE,
     day_visit_minutes,
+    engine_fees,
     entry_budget_try,
     prompt_candidate,
     trip_preferences,
 )
-from app.route_engine.costs import day_plan_costs
+from app.llm.prompts import build_route_messages
+from app.route_engine.costs import FeeRow, PlaceFees, day_plan_costs
 from app.route_engine.load import daily_load_limit
-from app.route_engine.timeline import day_plan_times
-from app.route_engine.validate import TripRules
+from app.route_engine.timeline import TravelTimes, day_plan_times
+from app.route_engine.validate import PlaceData, TripRules
 from app.schemas.candidate import CandidatePlace
 
 SETTINGS = Settings(_env_file=None)
@@ -192,7 +194,8 @@ def test_trip_preferences_keep_the_required_places() -> None:
     assert trip.required_ids == frozenset({744})
 
 
-# NFR-15: the visitor type, the accommodation and anything derived from it never reach the prompt
+# NFR-15 (Q-94's privacy boundary, PO 16 Dec): no raw field of the visitor type or the
+# accommodation (location, distance) and no score reaches the prompt
 
 
 def test_visitor_type_location_and_distance_never_reach_the_prompt() -> None:
@@ -233,3 +236,72 @@ def test_visitor_type_location_and_distance_never_reach_the_prompt() -> None:
         "visit_minutes",
         "fee_try",
     }
+
+
+# The fees the route engine checks (engine_fees) and a prompt candidate built from them (Deniz's
+# review of #194: until now only covered by the PostGIS tests of the regeneration)
+
+
+def place_data(fees: dict[int, PlaceFees]) -> PlaceData:
+    return PlaceData(hours={}, fees=fees, visit_minutes={}, travel=TravelTimes({}, {}, {}, {}))
+
+
+def test_engine_fees_follow_the_route_engine_fee_lookup() -> None:
+    fees = engine_fees(
+        place_data(
+            {
+                1: PlaceFees(  # the visitor type's row wins over the standard one (BR-01)
+                    (
+                        FeeRow("standard", Decimal("2750.00"), "TRY"),
+                        FeeRow("citizen", Decimal("500.00"), "TRY"),
+                    ),
+                    None,
+                ),
+                2: PlaceFees((FeeRow("standard", Decimal("30.00"), "EUR"),), None),  # x rate
+                3: PlaceFees((), Decimal("0.00"), "default"),  # category default: free
+                4: PlaceFees((), Decimal("0.00"), "unknown"),  # unknown never takes the default
+                5: PlaceFees((), None, "default"),  # no default either: unknown
+            }
+        ),
+        rules(visitor_type="citizen", eur_try_rate=Decimal("38.00")),
+    )
+
+    assert fees == {
+        1: Decimal("500.00"),
+        2: Decimal("1140.00"),
+        3: Decimal("0.00"),
+        4: None,
+        5: None,
+    }
+
+
+def test_engine_fees_of_a_foreign_visitor_use_the_standard_row() -> None:
+    fees = engine_fees(
+        place_data({1: PlaceFees((FeeRow("standard", Decimal("2750.00"), "TRY"),), None)}),
+        rules(visitor_type="foreign"),
+    )
+
+    assert fees == {1: Decimal("2750.00")}
+
+
+@pytest.mark.parametrize(
+    ("fee", "expected"),
+    [
+        pytest.param(Decimal("500.00"), 500, id="engine-fee-wins"),
+        pytest.param(Decimal("0.00"), 0, id="free"),  # a planned 0 is free, not unknown
+        pytest.param(None, None, id="unknown-not-the-estimate"),
+        pytest.param(Decimal("1140.01"), 1141, id="rounded-up"),
+    ],
+)
+def test_prompt_candidate_takes_the_fee_from_the_given_fees(
+    fee: Decimal | None, expected: int | None
+) -> None:
+    # The candidate's own estimate is 2,750 TL; the given fee replaces it, also when it is None.
+    c = prompt_candidate(candidate_place(), {744: fee})
+
+    assert c.fee_try == expected
+
+
+def test_prompt_candidate_missing_from_the_fees_keeps_its_estimate() -> None:
+    assert prompt_candidate(candidate_place(), {1: Decimal("0.00")}).fee_try == 2750
+    assert prompt_candidate(candidate_place(), {}).fee_try == 2750

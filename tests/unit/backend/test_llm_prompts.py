@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
+from app.generation.route_inputs import prompt_candidate
 from app.llm import prompts
 from app.llm.prompts import (
     MAX_DESCRIPTION_CHARS,
@@ -20,7 +21,6 @@ from app.llm.prompts import (
     parse_route_answer,
 )
 from app.llm.route_generation import check_route_answer
-from app.llm.route_inputs import prompt_candidate
 from app.schemas import trip as trip_schema
 from app.schemas.candidate import WEEKDAY_NAMES, CandidatePlace
 from app.schemas.llm_route import MAX_EXPLANATION_LENGTH, MAX_VISITS_PER_DAY
@@ -206,24 +206,19 @@ def test_the_entry_budget_comes_before_filling_the_days() -> None:
     assert "even if the fees then go over the entry budget" not in text
 
 
-def test_day_fees_are_not_asked_for_by_default() -> None:
+def test_the_prompt_asks_for_no_sums_of_fees() -> None:
+    # #194: the day_fee_try trial was measured and dropped; the code adds up the fees (FR-35).
     text = system_text(messages())
 
     assert "day_fee_try" not in text
+    assert (
+        '{"days": [{"day_number": 1, "stops": [{"place_id": 12, "explanation": "..."}]}]}' in text
+    )
 
 
-def test_day_fees_can_be_asked_for_in_a_measurement() -> None:
-    # #194 (Celil, point 3): a trial behind llm_smoke_check.py's --day-fees; the code never
-    # trusts the number (FR-35 computes the fees itself).
-    msgs = build_route_messages(trip(), [candidate(1), candidate(2)], ask_day_fees=True)
-    text = system_text(msgs)
-
-    assert 'write in "day_fee_try" the sum of the "fee_try" of its visits' in text
-    assert '{"days": [{"day_number": 1, "day_fee_try": 0, "stops": [{"place_id"' in text
-    assert user_data(msgs) == user_data(messages())  # only the rules change
-
-
-def test_an_answer_with_day_fees_is_parsed() -> None:
+def test_an_unknown_key_in_a_day_is_ignored() -> None:
+    # PO 5 Dec: unknown keys in LLMRoute cannot change the selection (NFR-14); forbidding them
+    # would only cost retries.
     data = answer([3, 1], [2])
     data["days"][0]["day_fee_try"] = 1200
 
@@ -794,6 +789,17 @@ TWO_STOPS = (
     '{"place_id":2,"explanation":"B"}]}]}'
 )
 ONE_STOP_CUT = '{"days":[{"day_number":1,"stops":[{"place_id":1,"explanation":"A"}'
+# Values written last in the answer, so only closing brackets follow them (Deniz on #194).
+PLACE_ID_LAST = (
+    '{"days":[{"day_number":1,"stops":[{"explanation":"A","place_id":3}]},'
+    '{"day_number":2,"stops":[{"place_id":5,"explanation":"B"},'
+    '{"explanation":"C","place_id":12}]}]}'
+)
+DAY_NUMBER_LAST = (
+    '{"days":[{"stops":[{"place_id":3,"explanation":"A"}],"day_number":1},'
+    '{"stops":[{"place_id":12,"explanation":"C"}],"day_number":2}]}'
+)
+EXPLANATION_LAST = '{"days":[{"day_number":1,"stops":[{"place_id":12,"explanation":"C"}]}]}'
 
 
 @pytest.mark.parametrize(
@@ -815,6 +821,12 @@ ONE_STOP_CUT = '{"days":[{"day_number":1,"stops":[{"place_id":1,"explanation":"A
         pytest.param(ONE_STOP_CUT + LEAKED_TEXT, id="text-after-an-open-stop-list"),
         pytest.param(FULL[:-3] + "引引}", id="two-stray-characters"),
         pytest.param(FULL[:-3] + "引x}", id="stray-character-then-text"),
+        # Deniz's review of #194: right after a value, a stray character could be part of it
+        # ("place_id":128 written as 12引), so it is never dropped.
+        pytest.param(PLACE_ID_LAST.replace(":12}", ":12引}"), id="after-the-last-place-id"),
+        pytest.param(PLACE_ID_LAST.replace(":12}", ":12引}")[:-2], id="after-a-place-id-end-cut"),
+        pytest.param(DAY_NUMBER_LAST.replace(":2}", ":2引}"), id="after-the-last-day-number"),
+        pytest.param(EXPLANATION_LAST.replace('"C"}', '"C"引}'), id="after-the-last-explanation"),
     ],
 )
 def test_a_broken_answer_that_could_hide_visits_stays_invalid(broken: str) -> None:
@@ -837,6 +849,30 @@ def test_a_closed_answer_is_still_checked() -> None:
 
     with pytest.raises(ValidationError):
         parse_route_answer(broken)
+
+
+def test_deniz_example_never_becomes_another_place() -> None:
+    # Before the fix, "place_id":12引 was closed to place 12 (Deniz's review of #194, FR-25).
+    broken = '{"days":[{"day_number":1,"stops":[{"explanation":"Great museum.","place_id":12引}]}]}'
+
+    assert close_json_end(broken) is None
+    with pytest.raises(ValidationError):
+        check_route_answer(broken, candidate_ids=frozenset({12, 128}), day_count=1)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        pytest.param(PLACE_ID_LAST, [[3], [5, 12]], id="place-id-last"),
+        pytest.param(DAY_NUMBER_LAST, [[3], [12]], id="day-number-last"),
+        pytest.param(EXPLANATION_LAST, [[12]], id="explanation-last"),
+    ],
+)
+def test_answers_with_values_written_last_are_valid_as_they_are(
+    text: str, expected: list[list[int]]
+) -> None:
+    assert close_json_end(text) == text
+    assert route_ids(text) == expected
 
 
 def test_closing_never_changes_the_content() -> None:

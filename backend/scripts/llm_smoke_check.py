@@ -35,8 +35,6 @@ Trials for #194 (measurement only, never in production):
     # structured output: the LLMRoute JSON schema instead of JSON mode
     uv run python backend/scripts/llm_smoke_check.py --hard --json-schema --runs 10 \
         --timeout 10 --models gemini/gemini-3.8-flash
-    # each day's sum of fees in the answer ("day_fee_try"), compared with the code's sum
-    uv run python backend/scripts/llm_smoke_check.py --hard --day-fees --runs 5 --timeout 10
 
 `--reasoning-effort` overrides the client's `ROUTE_REASONING_EFFORT` ("low"); LiteLLM maps it to
 the thinking level on Gemini 3 and to the reasoning effort on Groq's gpt-oss.
@@ -95,6 +93,7 @@ from litellm.utils import type_to_response_format_param
 from pydantic import ValidationError
 
 from app.core.config import Settings
+from app.generation.route_inputs import day_visit_minutes, entry_budget_try
 from app.llm.areas import area_of
 from app.llm.client import (
     EDIT_MODELS,
@@ -111,12 +110,10 @@ from app.llm.prompts import (
     PromptCandidate,
     TripPreferences,
     build_route_messages,
-    close_json_end,
     parse_route_answer,
     strip_code_fence,
 )
 from app.llm.route_generation import check_route_answer
-from app.llm.route_inputs import day_visit_minutes, entry_budget_try
 from app.route_engine.costs import day_plan_costs
 from app.route_engine.load import daily_load_limit
 from app.schemas.candidate import WEEKDAY_NAMES
@@ -367,7 +364,6 @@ class Probe:
         self.validation: list[str] = []
         self.end_closed = False  # #189: a valid answer whose broken JSON end the code closed
         self.finish_reason: str | None = None  # #194: "stop", or "length" for a cut answer
-        self.day_fees: list[int | None] = []  # #194 --day-fees: the answer's "day_fee_try"
         self.records: list[LLMCallRecord] = []
 
     def completion(self, **kwargs: Any) -> Any:
@@ -389,13 +385,10 @@ class Probe:
     def parse(self, text: str) -> LLMRoute:
         try:
             route = self.check(text)
-            raw = strip_code_fence(text)
             try:
-                value = json.loads(raw)
+                json.loads(strip_code_fence(text))
             except ValueError:
-                self.end_closed = True
-                value = json.loads(close_json_end(raw) or "{}")
-            self.day_fees = [_whole(day.get("day_fee_try")) for day in value.get("days", [])]
+                self.end_closed = True  # valid only after close_json_end
             return route
         except ValidationError as error:
             # Locations and error types only: the messages can quote the answer.
@@ -420,12 +413,6 @@ class Probe:
 
     def record(self, batch: Any) -> None:
         self.records.extend(batch)
-
-
-def _whole(value: object) -> int | None:
-    # A number the model wrote, never trusted; anything else counts as missing.
-    is_number = isinstance(value, int | float) and not isinstance(value, bool)
-    return round(value) if is_number else None
 
 
 def _matches_interests(candidate: PromptCandidate, trip: TripPreferences) -> bool:
@@ -453,7 +440,6 @@ class RouteFigures:
     visit_minutes: list[int]  # per day
     areas_repeated: int  # areas planned on more than one day
     closed_day_visits: int
-    day_fees_right: int | None  # --day-fees: days whose "day_fee_try" is the code's sum
     text: str
 
 
@@ -468,7 +454,6 @@ def check_route(
     route: LLMRoute,
     request: RouteRequest,
     required: frozenset[int] = frozenset(),
-    day_fees: list[int | None] | None = None,
 ) -> RouteFigures:
     """Format and quality figures computed from our candidate data, never from the answer text.
 
@@ -479,11 +464,9 @@ def check_route(
     (#189; travel not included). fees: the known fees of the chosen places against the entry
     budget, and how many fees are unknown (#189, Q-94); budget: "kept" (every fee known, sum within
     the entry budget), "not checkable" (the known fees fit, some are unknown) or "over" (#194,
-    FR-35). day_fees_right: with `--day-fees`, the days whose "day_fee_try" equals the sum of
-    their known fees (#194). closed_day_visits: visits planned on one
-    of the place's closed_weekdays (issue #26; should be 0, the route engine removes them
-    anyway). required_in: required places in the route, with `--required` only (Q-83; should be
-    all of them).
+    FR-35). closed_day_visits: visits planned on one of the place's closed_weekdays (issue #26;
+    should be 0, the route engine removes them anyway). required_in: required places in the
+    route, with `--required` only (Q-83; should be all of them).
     """
     trip = request.trip
     by_id = {c.place_id: c for c in request.candidates}
@@ -504,12 +487,6 @@ def check_route(
     fees_known = sum(c.fee_try for c in places if c.fee_try is not None)
     fees_unknown = sum(c.fee_try is None for c in places)
     budget = budget_check(fees_known, fees_unknown, trip.entry_budget_try)
-    day_sums = [sum(c.fee_try or 0 for c in day) for day in chosen]
-    day_fees_right = (
-        sum(given == real for given, real in zip(day_fees, day_sums, strict=False))
-        if day_fees
-        else None
-    )
     closed = sum(
         _weekday(trip, day.day_number) in by_id[stop.place_id].closed_weekdays
         for day in route.days
@@ -525,9 +502,6 @@ def check_route(
         f"fees={fees_known}/{trip.entry_budget_try} TL unknown_fees={fees_unknown} "
         f"budget={budget.replace(' ', '_')} closed_day_visits={closed}"
     )
-    if day_fees:
-        given = "/".join("-" if f is None else str(f) for f in day_fees)
-        text += f" day_fee_try={given} code={'/'.join(map(str, day_sums))}"
     if required:
         text += f" required_in={len(required & set(ids))}/{len(required)}"
     return RouteFigures(
@@ -539,7 +513,6 @@ def check_route(
         visit_minutes=minutes,
         areas_repeated=areas_repeated,
         closed_day_visits=closed,
-        day_fees_right=day_fees_right,
         text=text,
     )
 
@@ -564,9 +537,9 @@ def print_route_summary(
         "| Unknown fees, median | Interest match, median | Days over the visit minutes "
         "| Visit minutes per day, median | Areas repeated, median | Closed-day visits "
         "| Latency median / max (ms) | Calls over 10 s | Completion tokens, median "
-        "| JSON end closed | day_fee_try right |"
+        "| JSON end closed |"
     )
-    print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for model, rows in figures.items():
         times = latencies[model]
         valid = len(rows)
@@ -594,14 +567,8 @@ def print_route_summary(
             f"| {med(times)} / {max(times) if times else '-'} "
             f"| {sum(t > CALL_LIMIT_MS for t in times)} "
             f"| {med(completion_tokens[model])} "
-            f"| {ends_closed[model]} "
-            f"| {_day_fees_cell(rows, trip.day_count)} |"
+            f"| {ends_closed[model]} |"
         )
-
-
-def _day_fees_cell(rows: list[RouteFigures], day_count: int) -> str:
-    asked = [r.day_fees_right for r in rows if r.day_fees_right is not None]
-    return f"{sum(asked)} of {len(asked) * day_count} days" if asked else "-"
 
 
 # --- Edit parsing (--edit) ----------------------------------------------------------------------
@@ -805,11 +772,6 @@ def main() -> int:
         help="route only: structured output with LLMRoute's JSON schema instead of JSON mode",
     )
     parser.add_argument(
-        "--day-fees",
-        action="store_true",
-        help='route only: ask for each day\'s sum of fees ("day_fee_try") in the answer (#194)',
-    )
-    parser.add_argument(
         "--dump-prompt",
         type=Path,
         metavar="FILE",
@@ -848,11 +810,10 @@ def main() -> int:
         parser.error(f"--required takes 0 to {len(_REQUIRED_ORDER)}, for the route prompt only")
     if args.hard and (args.required or args.edit or args.tiny):
         parser.error("--hard is a route request of its own: not with --required, --edit, --tiny")
-    if (args.json_schema or args.day_fees) and (args.edit or args.tiny):
-        parser.error("--json-schema and --day-fees are for the route prompt only")
-    if args.json_schema and (args.day_fees or args.no_json_mode):
-        # The schema has no "day_fee_try" (LLMDay ignores it), and it replaces JSON mode.
-        parser.error("--json-schema is not combined with --day-fees or --no-json-mode")
+    if args.json_schema and (args.edit or args.tiny):
+        parser.error("--json-schema is for the route prompt only")
+    if args.json_schema and args.no_json_mode:
+        parser.error("--json-schema replaces JSON mode: not with --no-json-mode")
     if args.edit:
         return run_edit(args)
     request = route_request(args.hard, args.required)
@@ -861,7 +822,7 @@ def main() -> int:
     args.reasoning_effort = args.reasoning_effort or ROUTE_REASONING_EFFORT
 
     if args.dump_prompt:
-        system, user = build_route_messages(trip, request.candidates, ask_day_fees=args.day_fees)
+        system, user = build_route_messages(trip, request.candidates)
         args.dump_prompt.write_text(
             f"=== System instructions ===\n{system['content']}\n\n"
             f"=== Prompt (user message) ===\n{user['content']}\n",
@@ -881,10 +842,8 @@ def main() -> int:
         messages = TINY_MESSAGES
         what = "tiny JSON request"
     else:
-        messages = build_route_messages(trip, request.candidates, ask_day_fees=args.day_fees)
+        messages = build_route_messages(trip, request.candidates)
         what = f"{request.name}, {trip.day_count} days, {len(request.candidates)} candidates"
-        if args.day_fees:
-            what += ', asking for "day_fee_try"'
         if trip.required_ids:
             what += f", {len(trip.required_ids)} required"
     print(
@@ -945,9 +904,7 @@ def main() -> int:
             if call.completion_tokens is not None:
                 completion_tokens[model].append(call.completion_tokens)
         if result.status == "ok" and isinstance(result.value, LLMRoute):
-            checked = check_route(
-                result.value, request, trip.required_ids, probe.day_fees if args.day_fees else None
-            )
+            checked = check_route(result.value, request, trip.required_ids)
             figures[model].append(checked)
             details = checked.text
             if probe.end_closed:

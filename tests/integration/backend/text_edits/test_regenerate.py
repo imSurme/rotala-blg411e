@@ -41,9 +41,9 @@ from tests.integration.backend.manual_edits.edit_data import PLACES, add_filler,
 from tests.integration.backend.saved_routes.route_data import LUNCH, store_route, visit
 
 from app.generation.checked_route import DayDoesNotFit, RequiredPlacesDoNotFit
+from app.generation.route_inputs import entry_budget_try
 from app.llm.client import LLMCallRecord, LLMClient
 from app.llm.edit_parser import PlaceAddition, RouteEdit
-from app.llm.route_inputs import entry_budget_try
 from app.manual_edits.service import DayDoesNotFitError
 from app.models import Route
 from app.route_engine.costs import day_plan_costs

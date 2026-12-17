@@ -1,7 +1,8 @@
 """What the code computes from our data for the route prompt (WBS-4.3, issue #189, Q-94).
 
 Shared by route generation (WBS-4.4) and a text edit's regeneration (WBS-6.2), so both send the
-same prompt:
+same prompt. It lives in `generation/`, not `llm/`, because it reads the route engine's costs,
+load and rules: `llm` and `route_engine` do not import each other (Q-23).
 
 - **Entry budget:** the trip's budget minus the meal and transport estimates of all its days
   (`DayPlanCosts`, BR-11), in whole lira rounded down, never below 0 (BR-05 allows a budget below
@@ -11,9 +12,9 @@ same prompt:
   ordered, so a share of the load is set aside for it.
 - **Candidates:** WBS-4.2's prompt fields (`to_prompt_candidate_dict`, Deniz) plus the fee for
   the traveler's visitor type in whole lira rounded up, and the area of the location
-  (`areas.area_of`). For a new route the fee is `estimated_fee_try` (chosen by candidate
-  selection like the route engine's `lookup_fee`, BR-01); a regeneration sends the fees the
-  engine checks (`engine_fees`), so a kept visit carries its planned fee (FR-43, Celil on #194).
+  (`areas.area_of`). Both callers send the fees the route engine checks (`engine_fees`, BR-01),
+  so the prompt and the repair read one source; in a regeneration a kept visit carries its
+  planned fee (FR-43, Celil and Deniz on #194).
 - **Privacy boundary (NFR-15, PO 16 Dec, Q-94):** the location, the distance to the
   accommodation, the popularity and the score stay out. The candidates are sent in candidate
   selection's ranking order, and that ranking includes the distance to the accommodation (0.15 of
@@ -68,8 +69,9 @@ def prompt_candidate(
     """The prompt's view of a candidate: its fields, its fee and its area. Implements FR-24 and
     NFR-15 (#189).
 
-    The fee is `fees[candidate.id]` when given (a regeneration: the fees the engine checks,
-    `engine_fees`), else the candidate's `estimated_fee_try` (BR-01, FR-43, FR-47).
+    The fee is `fees[candidate.id]` when given (the fees the engine checks, `engine_fees`; None
+    there means unknown), else the candidate's `estimated_fee_try`, which candidate selection
+    chooses by the same rule (BR-01, FR-43, FR-47).
     """
     fee = (
         fees[candidate.id]

@@ -54,12 +54,12 @@ from app.core.clock import today_in_istanbul
 from app.core.config import Settings
 from app.db.session import get_sessionmaker
 from app.generation.checked_route import DayDoesNotFit, RepairedRoute, repair_or_own_route
+from app.generation.route_inputs import engine_fees, prompt_candidate, trip_preferences
 from app.generation.usage import count_generation, daily_limit_reached, has_generations_left
 from app.llm.call_log import DbCallRecorder
 from app.llm.client import route_client
 from app.llm.prompts import TripPreferences
 from app.llm.route_generation import GENERATION_SECONDS, REPAIR_SECONDS, generate_llm_route
-from app.llm.route_inputs import prompt_candidate, trip_preferences
 from app.models import LlmCall, User
 from app.route_engine.costs import day_plan_costs
 from app.route_engine.distance import Coordinate, ors_client_from_settings
@@ -179,11 +179,14 @@ def _generate_route(
         raise daily_limit_reached(limit, counted_at)
 
     rules = _rules(trip, settings)
+    # The fees the route engine checks (BR-01), so the prompt and the repair read one source;
+    # as a text edit's regeneration does (Deniz on #194).
+    fees = engine_fees(data, rules)
     recorder = DbCallRecorder(sessions)
     try:
         result = generate_llm_route(
             _preferences(trip, rules),
-            [prompt_candidate(c) for c in candidates],
+            [prompt_candidate(c, fees) for c in candidates],
             client=route_client(settings, recorder, completion=completion),
             deadline=llm_deadline,
         )

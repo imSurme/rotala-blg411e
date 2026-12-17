@@ -55,10 +55,10 @@ from app.generation.checked_route import (
     RequiredPlacesDoNotFit,
     repair_or_own_route,
 )
+from app.generation.route_inputs import engine_fees, prompt_candidate, trip_preferences
 from app.llm.client import LLMClient
 from app.llm.edit_parser import RouteEdit
 from app.llm.route_generation import REPAIR_SECONDS, generate_llm_route
-from app.llm.route_inputs import engine_fees, prompt_candidate, trip_preferences
 from app.manual_edits.service import (
     MAX_VISITS_PER_DAY,
     DayDoesNotFitError,
