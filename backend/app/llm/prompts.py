@@ -151,7 +151,7 @@ def _required_rule(trip: TripPreferences) -> str:
         return ""
     return (
         '\n- Include every place in "required_ids" in the route, even if it does not match the '
-        "interests or the area rules."
+        "interests or the area rules, its fee is null or it does not fit the entry budget."
     )
 
 

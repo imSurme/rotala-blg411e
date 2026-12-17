@@ -695,7 +695,11 @@ def test_required_places_are_sent_with_the_trip_in_a_fixed_order() -> None:
 def test_system_message_asks_to_include_every_required_place() -> None:
     text = system_text(build_route_messages(trip(required_ids={2}), [candidate(1), candidate(2)]))
 
-    assert f"{REQUIRED_RULE}, even if it does not match the interests or the area rules." in text
+    # The rule overrides the fee and entry-budget rules too (Celil, review of #194).
+    assert (
+        f"{REQUIRED_RULE}, even if it does not match the interests or the area rules, its fee is "
+        "null or it does not fit the entry budget." in text
+    )
 
 
 def test_system_message_has_no_required_rule_without_required_places() -> None:
