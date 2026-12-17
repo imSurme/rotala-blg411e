@@ -405,7 +405,6 @@ def test_processed_cleaned_places_artifact_complies_with_all_schema_constraints(
         ("way", 516901046),  # Atatürk Arboretumu
         ("node", 9062385906),  # Falih Rıfkı Atay Tabiat Parkı
         ("way", 883967369),  # Mihrabat Korusu
-        ("node", 4763681623),  # Alfred Heilbronn Botanik Bahçesi
         ("way", 109862851),  # Ayasofya
         ("relation", 7614527),  # Kariye Camii
     ]

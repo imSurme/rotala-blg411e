@@ -273,6 +273,46 @@ _GATELESS_MONUMENT_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
         ("node", 13094040818),
         ("node", 6822252690),
         ("way", 1558498240),
+        # Free public archaeoparks, tombs, churches, külliyes, passages, pavilions & open ruins (39)
+        ("node", 4977947521),  # Ayios Polieuktos Kilisesi (İBB Saraçhane Archaeopark)
+        ("way", 201822204),  # Saraçhane Arkeopark ve Ziyaretçi Alanı
+        ("node", 14007018311),  # Sarayburnu Arkeopark
+        ("way", 1550310353),  # Arkeopark
+        ("way", 103953125),  # Sultan Ahmet Türbesi
+        ("node", 1620494633),  # Hatice Turhan Sultan Türbesi
+        ("way", 534108299),  # Muhammed El-Ensari Türbesi
+        ("way", 936868781),  # Haşım Baba açık türbesi
+        ("way", 1245464080),  # St. George's Anglikan Kilisesi
+        ("way", 1015679704),  # Georgios Kilisesi
+        ("way", 709297499),  # Khalkedon Kilisesi
+        ("node", 3374678648),  # Kara Mustafa Paşa Külliyesi
+        ("node", 3383039241),  # Bayram Paşa Külliyesi
+        ("way", 112659195),  # Tahtakale Hamamı (free commercial bazaar)
+        ("node", 11757911880),  # Hazzopulo Pasajı (free historic passage)
+        ("way", 498879789),  # Malta Köşkü (İBB Beltur pavilion in public park)
+        ("way", 48968788),  # Çadır Köşkü (İBB Beltur pavilion in public park)
+        ("node", 2282062752),  # Büyükçekmece Kervansaray (Kurşunlu Han)
+        ("way", 421469048),  # Viaport Outlet (open-air mall, free entry)
+        ("way", 582310548),  # Riva Kalesi (open coastal castle)
+        ("way", 643467902),  # Şile Kalesi (exterior harbor view)
+        ("way", 31619713),  # Rumeli Feneri Kalesi (open coastal fortress)
+        ("way", 487484996),  # İnceğiz Mağaraları (open-air rock-cut caves)
+        ("way", 1184851395),  # Bukoleon Sarayı Kalıntıları (exterior along Kennedy Cd.)
+        ("node", 13615790287),  # Lausos Sarayı'nın Kalıntıları (open-air park ruins)
+        ("way", 1075801479),  # Antiochos Sarayı'nın Kalıntıları (exterior beside square)
+        ("way", 23261483),  # Mermer Kule Burcu (exterior Byzantine wall tower)
+        ("way", 23272340),  # Porta Aurea (exterior Golden Gate)
+        ("way", 23272351),  # Tower of Cannon (exterior wall tower)
+        ("node", 6373152085),  # Prison of Anemas (exterior land-wall view)
+        ("way", 1564829862),  # Selymbria (coastal park wall traces)
+        ("way", 882200685),  # Khalkenon Limanı (open Kadıköy waterfront)
+        ("way", 237615662),  # Khalkedon Antik Şehri (open urban Kadıköy streets)
+        ("node", 12001618898),  # Balıklı Havuz (free outdoor pool)
+        ("node", 6861167471),  # Tarihi Sütun (open-air stone column)
+        ("node", 9482768518),  # Jet Uçağı Anıtı (open-air monument)
+        ("node", 4481332089),  # Alibeyköy Mısır Heykeli (open-air monument)
+        ("node", 10285668491),  # İçerenköy Kavşağı Heykeli (open-air monument)
+        ("way", 1080728907),  # İstanbul Kuş Cenneti (open-air lagoon shoreline)
     }
 )
 
@@ -342,8 +382,30 @@ _DEACTIVATED_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
         # Archaeology Museums sub-units on the same 15 EUR / MüzeKart ticket (Q-54, #167)
         ("way", 103339339),  # Çinili Köşk (unit of way/335374188 İstanbul Arkeoloji Müzeleri)
         ("way", 103339340),  # Eski Şark Eserleri Müzesi (unit of way/335374188)
-        # Non-sightseeing commercial spa venue (#195)
+        # Non-sightseeing commercial spa, spam, closed, relocated, military & private (#195)
         ("way", 151790453),  # Haseki Hürrem Hamamı (reservation-only luxury spa, no sightseeing)
+        ("node", 14303821801),  # شغل (OSM spam node)
+        ("node", 14255273701),  # girgir (OSM spam/test node)
+        ("node", 13849430102),  # ev2 (OSM test node)
+        ("node", 9708710318),  # tab ilaç (private pharma building mistagged historic)
+        ("node", 7389731686),  # şişecam paşabahçe tuzla (private industrial glass factory)
+        ("node", 13939188489),  # Vitasand Akvaryum Kumu (industrial sand/mineral supplier)
+        ("node", 9833781318),  # Çözüm Noktasi (İBB municipal kiosk mistagged historic)
+        ("node", 13828461502),  # Ekstrem akvaryum (retail pet shop)
+        ("node", 6176125982),  # Albino Akvaryum (retail pet shop)
+        ("node", 5257521054),  # Atılım Aquarium (retail pet shop)
+        ("relation", 4297528),  # TCG Uluçalireis (relocated outside Istanbul to Çanakkale)
+        ("way", 172372887),  # Endem TV Kulesi (abandoned unfinished construction site)
+        ("node", 4763681623),  # Alfred Heilbronn Botanik Bahçesi (closed to public)
+        ("way", 881000985),  # Trotsky House (private fenced collapse hazard)
+        ("relation", 13864528),  # Kilyos Kalesi (inside active military compound)
+        ("way", 1070946690),  # Sait Halim Paşa Yalısı (private event venue)
+        ("way", 347505178),  # Palais Yeniköy (private gated diplomatic/event mansion)
+        ("way", 1532879912),  # Otto Doğa Okulu (private children's forest school)
+        ("way", 444944498),  # Eski Tekel Fabrikası (private gated development parcel)
+        ("node", 4651286997),  # Kuzguncuk Gazhanesi (closed/fenced parcel)
+        ("node", 14061510581),  # Wapiyon Parti Evi (children's birthday party house)
+        ("node", 2517658756),  # St. George's Anglikan Kilisesi (duplicate of way/1245464080)
     }
 )
 

@@ -1141,7 +1141,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -2145,7 +2145,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -2363,7 +2363,7 @@
     "osm_tag_completeness": 0.2857,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0429,
     "hours_status": "default",
@@ -3421,7 +3421,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -3585,7 +3585,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -4861,7 +4861,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -5291,7 +5291,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -5613,7 +5613,7 @@
     "osm_tag_completeness": 0.4286,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.2985,
     "hours_status": "default",
@@ -6404,7 +6404,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -8389,7 +8389,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "unknown",
@@ -9645,7 +9645,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "unknown",
@@ -10186,7 +10186,7 @@
     "popularity_score": 0.5316,
     "hours_status": "unknown",
     "opening_hours_intervals": [],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -10967,7 +10967,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -11324,7 +11324,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -14377,7 +14377,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -14580,7 +14580,7 @@
     "osm_tag_completeness": 0.2857,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0429,
     "hours_status": "default",
@@ -14662,7 +14662,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -15964,7 +15964,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -16947,7 +16947,7 @@
     "popularity_score": 0.3362,
     "hours_status": "unknown",
     "opening_hours_intervals": [],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -17220,7 +17220,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -19144,7 +19144,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -19255,7 +19255,7 @@
     "osm_tag_completeness": 0.4286,
     "opening_hours_raw": "Mo-Sa 09:00-20:00",
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0643,
     "hours_status": "osm",
@@ -19329,7 +19329,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -19838,7 +19838,7 @@
     "osm_tag_completeness": 0.5714,
     "opening_hours_raw": "Mo-Sa 09:00-18:00",
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0857,
     "hours_status": "osm",
@@ -19974,7 +19974,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -20669,7 +20669,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "unknown",
@@ -21509,7 +21509,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -21591,7 +21591,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -22279,7 +22279,7 @@
     "osm_tag_completeness": 0.4286,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.4157,
     "hours_status": "default",
@@ -24461,7 +24461,7 @@
     "osm_tag_completeness": 0.2857,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0429,
     "hours_status": "default",
@@ -25904,7 +25904,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -26396,7 +26396,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -26478,7 +26478,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -27431,7 +27431,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -27987,7 +27987,7 @@
     "popularity_score": 0.2499,
     "hours_status": "unknown",
     "opening_hours_intervals": [],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -29554,7 +29554,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -31606,7 +31606,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -33860,7 +33860,7 @@
     "osm_tag_completeness": 0.4286,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.4157,
     "hours_status": "unknown",
@@ -35261,7 +35261,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -38704,7 +38704,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -59465,7 +59465,7 @@
     "osm_tag_completeness": 0.5714,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0857,
     "hours_status": "default",
@@ -61247,7 +61247,7 @@
     "popularity_score": 0.0214,
     "hours_status": "unknown",
     "opening_hours_intervals": [],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -61759,7 +61759,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -63060,7 +63060,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -64641,7 +64641,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -71063,7 +71063,7 @@
     "popularity_score": 0.2499,
     "hours_status": "unknown",
     "opening_hours_intervals": [],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -73305,7 +73305,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -73879,7 +73879,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -75294,7 +75294,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -79895,7 +79895,7 @@
     "osm_tag_completeness": 0.5714,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.2028,
     "hours_status": "unknown",
@@ -80064,7 +80064,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -81510,7 +81510,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -82932,7 +82932,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -84809,7 +84809,7 @@
     "osm_tag_completeness": 0.2857,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.3148,
     "hours_status": "default",
@@ -84978,7 +84978,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -85003,7 +85003,7 @@
     "popularity_score": 0.0214,
     "hours_status": "unknown",
     "opening_hours_intervals": [],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -89018,7 +89018,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -90870,7 +90870,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -102730,7 +102730,7 @@
     "osm_tag_completeness": 0.5714,
     "opening_hours_raw": "Mo-Fr 09:00-18:00",
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0857,
     "hours_status": "osm",
@@ -103008,7 +103008,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -103254,7 +103254,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
