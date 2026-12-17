@@ -60,7 +60,12 @@ from app.manual_edits.service import (
 )
 from app.models import Place, PlaceOpeningHours, Route, RouteInterest
 from app.route_engine.costs import day_plan_costs
-from app.route_engine.distance import Coordinate, OrsClient
+from app.route_engine.distance import (
+    Coordinate,
+    OrsClient,
+    StraightLine,
+    straight_line_from_settings,
+)
 from app.route_engine.load import daily_load_limit
 from app.route_engine.reorder import reorder_day
 from app.route_engine.repair import repair_route
@@ -247,8 +252,15 @@ def apply_to_stored(
         touched = {index for index in touched if index < merged.day_count}
 
     all_ids = [v.place_id for day in days for v in day] + [v.place_id for v in moved] + added_ids
+    straight_line = straight_line_from_settings(settings)
     data = with_planned_fees(
-        load_place_data(db, all_ids, ors=client, accommodation=accommodation_of(db, route)),
+        load_place_data(
+            db,
+            all_ids,
+            ors=client,
+            straight_line=straight_line,
+            accommodation=accommodation_of(db, route),
+        ),
         [*(v for day in days for v in day), *left.values()],
     )
     rules = rules_for(route, merged, settings)
@@ -288,7 +300,16 @@ def apply_to_stored(
     days = _reordered(days, touched, route, data, rules, deadline=deadline, clock=clock)
     if validate_route(_ids(days), data, rules).violations:
         repaired = _repaired(
-            db, route, merged, days, rules, client, required, deadline=deadline, clock=clock
+            db,
+            route,
+            merged,
+            days,
+            rules,
+            client,
+            required,
+            straight_line=straight_line,
+            deadline=deadline,
+            clock=clock,
         )
         if isinstance(repaired, Notice):
             return Unchanged(notices=[*notices, repaired])
@@ -471,6 +492,7 @@ def _repaired(
     client: OrsClient | None,
     required: set[int],
     *,
+    straight_line: StraightLine,
     deadline: float,
     clock: Callable[[], float],
 ) -> Days | Notice:
@@ -497,6 +519,7 @@ def _repaired(
             db,
             [*(visit.place_id for visit in kept), *candidates],
             ors=client,
+            straight_line=straight_line,
             accommodation=accommodation,
         ),
         kept,
