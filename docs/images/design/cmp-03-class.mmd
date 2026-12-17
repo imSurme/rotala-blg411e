@@ -1,0 +1,82 @@
+classDiagram
+    class CandidateSelection {
+        <<utility>>
+        +select_candidates_for_route(session: Session, route_id: UUID, user_id: UUID) list~CandidatePlace~
+        +select_candidates(session: Session, params: CandidateQueryParams) list~CandidatePlace~
+        +rank_and_select_candidates(records: Sequence~Mapping~, params: CandidateQueryParams) list~CandidatePlace~
+        +resolve_closed_weekdays(hours_status: str | None, open_weekdays: Sequence~int~ | None) list~WeekdayName~
+        +to_prompt_candidate_dict(candidate: CandidatePlace) dict~str, Any~
+        +resolve_district(address: str | None, lat: float, lon: float) str
+        +is_princes_island(lat: float, lon: float) bool
+    }
+
+    class RouteConstraints {
+        +category_weights: dict~CategoryCode, CategoryWeight~
+        +max_walking_minutes: int | None
+        +required_place_ids: list~PlaceId~
+        +removed_place_ids: list~PlaceId~
+    }
+
+    class CandidateQueryParams {
+        +interests: list~CategoryCode~
+        +visitor_type: VisitorType
+        +accommodation_lon: float | None
+        +accommodation_lat: float | None
+        +constraints: RouteConstraints
+        +max_candidates: int
+        +reference_radius_meters: float
+        +exclude_islands: bool
+        +eur_try_rate: Decimal | None
+    }
+
+    class CandidatePlace {
+        +id: PlaceId
+        +name: Label
+        +name_en: Label | None
+        +description: str | None
+        +category_code: CategoryCode
+        +extra_categories: list~CategoryCode~
+        +district: Label
+        +closed_weekdays: list~WeekdayName~
+        +lat: float
+        +lon: float
+        +visit_minutes: int
+        +estimated_fee_try: Money | None
+        +fee_status: Literal
+        +hours_status: Literal
+        +opening_hours_raw: str | None
+        +popularity_score: float
+        +distance_meters: float | None
+        +is_required: bool
+        +score: float
+        +place_id() int
+        +main_category() CategoryCode
+    }
+
+    class PlaceSearch {
+        <<utility>>
+        +DEFAULT_LIMIT: int
+        +find_places_by_category(session: Session, category: str, limit: int, exclude_ids: Collection~int~) list~PlaceMatch~
+        +find_places_by_name(session: Session, text: str, limit: int, exclude_ids: Collection~int~) list~PlaceMatch~
+    }
+
+    class PlaceMatch {
+        +id: int
+        +name: str
+        +name_en: str | None
+        +district: str
+        +category_code: CategoryCode
+    }
+
+    class IstanbulGeo {
+        <<utility>>
+        +BOUNDARY_PATH: Path
+        +boundary_ring() Ring
+        +is_in_istanbul(lat: float, lon: float) bool
+    }
+
+    CandidateQueryParams "1" *-- "1" RouteConstraints : constraints
+    CandidateSelection ..> "1" CandidateQueryParams : filters by
+    CandidateSelection ..> "0..*" CandidatePlace : returns
+    PlaceSearch ..> "0..*" PlaceMatch : returns
+    PlaceSearch ..> CandidateSelection : resolve_district()
