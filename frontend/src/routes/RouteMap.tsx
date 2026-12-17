@@ -5,6 +5,7 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
+import { texts, useLanguage, useTexts } from '@/i18n'
 import { tileLayer } from './tileLayer'
 import { TILE_URL, type LatLon, type MapPoints } from './mapPoints'
 
@@ -24,7 +25,7 @@ interface RouteMapProps {
   tileUrl?: string
   children?: ReactNode
   onSelect?: (id: number) => void
-  updates?: ReadonlyMap<number, string>
+  updates?: ReadonlyMap<number, unknown>
   selected?: number
 }
 
@@ -44,10 +45,14 @@ export function RouteMap({
   updates,
   selected = -1,
 }: RouteMapProps) {
+  const t = useTexts()
+  const language = useLanguage()
   const container = useRef<HTMLDivElement>(null)
   const [unavailable, setUnavailable] = useState(false)
 
-  const draw = useRef<((points: MapPoints, select: RouteMapProps['onSelect']) => void) | undefined>(undefined)
+  const draw = useRef<((points: MapPoints, select: RouteMapProps['onSelect']) => void) | undefined>(
+    undefined,
+  )
   const highlight = useRef<(index: number, changes: RouteMapProps['updates']) => void>(undefined)
   const zoom = useRef<((delta: number) => void) | undefined>(undefined)
   const reset = useRef<() => void>(undefined)
@@ -73,6 +78,7 @@ export function RouteMap({
       let line: LatLon[] = []
       let previous: MapPoints | undefined
       let lastSelect: RouteMapProps['onSelect']
+      let lastTexts: ReturnType<typeof texts> | undefined
       const markers: L.Marker[] = []
       let tileLoaded = false
       tiles
@@ -102,24 +108,31 @@ export function RouteMap({
       // when the same places are reordered, and skip geometry work for timing edits.
       draw.current = (next, select) => {
         const { accommodation, visits } = next
+        const t = texts()
         if (
           lastSelect === select &&
+          lastTexts === t &&
           (previous === next || JSON.stringify(previous) === JSON.stringify(next))
-        ) return
+        )
+          return
         const trace = !!previous && JSON.stringify(line) !== JSON.stringify(next.line)
         // Keep the camera steady while a shorter route is drawn inside the current view.
-        const refit = !previous || !line.length || !next.line.length ||
+        const refit =
+          !previous ||
+          !line.length ||
+          !next.line.length ||
           (!L.latLngBounds(line).equals(L.latLngBounds(next.line)) &&
             !m.getBounds().contains(L.latLngBounds(next.line)))
         line = next.line
         previous = next
         lastSelect = select
+        lastTexts = t
         if (refit) fit()
         overlays.clearLayers()
         markers.length = 0
         if (accommodation) {
           L.marker([accommodation.lat, accommodation.lon], {
-            title: accommodation.name ?? 'Your accommodation',
+            title: accommodation.name ?? t.map.stay,
             icon: pin('map-pin map-pin-home', 'H'),
             keyboard: false,
             interactive: false,
@@ -135,7 +148,7 @@ export function RouteMap({
           if (select) {
             marker.on('click', () => select(visit.id))
             const node = marker.getElement()
-            node?.setAttribute('aria-label', visit.number + '. Select ' + visit.name)
+            node?.setAttribute('aria-label', t.map.select(visit.number, visit.name))
             node?.addEventListener('keydown', (e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault()
@@ -163,7 +176,9 @@ export function RouteMap({
         markers.forEach((marker, i) => {
           const node = marker.getElement()
           node?.classList.toggle('chosen', index === i)
-          node?.querySelector('.map-pin')?.classList.toggle('is-updated', !!changes?.has(visits[i].id))
+          node
+            ?.querySelector('.map-pin')
+            ?.classList.toggle('is-updated', !!changes?.has(visits[i].id))
           marker.setZIndexOffset(index === i ? 1000 : 0)
           if (lastSelect) node?.setAttribute('aria-pressed', String(index === i))
         })
@@ -199,25 +214,25 @@ export function RouteMap({
     } catch {
       setUnavailable(true)
     }
-  }, [points, tileUrl, onSelect, selected, updates])
+  }, [points, tileUrl, onSelect, selected, updates, language])
 
   return (
     <section className="route-map" aria-label={label}>
       <div className="route-map-canvas" inert={unavailable}>
         <div ref={container} className="route-map-layer" />
         <GlassButton tint={0.93} className="fit-map" onClick={() => reset.current?.()}>
-          Fit route
+          {t.map.fit}
         </GlassButton>
         <div className="map-tools">
           <GlassButton
             tint={0.93}
-            aria-label="Zoom in"
+            aria-label={t.map.zoomIn}
             icon={<PlusIcon weight="bold" />}
             onClick={() => zoom.current?.(1)}
           />
           <GlassButton
             tint={0.93}
-            aria-label="Zoom out"
+            aria-label={t.map.zoomOut}
             icon={<MinusIcon weight="bold" />}
             onClick={() => zoom.current?.(-1)}
           />
@@ -226,15 +241,15 @@ export function RouteMap({
       {children}
       {unavailable && (
         <p role="status" className="map-unavailable">
-          The map is not available right now.
+          {t.map.unavailable}
         </p>
       )}
       <p className="map-credit">
-        {points.line.length > 1 && 'Approximate path · '}©{' '}
+        {points.line.length > 1 && t.map.approximate}©{' '}
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
           OpenStreetMap
-        </a>{' '}
-        contributors
+        </a>
+        {t.common.osmAfter}
       </p>
     </section>
   )

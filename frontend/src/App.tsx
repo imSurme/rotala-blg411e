@@ -26,6 +26,9 @@ import {
   useSession,
   withSession,
 } from '@/auth/session'
+import { LanguageSwitch } from '@/components/layout/LanguageSwitch'
+import { useTexts } from '@/i18n'
+import { en } from '@/i18n/en'
 import { MyRoutesPage } from '@/routes/MyRoutesPage'
 import { TripForm } from '@/trip/TripForm'
 import type { SubmitResult, TripRequest } from '@/trip/types'
@@ -37,15 +40,19 @@ const RouteView = lazy(() => import('@/routes/RouteView').then((m) => ({ default
  */
 const scrollToTop = () => window.scrollTo(0, 0)
 
-export const SESSION_ENDED = 'Your session has ended. Log in again to continue.'
-export const ACCOUNT_DELETED = 'Your account and all your routes have been deleted.'
+export const SESSION_ENDED = en.messages.sessionEnded
+export const ACCOUNT_DELETED = en.messages.accountDeleted
 
 type View = 'trip' | 'routes' | 'account'
 
-const PAGES: { view: View; label: string; icon: typeof CompassIcon }[] = [
-  { view: 'trip', label: 'Plan a trip', icon: CompassIcon },
-  { view: 'routes', label: 'My routes', icon: MapTrifoldIcon },
-  { view: 'account', label: 'Account', icon: UserCircleIcon },
+const PAGES: {
+  view: View
+  label: 'planTrip' | 'myRoutes' | 'account'
+  icon: typeof CompassIcon
+}[] = [
+  { view: 'trip', label: 'planTrip', icon: CompassIcon },
+  { view: 'routes', label: 'myRoutes', icon: MapTrifoldIcon },
+  { view: 'account', label: 'account', icon: UserCircleIcon },
 ]
 
 const authenticate = (mode: AuthMode, email: string, password: string) =>
@@ -75,6 +82,7 @@ const saveRoute = async (route: StoredRoute, title: string) =>
  * the route view (UC-03 step 9). Implements FR-13, FR-14, FR-17 and UC-02 A3.
  */
 export default function App() {
+  const t = useTexts()
   const flight = useRef<Flight | null>(null)
   const session = useSession()
   const [view, setView] = useState<View>('trip')
@@ -175,7 +183,7 @@ export default function App() {
         <a
           className="wordmark"
           href="/"
-          aria-label="Rotala home"
+          aria-label={t.app.home}
           onClick={(e) => {
             e.preventDefault()
             setView('trip')
@@ -187,7 +195,7 @@ export default function App() {
           rotala
         </a>
         {session && (
-          <nav data-glass-host="" className="topnav liquid-track" aria-label="Pages">
+          <nav data-glass-host="" className="topnav liquid-track" aria-label={t.app.pages}>
             <GlassLens value={view} />
             {PAGES.map((page) => (
               <button
@@ -204,11 +212,12 @@ export default function App() {
               >
                 {view === page.view && <span aria-hidden="true" data-glass-highlight="" />}
                 <page.icon size={19} aria-hidden="true" />
-                <span>{page.label}</span>
+                <span>{t.common[page.label]}</span>
               </button>
             ))}
           </nav>
         )}
+        <LanguageSwitch />
       </header>
       {!session && (
         <AuthPage submit={authenticate} onAuthenticated={handleAuthenticated} notice={notice} />
@@ -217,7 +226,7 @@ export default function App() {
         <Suspense
           fallback={
             <p className="page" role="status">
-              Loading the route…
+              {t.common.loadingRoute}
             </p>
           }
         >

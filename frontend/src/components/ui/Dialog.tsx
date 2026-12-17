@@ -1,5 +1,6 @@
 import { morphDialog } from '@/motion/motion'
 import { useLayoutEffect, useId, useRef, type ReactNode } from 'react'
+import { useTexts } from '@/i18n'
 import { XIcon } from '@phosphor-icons/react'
 
 /** Native dialog keeps focus within the sheet and restores the opener on Escape (NFR-20). */
@@ -12,6 +13,7 @@ export function Dialog({
   onDismiss: () => void
   children: ReactNode
 }) {
+  const t = useTexts()
   const id = useId(),
     ref = useRef<HTMLDialogElement>(null)
   const opener = useRef<HTMLElement | null>(null)
@@ -57,7 +59,7 @@ export function Dialog({
       <section>
         <header className="dialog-head">
           <h2 id={id}>{title}</h2>
-          <button className="round" aria-label="Close" type="button" onClick={dismiss}>
+          <button className="round" aria-label={t.common.close} type="button" onClick={dismiss}>
             <XIcon />
           </button>
         </header>

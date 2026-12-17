@@ -3,6 +3,7 @@ import { Dialog } from '@/components/ui/Dialog'
 import { placePhoto } from '@/assets/placePhoto'
 import type { StoredRoute } from '@/api/savedRoutes'
 import { getVisit, searchPlaces, type Match, type Problem, type Details } from '@/api/visits'
+import { messageText, placeName, useTexts } from '@/i18n'
 import { INTERESTS } from '@/trip/types'
 import { clock, cost } from './visitFormat'
 
@@ -17,12 +18,13 @@ function Link({ url, label }: { url: string | null; label: string }) {
   )
 }
 export function Refusal({ error, reload }: { error: Problem; reload: () => void }) {
+  const t = useTexts()
   return (
     <p role="alert" className="form-error">
-      {error.message}{' '}
+      {messageText(error.message)}{' '}
       {error.reload && (
         <button className="inline-link" type="button" onClick={reload}>
-          Reload
+          {t.common.reload}
         </button>
       )}
     </p>
@@ -31,10 +33,11 @@ export function Refusal({ error, reload }: { error: Problem; reload: () => void 
 
 /** FR-55, FR-57. The saved visit's price can differ from the current one. */
 export function VisitDialog({ route, id, close, reload }: Props & { id: number }) {
+  const t = useTexts()
   const [detail, show] = useState<Details>()
   const [error, fail] = useState<Problem>()
   const place = route.places[id],
-    name = place.name_en ?? place.name
+    name = placeName(place)
   const photo = placePhoto(name) ?? placePhoto(place.name)
   useEffect(() => {
     let current = true
@@ -54,55 +57,45 @@ export function VisitDialog({ route, id, close, reload }: Props & { id: number }
       {error ? (
         <Refusal error={error} reload={reload} />
       ) : !detail ? (
-        <p role="status">Loading visit…</p>
+        <p role="status">{t.visit.loading}</p>
       ) : (
         <div className="facts">
           <p>
-            {detail.date} · {clock(detail.arrival_minute)}–{clock(detail.departure_minute)} ·
-            Istanbul time
+            {detail.date} · {clock(detail.arrival_minute)}–{clock(detail.departure_minute)} ·{' '}
+            {t.visit.istanbulTime}
           </p>
           <p>
-            {detail.address || 'Address unavailable'} <Link url={detail.website} label="Website" />
+            {detail.address || t.visit.noAddress}{' '}
+            <Link url={detail.website} label={t.visit.website} />
           </p>
-          <h3>Opening hours</h3>
+          <h3>{t.visit.hours}</h3>
           <p>
-            {detail.hours.visit_status === 'open'
-              ? 'Open at your visit'
-              : detail.hours.visit_status === 'closed'
-                ? 'Closed at your visit'
-                : 'Visit hours unknown'}{' '}
-            ·{' '}
-            {
-              {
-                verified: 'Verified',
-                osm: 'OpenStreetMap',
-                default: 'Category estimate',
-                unknown: 'Unverified',
-              }[detail.hours.status]
-            }
+            {t.visit.status[detail.hours.visit_status]} · {t.visit.source[detail.hours.status]}
           </p>
           {detail.hours.visit_status === 'closed' && detail.hours.intervals.length === 0 && (
-            <p>Closed on this day</p>
+            <p>{t.visit.closedDay}</p>
           )}
           {detail.hours.intervals.map((i, n) => (
             <p key={n}>
               {clock(i.opens_minute)}–{clock(i.closes_minute)}
-              {i.last_entry_minute != null ? ' · Last entry ' + clock(i.last_entry_minute) : ''}
+              {i.last_entry_minute != null
+                ? ' · ' + t.visit.lastEntry(clock(i.last_entry_minute))
+                : ''}
             </p>
           ))}
-          <Link url={detail.hours.source_url} label="Hours source" />
-          <h3>Entry fee</h3>
-          <p>Planned cost · {cost(detail.planned_cost_try)}</p>
+          <Link url={detail.hours.source_url} label={t.visit.hoursSource} />
+          <h3>{t.visit.fee}</h3>
+          <p>{t.visit.plannedCost(cost(detail.planned_cost_try))}</p>
           <p>
-            Current fee · {cost(detail.current_fee.amount_try)}{' '}
-            {detail.current_fee.synthetic && ' · Synthetic estimate'}{' '}
-            {detail.current_fee.assumed_free && ' · Assumed free, check before visiting'}
+            {t.visit.currentFee(cost(detail.current_fee.amount_try))}{' '}
+            {detail.current_fee.synthetic && ' · ' + t.visit.synthetic}{' '}
+            {detail.current_fee.assumed_free && ' · ' + t.visit.assumedFree}
           </p>
-          <Link url={detail.current_fee.source_url} label="Price source" />
+          <Link url={detail.current_fee.source_url} label={t.visit.priceSource} />
         </div>
       )}
       <p className="hint">
-        © <Link url="https://www.openstreetmap.org/copyright" label="OpenStreetMap contributors" />
+        © <Link url="https://www.openstreetmap.org/copyright" label={t.common.osmContributors} />
       </p>
     </Dialog>
   )
@@ -129,6 +122,7 @@ export function AddVisit({
   problem?: Problem
   busy: boolean
 }) {
+  const t = useTexts()
   const [query, setQuery] = useState(initial),
     [category, setCategory] = useState(''),
     [target, setTarget] = useState(day)
@@ -148,10 +142,10 @@ export function AddVisit({
     else fail(r)
   }
   return (
-    <Dialog title="Add a place" onDismiss={close}>
+    <Dialog title={t.common.addPlace} onDismiss={close}>
       <form className="find" onSubmit={search}>
         <label className="field">
-          Place name
+          {t.search.name}
           <input
             className="input"
             value={query}
@@ -164,7 +158,7 @@ export function AddVisit({
           />
         </label>
         <label className="field">
-          Or choose a category
+          {t.search.orCategory}
           <select
             className="input"
             value={category}
@@ -175,16 +169,16 @@ export function AddVisit({
               list(undefined)
             }}
           >
-            <option value="">Choose category</option>
+            <option value="">{t.search.chooseCategory}</option>
             {INTERESTS.map((i) => (
-              <option value={i.value} key={i.value}>
-                {i.label}
+              <option value={i} key={i}>
+                {t.categories[i]}
               </option>
             ))}
           </select>
         </label>
         <label className="field">
-          Add to day
+          {t.search.addToDay}
           <select
             className="input"
             value={target}
@@ -193,7 +187,7 @@ export function AddVisit({
           >
             {route.route.days.map((d) => (
               <option value={d.day_number} key={d.day_number}>
-                Day {d.day_number}
+                {t.common.day(d.day_number)}
               </option>
             ))}
           </select>
@@ -202,34 +196,31 @@ export function AddVisit({
           className="chip-button chip-primary"
           disabled={busy || searching || !(query.trim() || category)}
         >
-          {searching ? 'Searching…' : 'Search'}
+          {searching ? t.search.searching : t.search.search}
         </button>
       </form>
-      {busy && <p role="status">Adding visit…</p>}
+      {busy && <p role="status">{t.route.pending.add}</p>}
       {results?.length ? (
         <p className="hint">
-          ©{' '}
-          <Link url="https://www.openstreetmap.org/copyright" label="OpenStreetMap contributors" />
+          © <Link url="https://www.openstreetmap.org/copyright" label={t.common.osmContributors} />
         </p>
       ) : null}
       {(error || problem) && <Refusal error={(error ?? problem)!} reload={reload} />}
-      {results?.length === 0 && (
-        <p role="status">No new places found. Try another name or category.</p>
-      )}
+      {results?.length === 0 && <p role="status">{t.search.nothing}</p>}
       {results?.map((place) => (
         <div key={place.id} className="found">
           <div>
-            <strong>{place.name_en ?? place.name}</strong>
+            <strong>{placeName(place)}</strong>
             <p className="hint">{place.district}</p>
           </div>
           <button
             type="button"
             disabled={busy}
             className="chip-button"
-            aria-label={'Add ' + (place.name_en ?? place.name)}
+            aria-label={t.search.addNamed(placeName(place))}
             onClick={() => add(place.id, target)}
           >
-            Add
+            {t.search.add}
           </button>
         </div>
       ))}

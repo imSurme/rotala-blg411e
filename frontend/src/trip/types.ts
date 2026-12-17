@@ -5,39 +5,29 @@ export type Accommodation = components['schemas']['Accommodation']
  * the final names are agreed with the trip request API in issue #41 (WBS-3.1).
  */
 
-export const BUDGET_LEVELS = [
-  { value: 'economy', label: 'Economy' },
-  { value: 'mid_range', label: 'Mid-range' },
-  { value: 'high', label: 'High' },
-] as const
+/** The options the form offers; their names are in `@/i18n`. */
+export const BUDGET_LEVELS = ['economy', 'mid_range', 'high'] as const
 
-export const PACES = [
-  { value: 'relaxed', label: 'Relaxed' },
-  { value: 'normal', label: 'Normal' },
-  { value: 'intensive', label: 'Intensive' },
-] as const
+export const PACES = ['relaxed', 'normal', 'intensive'] as const
 
-export const VISITOR_TYPES = [
-  { value: 'foreign', label: 'Foreign visitor' },
-  { value: 'citizen', label: 'Turkish citizen' },
-] as const
+export const VISITOR_TYPES = ['foreign', 'citizen'] as const
 
 /** The eight place categories (DatabaseSchema §3.1, category codes v0.2). */
 export const INTERESTS = [
-  { value: 'museum', label: 'Museums' },
-  { value: 'palace', label: 'Palaces' },
-  { value: 'historic', label: 'Historic sites' },
-  { value: 'place_of_worship', label: 'Places of worship' },
-  { value: 'viewpoint', label: 'Viewpoints' },
-  { value: 'park', label: 'Parks' },
-  { value: 'market', label: 'Markets' },
-  { value: 'attraction', label: 'Other attractions' },
+  'museum',
+  'palace',
+  'historic',
+  'place_of_worship',
+  'viewpoint',
+  'park',
+  'market',
+  'attraction',
 ] as const
 
-export type BudgetLevel = (typeof BUDGET_LEVELS)[number]['value']
-export type Pace = (typeof PACES)[number]['value']
-export type VisitorType = (typeof VISITOR_TYPES)[number]['value']
-export type Interest = (typeof INTERESTS)[number]['value']
+export type BudgetLevel = (typeof BUDGET_LEVELS)[number]
+export type Pace = (typeof PACES)[number]
+export type VisitorType = (typeof VISITOR_TYPES)[number]
+export type Interest = (typeof INTERESTS)[number]
 
 export interface TripRequest {
   /** ISO date, YYYY-MM-DD. */

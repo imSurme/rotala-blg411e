@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 
 import { SOMETHING_WENT_WRONG } from '@/api/http'
 import type { MyRoutes, RouteSummary, RoutesResult } from '@/api/savedRoutes'
+import { messageText, texts, useTexts } from '@/i18n'
 import { dateRange } from '@/trip/summary'
 import type { SubmitResult } from '@/trip/types'
 
@@ -31,6 +32,7 @@ type ListState =
  * view. Implements FR-60, FR-61, FR-62, FR-63, NFR-31 and US-24.
  */
 export function MyRoutesPage({ load, rename, remove, onPlanTrip, onOpen }: MyRoutesPageProps) {
+  const t = useTexts()
   const [list, setList] = useState<ListState>({ status: 'loading' })
   const [pending, setPending] = useState<string>()
   const [generation, setGeneration] = useState(0)
@@ -65,19 +67,19 @@ export function MyRoutesPage({ load, rename, remove, onPlanTrip, onOpen }: MyRou
 
   return (
     <main className="page routes-page">
-      <h1>My routes</h1>
+      <h1>{t.common.myRoutes}</h1>
 
       {list.status === 'loading' && (
         <p role="status" className="hint">
-          Loading your routes…
+          {t.routes.loading}
         </p>
       )}
 
       {list.status === 'failed' && (
         <div role="alert" className="form-error routes-problem">
-          <span>{list.message}</span>
+          <span>{messageText(list.message)}</span>
           <button type="button" className="inline-link" onClick={reload}>
-            Try again
+            {t.common.tryAgain}
           </button>
         </div>
       )}
@@ -92,13 +94,13 @@ export function MyRoutesPage({ load, rename, remove, onPlanTrip, onOpen }: MyRou
           if (draft && !items.length) return null
           return (
             <section className="routes-section" key={group} aria-labelledby={group + '-title'}>
-              <h2 id={group + '-title'}>{draft ? 'Drafts' : 'Saved routes'}</h2>
-              {draft && <p className="hint">Drafts are deleted after 7 days without changes.</p>}
+              <h2 id={group + '-title'}>{draft ? t.routes.drafts : t.routes.saved}</h2>
+              {draft && <p className="hint">{t.routes.draftsHint}</p>}
               {items.length === 0 ? (
                 <div className="routes-empty">
-                  <p>No saved routes yet.</p>
+                  <p>{t.routes.empty}</p>
                   <button type="button" className="secondary" onClick={onPlanTrip}>
-                    Plan a trip
+                    {t.common.planTrip}
                   </button>
                 </div>
               ) : (
@@ -160,8 +162,9 @@ function SavedRouteCard({
   onReload,
   onOpen,
 }: SavedRouteCardProps) {
+  const t = useTexts()
   const takeOff = useCoverFlight()
-  const title = draft ? 'Draft' : (route.title ?? 'Saved route')
+  const title = draft ? t.common.draft : (route.title ?? t.routes.savedRoute)
   const [expanded, toggle] = useState(false)
   const more = useRef<HTMLButtonElement>(null)
   const [mode, setMode] = useState<Mode>('view')
@@ -228,10 +231,10 @@ function SavedRouteCard({
 
       {problem && (
         <div role="alert" className="form-error routes-problem">
-          <span>{problem.message}</span>
+          <span>{messageText(problem.message)}</span>
           {problem.reload && (
             <button type="button" className="inline-link" disabled={locked} onClick={onReload}>
-              Reload
+              {t.common.reload}
             </button>
           )}
         </div>
@@ -253,7 +256,7 @@ function SavedRouteCard({
               onOpen()
             }}
           >
-            Open <ArrowUpRightIcon aria-hidden="true" />
+            {t.routes.open} <ArrowUpRightIcon aria-hidden="true" />
           </button>
           <div
             className="card-menu"
@@ -272,7 +275,7 @@ function SavedRouteCard({
               aria-expanded={expanded}
               disabled={locked}
               className="round glass"
-              aria-label="Route actions"
+              aria-label={t.routes.actions}
               ref={more}
               onClick={() => toggle(!expanded)}
             >
@@ -288,7 +291,7 @@ function SavedRouteCard({
                     className="chip-button"
                     onClick={() => open('renaming')}
                   >
-                    Rename
+                    {t.routes.rename}
                   </button>
                 )}
                 <button
@@ -298,7 +301,7 @@ function SavedRouteCard({
                   className="chip-button chip-danger"
                   onClick={() => open('confirming')}
                 >
-                  Delete
+                  {t.routes.delete}
                 </button>
               </div>
             )}
@@ -309,7 +312,7 @@ function SavedRouteCard({
       {mode === 'renaming' && (
         <form className="route-rename" onSubmit={submitTitle} noValidate>
           <label htmlFor={`title-${route.id}`} className="visually-hidden">
-            Title
+            {t.common.title}
           </label>
           <input
             id={`title-${route.id}`}
@@ -324,7 +327,7 @@ function SavedRouteCard({
           {titleError && (
             <p id={`title-${route.id}-error`} className="field-error">
               <WarningCircleIcon size={18} weight="fill" aria-hidden="true" />
-              {titleError}
+              {messageText(titleError)}
             </p>
           )}
           <div className="route-actions">
@@ -333,7 +336,7 @@ function SavedRouteCard({
               className="chip-button chip-primary"
               disabled={locked || busy || draftTitle.trim() === ''}
             >
-              Save
+              {t.common.save}
             </button>
             <button
               type="button"
@@ -341,7 +344,7 @@ function SavedRouteCard({
               onClick={() => close()}
               disabled={locked || busy}
             >
-              Cancel
+              {t.common.cancel}
             </button>
           </div>
         </form>
@@ -349,7 +352,7 @@ function SavedRouteCard({
 
       {mode === 'confirming' && (
         <div className="route-confirm">
-          <p>Delete "{title}"? This cannot be undone.</p>
+          <p>{t.routes.confirmDelete(title)}</p>
           <div className="route-actions">
             <button
               type="button"
@@ -357,7 +360,7 @@ function SavedRouteCard({
               disabled={locked || busy}
               onClick={() => void run(remove)}
             >
-              Delete route
+              {t.routes.deleteRoute}
             </button>
             <button
               ref={keepButton}
@@ -366,7 +369,7 @@ function SavedRouteCard({
               onClick={() => close()}
               disabled={locked || busy}
             >
-              Cancel
+              {t.common.cancel}
             </button>
           </div>
         </div>
@@ -378,35 +381,31 @@ function SavedRouteCard({
 /** Days and times are Istanbul's, whatever the device's time zone (NFR-31). */
 const TIME_ZONE = 'Europe/Istanbul'
 const dayKey = new Intl.DateTimeFormat('en-CA', { timeZone: TIME_ZONE, dateStyle: 'short' })
-const dayMonth = new Intl.DateTimeFormat('en-GB', {
-  timeZone: TIME_ZONE,
-  day: 'numeric',
-  month: 'short',
-})
-const dayMonthYear = new Intl.DateTimeFormat('en-GB', {
-  timeZone: TIME_ZONE,
-  day: 'numeric',
-  month: 'short',
-  year: 'numeric',
-})
 
 /** "today", "24 Nov", or "30 Dec 2025" for another year; saved routes never expire (FR-64). */
 function changedOn(updatedAt: string, now = new Date()): string {
   const changed = new Date(updatedAt)
   const [day, today] = [dayKey.format(changed), dayKey.format(now)]
-  if (day === today) return 'today'
-  return (day.slice(0, 4) === today.slice(0, 4) ? dayMonth : dayMonthYear).format(changed)
+  const t = texts()
+  if (day === today) return t.routes.today
+  return changed.toLocaleDateString(t.locale, {
+    timeZone: TIME_ZONE,
+    day: 'numeric',
+    month: 'short',
+    year: day.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric',
+  })
 }
 
 /** The title, the dates with the number of days, and when the route last changed (FR-60). */
 function RouteHeading({ title, route }: { title: string; route: RouteSummary }) {
-  const days = `${route.day_count} ${route.day_count === 1 ? 'day' : 'days'}`
+  const t = useTexts()
+  const days = t.common.days(route.day_count)
   const dates = dateRange(route.start_date, route.day_count)
   return (
     <div className="route-heading">
       <h3>{title}</h3>
       <p className="hint">{dates ? `${dates} · ${days}` : days}</p>
-      <p className="hint">Changed {changedOn(route.updated_at)}</p>
+      <p className="hint">{t.routes.changed(changedOn(route.updated_at))}</p>
     </div>
   )
 }
