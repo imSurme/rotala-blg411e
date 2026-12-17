@@ -8,8 +8,9 @@ The steps of UC-03 for one trip request:
 3. Load the candidates' hours, fees, visit and travel times (`load_place_data`, Mustafa) and
    commit the travel-time cache at once, so no lock is held during the LLM calls.
 4. Count the generation in its own committed session, just before the first LLM call (FR-29),
-   for the Istanbul day of that moment. If preparing took the whole time of BR-12, nothing is
-   counted and the answer is a 503: the LLM could not be asked any more.
+   for the Istanbul day of that moment. If preparing took all of BR-12's time but the last
+   `REPAIR_SECONDS` (kept for the repair, Q-77), nothing is counted and the answer is a 503: the
+   LLM could not be asked any more.
 5. Ask the LLM (`generate_llm_route`, FR-24, FR-25, BR-12); every call is logged (FR-28). The
    calls end `REPAIR_SECONDS` before the repair's deadline, so the repair still has time when
    every model hangs until its timeout (Q-77).

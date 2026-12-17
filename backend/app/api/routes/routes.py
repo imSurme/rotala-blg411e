@@ -14,6 +14,10 @@ and in #71).
 - DELETE /api/v1/routes/{route_id}?version=  delete a saved route or a draft (FR-62); 204.
 - GET /api/v1/routes/{route_id}/places/{place_id}  a visit with its place's current details
   (FR-55, #115).
+- POST /api/v1/routes/{route_id}/text-edits  `{"version", "text", "clarification"}`: an edit
+  request in a sentence (FR-44 to FR-48, WBS-6.2); 200 with a `status` (`applied`, `unchanged`,
+  `clarification`, `rejected`), 429 at the daily limit of text edits (FR-29), 503 when no LLM
+  provider answers (UC-05 E2).
 
 One endpoint takes the trip request and generates the route (Q-55, answered by İbrahim on
 18 Nov), so a request is checked once and sent once. Another user's route gets the same 404 as
@@ -55,7 +59,9 @@ from app.saved_routes.service import (
     visit_details,
 )
 from app.schemas.stored_route import MyRoutes, StoredRoute, TitleChange, VisitDetails
+from app.schemas.text_edit import TextEditRequest, TextEditResult
 from app.schemas.trip import TripRequest
+from app.text_edits.service import TEXT_EDITING_UNAVAILABLE, edit_route_by_text
 
 router = APIRouter(
     prefix="/routes",
@@ -137,7 +143,7 @@ def plan_route(
     The checks run in `TripRequest` before this function is called, so only a valid request
     reaches it. The steps are in `app.generation.service.generate_route`.
     """
-    started = time.monotonic()  # BR-12: the LLM calls and the repair end 25 s after this (Q-77)
+    started = time.monotonic()  # BR-12: the repair ends 25 s after this, the LLM calls 3 s earlier
     return generate_route(
         db,
         user,
@@ -271,3 +277,67 @@ def visit_of_place(
         return visit_details(db, route, place_id, settings.eur_try_rate)
     except LookupError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=PLACE_NOT_FOUND) from None
+
+
+@router.post(
+    "/{route_id}/text-edits",
+    summary="Edit a route with a sentence",
+    response_description="What the sentence did: `applied` with the next version of the route, "
+    "the changes (FR-48) and notices; `unchanged` with the notices that say why; "
+    "`clarification` with a question and `options` to pick; `rejected` with the supported "
+    "changes (FR-46). Notices, reasons and changes are codes, never texts",
+    responses={
+        **_NOT_FOUND,
+        **_CHANGED,
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
+            "An empty or too long `text` (at most 1,000 characters), a `version` below 1, or an "
+            "unknown field (NFR-12)"
+        ),
+        status.HTTP_429_TOO_MANY_REQUESTS: {
+            "description": "The daily limit of text edits is reached (FR-29). The limit is the "
+            'setting `TEXT_EDITS_PER_DAY`; with its default of 20: `{"detail": "You have used '
+            "your 20 text edits today. You can edit by text again after midnight, Istanbul time. "
+            'Manual editing is still available."}`',
+            "headers": {
+                "Retry-After": {
+                    "description": "Seconds until midnight in Istanbul, when the count starts "
+                    "again",
+                    "schema": {"type": "integer", "minimum": 1},
+                }
+            },
+        },
+        status.HTTP_503_SERVICE_UNAVAILABLE: {
+            "description": f'`{{"detail": "{TEXT_EDITING_UNAVAILABLE}"}}`: no LLM provider '
+            "answered the request (UC-05 E2), the call log could not be written (FR-28) or a "
+            "database error (NFR-04). The route is unchanged; the edit is counted for the day "
+            "once the first LLM call was due. Without a usable answer of the route LLM a "
+            "regeneration uses Rotala's own route instead (FR-26, Q-88)"
+        },
+    },
+)
+def edit_by_text(
+    route_id: uuid.UUID,
+    body: TextEditRequest,
+    user: CurrentUser,
+    db: DbSession,
+    settings: AppSettings,
+    sessions: Annotated[SessionFactory, Depends(get_session_factory)],
+    completion: Annotated[Completion, Depends(get_route_completion)],
+) -> TextEditResult:
+    """Apply an edit request typed as a sentence. Implements FR-23, FR-44 to FR-48, FR-63, BR-10,
+    BR-13 (UC-05, Q-82 to Q-90).
+
+    The steps are in `app.text_edits.service.edit_route_by_text`.
+    """
+    started = time.monotonic()  # BR-12: the repair ends 25 s after this, the LLM calls 3 s earlier
+    return edit_route_by_text(
+        db,
+        user,
+        route_id,
+        body,
+        settings=settings,
+        sessions=sessions,
+        completion=completion,
+        started=started,
+        now=clock.utcnow(),
+    )

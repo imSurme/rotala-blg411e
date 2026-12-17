@@ -426,3 +426,83 @@ def test_a_removal_or_move_that_would_end_a_day_after_48_00_is_refused(
 
     assert_field_error(response, loc, "day_does_not_fit")
     assert snapshot(db_session, route.id) == before
+
+
+def test_a_text_edits_budget_is_used_without_changing_the_route_row(
+    db_session: Session,
+    route: Route,
+    fake_ors: Any,
+    api_settings: Any,
+) -> None:
+    """WBS-6.2 (#144): a text edit prices the route with its new budget before storing it.
+
+    The route row keeps its budget until `replace_route_plan` stores the plan with the new one,
+    so `version` increases by exactly one (BR-10).
+    """
+    from tests.integration.backend.manual_edits.edit_data import ors_client
+
+    from app.manual_edits.service import planned_visits, recalculate
+    from app.saved_routes.service import replace_route_plan
+
+    days = planned_visits(db_session, route)
+    client = ors_client(fake_ors)
+    with_stored_budget = recalculate(db_session, route, days, settings=api_settings, client=client)
+    with_new_budget = recalculate(
+        db_session,
+        route,
+        days,
+        settings=api_settings,
+        client=client,
+        budget_try=Decimal("1000.00"),
+    )
+
+    def budget_codes(plan: Any) -> set[str]:
+        return {w.code for w in plan.warnings if w.code.startswith("BUDGET_")}
+
+    assert budget_codes(with_stored_budget) == {"BUDGET_INCOMPLETE"}
+    assert budget_codes(with_new_budget) == {"BUDGET_EXCEEDED", "BUDGET_BELOW_ESTIMATES"}
+    assert with_new_budget.total_cost_try == with_stored_budget.total_cost_try
+    assert route.budget_try == Decimal("15000.00")
+    assert db_session.scalar(
+        text("SELECT budget_try FROM routes WHERE id = :id"), {"id": route.id}
+    ) == Decimal("15000.00")
+
+    replace_route_plan(db_session, route, with_new_budget, budget_try=Decimal("1000.00"))
+
+    row = db_session.execute(
+        text("SELECT budget_try, version FROM routes WHERE id = :id"), {"id": route.id}
+    ).one()
+    assert (row.budget_try, row.version) == (Decimal("1000.00"), 2)
+
+
+def test_a_text_edits_walking_limit_is_used_without_changing_the_route_row(
+    db_session: Session,
+    route: Route,
+    places: dict[str, int],
+    fake_ors: Any,
+    api_settings: Any,
+) -> None:
+    """WBS-6.2 (#144): a text edit's walking limit chooses the legs' modes (FR-33, Q-82).
+
+    Hagia Sophia to the hammam is 17 minutes on foot: driven at Elena's 15, walked at 20. The
+    stored constraints stay until `replace_route_plan` stores the new ones.
+    """
+    from tests.integration.backend.manual_edits.edit_data import ors_client
+
+    from app.manual_edits.service import planned_visits, recalculate
+
+    days = planned_visits(db_session, route)
+    client = ors_client(fake_ors)
+
+    def hammam_leg(plan: Any) -> tuple[int | None, str | None]:
+        stop = next(s for d in plan.days for s in d.stops if s.place_id == places["hammam"])
+        return stop.travel_minutes_from_previous, stop.travel_mode
+
+    stored_limit = recalculate(db_session, route, days, settings=api_settings, client=client)
+    new_limit = recalculate(
+        db_session, route, days, settings=api_settings, client=client, max_walking_minutes=20
+    )
+
+    assert hammam_leg(stored_limit) == (9, "driving")
+    assert hammam_leg(new_limit) == (17, "walking")
+    assert route.constraints["max_walking_minutes"] == 15
