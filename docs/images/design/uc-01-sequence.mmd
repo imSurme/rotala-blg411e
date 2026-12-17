@@ -56,6 +56,11 @@ sequenceDiagram
         S-->>A: User
         A->>S: create_access_token(user.id, secret)
         S-->>A: Signed token
-        A-->>W: 201 TokenResponse
-        W-->>U: Plan a trip
+        alt Reply received
+            A-->>W: 201 TokenResponse
+            W-->>U: Plan a trip
+        else E1 reply lost after commit
+            W-->>U: Try again later
+            Note over W,S: Retry takes A1 (422 email_taken). Guest can log in.
+        end
     end

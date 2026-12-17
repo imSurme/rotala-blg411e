@@ -20,7 +20,7 @@ Draw each schema file in `backend/app/schemas/` in one class diagram only. Other
 | --- | --- |
 | CMP-02 | `auth.py`, `admin.py` |
 | CMP-03 | `candidate.py`, `place.py` |
-| CMP-04 | `trip.py`, `llm_route.py`, `llm_edit.py` |
+| CMP-04 | `trip.py`, `llm_route.py`, `llm_edit.py`, `text_edit.py` |
 | CMP-05 | `route.py` |
 | CMP-06 | `stored_route.py`, `manual_edit.py` |
 
