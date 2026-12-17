@@ -14,6 +14,11 @@ function parseDate(value: string): Date | null {
   return Number.isNaN(date.getTime()) ? null : date
 }
 
+/** Today in Istanbul as "2026-12-20", whatever the device's time zone (FR-19). */
+export function todayInIstanbul(): string {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Istanbul' })
+}
+
 /** The date of day `dayNumber` of a trip starting on `start`, or null for an invalid date. */
 export function tripDay(start: string, dayNumber: number): Date | null {
   const first = parseDate(start)

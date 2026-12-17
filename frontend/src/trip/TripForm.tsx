@@ -18,7 +18,7 @@ import { SOMETHING_WENT_WRONG } from '@/api/trips'
 
 import { BUDGET_FORMAT_MESSAGE, normalizeBudget } from './budget'
 import { InterestIcon } from './icons'
-import { dateRange, formatLira, parseBudget } from './summary'
+import { dateRange, formatLira, parseBudget, todayInIstanbul } from './summary'
 import {
   BUDGET_LEVELS,
   INTERESTS,
@@ -56,7 +56,7 @@ interface TripFormProps {
 
 /**
  * One form for the whole trip request, with a live summary of the trip next to the button. The
- * API checks the values (FR-19); the form shows each message next to its field and keeps what
+ * API checks the values (FR-19); the calendar only leaves out past dates (#179), and the form shows each message next to its field and keeps what
  * the traveler entered.
  * Implements FR-18, FR-20 and FR-21.
  */
@@ -66,6 +66,7 @@ export function TripForm({ onSubmit }: TripFormProps) {
   const [message, setMessage] = useState<string>()
   const [submitting, setSubmitting] = useState(false)
   const [picking, setPicking] = useState(false)
+  const [today, setToday] = useState(todayInIstanbul)
   const root = useRef<HTMLFormElement>(null)
   useEffect(() => {
     if (submitting || !root.current || root.current.closest('[hidden]')) return
@@ -189,9 +190,12 @@ export function TripForm({ onSubmit }: TripFormProps) {
                 id="start_date"
                 className="input"
                 type="date"
+                min={today}
                 value={request.start_date}
                 aria-invalid={!!fieldErrors.start_date}
                 aria-describedby={errorId('start_date')}
+                // The page may have stayed open past midnight.
+                onFocus={() => setToday(todayInIstanbul())}
                 onChange={(e) => update('start_date', e.target.value)}
               />
               <FieldError field="start_date" errors={fieldErrors} />
