@@ -273,6 +273,9 @@ _DEACTIVATED_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
         ("node", 4966376521),  # Turkuazoo / SEA LIFE Istanbul (permanently closed 2025-01-01)
         ("way", 498861861),  # Çırağan Sarayı (operates as Kempinski hotel, not a public sight)
         ("way", 895150392),  # Çırağan Sarayı Geçidi (`access=private` passage next to hotel)
+        # Archaeology Museums sub-units on the same 15 EUR / MüzeKart ticket (Q-54, #167)
+        ("way", 103339339),  # Çinili Köşk (unit of way/335374188 İstanbul Arkeoloji Müzeleri)
+        ("way", 103339340),  # Eski Şark Eserleri Müzesi (unit of way/335374188)
     }
 )
 
@@ -788,6 +791,14 @@ def apply_verified_and_museum_data(
         )
         entry = verified_places.get(osm_key_str)
         if entry is not None:
+            visit_minutes_raw = entry.get("visit_minutes")
+            if visit_minutes_raw is not None:
+                if isinstance(visit_minutes_raw, bool) or not isinstance(visit_minutes_raw, int):
+                    raise ValueError(f"Invalid visit_minutes on {osm_key_str}")
+                if visit_minutes_raw <= 0 or visit_minutes_raw > 32767:
+                    raise ValueError(f"visit_minutes must be in 1..32767 on {osm_key_str}")
+                p["visit_minutes"] = visit_minutes_raw
+
             has_hours_override = any(
                 entry.get(field) is not None
                 for field in ("opening_hours", "hours_source_url", "hours_checked_at")
