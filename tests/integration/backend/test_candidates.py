@@ -327,3 +327,62 @@ def test_select_candidates_keeps_unknown_fee_status_null_despite_zero_category_d
     citizen_by_id = {c.id: c for c in citizen_candidates}
     assert citizen_by_id[unknown_foreign_only_id].estimated_fee_try is None
     assert citizen_by_id[default_park_id].estimated_fee_try == Decimal("0.00")
+
+
+def test_select_candidates_caps_district_at_20_and_backfills_when_needed(
+    db_session: Session,
+) -> None:
+    # FR-22 (CR-10): a district with >20 qualifying places gives at most 20 when other districts
+    # can fill the candidate list, and >20 via overflow backfill when they cannot.
+    for i in range(1, 26):
+        db_session.execute(
+            text(
+                "INSERT INTO places (osm_type, osm_id, name, address, category_code, location,"
+                " popularity_score, hours_status, fee_status, is_active)"
+                " VALUES ('node', :oid, :name, 'Fatih', 'museum',"
+                " ST_SetSRID(ST_MakePoint(28.9784, 41.0082), 4326)::geography,"
+                " :pop, 'default', 'unknown', true)"
+            ),
+            {"oid": 2000 + i, "name": f"Fatih Museum {i}", "pop": round(0.95 - i * 0.01, 4)},
+        )
+    for i in range(1, 11):
+        db_session.execute(
+            text(
+                "INSERT INTO places (osm_type, osm_id, name, address, category_code, location,"
+                " popularity_score, hours_status, fee_status, is_active)"
+                " VALUES ('node', :oid, :name, 'Beyoğlu', 'museum',"
+                " ST_SetSRID(ST_MakePoint(28.9754, 41.0303), 4326)::geography,"
+                " :pop, 'default', 'unknown', true)"
+            ),
+            {"oid": 2100 + i, "name": f"Beyoglu Museum {i}", "pop": round(0.55 - i * 0.01, 4)},
+        )
+    for i in range(1, 11):
+        db_session.execute(
+            text(
+                "INSERT INTO places (osm_type, osm_id, name, address, category_code, location,"
+                " popularity_score, hours_status, fee_status, is_active)"
+                " VALUES ('node', :oid, :name, 'Kadıköy', 'museum',"
+                " ST_SetSRID(ST_MakePoint(29.0250, 40.9900), 4326)::geography,"
+                " :pop, 'default', 'unknown', true)"
+            ),
+            {"oid": 2200 + i, "name": f"Kadikoy Museum {i}", "pop": round(0.40 - i * 0.01, 4)},
+        )
+
+    # Multi-district fill (35 slots): 20 Fatih + 10 Beyoğlu + 5 Kadıköy (Fatih #21..#25 skipped)
+    capped = select_candidates(
+        db_session,
+        CandidateQueryParams(interests=["museum"], max_candidates=35),
+    )
+    assert len(capped) == 35
+    assert sum(1 for c in capped if c.district == "Fatih") == 20
+    assert sum(1 for c in capped if c.district == "Beyoğlu") == 10
+    assert sum(1 for c in capped if c.district == "Kadıköy") == 5
+
+    # Overflow backfill (45 slots == all 45 places): Fatih backfills to all 25
+    backfilled = select_candidates(
+        db_session,
+        CandidateQueryParams(interests=["museum"], max_candidates=45),
+    )
+    assert len(backfilled) == 45
+    assert sum(1 for c in backfilled if c.district == "Fatih") == 25
+    assert [c.score for c in backfilled] == sorted((c.score for c in backfilled), reverse=True)
