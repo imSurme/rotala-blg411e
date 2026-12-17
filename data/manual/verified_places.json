@@ -525,6 +525,12 @@
         {"visitor_type": "foreign", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://akmistanbul.gov.tr/", "checked_at": "2026-12-17"},
         {"visitor_type": "citizen", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://akmistanbul.gov.tr/", "checked_at": "2026-12-17"}
       ]
+    },
+    "node/5602054323": {
+      "name": "Çiçek Pasajı",
+      "fee_status": "default",
+      "notes": "Historic covered arcade off İstiklal Caddesi; walking through and sightseeing is free without a gate or ticket (food/drinks at restaurants inside are separate) (#195).",
+      "fees": []
     }
   }
 }
