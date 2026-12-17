@@ -1,0 +1,51 @@
+---
+config:
+  sequence:
+    mirrorActors: false
+    width: 110
+    height: 32
+    actorMargin: 20
+    boxMargin: 6
+    boxTextMargin: 6
+    messageMargin: 5
+    diagramMarginX: 8
+    diagramMarginY: 6
+    actorFontSize: 18
+    messageFontSize: 18
+    noteFontSize: 18
+  themeCSS: ".messageText { transform: translateY(-10px); } .sectionTitle { font-size: 18px !important; } .sectionTitle, .loopText { transform: translateY(10px); } .sectionTitle, .messageText, .loopText, .loopText tspan { paint-order: stroke; stroke: white !important; stroke-width: 4px !important; stroke-linejoin: round; } .labelText, .loopText, .loopText tspan { font-size: 18px !important; }"
+---
+sequenceDiagram
+    actor U as Administrator
+    participant W as API docs page
+    participant A as API
+    participant C as CMP-03
+    participant M as CMP-02
+    participant D as Database
+    U->>W: Name, own route ID
+    W->>A: GET /api/v1/places/search
+    A->>C: find_places_by_name(session, q, limit)
+    A-->>W: 200 PlaceSearchResult, 404
+    U->>W: Deactivate
+    W->>A: PATCH /api/v1/admin/places/{place_id}
+    break E1 not an administrator
+        A-->>W: 403, 401
+    end
+    A->>M: set_place_active(db, place_id, is_active)
+    M->>D: is_active false, commit
+    A-->>W: 200 AdminPlace, 404
+    Note over M,D: Not a candidate any more,<br/>routes warn (FR-60)
+    opt A1 reactivate
+        W->>A: GET /api/v1/admin/places?deactivated=true
+        A->>M: admin_deactivated_places(db)
+        A-->>W: 200 deactivated places
+        W->>A: PATCH /api/v1/admin/places/{place_id}
+        A-->>W: 200 AdminPlace, 409
+    end
+    opt LLM usage
+        U->>W: Period
+        W->>A: GET /api/v1/admin/llm-usage
+        A->>M: llm_usage(db, start, end)
+        M->>D: llm_calls per day
+        A-->>W: 200 LlmUsageReport, 422
+    end

@@ -1,0 +1,85 @@
+---
+config:
+  layout: elk
+  elk:
+    nodePlacementStrategy: SIMPLE
+    layeringStrategy: COFFMAN_GRAHAM
+    layeringLayerBound: 2
+  htmlLabels: false
+  fontSize: 11
+  class:
+    diagramPadding: 3
+    padding: 6
+    nodeSpacing: 14
+    rankSpacing: 26
+  themeCSS: ".edge-pattern-dashed { stroke-dasharray: 3 3 !important; } .methods-group { letter-spacing: -0.9px; word-spacing: -2px; } .members-group { letter-spacing: -0.3px; } .edgeTerminals, .edgeTerminals * { font-size: 18px !important; }"
+---
+classDiagram
+    direction TB
+    class edit["text_edits. service"] {
+        <<utility>>
+        +edit_route_by_text(db:Session, user:User, route_id:UUID, body:TextEditRequest) TextEditResult
+    }
+    class parser["llm. edit_parser"] {
+        <<utility>>
+        +parse_edit(request:EditRequest, route:EditRouteContext, client:LLMClient, find_places:PlaceLookup) EditParseResult
+    }
+    class PlaceLookup["llm.edit_parser. PlaceLookup"] {
+        <<interface>>
+        +ˍˍcallˍˍ(text:str, limit:int) Sequence[PlaceMatch]
+    }
+    class regen["text_edits. regenerate"] {
+        <<utility>>
+        +regenerate(db:Session, route:Route, edit:RouteEdit, llm:LLMClient?, attempts_left:int) Applied | Unchanged
+    }
+    class apply["text_edits. apply"] {
+        <<utility>>
+        +merge_edit(route:Any, interests:Sequence[str], edit:RouteEdit) MergedEdit
+        +apply_without_llm(db:Session, route:Route, edit:RouteEdit) Applied | Unchanged
+        +store_edit(db:Session, route:Route, applied:Applied) None
+    }
+    class gen["generation. service"] {
+        <<utility>>
+        +generate_route(db:Session, user:User, trip:TripRequest) StoredRoute
+        +with_explanations(route:Route, answer:LLMRoute?) Route
+    }
+    class checked["generation. checked_route"] {
+        <<utility>>
+        +repair_or_own_route(visits_by_day:Sequence[Sequence[int]]?, data:PlaceData, rules:TripRules, day_count:int, candidates:Sequence[int], required:set[int]) RepairOutcome
+    }
+    class rgen["llm. route_generation"] {
+        <<utility>>
+        +generate_llm_route(trip:TripPreferences, candidates:Sequence[PromptCandidate], client:LLMClient) LLMRouteResult
+        +check_route_answer(text:str, candidate_ids:frozenset[int], day_count:int) LLMRoute
+    }
+    class LLMClient["llm.client. LLMClient"] {
+        -tuple[str, ...] _models
+        +int attempts_started
+        +attempt(purpose:Purpose, messages:list[dict], parse:Callable) AttemptResult
+    }
+    class CallRecorder["llm.client. CallRecorder"] {
+        <<interface>>
+        +ˍˍcallˍˍ(records: Sequence[LLMCallRecord]) None
+    }
+    class DbCallRecorder["llm.call_log. DbCallRecorder"] {
+        +list[int] ids
+        +ˍˍcallˍˍ(records: Sequence[LLMCallRecord]) None
+    }
+    edit ..> parser
+    edit ..> apply
+    edit ..> regen
+    apply <.. regen
+    rgen <.. regen
+    regen ..> checked
+    rgen <.. gen
+    gen ..> checked
+    parser ..> PlaceLookup
+    rgen ..> LLMClient
+    parser ..> LLMClient
+    regen ..> LLMClient
+    gen ..> LLMClient
+    gen ..> DbCallRecorder
+    edit ..> LLMClient
+    edit ..> DbCallRecorder
+    LLMClient ..> CallRecorder
+    DbCallRecorder ..|> CallRecorder
