@@ -2,6 +2,8 @@
 import { expect, test, logIn, expectNoSeriousA11yViolations } from './helpers'
 import { STORED } from '../unit/frontend/storedRoute'
 
+test.skip(process.env.VITE_CONTROLS === 'plain', 'the build has native controls, without glass')
+
 test('the lens follows rapid selection, reflows and respects reduced motion', async ({ page }) => {
   await page.goto('/')
   const lens = page.locator('.tabs [data-glass-highlight]')

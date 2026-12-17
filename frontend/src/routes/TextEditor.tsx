@@ -11,11 +11,7 @@ import {
 } from '@phosphor-icons/react'
 import type { StoredRoute } from '@/api/savedRoutes'
 
-import {
-  MAX_SENTENCE,
-  type TextEditResult,
-  type TextEditSentence,
-} from '@/api/textEdits'
+import { MAX_SENTENCE, type TextEditResult, type TextEditSentence } from '@/api/textEdits'
 import type { Problem, Result } from '@/api/visits'
 import { changeText, noticeText, rejectionText, supportedText } from './textEditCopy'
 
@@ -180,7 +176,7 @@ export function TextEditor({
       <div className="ai-rim" data-open={showPanel}>
         {showPanel && (
           <div
-            key={pending ? 'waiting' : problem ? 'error' : result?.status ?? 'suggestions'}
+            key={pending ? 'waiting' : problem ? 'error' : (result?.status ?? 'suggestions')}
             className="ai-panel"
             onMouseDown={(e) => {
               // Keep the input focused when Safari clicks a suggestion.

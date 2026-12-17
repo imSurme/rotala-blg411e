@@ -8,7 +8,17 @@ import type { GlassTabs } from '../../../vendor/liquid-glass/glass-tabs'
 export const Nothing = () => <></>
 
 /** The props that only describe the glass; the rest belongs to the native element. */
-const GLASS_PROPS = ['material', 'tint', 'blur', 'live', 'optics', 'pull', 'tempo', 'size', 'asChild']
+const GLASS_PROPS = [
+  'material',
+  'tint',
+  'blur',
+  'live',
+  'optics',
+  'pull',
+  'tempo',
+  'size',
+  'asChild',
+]
 
 function native<P extends object>(props: P): P {
   return Object.fromEntries(

@@ -724,10 +724,12 @@ describe('several tabs of one browser (NFR-15, #142)', () => {
   })
 
   it("ignores another account's log out that arrives late", async () => {
-    await elenaTypesABudget()
+    const user = await elenaTypesABudget()
+    await user.click(screen.getByRole('button', { name: 'Account' }))
 
     act(() => void storageEvent('rotala.logout', null, 'caner-id'))
 
+    expect(screen.getByRole('heading', { name: 'Account' })).toBeInTheDocument()
     expect(screen.getByLabelText('Budget (TL)')).toHaveValue('3000')
   })
 

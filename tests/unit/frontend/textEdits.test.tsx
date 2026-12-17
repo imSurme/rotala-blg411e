@@ -102,14 +102,17 @@ describe('editByText, the answer', () => {
     [409, 'This route was changed elsewhere. Reload it to see the latest version.', true],
     [429, 'You have used your 20 text edits today.', false],
     [503, 'Text editing is not available right now. Manual editing still works.', false],
-  ])('shows the detail of a %i, with Reload only for a stale route', async (status, detail, reload) => {
-    fetchMock.mockResolvedValueOnce(json(status, { detail }))
-    expect(await editByText(STORED, { text: 'x' })).toMatchObject({
-      ok: false,
-      message: detail,
-      reload,
-    })
-  })
+  ])(
+    'shows the detail of a %i, with Reload only for a stale route',
+    async (status, detail, reload) => {
+      fetchMock.mockResolvedValueOnce(json(status, { detail }))
+      expect(await editByText(STORED, { text: 'x' })).toMatchObject({
+        ok: false,
+        message: detail,
+        reload,
+      })
+    },
+  )
 
   it('shows the field message of a 422', async () => {
     fetchMock.mockResolvedValueOnce(
@@ -128,9 +131,15 @@ describe('the texts of the codes (FR-48, FR-46)', () => {
     [{ type: 'set_day_count', day_count: 1 }, 'The trip is now 1 day.'],
     [{ type: 'set_day_count', day_count: 3 }, 'The trip is now 3 days.'],
     [{ type: 'set_category_weight', category: 'museum', weight: 2 }, 'More museums.'],
-    [{ type: 'set_category_weight', category: 'museum', weight: 1 }, 'The usual number of museums.'],
+    [
+      { type: 'set_category_weight', category: 'museum', weight: 1 },
+      'The usual number of museums.',
+    ],
     [{ type: 'set_category_weight', category: 'museum', weight: 0 }, 'No museums.'],
-    [{ type: 'set_category_weight', category: 'place_of_worship', weight: 0 }, 'No places of worship.'],
+    [
+      { type: 'set_category_weight', category: 'place_of_worship', weight: 0 },
+      'No places of worship.',
+    ],
     [{ type: 'set_max_walking', minutes: 10 }, 'Walks of at most 10 minutes.'],
     [
       { type: 'add_place', place_id: 3, place_name: 'Pera Museum', day: 2 },
@@ -315,18 +324,17 @@ describe('TextEditor with each answer', () => {
     expect(screen.queryByRole('button', { name: 'Search for a place' })).toBeNull()
   })
 
-  it.each([
-    ['Walk at most 10 minutes'],
-    ['No museums'],
-    ['Make the budget 8000 TL'],
-  ])('has the quick edit "%s", which only fills in the sentence', async (label) => {
-    const submit = vi.fn<TextEditClient>()
-    const { user } = show(submit)
-    await user.click(screen.getByRole('textbox'))
-    await user.click(screen.getByRole('button', { name: label }))
-    expect(screen.getByRole('textbox')).toHaveValue(label)
-    expect(submit).not.toHaveBeenCalled()
-  })
+  it.each([['Walk at most 10 minutes'], ['No museums'], ['Make the budget 8000 TL']])(
+    'has the quick edit "%s", which only fills in the sentence',
+    async (label) => {
+      const submit = vi.fn<TextEditClient>()
+      const { user } = show(submit)
+      await user.click(screen.getByRole('textbox'))
+      await user.click(screen.getByRole('button', { name: label }))
+      expect(screen.getByRole('textbox')).toHaveValue(label)
+      expect(submit).not.toHaveBeenCalled()
+    },
+  )
 
   it('takes at most the 1,000 characters the API accepts', () => {
     show(vi.fn())

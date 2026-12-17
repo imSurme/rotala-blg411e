@@ -300,3 +300,8 @@
     100% { box-shadow: 0 0 0 12px #4178ed00; }
   }
 }
+/* Phones: whole words, each suggestion as wide as its text. */
+@media (max-width: 580px) {
+  .ai-suggestions { display: flex; flex-wrap: wrap; }
+  .ai-suggestions button { flex: 1 0 auto; }
+}

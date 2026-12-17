@@ -28,7 +28,12 @@ export function editByText(
   sentence: TextEditSentence,
 ): Promise<Result<TextEditResult>> {
   const body: Models['TextEditRequest'] = { version: route.version, ...sentence }
-  return send<TextEditResult>('POST', routeUrl(route) + '/text-edits', (v) => isResult(v, route), body)
+  return send<TextEditResult>(
+    'POST',
+    routeUrl(route) + '/text-edits',
+    (v) => isResult(v, route),
+    body,
+  )
 }
 
 function isResult(value: TextEditResult, before: StoredRoute): boolean {
