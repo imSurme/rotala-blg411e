@@ -47,11 +47,7 @@ from datetime import timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.candidates.selection import (
-    effective_category_weight,
-    select_candidates,
-    to_prompt_candidate_dict,
-)
+from app.candidates.selection import effective_category_weight, select_candidates
 from app.core.config import Settings
 from app.generation.checked_route import (
     DayDoesNotFit,
@@ -59,9 +55,9 @@ from app.generation.checked_route import (
     RequiredPlacesDoNotFit,
     repair_or_own_route,
 )
+from app.generation.route_inputs import engine_fees, prompt_candidate, trip_preferences
 from app.llm.client import LLMClient
 from app.llm.edit_parser import RouteEdit
-from app.llm.prompts import PromptCandidate, TripPreferences
 from app.llm.route_generation import REPAIR_SECONDS, generate_llm_route
 from app.manual_edits.service import (
     MAX_VISITS_PER_DAY,
@@ -172,20 +168,17 @@ def regenerate(
     answer: LLMRoute | None = None
     llm_deadline = deadline - REPAIR_SECONDS
     if llm is not None and attempts_left > 0 and clock() < llm_deadline:
+        fees = engine_fees(data, rules)  # a kept visit's planned fee too (Celil on #194)
         result = generate_llm_route(
-            TripPreferences(
-                start_date=route.start_date,
+            trip_preferences(
                 day_count=merged.day_count,
                 interests=[i for i in merged.interests if new_weights.get(i, DEFAULT_WEIGHT) > 0],
                 pace=route.pace,
                 budget_level=route.budget_level,
+                rules=rules,  # the edit's budget and days (#189)
                 required_ids=frozenset(keep),
             ),
-            [
-                PromptCandidate(**to_prompt_candidate_dict(c))
-                for c in candidates
-                if c.id not in closed
-            ],
+            [prompt_candidate(c, fees) for c in candidates if c.id not in closed],
             client=llm,
             deadline=llm_deadline,
             max_attempts=attempts_left,

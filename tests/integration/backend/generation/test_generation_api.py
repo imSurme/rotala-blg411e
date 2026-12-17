@@ -32,6 +32,7 @@ from tests.integration.backend.generation.support import (
     candidate_ids,
     insert_place,
     insert_places,
+    prompt_data,
     rate_limited,
     route_from_prompt,
     share_sessions,
@@ -179,6 +180,16 @@ def test_only_candidates_are_sent_and_the_accommodation_never_is(
     assert "28.9768" not in sent
     assert traveler.email not in sent
     assert set(candidate_ids(messages)) == set(museums)
+    # #189: the visitor type, the budget amount, the places' coordinates and the distances to
+    # the accommodation stay out; the fee for the traveler, the area and the entry budget
+    # (15,000 - 3 * 2,500 mid-range estimates) are sent.
+    assert "foreign" not in sent
+    assert "15000" not in sent
+    assert "41.01" not in sent  # insert_place puts every place at latitude 41.01
+    assert "distance" not in sent
+    for sent_candidate in prompt_data(messages)["candidates"]:
+        assert {"area", "fee_try"} <= set(sent_candidate)
+    assert "within 7500 TL" in messages[0]["content"]
 
 
 @pytest.mark.usefixtures("museums")
