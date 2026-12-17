@@ -1018,7 +1018,8 @@ def test_clean_places_marks_gateless_monuments_default_and_keeps_gated_unknown()
         assert by_id[gateless_id]["fee_status"] == "default"
         assert by_id[gateless_id]["fees"] == []
 
-    # Gated historic sites & explicit fee_raw="yes" stay unknown
-    for unknown_id in (1035943038, 151790453, 999002):
+    # Gated historic sites & explicit fee_raw="yes" stay unknown; spa-only hammam deactivated
+    for unknown_id in (1035943038, 999002):
         assert by_id[unknown_id]["fee_status"] == "unknown"
         assert by_id[unknown_id]["fees"] == []
+    assert by_id[151790453]["is_active"] is False

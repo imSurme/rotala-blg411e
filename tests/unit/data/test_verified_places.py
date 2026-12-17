@@ -614,5 +614,6 @@ def test_cr14_verified_venues_and_gateless_monuments_match_cleaned_dataset() -> 
     assert by_key["way/1120852417"]["fees"] == []
     assert by_key["node/5602054323"]["fee_status"] == "default"
     assert by_key["node/5602054323"]["fees"] == []
-    assert by_key["way/151790453"]["fee_status"] == "unknown"
-    assert by_key["way/151790453"]["fees"] == []
+    assert by_key["way/151790453"]["is_active"] is False
+    assert by_key["way/643467902"]["fee_status"] == "unknown"
+    assert by_key["way/643467902"]["fees"] == []

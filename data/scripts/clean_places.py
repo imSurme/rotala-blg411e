@@ -342,6 +342,8 @@ _DEACTIVATED_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
         # Archaeology Museums sub-units on the same 15 EUR / MüzeKart ticket (Q-54, #167)
         ("way", 103339339),  # Çinili Köşk (unit of way/335374188 İstanbul Arkeoloji Müzeleri)
         ("way", 103339340),  # Eski Şark Eserleri Müzesi (unit of way/335374188)
+        # Non-sightseeing commercial spa venue (#195)
+        ("way", 151790453),  # Haseki Hürrem Hamamı (reservation-only luxury spa, no sightseeing)
     }
 )
 

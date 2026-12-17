@@ -32486,7 +32486,7 @@
     "osm_tag_completeness": 0.5714,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.5542,
     "hours_status": "default",
