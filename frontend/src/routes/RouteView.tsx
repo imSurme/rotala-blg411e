@@ -13,6 +13,7 @@ import {
   PlusIcon,
   CaretRightIcon,
 } from '@phosphor-icons/react'
+import { editByText } from '@/api/textEdits'
 import { changeVisit, type Change, type Problem } from '@/api/visits'
 import { placePhoto } from '@/assets/placePhoto'
 import { Cover } from '@/components/layout/Destination'
@@ -34,6 +35,7 @@ interface RouteViewProps {
   load: () => Promise<RouteResult>
   /** Saves a draft under a title; the answer is the saved route. */
   save: (route: StoredRoute, title: string) => Promise<RouteResult>
+  /** Edits the route with a sentence; tests replace it. */
   editText?: TextEditClient
   onBack: () => void
 }
@@ -64,7 +66,7 @@ const CATEGORY_NAMES: Record<string, string> = {
  * saved under a title; each day has its map (WBS-8.2). Implements FR-35, FR-54, FR-58, FR-59,
  * FR-60 and UC-04.
  */
-export function RouteView({ load, save, onBack, editText }: RouteViewProps) {
+export function RouteView({ load, save, onBack, editText = editByText }: RouteViewProps) {
   const takeOff = useCoverFlight()
   const [view, setView] = useState<ViewState>({ status: 'loading' })
   const [generation, setGeneration] = useState(0)
@@ -152,13 +154,14 @@ function LoadedRoute({
   save: (title: string) => Promise<RouteResult>
   onReload: () => void
   apply: (route: StoredRoute) => void
-  editText?: TextEditClient
+  editText: TextEditClient
 }) {
   const { trip, route: plan } = route
   const [selected, select] = useState(0)
   const dayIndex = Math.min(selected, plan.days.length - 1)
   const day = plan.days[dayIndex]
-  const [adding, setAdding] = useState(false)
+  // The place search: closed, or open with the name a text edit could not match (FR-46).
+  const [adding, setAdding] = useState<{ query: string }>()
   const [busy, setBusy] = useState(false)
   const [problem, fail] = useState<Problem>()
   const [notice, say] = useState('')
@@ -185,6 +188,12 @@ function LoadedRoute({
     day.stops.find((s) => s.kind === 'visit' && s.place_id === chosen) ??
     day.stops.find((s) => s.kind === 'visit')
   const [details, show] = useState<number>()
+  // An edit can take the place out of the route while its dialog is open: nothing is left to show.
+  if (
+    details != null &&
+    !plan.days.some((d) => d.stops.some((s) => s.kind === 'visit' && s.place_id === details))
+  )
+    show(undefined)
   const ref = useRef(false)
   function chooseDay(index: number) {
     select(index)
@@ -226,7 +235,7 @@ function LoadedRoute({
       apply(r.data)
       if (edit.type === 'add') {
         select(edit.day - 1)
-        setAdding(false)
+        setAdding(undefined)
       }
       pick(edit.type === 'remove' ? undefined : edit.place)
       say(
@@ -342,6 +351,7 @@ function LoadedRoute({
           active={active}
           pick={pick}
           details={show}
+          busy={busy}
         />
         <div ref={list} className="day-list">
           <div className="sheet-controls">
@@ -386,7 +396,7 @@ function LoadedRoute({
               disabled={busy}
               onClick={() => {
                 fail(undefined)
-                setAdding(true)
+                setAdding({ query: '' })
               }}
             >
               <PlusIcon aria-hidden="true" /> Add a place
@@ -421,6 +431,10 @@ function LoadedRoute({
         onBusy={setBusy}
         onApply={applyText}
         onReload={onReload}
+        onFindPlace={(query) => {
+          fail(undefined)
+          setAdding({ query })
+        }}
       />
       {details != null && (
         <VisitDialog id={details} route={route} close={() => show(undefined)} reload={onReload} />
@@ -432,8 +446,10 @@ function LoadedRoute({
           reload={onReload}
           busy={busy}
           problem={problem}
+          query={adding.query}
+          onSearch={() => fail(undefined)}
           close={() => {
-            setAdding(false)
+            setAdding(undefined)
             fail(undefined)
           }}
           add={(place, day) => void change({ type: 'add', place, day })}
@@ -469,7 +485,9 @@ function DayMap({
   active,
   pick,
   details,
+  busy,
 }: {
+  busy: boolean
   route: StoredRoute
   dayNumber: number
   updates: ReadonlyMap<number, string>
@@ -494,6 +512,7 @@ function DayMap({
           type="button"
           data-glass-host=""
           className="floating-stop"
+          disabled={busy}
           onClick={() => details(visit.id)}
         >
           <GlassLayer material="clear" tint={0.94} blur={10} pull={false} />

@@ -11,10 +11,10 @@ export type Change =
   | { type: 'remove'; place: number }
   | { type: 'add'; day: number; place: number }
 export type Problem = { ok: false; message: string; reload: boolean }
-type Result<T> = { ok: true; data: T } | Problem
+export type Result<T> = { ok: true; data: T } | Problem
 
 /** Keep HTTP errors and version conflicts visible, and drop stale sessions. FR-14, FR-63. */
-async function send<T>(
+export async function send<T>(
   method: 'GET' | 'POST' | 'DELETE',
   url: string,
   valid: (value: T) => boolean,
@@ -35,13 +35,13 @@ async function send<T>(
   })
   return current ? result : { ok: false, message: 'Log in again to continue.', reload: true }
 }
-const base = (route: StoredRoute) => '/api/v1/routes/' + encodeURIComponent(route.id)
+export const routeUrl = (route: StoredRoute) => '/api/v1/routes/' + encodeURIComponent(route.id)
 
 /** FR-55. Ask for the price and hours of this visit, never a global estimate. */
 export function getVisit(route: StoredRoute, id: number) {
   return send<Details>(
     'GET',
-    base(route) + '/places/' + id,
+    routeUrl(route) + '/places/' + id,
     (v) => v.place_id === id && Array.isArray(v.hours?.intervals) && !!v.current_fee,
   )
 }
@@ -54,7 +54,7 @@ export function searchPlaces(route: StoredRoute, filter: { q: string } | { categ
 }
 /** FR-50–53. Mutation replies are the complete recalculated itinerary. */
 export function changeVisit(route: StoredRoute, edit: Change) {
-  const url = base(route) + '/visits',
+  const url = routeUrl(route) + '/visits',
     version = route.version
   const valid = (v: StoredRoute) => hasItinerary(v) && v.id === route.id && v.version > version
   if (edit.type === 'remove')

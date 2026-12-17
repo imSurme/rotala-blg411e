@@ -81,6 +81,9 @@ export function VisitDialog({ route, id, close, reload }: Props & { id: number }
               }[detail.hours.status]
             }
           </p>
+          {detail.hours.visit_status === 'closed' && detail.hours.intervals.length === 0 && (
+            <p>Closed on this day</p>
+          )}
           {detail.hours.intervals.map((i, n) => (
             <p key={n}>
               {clock(i.opens_minute)}–{clock(i.closes_minute)}
@@ -114,13 +117,19 @@ export function AddVisit({
   add,
   problem,
   busy,
+  query: initial = '',
+  onSearch,
 }: Props & {
   day: number
+  /** The name to start with, e.g. the one a text edit could not match. */
+  query?: string
+  /** A new search starts: the last refusal is about another place. */
+  onSearch: () => void
   add: (place: number, day: number) => void
   problem?: Problem
   busy: boolean
 }) {
-  const [query, setQuery] = useState(''),
+  const [query, setQuery] = useState(initial),
     [category, setCategory] = useState(''),
     [target, setTarget] = useState(day)
   const [results, list] = useState<Match[]>(),
@@ -132,6 +141,7 @@ export function AddVisit({
     wait(true)
     list(undefined)
     fail(undefined)
+    onSearch()
     const r = await searchPlaces(route, category ? { category } : { q: query.trim() })
     wait(false)
     if (r.ok) list(r.data.places.filter((place) => !route.places[place.id]))

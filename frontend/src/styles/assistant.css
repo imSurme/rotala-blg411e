@@ -126,13 +126,15 @@
   letter-spacing: -0.04em;
   font-weight: 780;
 }
-.ai-panel .hint, .ai-offline {
+.ai-panel .hint {
   font-size: 13px;
   font-weight: 500;
   color: #46546e;
 }
 .ai-panel > *:not(button) + * { margin-top: 10px; }
-.ai-panel .ai-offline + .hint { margin-top: 2px; }
+.ai-outcome > * + * { margin-top: 6px; }
+.ai-outcome ul { margin: 0; padding: 0; list-style: none; }
+.ai-outcome .inline-link { min-height: 32px; }
 .ai-close {
   position: absolute;
   right: 0;
@@ -143,7 +145,7 @@
 .ai-error { color: var(--danger); }
 .ai-suggestions {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 .ai-suggestions button, .ai-options button {
@@ -165,7 +167,7 @@
   padding: 12px;
 }
 .ai-suggestions svg { color: #315de0; }
-.ai-suggestions button + button svg { color: #7351cf; }
+.ai-suggestions button:nth-child(2) svg { color: #7351cf; }
 .ai-options { display: flex; flex-wrap: wrap; gap: 8px; }
 .ai-options button { padding: 8px 14px; }
 .ai-suggestions button:hover, .ai-options button:hover {
@@ -266,8 +268,8 @@
   .ai-capsule { gap: 8px; padding: 6px 6px 6px 12px; }
   .ai-brand { font-size: 14px; gap: 4px; }
   .ai-capsule input { padding-left: 8px; }
-  .ai-suggestions button { padding: 10px; gap: 7px; }
-  .ai-panel .hint, .ai-offline { font-size: 12px; }
+  .ai-suggestions button { padding: 10px; gap: 7px; font-size: 13px; }
+  .ai-panel .hint { font-size: 12px; }
 }
 @media (max-width: 355px) {
   .ai-suggestions button { padding: 8px; font-size: 13px; }

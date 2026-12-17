@@ -4,34 +4,58 @@ import { createPortal } from 'react-dom'
 import {
   ArrowUpIcon,
   BankIcon,
+  CoinsIcon,
   PersonSimpleWalkIcon,
   SparkleIcon,
   XIcon,
 } from '@phosphor-icons/react'
 import type { StoredRoute } from '@/api/savedRoutes'
 
-// Local UI states only. WBS-6.2 (#144) owns the endpoint and wire format.
-type Request = { text: string; question?: string; answer?: string }
-type Question = { kind: 'question'; question: string; options: string[] }
-type Reply =
-  | Question
-  | { kind: 'applied'; route: StoredRoute; summary: string }
-  | { kind: 'refused'; message: string; reload?: boolean }
-export type TextEditClient = (route: StoredRoute, request: Request) => Promise<Reply>
+import {
+  MAX_SENTENCE,
+  type TextEditResult,
+  type TextEditSentence,
+} from '@/api/textEdits'
+import type { Problem, Result } from '@/api/visits'
+import { changeText, noticeText, rejectionText, supportedText } from './textEditCopy'
+
+export type TextEditClient = (
+  route: StoredRoute,
+  sentence: TextEditSentence,
+) => Promise<Result<TextEditResult>>
 interface Props {
   route: StoredRoute
-  submit?: TextEditClient
+  submit: TextEditClient
   onApply: (route: StoredRoute) => void
   onReload: () => void
+  /** Opens the place search for a place the sentence could not name exactly (FR-46). */
+  onFindPlace: (name: string) => void
   locked?: boolean
   onBusy?: (busy: boolean) => void
 }
 
-/** FR-44–49, NFR-15. Keep clarification text in memory for this version of this route only. */
-export function TextEditor({ route, submit, onApply, onReload, locked, onBusy }: Props) {
+const QUICK_EDITS = [
+  { label: 'Walk at most 10 minutes', Icon: PersonSimpleWalkIcon },
+  { label: 'No museums', Icon: BankIcon },
+  { label: 'Make the budget 8000 TL', Icon: CoinsIcon },
+]
+
+/**
+ * FR-44 to FR-49, NFR-15. One sentence changes the route. Only an `applied` answer changes what is
+ * on the page; a question is kept in memory for this version of this route only (BR-13).
+ */
+export function TextEditor({
+  route,
+  submit,
+  onApply,
+  onReload,
+  onFindPlace,
+  locked,
+  onBusy,
+}: Props) {
   const [text, write] = useState(''),
     [answer, reply] = useState('')
-  const [result, setResult] = useState<Reply>()
+  const [result, setResult] = useState<TextEditResult>()
   const [pending, setPending] = useState(false)
   const busy = useRef(false)
   const input = useRef<HTMLInputElement>(null)
@@ -66,11 +90,12 @@ export function TextEditor({ route, submit, onApply, onReload, locked, onBusy }:
       frame?.style.removeProperty('height')
     }
   }, [expanded])
-  const question = result?.kind === 'question' ? result : null
-  const [problem, setProblem] = useState<Extract<Reply, { kind: 'refused' }>>()
-  const disabled = pending || locked || !submit
+  const question = result?.status === 'clarification' ? result : null
+  const [problem, setProblem] = useState<Problem>()
+  const disabled = pending || locked
   async function run(value: string) {
-    if (!submit || busy.current || locked || !value.trim()) return
+    const sentence = value.trim()
+    if (busy.current || locked || !sentence) return
     busy.current = true
     setPending(true)
     expand(false)
@@ -80,20 +105,29 @@ export function TextEditor({ route, submit, onApply, onReload, locked, onBusy }:
     try {
       const next = await submit(
         route,
-        question ? { text, question: question.question, answer: value } : { text: value },
+        question
+          ? {
+              text: sentence,
+              clarification: { original_request: text.trim(), question: question.question },
+            }
+          : { text: sentence },
       )
-      if (next.kind === 'refused') {
+      if (!next.ok) {
         setProblem(next)
         return
       }
-      if (next.kind === 'applied') {
-        onApply(next.route)
+      if (next.data.status === 'applied') {
+        onApply(next.data.route)
         write('')
       }
-      setResult(next)
+      setResult(next.data)
       reply('')
     } catch {
-      setProblem({ kind: 'refused', message: 'Unable to apply your change. Try again.' })
+      setProblem({
+        ok: false,
+        reload: false,
+        message: 'Unable to apply your change. Try again.',
+      })
     } finally {
       busy.current = false
       setPending(false)
@@ -105,9 +139,9 @@ export function TextEditor({ route, submit, onApply, onReload, locked, onBusy }:
     void run(question ? answer : text)
   }
   const value = question ? answer : text
-  const summary = result?.kind === 'applied' ? result.summary : undefined
-  const showPanel = !!(expanded || pending || problem || question || summary)
-  const showSuggestions = expanded && !value && !question && !summary && !problem && !pending
+  const outcome = result && result.status !== 'clarification' ? result : undefined
+  const showPanel = !!(expanded || pending || problem || question || outcome)
+  const showSuggestions = expanded && !value && !question && !outcome && !problem && !pending
   function dismiss() {
     if (pending) return
     expand(false)
@@ -146,7 +180,7 @@ export function TextEditor({ route, submit, onApply, onReload, locked, onBusy }:
       <div className="ai-rim" data-open={showPanel}>
         {showPanel && (
           <div
-            key={pending ? 'waiting' : problem ? 'error' : result?.kind ?? 'suggestions'}
+            key={pending ? 'waiting' : problem ? 'error' : result?.status ?? 'suggestions'}
             className="ai-panel"
             onMouseDown={(e) => {
               // Keep the input focused when Safari clicks a suggestion.
@@ -177,20 +211,25 @@ export function TextEditor({ route, submit, onApply, onReload, locked, onBusy }:
                     )}
                   </div>
                 )}
-                {summary && <p role="status">{summary}</p>}
+                {outcome && !problem && (
+                  <Outcome
+                    result={outcome}
+                    findPlace={(name) => {
+                      dismiss()
+                      onFindPlace(name)
+                    }}
+                  />
+                )}
                 {question && <p role="status">{question.question}</p>}
                 {showSuggestions && (
                   <>
                     <p className="ai-heading">What would you change?</p>
                     <div className="ai-suggestions" role="group" aria-label="Quick edits">
-                      {[
-                        { label: 'Add more museums', Icon: BankIcon },
-                        { label: 'Reduce walking', Icon: PersonSimpleWalkIcon },
-                      ].map(({ label, Icon }) => (
+                      {QUICK_EDITS.map(({ label, Icon }) => (
                         <button
                           type="button"
                           key={label}
-                          disabled={locked}
+                          disabled={disabled}
                           onClick={() => {
                             write(label)
                             input.current?.focus()
@@ -209,16 +248,13 @@ export function TextEditor({ route, submit, onApply, onReload, locked, onBusy }:
                       <button
                         type="button"
                         key={item}
-                        disabled={locked}
+                        disabled={disabled}
                         onClick={() => void run(item)}
                       >
                         {item}
                       </button>
                     ))}
                   </div>
-                )}
-                {expanded && !submit && (
-                  <p className="ai-offline">Text editing is not connected yet.</p>
                 )}
                 {(expanded || question) && (
                   <p className="hint" id="edit-note">
@@ -239,6 +275,7 @@ export function TextEditor({ route, submit, onApply, onReload, locked, onBusy }:
             id="route-edit"
             ref={input}
             autoComplete="off"
+            maxLength={MAX_SENTENCE}
             aria-label={question ? 'Your answer' : 'Describe a change'}
             aria-describedby={expanded && !pending ? 'edit-note' : undefined}
             disabled={pending || locked}
@@ -265,5 +302,55 @@ export function TextEditor({ route, submit, onApply, onReload, locked, onBusy }:
         </div>
       </div>
     </form>
+  )
+}
+
+/** The summary of an applied edit (FR-48), or why a request changed nothing (BR-13, FR-46). */
+function Outcome({
+  result,
+  findPlace,
+}: {
+  result: Exclude<TextEditResult, { status: 'clarification' }>
+  findPlace: (name: string) => void
+}) {
+  if (result.status === 'rejected') {
+    const supported = supportedText(result.supported_changes)
+    const search = result.reason === 'unknown_place' || result.reason === 'ambiguous_place'
+    return (
+      <div role="status" className="ai-outcome">
+        <p>{rejectionText(result)}</p>
+        {supported && <p className="hint">You can change: {supported}.</p>}
+        {search && (
+          <button
+            type="button"
+            className="inline-link"
+            onClick={() => findPlace(result.place_name ?? '')}
+          >
+            Search for a place
+          </button>
+        )}
+      </div>
+    )
+  }
+  const changes = result.status === 'applied' ? result.changes.map(changeText) : []
+  const notices = result.notices.map(noticeText)
+  return (
+    <div role="status" className="ai-outcome">
+      {changes.length > 0 && (
+        <ul aria-label="Changes">
+          {changes.map((line, index) => (
+            <li key={index}>{line}</li>
+          ))}
+        </ul>
+      )}
+      {changes.length + notices.length === 0 && (
+        <p>{result.status === 'applied' ? 'Your trip was updated.' : 'Nothing was changed.'}</p>
+      )}
+      {notices.map((line, index) => (
+        <p key={index} className={changes.length ? 'hint' : undefined}>
+          {line}
+        </p>
+      ))}
+    </div>
   )
 }

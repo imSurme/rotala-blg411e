@@ -207,13 +207,21 @@ it('marks changed visits and highlights the changed day after a text edit (FR-48
       load={async () => ({ ok: true, route: draft })}
       save={vi.fn()}
       onBack={vi.fn()}
-      editText={async () => ({ kind: 'applied', route: updated, summary: 'Day 2 updated.' })}
+      editText={async () => ({
+        ok: true,
+        data: {
+          status: 'applied',
+          route: updated,
+          changes: [{ type: 'set_max_walking', minutes: 10 }],
+          notices: [],
+        },
+      })}
     />,
   )
   await user.click(await screen.findByLabelText('Describe a change'))
-  await user.click(await screen.findByRole('button', { name: 'Reduce walking' }))
+  await user.click(await screen.findByRole('button', { name: 'Walk at most 10 minutes' }))
   await user.click(screen.getByRole('button', { name: 'Apply change' }))
-  expect(await screen.findByText('Day 2 updated.')).toBeVisible()
+  expect(await screen.findByText('Walks of at most 10 minutes.')).toBeVisible()
   expect(screen.getByText('09:20 → 09:35')).toBeVisible()
   expect(screen.getByRole('tab', { name: /Day 2/ })).toHaveAttribute('aria-selected', 'true')
   await waitFor(() => expect(document.querySelector('.map-pin.is-updated')).toBeTruthy())
@@ -222,12 +230,11 @@ it('marks changed visits and highlights the changed day after a text edit (FR-48
   ).toBeVisible()
 })
 
-it('shows the disconnected text editor without sending a request (#144, FR-44)', async () => {
+it('keeps the text editor outside the day and sends nothing without a sentence (FR-44)', async () => {
   const { user, fetcher } = setup()
   const bar = await screen.findByRole('form', { name: 'Rotala AI' })
   expect(bar.closest('#day-panel')).toBeNull()
   await user.click(within(bar).getByRole('textbox'))
-  expect(screen.getByText(/Text editing is not connected yet/)).toBeVisible()
   expect(screen.getByRole('button', { name: 'Apply change' })).toBeDisabled()
   expect(fetcher).not.toHaveBeenCalled()
 })
@@ -245,4 +252,130 @@ it('keeps the current visits on a refused removal and offers reload on 404 (FR-5
   expect(await screen.findByText('Route not found')).toBeVisible()
   expect(screen.getByRole('button', { name: 'Reload' })).toBeEnabled()
   expect(remove).toBeVisible()
+})
+
+/** Draft without `id`, as the API answers its removal: the place leaves the stops and `places`. */
+function without(id: number) {
+  const next = structuredClone(draft)
+  next.version++
+  for (const day of next.route.days) day.stops = day.stops.filter((s) => s.place_id !== id)
+  delete next.places[String(id)]
+  return next
+}
+
+it('holds the map card back while a removal runs, so its details cannot crash the page (FR-50)', async () => {
+  const { user, fetcher } = setup()
+  let confirm!: (answer: Response) => void
+  fetcher.mockReturnValueOnce(new Promise<Response>((resolve) => (confirm = resolve)))
+  await user.click(await screen.findByRole('button', { name: 'Remove Sultan Ahmed Mosque' }))
+  const card = document.querySelector<HTMLButtonElement>('.floating-stop')!
+  expect(card).toHaveTextContent('Sultan Ahmed Mosque')
+  expect(card).toBeDisabled()
+  await user.click(card)
+  expect(screen.queryByRole('dialog')).toBeNull()
+
+  confirm(response(without(11)))
+
+  expect(await screen.findByText('Place removed.')).toBeVisible()
+  expect(screen.queryByRole('listitem', { name: 'Sultan Ahmed Mosque' })).toBeNull()
+  expect(card).toBeEnabled()
+})
+
+it('closes the details of a place that an edit took out of the route (FR-47, FR-55)', async () => {
+  const { user, fetcher } = setup()
+  let confirm!: (answer: Response) => void
+  fetcher.mockImplementation((url) =>
+    String(url).includes('/places/')
+      ? new Promise<Response>(() => {}) // the details never finish loading
+      : new Promise<Response>((resolve) => (confirm = resolve)),
+  )
+  await user.click(await screen.findByRole('button', { name: 'Details for Sultan Ahmed Mosque' }))
+  expect(screen.getByRole('dialog')).toBeVisible()
+  // The dialog is modal in a browser; jsdom still reaches the page behind it.
+  await user.click(screen.getByRole('button', { name: 'Remove Sultan Ahmed Mosque' }))
+
+  confirm(response(without(11)))
+
+  expect(await screen.findByText('Place removed.')).toBeVisible()
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('sends a sentence to the API and keeps the manual buttons locked meanwhile (FR-44, NFR-05)', async () => {
+  const { user, fetcher } = setup()
+  let confirm!: (answer: Response) => void
+  fetcher.mockReturnValueOnce(new Promise<Response>((resolve) => (confirm = resolve)))
+  await user.type(await screen.findByLabelText('Describe a change'), 'Remove the mosque')
+  await user.click(screen.getByRole('button', { name: 'Apply change' }))
+
+  expect(fetcher.mock.calls[0][0]).toBe('/api/v1/routes/' + STORED.id + '/text-edits')
+  expect(screen.getByText('Updating your trip…')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Remove Topkapı Palace' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Add a place' })).toBeDisabled()
+
+  confirm(
+    response({
+      status: 'applied',
+      route: without(11),
+      changes: [{ type: 'remove_place', place_id: 11, place_name: 'Sultanahmet Camii' }],
+      notices: [],
+    }),
+  )
+  expect(await screen.findByText('Sultanahmet Camii removed.')).toBeVisible()
+  expect(screen.queryByRole('listitem', { name: 'Sultan Ahmed Mosque' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Add a place' })).toBeEnabled()
+})
+
+it('opens the place search with the name a sentence could not match (FR-46, FR-52)', async () => {
+  const { user, fetcher } = setup()
+  fetcher.mockResolvedValueOnce(
+    response({
+      status: 'rejected',
+      reason: 'ambiguous_place',
+      place_name: 'Korugan',
+      supported_changes: ['add_place'],
+    }),
+  )
+  await user.type(await screen.findByLabelText('Describe a change'), 'Add Korugan')
+  await user.click(screen.getByRole('button', { name: 'Apply change' }))
+  await user.click(await screen.findByRole('button', { name: 'Search for a place' }))
+
+  expect(screen.getByLabelText('Place name')).toHaveValue('Korugan')
+})
+
+it('drops the last refusal when a new place search starts (FR-52)', async () => {
+  const { user, fetcher } = setup()
+  const found = { id: 19, name: 'Süleymaniye Camii', district: 'Fatih', category_code: 'museum' }
+  fetcher
+    .mockResolvedValueOnce(response({ places: [found] }))
+    .mockResolvedValueOnce(response({ detail: [{ msg: 'This day is full.' }] }, 422))
+    .mockResolvedValueOnce(response({ places: [found] }))
+  await user.click(await screen.findByRole('button', { name: 'Add a place' }))
+  await user.type(screen.getByLabelText('Place name'), 'cami')
+  await user.click(screen.getByRole('button', { name: 'Search' }))
+  await user.click(await screen.findByRole('button', { name: 'Add Süleymaniye Camii' }))
+  expect(await screen.findByText('This day is full.')).toBeVisible()
+
+  await user.click(screen.getByRole('button', { name: 'Search' }))
+
+  expect(await screen.findByRole('button', { name: 'Add Süleymaniye Camii' })).toBeEnabled()
+  expect(screen.queryByText('This day is full.')).toBeNull()
+})
+
+it('says that a place is closed all day, not only outside its hours (FR-55)', async () => {
+  const { user, fetcher } = setup()
+  fetcher.mockResolvedValueOnce(
+    response({
+      place_id: 11,
+      date: '2026-12-26',
+      arrival_minute: 546,
+      departure_minute: 591,
+      planned_cost_try: '0',
+      website: null,
+      address: null,
+      hours: { status: 'verified', visit_status: 'closed', intervals: [], source_url: null },
+      current_fee: { amount_try: null, synthetic: false, assumed_free: false, source_url: null },
+    }),
+  )
+  await user.click(await screen.findByRole('button', { name: 'Details for Sultan Ahmed Mosque' }))
+  expect(await screen.findByText('Closed on this day')).toBeVisible()
 })

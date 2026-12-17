@@ -153,6 +153,25 @@ describe('TripForm', () => {
     )
   })
 
+  it('shows the message of a field the form has no control for above the button (FR-19)', async () => {
+    const user = userEvent.setup()
+    render(
+      <TripForm
+        onSubmit={vi.fn().mockResolvedValue({
+          ok: false,
+          fieldErrors: { trip: 'This trip cannot be planned' },
+        })}
+      />,
+    )
+
+    await fillValidForm(user)
+    await user.click(screen.getByRole('button', { name: 'Plan my trip' }))
+
+    const message = await screen.findByRole('alert')
+    expect(message).toHaveTextContent('This trip cannot be planned')
+    expect(message).toHaveClass('form-error')
+  })
+
   it('shows a plain message when a refusal names nothing it can show', async () => {
     const user = userEvent.setup()
     const onSubmit = vi
