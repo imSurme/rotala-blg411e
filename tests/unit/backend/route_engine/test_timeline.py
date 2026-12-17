@@ -14,6 +14,7 @@ import pytest
 from app.route_engine.costs import DayPlanCosts
 from app.route_engine.distance import TravelEstimate
 from app.route_engine.hours import OpeningInterval, PlaceHours, earliest_open_start
+from app.route_engine.load import day_load_minutes
 from app.route_engine.timeline import (
     DayCache,
     DayPlanTimes,
@@ -830,3 +831,44 @@ def test_a_day_cache_gives_the_same_route_and_builds_a_day_once(
     assert built.count((3,)) == 2  # once without the cache, once with it
     assert built.count((1, 2)) == 2
     assert built.count((2, 1)) == 1
+
+
+# --- CR-08 (#166): extra minutes for every car ride -----------------------------------------
+
+
+def test_a_car_ride_counts_the_extra_minutes_and_a_walk_does_not() -> None:
+    """CR-08: a driven leg of 12 minutes takes 22 with 10 extra minutes; a walk stays as it is."""
+    mode, leg = choose_leg(walk(25), drive(12), 20, car_ride_minutes=10)
+    assert (mode, leg.minutes) == ("driving", 22)
+    assert leg.source == "ors"
+
+    mode, leg = choose_leg(walk(15), drive(12), 20, car_ride_minutes=10)
+    assert (mode, leg.minutes) == ("walking", 15)
+
+
+def test_the_timeline_uses_the_extra_minutes_of_a_car_ride() -> None:
+    """CR-08: the leg, the day's travel total and so the daily load (FR-36) count them."""
+    hours = dict.fromkeys(
+        [1, 2], PlaceHours("osm", "park", tuple(OpeningInterval(d, 0, 1440) for d in range(7)))
+    )
+    travel = TravelTimes(
+        walking={(1, 2): walk(25), (2, 1): walk(25), (1, 1): walk(0), (2, 2): walk(0)},
+        driving={(1, 2): drive(12), (2, 1): drive(12), (1, 1): drive(0), (2, 2): drive(0)},
+    )
+    kwargs = {
+        "start_date": SATURDAY,
+        "visit_minutes": {1: 60, 2: 60},
+        "travel": travel,
+        "hours": hours,
+        "plan": PLAN,
+    }
+
+    plain, _ = build_timeline([[1, 2]], **kwargs)
+    extra, _ = build_timeline([[1, 2]], times=DayPlanTimes(car_ride_minutes=10), **kwargs)
+
+    assert plain is not None
+    assert extra is not None
+    second = next(s for s in extra.days[0].stops if s.place_id == 2)
+    assert (second.travel_mode, second.travel_minutes_from_previous) == ("driving", 22)
+    assert extra.total_travel_minutes == plain.total_travel_minutes + 10
+    assert day_load_minutes(extra.days[0]) == day_load_minutes(plain.days[0]) + 10

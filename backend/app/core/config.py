@@ -98,6 +98,9 @@ class Settings(BaseSettings):
     meal_minutes: int = Field(default=60, gt=0)
     # Longest walk of a leg in minutes; a traveler can only lower it (FR-33, BR-13).
     walking_limit_minutes: int = Field(default=20, gt=0, le=20)
+    # Extra minutes counted for every car ride, for getting in and out (CR-08, #166). 0 until the
+    # staging test decides the value; then the PO confirms it and BR-11 gets it.
+    car_ride_extra_minutes: int = Field(default=0, ge=0)
     # Straight-line fallback (BR-11, Q-22; FR-32): the straight-line distance times the detour
     # factor, at these speeds in km/h. Infinite values are refused: they overflow or give legs of
     # 0 minutes (review of #94).
