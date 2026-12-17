@@ -218,6 +218,70 @@ def test_more_days_regenerate_with_the_route_llm_and_link_every_call(
     ]
 
 
+def test_in_turkish_the_parser_and_the_regeneration_ask_for_turkish_texts(
+    app: FastAPI,
+    api_client: TestClient,
+    headers: dict[str, str],
+    route: Route,
+) -> None:
+    """CR-05 (#202), FR-24, FR-49: the edit request's language reaches both prompts, never as
+    data."""
+
+    def three_days(messages: list[dict[str, str]]) -> str:
+        data = prompt_data(messages)
+        required = data["trip"]["required_ids"]
+        others = [c["id"] for c in data["candidates"] if c["id"] not in required]
+        return answer(required[:2], required[2:], others[:1])
+
+    script = ScriptedLLM(parsed(days(3)), three_days)
+    use_llm(app, script)
+
+    response = edit(api_client, route, headers, "Gezi 3 gün olsun", language="tr")
+
+    assert response.json()["status"] == "applied"
+    [(_, parser), (_, regeneration)] = script.calls
+    assert 'always in Turkish, addressing the traveler as "sen"' in parser[0]["content"]
+    assert "write an explanation in Turkish of at most" in regeneration[0]["content"]
+    assert all("language" not in m[1]["content"] for m in (parser, regeneration))
+
+
+def test_a_question_of_the_parser_comes_in_the_travelers_language(
+    app: FastAPI,
+    api_client: TestClient,
+    headers: dict[str, str],
+    route: Route,
+) -> None:
+    use_llm(app, ScriptedLLM(parsed(weight("museum", "less"))))
+
+    response = edit(api_client, route, headers, "Daha az müze", language="tr")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "clarification",
+        "reason": "category_level",
+        "question": "Müzeler tamamen çıkarılsın mı?",
+        "options": ["Evet", "Hayır"],
+    }
+
+
+def test_another_language_of_a_text_edit_gets_422_without_a_count(
+    app: FastAPI,
+    api_client: TestClient,
+    db_session: Session,
+    caner: User,
+    headers: dict[str, str],
+    route: Route,
+) -> None:
+    script = ScriptedLLM(parsed(budget(9000)))
+    use_llm(app, script)
+
+    response = edit(api_client, route, headers, "Budget 9000", language="de")
+
+    assert response.status_code == 422
+    assert script.calls == []
+    assert text_edits(db_session, caner) == (None, 0)
+
+
 def test_the_regeneration_gets_only_the_attempts_the_parser_left(
     app: FastAPI,
     api_client: TestClient,

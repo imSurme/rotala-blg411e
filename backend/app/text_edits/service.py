@@ -77,6 +77,7 @@ from app.schemas.text_edit import (
     TextEditResult,
     TextEditUnchanged,
 )
+from app.schemas.trip import Language
 from app.text_edits.apply import (
     DEFAULT_WEIGHT,
     Applied,
@@ -170,6 +171,7 @@ def _edit(
         client=parser,
         find_places=partial(find_places_by_name, db),
         deadline=started + EDIT_PARSE_SECONDS,
+        language=body.language,  # CR-05
     )
     if isinstance(parsed, EditClarification):
         result: TextEditResult = TextEditClarification(
@@ -192,6 +194,7 @@ def _edit(
             llm=route_client(settings, recorder, completion=completion),
             attempts_left=max(0, MAX_ATTEMPTS - parser.attempts_started),
             deadline=started + GENERATION_SECONDS,
+            language=body.language,
         )
     else:  # EditUnavailable: no provider answered (UC-05 E2)
         logger.warning("Text edit stopped: no LLM provider answered the parser")
@@ -216,6 +219,7 @@ def _apply(
     llm: LLMClient,
     attempts_left: int,
     deadline: float,
+    language: Language,
 ) -> TextEditResult:
     edit = parsed.edit
     before = _Before(
@@ -238,6 +242,7 @@ def _apply(
             deadline=deadline,
             clock=time.monotonic,
             sessions=sessions,
+            language=language,
         )
     else:
         outcome = apply_without_llm(
