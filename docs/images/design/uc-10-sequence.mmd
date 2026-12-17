@@ -1,0 +1,34 @@
+sequenceDiagram
+    actor UT04 as UT-04 Data maintainer
+    participant Pipe as CMP-07 Pipeline
+    participant DB as CMP-08 Places DB
+    participant UT08 as UT-08 Google Places API
+
+    Note over UT04: Steps 1-2: Check official sites,<br/>edit verified_places.json (A1: synthetic,<br/>A3: _DEACTIVATED_OVERRIDES,<br/>A4: osm/default/unknown)
+
+    UT04->>Pipe: CleanPlaces.run_clean_pipeline(collected, cleaned, verified_path=verified_places.json)
+    Pipe->>Pipe: apply_verified_and_museum_data(cleaned, verified_map)
+    alt E1: Missing source URL or date (CR-09)
+        Pipe-->>UT04: ValueError (stops before load)
+    else Valid manual entries
+        Pipe-->>UT04: cleaned_places.json (verified & museum fees)
+        UT04->>Pipe: LoadPlaces.run_load_pipeline(cleaned_places.json)
+        Pipe->>DB: Upsert verified hours, fees, sources & dates, COMMIT
+        Pipe-->>UT04: format_load_report(stats)
+    end
+
+    UT04->>Pipe: CheckGooglePlaces.main(--input cleaned_places.json, --limit 100)
+    Pipe->>Pipe: select_places_for_check(places, limit=limit)
+    Pipe->>Pipe: check_places(selected, client: GooglePlacesClient)
+    loop For each selected top place
+        Pipe->>UT08: POST /v1/places:searchText (X-Goog-FieldMask)
+        alt 200 OK
+            UT08-->>Pipe: 200 OK (businessStatus, location, periods)
+            Pipe->>Pipe: compare_place_with_google() (transient, NFR-30)
+        else A2: Quota reached
+            UT08-->>Pipe: 429 Too Many Requests (RESOURCE_EXHAUSTED)
+            Note over Pipe: quota_reached=true,<br/>list unchecked, stop loop
+        end
+    end
+    Pipe-->>UT04: format_verification_report(report) [transient discrepancies, no DB write]
+    Note over UT04: Step 7: Check flagged sites,<br/>update verified_places.json<br/>or A3, repeat step 3
