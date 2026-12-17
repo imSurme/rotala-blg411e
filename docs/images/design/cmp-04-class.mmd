@@ -12,7 +12,7 @@ config:
     padding: 6
     nodeSpacing: 14
     rankSpacing: 26
-  themeCSS: ".methods-group { letter-spacing: -0.9px; word-spacing: -2px; } .members-group { letter-spacing: -0.3px; } .edgeTerminals, .edgeTerminals * { font-size: 18px !important; }"
+  themeCSS: ".edge-pattern-dashed { stroke-dasharray: 3 3 !important; } .methods-group { letter-spacing: -0.9px; word-spacing: -2px; } .members-group { letter-spacing: -0.3px; } .edgeTerminals, .edgeTerminals * { font-size: 18px !important; }"
 ---
 classDiagram
     direction TB
@@ -53,9 +53,13 @@ classDiagram
         +check_route_answer(text:str, candidate_ids:frozenset[int], day_count:int) LLMRoute
     }
     class LLMClient["llm.client. LLMClient"] {
-        -tuple[str] _models
+        -tuple[str, ...] _models
         +int attempts_started
         +attempt(purpose:Purpose, messages:list[dict], parse:Callable) AttemptResult
+    }
+    class CallRecorder["llm.client. CallRecorder"] {
+        <<interface>>
+        +ˍˍcallˍˍ(records: Sequence[LLMCallRecord]) None
     }
     class DbCallRecorder["llm.call_log. DbCallRecorder"] {
         +list[int] ids
@@ -72,4 +76,10 @@ classDiagram
     parser ..> PlaceLookup
     rgen ..> LLMClient
     parser ..> LLMClient
-    LLMClient ..> DbCallRecorder
+    regen ..> LLMClient
+    gen ..> LLMClient
+    gen ..> DbCallRecorder
+    edit ..> LLMClient
+    edit ..> DbCallRecorder
+    LLMClient ..> CallRecorder
+    DbCallRecorder ..|> CallRecorder

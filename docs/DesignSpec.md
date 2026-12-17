@@ -23,9 +23,10 @@
 | --- | --- | --- | --- | --- | --- |
 | 0.1 | 2026-12-15 | Celil Aslan | All | Added | Document skeleton, component list and use case mapping |
 |  |  | Deniz İnan Doğan |  |  |  |
-| 0.3 | 2026-12-16 | İbrahim Mert Sürme (with Claude) | §3.1.4, §3.2.4, §3.2.6, §3.2.12, §3.3.4, DFD Updates | Added | CMP-04 class diagrams, UC-03, UC-05 and UC-11 sequences, updated Level 2 DFD for 2.0 |
+|  |  | İbrahim Mert Sürme |  |  |  |
 |  |  | Mustafa Çağşak |  |  |  |
 |  |  | Hikmet Gültekin |  |  |  |
+| 0.3 | 2026-12-16 | İbrahim Mert Sürme (with Claude) | §3.1.4, §3.2.4, §3.2.6, §3.2.12, §3.3.4, DFD Updates | Added | CMP-04 class diagrams, UC-03, UC-05 and UC-11 sequences, updated Level 2 DFD for 2.0 |
 
 ---
 
@@ -120,9 +121,9 @@ The introduction and cover share the 200-word cap.
 
 > **Owner:** İbrahim · **Cap:** 120 words · **Reviewer:** Deniz
 
-CMP-04 also holds `text_edits/`. The first figure shows its operations, the second the schema files it owns (`trip.py`, `llm_route.py`, `llm_edit.py`) and the parser's `RouteEdit`. Operations list domain parameters only: the injected settings, session factory, `completion`, `started`, `now`, `deadline` and `clock` are left out, as are defaults.
+CMP-04 also holds `text_edits/`. The first figure shows its operations, the second its schema files (`trip.py`, `llm_route.py`, `llm_edit.py`, `text_edit.py`), the prompt's `TripPreferences` and the parser's `RouteEdit` and `PlaceAddition`. Operations list domain parameters without defaults; the injected settings, session factory, `completion`, `started`, `now`, `deadline` and `clock` are left out.
 
-`LLMClient.attempt` tries the models of a chain in order and returns `ok`, `invalid_output` or `no_provider`. `DbCallRecorder` writes each call's `llm_calls` row in its own transaction (FR-28). `generate_llm_route` and `parse_edit` send an invalid answer back with its error, at most twice (BR-12). `repair_or_own_route` hands the answer, or Rotala's own ordering, to CMP-05.
+`LLMClient.attempt` tries the models of a chain in order and returns `ok`, `invalid_output` or `no_provider`. `DbCallRecorder`, the client's `CallRecorder`, commits each attempt's `llm_calls` rows (FR-28). `generate_llm_route` and `parse_edit` send an invalid answer back with its error, at most twice (BR-12). `repair_or_own_route` hands the answer, or Rotala's own ordering, to CMP-05.
 
 <div style="break-before: page"></div>
 
@@ -250,34 +251,36 @@ The registration notice omits the legal basis required by NFR-16. Q-70 remains o
 | **Related functional requirement(s)** | FR-18 to FR-29, FR-64<br>FR-30 to FR-43 through UC-08 |
 | **Actor(s)** | UT-02 — Traveler (primary)<br>UT-05 — LLM provider, UT-06 — Routing service (secondary, through UC-08) |
 | **Participating components** | CMP-01 — Web app, CMP-02 — Accounts and administration, CMP-03 — Candidate selection and place search, CMP-04 — Route generation and text edits (LLM), CMP-05 — Route engine, CMP-06 — Saved routes and manual edits, CMP-08 — Data model |
-| **Pre-condition(s)** | The traveler is logged in; the database holds active places. |
-| **Post-condition(s)** | A draft route is stored with its LLM calls linked; after A1, A3, A7 or E1 nothing is. |
+| **Pre-condition(s)** | The traveler is logged in; active places exist. |
+| **Post-condition(s)** | A draft is stored with its LLM calls linked; after A1, A3, A7 or E1 no draft is. |
 
 **Main success flow**
 
 1. `POST /api/v1/routes` carries the form; the API validates it (FR-19).
 2. CMP-04 checks the daily count; CMP-03 selects candidates (FR-22, FR-23).
-3. CMP-05 loads place data; the generation is counted (FR-29).
+3. CMP-05 loads place data; the generation counts (FR-29).
 4. `generate_llm_route` sends the prompt without personal data and checks the answer (FR-24, FR-25).
 5. `repair_or_own_route` passes it to CMP-05 (UC-08).
-6. CMP-06's `create_draft` stores it and deletes expired drafts (FR-27, FR-64).
+6. CMP-06's `create_draft` stores it, deleting expired drafts (FR-27, FR-64).
 7. CMP-04 links the LLM calls; the API returns 201.
+
+The map pick (#150) is planned.
 
 **Alternative / exception flows**
 
 **A1, E2.** 422 names invalid fields; 401 asks to log in.
 
-**A2.** All are used.
+**A2.** All matches are used.
 
 **A3.** 422 `too_few_places`, before any LLM call.
 
-**A4, A5.** An invalid answer returns with its error; a failing model passes to the next. At most 3 attempts in 22 s (BR-12).
+**A4, A5.** Invalid answers return with their error; failing models pass to the next. At most 3 attempts in 22 s (BR-12, Q-77).
 
 **A6.** CMP-05 orders the candidates, without explanations (FR-26).
 
 **A7.** 429 with `Retry-After`.
 
-**E1.** 503; also when Rotala's own route leaves a day too long (Q-87, not in the Specification).
+**E1.** 503, also for an overlong day in Rotala's own route (Q-87, beyond the Specification).
 
 <div style="break-before: page"></div>
 
@@ -331,21 +334,21 @@ Stop details and the transport estimate in the web app are planned under #147.
 | **Actor(s)** | UT-02 — Traveler (primary)<br>UT-05 — LLM provider (secondary)<br>UT-06 — Routing service (through UC-08) |
 | **Participating components** | CMP-01 — Web app, CMP-02 — Accounts and administration, CMP-03 — Candidate selection and place search, CMP-04 — Route generation and text edits (LLM), CMP-05 — Route engine, CMP-06 — Saved routes and manual edits, CMP-08 — Data model |
 | **Pre-condition(s)** | The traveler has opened their route at its current version. |
-| **Post-condition(s)** | The route is stored at the next version with the change in its constraints, or is unchanged. |
+| **Post-condition(s)** | The route is stored at the next version, or stays unchanged. |
 
 **Main success flow**
 
 1. `POST /api/v1/routes/{route_id}/text-edits` carries `version` and `text`.
 2. CMP-04 locks the route, checks the version and daily count, and counts the edit (FR-29).
 3. `parse_edit` masks e-mail addresses and phone numbers (NFR-15) and returns a `RouteEdit` (FR-45).
-4. A category weight or more days calls `regenerate`, keeping the route's places as `required_ids`; other changes call `apply_without_llm`. Both repair through CMP-05 (UC-08).
+4. A category weight or more days calls `regenerate`, which keeps the required places and, unless a weight rises, places of still-wanted categories (Q-82); other changes call `apply_without_llm`. Both repair through CMP-05 (UC-08).
 5. CMP-06 stores the next version (BR-10); the API returns 200 `applied` with `changes` (FR-48).
 
-The edit box (#149) is planned. Unchanged routes also answer 200, with their own `status`.
+The edit box (#149) is planned.
 
 **Alternative / exception flows**
 
-**A1.** `clarification` with a question and `options`; the answer returns with the original request (BR-13).
+**A1.** `clarification` with a question and `options`; the answer returns with the original request and the question (BR-13).
 
 **A2–A4, A6.** `rejected` with the supported changes; Turkish works like English (FR-49).
 
@@ -355,7 +358,7 @@ The edit box (#149) is planned. Unchanged routes also answer 200, with their own
 
 **E2.** 503; the edit still counts.
 
-The Specification has no flow for 429 or `unchanged` (Q-86).
+The Specification has no flow for 429 (FR-29) or `unchanged`, also 200 (Q-84 to Q-86).
 
 <div style="break-before: page"></div>
 
@@ -525,17 +528,17 @@ At step 3 the loader reads the cleaned file, so the cleaner runs first and appli
 
 **Main success flow**
 
-1. On the API documentation page, `GET /api/v1/places/search` finds it.
+1. On the API documentation page, `GET /api/v1/places/search` finds the place.
 2. `PATCH /api/v1/admin/places/{place_id}` with `is_active` false deactivates it (FR-65).
 3. CMP-03 stops offering it; its routes warn (FR-60).
 4. `GET /api/v1/admin/llm-usage` takes `from` and `to`.
 5. It returns daily requests by provider and outcome, and tokens (FR-66).
 
-The search at step 1 needs a route of the caller and excludes its visits.
+The search at step 1 needs the caller's route and excludes its visits.
 
 **Alternative / exception flows**
 
-**A1.** `?deactivated=true` lists them; `PATCH` reactivates (409 on a Wikidata conflict).
+**A1.** `?deactivated=true` lists deactivated places; `PATCH` reactivates (409 on a Wikidata conflict).
 
 **A2.** Zeros; over 31 days: 422.
 
@@ -624,7 +627,7 @@ For process 1.4, the Google Places check reads `cleaned_places.json` by default.
 | --- | --- | --- | --- | --- |
 | 2.1 | Check trip request | Trip request; Daily usage | Checked trip request; Planning notice | Validate the form (FR-19); refuse over the daily limit (FR-29). |
 | 2.2 | Select candidate places | Checked trip request; Active places | Candidates, trip values; Planning notice | Rank up to 60 candidates (FR-22, FR-23). |
-| 2.3 | Generate draft itinerary | Candidates, trip values; Proposed itinerary | Route prompt; Daily usage; LLM call record; Draft itinerary | Count the generation, ask the LLM and check its answer (FR-24 to FR-26). |
+| 2.3 | Generate draft itinerary | Candidates, trip values; Proposed itinerary | Route prompt; Daily usage; LLM call record; Draft itinerary; Candidates | Count the generation, ask the LLM and check its answer (FR-24 to FR-26). |
 | 2.4 | Store draft route | Checked route | Draft route; Expired-draft deletion; LLM call record; Planning notice | Store the draft, link its LLM calls (FR-27, FR-28, FR-64). |
 
 **Diagram notes**

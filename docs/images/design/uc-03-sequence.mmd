@@ -13,7 +13,7 @@ config:
     actorFontSize: 18
     messageFontSize: 18
     noteFontSize: 18
-  themeCSS: ".messageText { transform: translateY(-10px); } .sectionTitle { font-size: 18px !important; } .sectionTitle, .loopText { translate: 50px 0; transform: translateY(10px); } .sectionTitle, .messageText, .loopText, .loopText tspan { paint-order: stroke; stroke: white !important; stroke-width: 4px !important; stroke-linejoin: round; } .labelText, .loopText, .loopText tspan { font-size: 18px !important; }"
+  themeCSS: ".messageText { transform: translateY(-10px); } .sectionTitle { font-size: 18px !important; } .sectionTitle, .loopText { transform: translateY(10px); } .sectionTitle, .messageText, .loopText, .loopText tspan { paint-order: stroke; stroke: white !important; stroke-width: 4px !important; stroke-linejoin: round; } .labelText, .loopText, .loopText tspan { font-size: 18px !important; }"
 ---
 sequenceDiagram
     actor U as Traveler
@@ -27,7 +27,7 @@ sequenceDiagram
     U->>W: Trip values
     Note over U: Map pick:<br/>planned #35;150
     W->>A: POST /api/v1/routes
-    break A1 invalid, E2 login expired
+    break A1, E2
         A-->>W: 422 field errors, 401
     end
     A->>G: generate_route(db, user, trip)
@@ -36,14 +36,14 @@ sequenceDiagram
     end
     G->>C: select_candidates(session, params)
     C-->>G: list[CandidatePlace]
-    break A3 fewer places than days
+    break A3 too few places
         G-->>A: 422 too_few_places
     end
     G->>E: load_place_data(session, place_ids)
     E-->>G: PlaceData
     G->>G: Count, own commit (FR-29)
     G->>G: generate_llm_route(trip, candidates, client)
-    loop A4, A5: at most 3 attempts in 22 s (BR-12)
+    loop A4, A5: at most 3 attempts in 22 s (BR-12, Q-77)
         G->>L: Route prompt, no personal data
         L-->>G: LLMRoute or error
     end
@@ -53,12 +53,12 @@ sequenceDiagram
     end
     G->>E: repair_route(visits_by_day, data, rules), UC-08
     E-->>G: Repair
-    break E1 database error, a day still too long
-        G-->>A: 503
+    break E1
+        G-->>A: 503 database, day too long
     end
     G->>S: create_draft(db, user, trip, plan), FR-64
     S-->>G: StoredRoute
     G->>G: Link LLM calls, commit
     G-->>A: StoredRoute
     A-->>W: 201 StoredRoute
-    W-->>U: Route, planned #35;147
+    W-->>U: Route

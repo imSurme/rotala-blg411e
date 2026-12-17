@@ -13,7 +13,7 @@ config:
     actorFontSize: 18
     messageFontSize: 18
     noteFontSize: 18
-  themeCSS: ".messageText { transform: translateY(-10px); } .sectionTitle { font-size: 18px !important; } .sectionTitle, .loopText { translate: 50px 0; transform: translateY(10px); } .sectionTitle, .messageText, .loopText, .loopText tspan { paint-order: stroke; stroke: white !important; stroke-width: 4px !important; stroke-linejoin: round; } .labelText, .loopText, .loopText tspan { font-size: 18px !important; }"
+  themeCSS: ".messageText { transform: translateY(-10px); } .sectionTitle { font-size: 18px !important; } .sectionTitle, .loopText { transform: translateY(10px); } .sectionTitle, .messageText, .loopText, .loopText tspan { paint-order: stroke; stroke: white !important; stroke-width: 4px !important; stroke-linejoin: round; } .labelText, .loopText, .loopText tspan { font-size: 18px !important; }"
 ---
 sequenceDiagram
     actor U as Traveler
@@ -25,20 +25,25 @@ sequenceDiagram
     participant S as CMP-06
     participant L as LLM provider
     U->>W: Edit sentence
-    Note over U,W: Edit box: planned #35;149
+    Note over U,W: Edit box:<br/>planned #35;149
     W->>A: POST /api/v1/routes/{route_id}/text-edits
     A->>G: edit_route_by_text(db, user, route_id, body)
-    break E1 other version, not own route, daily limit
-        G-->>A: 409, 404, 429
+    break E1 other version, not own route
+        G-->>A: 409, 404
+    end
+    break daily limit (FR-29)
+        G-->>A: 429
     end
     G->>G: parse_edit(request, route, client, find_places)
     loop at most 3 attempts in 15 s
         G->>L: Edit prompt, text masked
         L-->>G: LLMEditAnswer or error
     end
-    G->>C: find_places_by_name(session, text, limit)
     break E2 no provider answered
         G-->>A: 503
+    end
+    opt a place to add
+        G->>C: find_places_by_name(session, text, limit)
     end
     alt A1 unclear request
         G-->>A: clarification, question, options
@@ -55,8 +60,12 @@ sequenceDiagram
             G->>G: apply_without_llm(db, route, edit)
             G->>E: repair_route(visits_by_day, data, rules)
         end
-        G->>S: replace_route_plan(db, route, plan)
-        G-->>A: applied, route, changes, notices
+        alt nothing changes (Q-84 to Q-86)
+            G-->>A: unchanged, notices
+        else next version (BR-10)
+            G->>S: replace_route_plan(db, route, plan)
+            G-->>A: applied, route, changes, notices
+        end
     end
     A-->>W: 200 TextEditResult
     W-->>U: Route, summary
