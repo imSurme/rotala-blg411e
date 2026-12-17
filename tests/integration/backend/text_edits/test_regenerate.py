@@ -940,3 +940,40 @@ def test_a_required_stop_the_weight_0_fallback_keeps_is_named_once(
     named = [n for n in result.notices if n.code == "required_place_unavailable"]
     assert named == [Notice(code="required_place_unavailable", place_id=places["hagia_sophia"])]
     assert Notice(code="gaps_not_filled") in result.notices
+
+
+def test_a_required_place_of_a_dropped_day_without_room_is_named_once(
+    db_session: Session, caner: Any, places: dict[str, int], api_settings: Any
+) -> None:
+    """Deniz on #164 (#205): "1 day, no museums" without an answer. Hagia Sophia is required, no
+    longer active and on day 2, which goes; day 1 has 13 visits, so the stored route cannot take
+    it (`required_place_unavailable`, FR-41), and it is not a candidate either (Q-90): named
+    once."""
+    db_session.execute(
+        text("UPDATE places SET is_active = false WHERE id = :id"), {"id": places["hagia_sophia"]}
+    )
+    fillers = [add_filler(db_session, number) for number in range(1, 14)]
+    route = stored(
+        db_session,
+        caner,
+        [
+            [visit(p, "0.00") for p in fillers],
+            [visit(places["hagia_sophia"]), visit(places["archaeology"])],
+        ],
+        interests=("historic", "museum", "place_of_worship"),
+        constraints={"required_place_ids": [places["hagia_sophia"]]},
+    )
+    client, _ = llm(rate_limited(MAIN), rate_limited(FALLBACK))
+
+    result = run(
+        db_session,
+        route,
+        RouteEdit(day_count=1, category_weights={"museum": 0}),
+        api_settings,
+        client,
+    )
+
+    assert isinstance(result, Applied)
+    assert places["hagia_sophia"] not in all_visits(result.plan)
+    named = [n for n in result.notices if n.code == "required_place_unavailable"]
+    assert named == [Notice(code="required_place_unavailable", place_id=places["hagia_sophia"])]
