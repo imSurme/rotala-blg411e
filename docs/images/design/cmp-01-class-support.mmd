@@ -1,0 +1,65 @@
+---
+config:
+  layout: dagre
+  htmlLabels: false
+  class:
+    padding: 7
+    nodeSpacing: 10
+    rankSpacing: 36
+  themeCSS: ".edgeTerminals, .edgeTerminals * { font-size: 18px !important; }"
+---
+classDiagram
+    direction LR
+    class App {
+        <<React component>>
+    }
+    class RouteView {
+        <<React component>>
+    }
+    style App fill:#fff,stroke:#6A5ACD
+    style RouteView fill:#fff,stroke:#6A5ACD
+    class session["auth/session"] {
+        <<utility>>
+        +useSession() Session?
+        +saveSession(token:string, expiresInSeconds:number, email:string) Session?
+        +clearSession() void
+        +withSession(send:Function) object
+    }
+    class Session {
+        +string token
+        +string userId
+        +string email
+        +number expiresAt
+    }
+    class api["api/*"] {
+        <<utility>>
+        +logIn(email:string, password:string) AuthResult
+        +register(email:string, password:string) AuthResult
+        +deleteAccount(password:string, token:string?) SubmitResult
+        +submitTripRequest(request:TripRequest, token:string?) PlanResult
+        +listRoutes(token:string?) RoutesResult
+        +openRoute(id:string, token:string?) RouteResult
+        +saveDraft(route:StoredRoute, title:string, token:string?) RouteResult
+        +renameRoute(route:RouteSummary, title:string, token:string?) SubmitResult
+        +deleteRoute(route:RouteSummary, token:string?) SubmitResult
+    }
+    class SubmitResult {
+        +boolean ok
+        +FieldErrors fieldErrors
+        +string? message
+        +boolean? loginNeeded
+        +boolean? conflict
+        +boolean? notFound
+    }
+    class helpers["routes/mapPoints, routes/warnings"] {
+        <<utility>>
+        +dayPoints(route:StoredRoute, dayNumber:number) MapPoints
+        +warningText(warning:RouteWarning, context:object) string
+    }
+    class MapPoints
+    App ..> session
+    App ..> api
+    session ..> "0..1" Session
+    api ..> SubmitResult
+    RouteView ..> helpers
+    helpers ..> MapPoints

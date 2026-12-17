@@ -1,0 +1,70 @@
+---
+config:
+  sequence:
+    mirrorActors: false
+    width: 88
+    height: 28
+    actorMargin: 4
+    boxMargin: 4
+    boxTextMargin: 6
+    messageMargin: 2
+    diagramMarginX: 8
+    diagramMarginY: 6
+    actorFontSize: 18
+    messageFontSize: 18
+    noteFontSize: 18
+  themeCSS: ".messageText { transform: translateY(-10px); } .sectionTitle { font-size: 18px !important; } .sectionTitle, .loopText { transform: translateY(10px); } .sectionTitle, .messageText, .loopText, .loopText tspan { paint-order: stroke; stroke: white !important; stroke-width: 4px !important; stroke-linejoin: round; } .labelText, .loopText, .loopText tspan { font-size: 18px !important; }"
+---
+sequenceDiagram
+    actor U as Traveler
+    participant W as Web app
+    participant A as API
+    participant C as CMP-02
+    participant S as CMP-06
+    participant E as CMP-05
+    participant D as PostgreSQL
+    opt Draft open, not A5
+        U->>W: Save, title
+        W->>A: PATCH /api/v1/routes/{route_id}
+        A->>C: decode_access_token(token, secret)
+        break A1 invalid title
+            A-->>W: 422 title
+        end
+        A->>D: Lock own route, compare version
+        break E1 changed elsewhere
+            A-->>W: 409, offer Reload
+        end
+        A->>S: set_title(db, route, title)
+        A->>S: stored_route(db, route)
+        S->>E: split_total(plan)
+        S-->>A: StoredRoute
+        A->>D: Commit
+        A-->>W: 200 StoredRoute
+        W-->>U: Saved route with its title
+    end
+    U->>W: My routes
+    W->>A: GET /api/v1/routes
+    A->>S: list_routes(db, user)
+    S->>D: Read own routes
+    S-->>A: MyRoutes
+    A-->>W: 200 MyRoutes
+    W-->>U: Saved (A2: none), drafts
+    alt Open
+        U->>W: Open
+        W->>A: GET /api/v1/routes/{route_id}
+        A-->>W: 200, E2: 404
+        W-->>U: UC-04, or not found
+    else A3 rename
+        U->>W: New title
+        W->>A: PATCH /api/v1/routes/{route_id}
+        A-->>W: 200, 422 or 409
+        W-->>U: List, or message
+    else A4 delete, drafts planned #35;128
+        U->>W: Delete, confirm
+        W->>A: DELETE /api/v1/routes/{route_id}
+        A->>D: Lock own route, compare version
+        A->>S: delete_route(db, route)
+        S->>D: Delete and commit
+        A-->>W: 204 or 409
+        W-->>U: List, or message
+    end

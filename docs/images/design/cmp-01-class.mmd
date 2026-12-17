@@ -1,0 +1,83 @@
+---
+config:
+  layout: dagre
+  htmlLabels: false
+  class:
+    padding: 7
+    nodeSpacing: 10
+    rankSpacing: 48
+  themeCSS: ".edgeTerminals { translate: 2px -4px; } .edgeTerminals, .edgeTerminals * { font-size: 18px !important; }"
+---
+classDiagram
+    direction LR
+    class App {
+        <<React component>>
+        -View view
+        -string? formOwner
+        -string? openId
+        -planTrip(request:TripRequest) SubmitResult
+        -deleteMyAccount(password:string) SubmitResult
+        -logOut() void
+    }
+    class AuthPage {
+        <<React component>>
+        +AuthSubmit submit
+        +Function onAuthenticated
+        +string? notice
+    }
+    class AccountPage {
+        <<React component>>
+        +string email
+        +submitDeletion(password:string) SubmitResult
+        +onLogOut() void
+    }
+    class TripForm {
+        <<React component>>
+        +onSubmit(request:TripRequest) SubmitResult
+        planned #150: accommodation map
+    }
+    class MyRoutesPage {
+        <<React component>>
+        +load() RoutesResult
+        +rename(route:RouteSummary, title:string) SubmitResult
+        +remove(route:RouteSummary) SubmitResult
+        +onPlanTrip() void
+        +onOpen(id:string) void
+        planned #128: delete a draft
+    }
+    class RouteView {
+        <<React component>>
+        +load() RouteResult
+        +save(route:StoredRoute, title:string) RouteResult
+        +onBack() void
+        planned #147: details, transport
+        planned #148, #149: edits
+    }
+    class RouteMap {
+        <<React component>>
+        +MapPoints points
+        +string label
+        +string? tileUrl
+    }
+    class MapPoints {
+        +Visit[] visits
+        +Accommodation? accommodation
+        +LatLon[] line
+    }
+    class TripRequest {
+        +string start_date
+        +number? day_count
+        +string budget_try
+        +BudgetLevel budget_level
+        +Pace pace
+        +VisitorType visitor_type
+        +Interest[] interests
+    }
+    App "1" *-- "0..1" AuthPage
+    App "1" *-- "0..1" AccountPage
+    App "1" *-- "0..1" RouteView
+    App "1" *-- "0..1" MyRoutesPage
+    App "1" *-- "0..1" TripForm
+    RouteView "1" *-- "0..1" RouteMap
+    RouteView ..> MapPoints
+    TripForm "1" *-- "1" TripRequest

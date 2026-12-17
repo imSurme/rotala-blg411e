@@ -25,7 +25,7 @@
 | 0.2 | 2026-12-16 | Deniz İnan Doğan | §3.1.3, §3.1.7, §3.2.10, §3.2.11, §3.3.3, DFD Updates | Added | CMP-03 and CMP-07 class diagrams, UC-09 and UC-10 sequences, updated Level 2 DFD for 1.0 |
 |  |  | İbrahim Mert Sürme |  |  |  |
 |  |  | Mustafa Çağşak |  |  |  |
-|  |  | Hikmet Gültekin |  |  |  |
+| 0.5 | 2026-12-17 | Hikmet Gültekin | §1, §3.1, §3.1.1, §3.2.1, §3.2.5, §3.2.8 | Added | Introduction, CMP-01 class diagrams, coverage matrix check, UC-04 and UC-07 sequences |
 
 ---
 
@@ -33,7 +33,11 @@
 
 > **Owner:** Hikmet · **Cap:** 200 words · **Reviewer:** Celil
 
-The introduction and cover share the 200-word cap.
+Rotala plans day-by-day trips in Istanbul. A large language model (LLM) only selects, orders and explains places from Rotala's own database. Deterministic code then checks and repairs the route against opening hours, fees, travel times and the budget. Travelers can edit, save and reopen their routes.
+
+This document turns the Requirements Specification into a design. §2 shows the architecture and the eight components, CMP-01 to CMP-08. §3.1 gives their classes, §3.2 follows each use case through them, and §3.3 shows how data flows between processes and stores.
+
+The design describes the code on `main`. Parts that are not merged yet are marked "planned" with their issue number.
 
 <div style="break-before: page"></div>
 
@@ -98,11 +102,19 @@ The introduction and cover share the 200-word cap.
 
 > **Owner:** Hikmet · **Cap:** 40 words · **Reviewer:** Celil
 
+Each component has its own diagrams. `«utility»` marks a module of functions and `«React component»` a user interface component. `+` is public, `-` private and `?` optional. White boxes belong to another diagram.
+
 #### 3.1.1 CMP-01 — Web app
 
 > **Owner:** Hikmet · **Cap:** 120 words · **Reviewer:** Celil
 
-`docs/images/design/cmp-01-class.mmd` · `docs/images/design/cmp-01-class.png`
+![CMP-01 pages and their props](images/design/cmp-01-class.png)
+
+`App` shows one page at a time and passes it data and callbacks as props. Pages never call the API themselves. `TripForm` stays mounted but hidden, so its values survive a new login to the same account. `RouteView` draws each day with `RouteMap`.
+
+![CMP-01 session and API modules](images/design/cmp-01-class-support.png)
+
+`withSession` sends a request with the current token and ends only the session that received a 401. The `api/*` modules turn every answer into a result such as `SubmitResult`, so pages handle no HTTP codes. They and the callbacks that use them return promises of the types shown. `StoredRoute` and `RouteSummary` are generated from the API's schema (CMP-06, NFR-23).
 
 #### 3.1.2 CMP-02 — Accounts and administration
 
@@ -158,7 +170,7 @@ The introduction and cover share the 200-word cap.
 
 > **Owner:** Hikmet · **Cap:** 250 words · **Reviewer:** Celil
 
-The Product Owner excluded optional UC-12 to UC-14 from the Requirements Analysis. This matrix follows that scope.
+The matrix links each use case to its requirements, components and diagram. As in the Requirements Analysis, the Product Owner left out the optional UC-12 to UC-14.
 
 | Use case ID | Use case name | Related functional requirement ID(s) | Participating component ID(s) | Diagram reference |
 | --- | --- | --- | --- | --- |
@@ -271,18 +283,36 @@ Planned work covers opening the generated route (#147) and choosing accommodatio
 | **Related functional requirement(s)** | FR-54, FR-55, FR-56, FR-57, FR-58, FR-60 |
 | **Actor(s)** | UT-02 — Traveler (primary)<br>UT-09 — Map tile server (secondary) |
 | **Participating components** | CMP-01 — Web app, CMP-02 — Accounts and administration, CMP-05 — Route engine, CMP-06 — Saved routes and manual edits, CMP-08 — Data model |
-| **Pre-condition(s)** |  |
-| **Post-condition(s)** |  |
-
-**Sequence diagram**
-
-`docs/images/design/uc-04-sequence.mmd` · `docs/images/design/uc-04-sequence.png`
-
-Stop details and the transport estimate in the web app are planned under #147.
+| **Pre-condition(s)** | The traveler is logged in and owns the route. |
+| **Post-condition(s)** | No data has changed. |
 
 **Main success flow**
 
+1. The app requests the route. The API checks token and owner.
+2. CMP-06 builds `StoredRoute`; CMP-05 splits the total.
+3. Day 1 appears as list and map, with warnings as text (FR-54, FR-56 to FR-58).
+4. Another day needs no request.
+5. Selecting a visit loads `VisitDetails` (FR-55).
+
+Planned (#147): the screen for step 5 and the transport estimate.
+
 **Alternative / exception flows**
+
+**A1.** An inactive place gets an unstored warning.
+
+**A2.** If no tile loads, the map says so and the list stays.
+
+**A3.** Narrow screens stack map and list.
+
+**E1.** 404 "Route not found".
+
+**E2.** 401 asks for a login, then shows the route again.
+
+<div style="break-before: page"></div>
+
+**Sequence diagram**
+
+![UC-04 route and map sequence](images/design/uc-04-sequence.png)
 
 <div style="break-before: page"></div>
 
@@ -356,18 +386,38 @@ The manual edit screen is planned under #148. The API is on main.
 | **Related functional requirement(s)** | FR-15, FR-59, FR-60, FR-61, FR-62, FR-63, FR-64 |
 | **Actor(s)** | UT-02 — Traveler (primary) |
 | **Participating components** | CMP-01 — Web app, CMP-02 — Accounts and administration, CMP-05 — Route engine, CMP-06 — Saved routes and manual edits, CMP-08 — Data model |
-| **Pre-condition(s)** |  |
-| **Post-condition(s)** |  |
-
-**Sequence diagram**
-
-`docs/images/design/uc-07-sequence.mmd` · `docs/images/design/uc-07-sequence.png`
-
-Draft deletion in My routes is planned under #128. The API already accepts it.
+| **Pre-condition(s)** | The traveler is logged in. |
+| **Post-condition(s)** | The route is saved, renamed or deleted. A1, E1 and cancelling change nothing. |
 
 **Main success flow**
 
+1. The traveler saves a draft under a title. `set_title` marks it saved and raises the version (FR-59).
+2. "My routes" lists saved routes and drafts, newest change first (FR-60).
+3. Opening a route continues in UC-04.
+
+Every request first checks the token.
+
 **Alternative / exception flows**
+
+**A1.** 422 names the title.
+
+**A2.** The empty list offers "Plan a trip".
+
+**A3.** Renaming repeats step 1 from the list (FR-61).
+
+**A4.** After confirmation, the API deletes the route and its stops (FR-62). Its button for drafts is planned (#128).
+
+**A5.** Saved routes store edits automatically.
+
+**E1.** An old version gets 409 and "Reload" (FR-63).
+
+**E2.** 404 "Route not found" (FR-15).
+
+<div style="break-before: page"></div>
+
+**Sequence diagram**
+
+<img src="images/design/uc-07-sequence.png" alt="UC-07 save and manage routes" width="600">
 
 <a id="uc-08"></a>
 

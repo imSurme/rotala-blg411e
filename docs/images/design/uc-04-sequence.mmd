@@ -1,0 +1,69 @@
+---
+config:
+  sequence:
+    mirrorActors: false
+    width: 88
+    height: 28
+    actorMargin: 4
+    boxMargin: 4
+    boxTextMargin: 6
+    messageMargin: 2
+    diagramMarginX: 8
+    diagramMarginY: 6
+    actorFontSize: 18
+    messageFontSize: 18
+    noteFontSize: 18
+  themeCSS: ".messageText { transform: translateY(-10px); } .sectionTitle { font-size: 18px !important; } .sectionTitle, .loopText { transform: translateY(10px); } .sectionTitle, .messageText, .loopText, .loopText tspan { paint-order: stroke; stroke: white !important; stroke-width: 4px !important; stroke-linejoin: round; } .labelText, .loopText, .loopText tspan { font-size: 18px !important; }"
+---
+sequenceDiagram
+    actor U as Traveler
+    participant W as Web app
+    participant A as API
+    participant C as CMP-02
+    participant S as CMP-06
+    participant E as CMP-05
+    participant D as PostgreSQL
+    participant T as Map tiles
+    U->>W: Open a route
+    W->>W: openRoute(id, token)
+    W->>A: GET /api/v1/routes/{route_id}
+    A->>C: decode_access_token(token, secret)
+    break E2 no valid token
+        A-->>W: 401
+        W-->>U: Log in, then same route
+    end
+    A->>D: Read own route, share lock
+    break E1 missing or not owned
+        A-->>W: 404 Route not found
+        W-->>U: Route not found
+    end
+    A->>S: stored_route(db, route)
+    S->>D: Read stops and places
+    S->>E: split_total(plan)
+    E-->>S: RouteTotals
+    S-->>A: StoredRoute, A1 warning
+    A-->>W: 200 StoredRoute
+    W->>W: dayPoints(route, 1)
+    W-->>U: Day 1: list and map
+    W->>T: GET tiles
+    alt Tiles load
+        T-->>W: 200 tile images
+    else A2 no tile loads
+        W-->>U: List, map notice
+    end
+    opt Another day
+        U->>W: Select day
+        W->>W: dayPoints(route, day)
+        W-->>U: That day, no API call
+    end
+    opt Select a visit (planned #35;147)
+        U->>W: Select visit
+        W->>A: GET …/{route_id}/places/{place_id}
+        A->>S: visit_details(db, route, …)
+        S->>D: Read visit and place
+        S->>E: classify_visit(), lookup_fee()
+        E-->>S: Hours status, Fee
+        S-->>A: VisitDetails
+        A-->>W: 200 VisitDetails
+        W-->>U: Visit details
+    end
