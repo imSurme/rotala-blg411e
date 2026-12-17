@@ -562,3 +562,54 @@ def test_apply_verified_validation_and_loader_date_parsing() -> None:
         if len(c.args) > 1 and isinstance(c.args[1], list) and "amount" in c.args[1][0]
     )
     assert fee_batch[0]["checked_at"] == date(2026, 11, 18)
+
+
+def test_cr14_verified_venues_and_gateless_monuments_match_cleaned_dataset() -> None:
+    """CR-14 (#195): 6 verified venues match verified_places.json; gated sites stay unknown."""
+    verified_doc = json.loads(VERIFIED_PLACES_PATH.read_text(encoding="utf-8"))
+    verified_places = verified_doc["places"]
+    cleaned = json.loads(CLEANED_PLACES_PATH.read_text(encoding="utf-8"))
+    by_key = {f"{p['osm_type']}/{p['osm_id']}": p for p in cleaned}
+
+    expected_verified = {
+        "relation/7614527": (20.0, "EUR", 0.0, "TRY", None),
+        "relation/13234926": (570.0, "TRY", 160.0, "TRY", 1050),
+        "way/315607041": (1500.0, "TRY", 1000.0, "TRY", None),
+        "way/412141123": (0.0, "TRY", 0.0, "TRY", None),
+        "way/520568808": (250.0, "TRY", 250.0, "TRY", 1050),
+        "way/884165212": (350.0, "TRY", 350.0, "TRY", 1080),
+    }
+    for key, (f_amt, f_cur, c_amt, c_cur, last_entry) in expected_verified.items():
+        v_entry = verified_places[key]
+        c_entry = by_key[key]
+        assert c_entry["is_active"] is True
+        assert c_entry["fee_status"] == "verified"
+        assert c_entry["fees"] == v_entry["fees"]
+        fees_by_type = {f["visitor_type"]: f for f in c_entry["fees"]}
+        assert fees_by_type["foreign"]["amount"] == f_amt
+        assert fees_by_type["foreign"]["currency"] == f_cur
+        assert fees_by_type["citizen"]["amount"] == c_amt
+        assert fees_by_type["citizen"]["currency"] == c_cur
+        for fee_row in c_entry["fees"]:
+            assert fee_row["is_synthetic"] is False
+            assert fee_row["source_url"].startswith("https://")
+            assert fee_row["checked_at"] == "2026-12-17"
+        if last_entry is not None:
+            assert c_entry["hours_status"] == "verified"
+            assert all(
+                iv["last_entry_minute"] == last_entry for iv in c_entry["opening_hours_intervals"]
+            )
+
+    # Kariye keeps OSM hours; Akvaryum preserves previously verified hours
+    assert by_key["relation/7614527"]["hours_status"] == "osm"
+    assert by_key["way/315607041"]["hours_status"] == "verified"
+    assert by_key["way/315607041"]["hours_checked_at"] == "2026-11-24"
+
+    # Gateless open-air monuments are default with no fee rows; gated Top-100 sites stay unknown
+    assert by_key["relation/4473230"]["fee_status"] == "default"
+    assert by_key["relation/4473230"]["fees"] == []
+    assert by_key["way/1120852417"]["fee_status"] == "default"
+    assert by_key["way/1120852417"]["fees"] == []
+    for gated_key in ("way/1035943038", "way/151790453"):
+        assert by_key[gated_key]["fee_status"] == "unknown"
+        assert by_key[gated_key]["fees"] == []

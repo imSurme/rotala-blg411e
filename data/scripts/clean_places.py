@@ -210,6 +210,72 @@ _PAID_FEE_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
     }
 )
 
+# Open-air monuments without a gate or ticket office (CR-14, #195, FR-03, FR-04).
+# `categories.default_fee_try` stays NULL for `historic` and `attraction` so gated cisterns,
+# fortresses, and towers remain `unknown` unless verified; these pure OSM `historic=*` tags and
+# the audited explicit overrides below are stored with `fee_status = 'default'` (0.00 TRY,
+# `FEE_ASSUMED_FREE`) without a source URL.
+_GATELESS_HISTORIC_TAGS: frozenset[str] = frozenset(
+    {"aqueduct", "city_gate", "fountain", "column", "square"}
+)
+
+_GATELESS_MONUMENT_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
+    {
+        # Attraction (5)
+        ("relation", 4473230),
+        ("relation", 151874),
+        ("way", 319029239),
+        ("node", 5244803053),
+        ("node", 5108843098),
+        # Historic monument (32)
+        ("way", 1120852417),
+        ("way", 1153684927),
+        ("way", 1120852418),
+        ("node", 1908677124),
+        ("node", 4695996389),
+        ("node", 5184094322),
+        ("way", 936748766),
+        ("way", 936365265),
+        ("node", 8680809215),
+        ("node", 4580125160),
+        ("node", 10029601210),
+        ("node", 10931260134),
+        ("node", 5001163522),
+        ("node", 4549090632),
+        ("node", 14321353489),
+        ("node", 2852238747),
+        ("node", 2852239163),
+        ("node", 2832656982),
+        ("node", 1426032250),
+        ("node", 4303108295),
+        ("node", 4330819713),
+        ("node", 10690434505),
+        ("node", 9437906781),
+        ("node", 14007467626),
+        ("node", 7107675458),
+        ("node", 6502395905),
+        ("way", 252473066),
+        ("node", 6502392074),
+        ("node", 6171043314),
+        ("node", 9166929212),
+        ("node", 7651602485),
+        ("node", 7651620473),
+        # Archaeological site (2)
+        ("way", 403116670),
+        ("way", 1415337774),
+        # Ruins (9)
+        ("node", 12382547352),
+        ("node", 2201717708),
+        ("way", 1108097141),
+        ("node", 10139098103),
+        ("node", 10139098094),
+        ("node", 10139098105),
+        ("node", 13094040818),
+        ("node", 6822252690),
+        ("way", 1558498240),
+    }
+)
+
 # Non-public terraces, closed restoration venues, non-place nodes, unlinked duplicate/spam pins,
 # palace sub-parts visited on the parent palace ticket, and palace gates that are not visits of
 # their own (Issues #40, #44, #55, #154; Q-54, FR-02, FR-22). Parent palaces, separately listed
@@ -736,12 +802,22 @@ def clean_places_dataset(raw_places: list[dict[str, Any]]) -> list[dict[str, Any
             p["hours_status"] = "unknown"
             p["opening_hours_intervals"] = []
 
-        # 5. Fees and fee_status (DatabaseSchema.md §3.1, Issue #40)
+        # 5. Fees and fee_status (DatabaseSchema.md §3.1, Issue #40, CR-14 #195)
         osm_key = (str(p.get("osm_type", "")), int(p.get("osm_id", 0)))
+        raw_tags = p.get("raw_tags") or {}
         if not p.get("fee_raw") and osm_key in _PAID_FEE_OVERRIDES:
             fee_status, fees = "unknown", []
         else:
             fee_status, fees = parse_fee_raw(p.get("fee_raw"), cat)
+            if (
+                fee_status == "unknown"
+                and not p.get("fee_raw")
+                and (
+                    raw_tags.get("historic") in _GATELESS_HISTORIC_TAGS
+                    or osm_key in _GATELESS_MONUMENT_OVERRIDES
+                )
+            ):
+                fee_status = "default"
         p["fee_status"] = fee_status
         p["fees"] = fees
 
