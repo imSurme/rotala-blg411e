@@ -83,6 +83,7 @@ describe('AuthPage', () => {
     const notice = within(screen.getByRole('region', { name: 'Privacy notice' }))
     expect(notice.getByText(/is the data controller/)).toBeInTheDocument()
     expect(notice.getByText(/a hash of your password/)).toBeInTheDocument()
+    expect(notice.getByText(/legal basis is KVKK Article 5\(2\)\(c\)/)).toBeInTheDocument() // Q-70
     expect(notice.getByText(/servers in Germany/)).toBeInTheDocument()
     expect(notice.getByText(/never sent to the AI providers/)).toBeInTheDocument()
     expect(notice.getByText(/KVKK Article 11/)).toBeInTheDocument()

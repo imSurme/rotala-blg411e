@@ -52,6 +52,6 @@ export default defineConfig({
     // Tests expect API paths on the page's own origin and OpenStreetMap's tiles, whatever a local
     // .env or the shell sets; http.test.ts sets an API address where it needs one.
     // UTC, as in CI: a page that shows a time must name Istanbul's zone itself (NFR-31).
-    env: { VITE_API_BASE_URL: '', VITE_TILE_URL: '', TZ: 'UTC' },
+    env: { VITE_API_BASE_URL: '', VITE_TILE_URL: '', VITE_CONTROLS: '', TZ: 'UTC' },
   },
 })

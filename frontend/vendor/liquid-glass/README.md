@@ -8,3 +8,7 @@ The original drawing and animation code is unchanged. Two local compatibility ch
 - In glass-wave-renderer.ts the canvas constructor parameter property uses an explicit field and assignment for TypeScript's `erasableSyntaxOnly`.
 
 The checked-in utilities.css contains just the utility styles needed by this distribution. Run `sh vendor/liquid-glass/build-css.sh` from frontend/ after updating kit classes. It runs Tailwind CSS 4.3.5 in a temporary directory without applying a global reset or requiring Tailwind at application build time.
+
+## Back to native controls
+
+The pages reach the kit only through `src/components/ui/glass.tsx` and `src/components/ui/Action.tsx`. Building with `VITE_CONTROLS=plain` (see `frontend/.env.example`) replaces every control there with its native counterpart from `src/components/ui/plain.tsx`: native radios and buttons, plain cards, and no canvas. No page changes. `tests/unit/frontend/plainControls.test.tsx` covers it. Without the setting, a browser without WebGL 2 keeps the same controls with the flat colors of the stylesheet.

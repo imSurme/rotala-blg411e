@@ -17,7 +17,15 @@ import {
 import { submitTripRequest } from '@/api/trips'
 import { AccountPage } from '@/auth/AccountPage'
 import { AuthPage, type AuthMode } from '@/auth/AuthPage'
-import { clearSession, currentSession, saveSession, useSession, withSession } from '@/auth/session'
+import {
+  currentSession,
+  logOutEverywhere,
+  onLogOutElsewhere,
+  refreshSession,
+  saveSession,
+  useSession,
+  withSession,
+} from '@/auth/session'
 import { MyRoutesPage } from '@/routes/MyRoutesPage'
 import { TripForm } from '@/trip/TripForm'
 import type { SubmitResult, TripRequest } from '@/trip/types'
@@ -84,22 +92,20 @@ export default function App() {
     // Before the browser paints the new page; a page already at its top is left alone.
     if (document.documentElement.scrollTop) scrollToTop()
   }, [view, openId, session?.userId])
-  useEffect(() => {
-    function signedOut(event: StorageEvent) {
-      if (
-        (event.key === 'rotala.session' || event.key === null) &&
-        event.oldValue &&
-        event.newValue === null &&
-        !currentSession()
-      ) {
-        setFormOwner(null)
-        setView('trip')
-        setOpenId(null)
-      }
-    }
-    window.addEventListener('storage', signedOut)
-    return () => window.removeEventListener('storage', signedOut)
+  const owner = useRef(formOwner)
+  useLayoutEffect(() => {
+    owner.current = formOwner
+  }, [formOwner])
+  const forget = useCallback(() => {
+    setFormOwner(null)
+    setView('trip')
+    setOpenId(null)
   }, [])
+  // A log out in another tab drops the form here too; an ended session keeps it (UC-02 A3).
+  useEffect(
+    () => onLogOutElsewhere((userId) => void (userId === owner.current && forget())),
+    [forget],
+  )
   if (session && session.userId !== formOwner) {
     setFormOwner(session.userId)
     setOpenId(null)
@@ -112,11 +118,21 @@ export default function App() {
     if (!returning) setView(mode === 'login' ? 'routes' : 'trip')
   }
 
+  /**
+   * Whether the browser's session is the one this page shows. Another tab may have logged in as
+   * somebody else before this tab got the event: then nothing is sent, and the page follows.
+   * Implements NFR-15.
+   */
+  function ownsSession(): boolean {
+    if (formOwner && currentSession()?.userId === formOwner) return true
+    refreshSession()
+    return false
+  }
+
   /** Opens the new draft in the route view (FR-27), or My routes, where it is listed. */
   async function planTrip(request: TripRequest): Promise<SubmitResult & { open?: () => void }> {
+    if (!ownsSession()) return { ok: false, loginNeeded: true, fieldErrors: {} }
     const sender = currentSession()
-    if (!formOwner || currentSession()?.userId !== formOwner)
-      return { ok: false, loginNeeded: true, fieldErrors: {} }
     const { result, current } = await withSession((token) => submitTripRequest(request, token))
     if (current && result.ok && shown.current === 'trip') {
       return {
@@ -134,20 +150,19 @@ export default function App() {
 
   function logOut() {
     flight.current = null
-    clearSession()
-    setFormOwner(null)
-    setView('trip')
-    setOpenId(null)
+    logOutEverywhere()
+    forget()
   }
 
   async function deleteMyAccount(password: string): Promise<SubmitResult> {
-    const { result, current } = await withSession((token) => deleteAccount(password, token))
-    if ((current || !currentSession()) && result.ok) {
-      setFormOwner(null)
-      setView('trip')
-      setOpenId(null)
+    if (!ownsSession()) return { ok: false, loginNeeded: true, fieldErrors: {} }
+    const deleted = formOwner
+    const { result } = await withSession((token) => deleteAccount(password, token))
+    // The answer is about the account that asked, whoever uses the page by now.
+    if (result.ok && owner.current === deleted) {
+      forget()
       setAccountDeleted(true)
-      clearSession()
+      if (currentSession()?.userId === deleted) logOutEverywhere()
     }
     return result
   }

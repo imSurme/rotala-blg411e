@@ -262,8 +262,8 @@ function FieldMessage({ id, text, children }: { id: string; text?: string; child
 }
 
 /**
- * The privacy notice of the registration page (NFR-16, KVKK Art. 10). The legal basis is not
- * stated yet: docs/QUESTIONS.md Q-70.
+ * The privacy notice of the registration page (NFR-16, KVKK Art. 10). The legal basis is
+ * the PO's answer to docs/QUESTIONS.md Q-70.
  */
 function PrivacyNotice() {
   return (
@@ -274,6 +274,10 @@ function PrivacyNotice() {
         controller. To give you an account and keep your routes, we store the e-mail address and the
         routes you enter, including where you stay, a hash of your password (never the password
         itself), your role and the time of your last login.
+      </p>
+      <p>
+        The legal basis is KVKK Article 5(2)(c): we need this data to provide the account and the
+        trip planning you ask for, so we do not ask for a separate consent.
       </p>
       <p>
         This data is stored on servers in Germany (Render and Neon). Your e-mail address, your

@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import { PLAIN_CONTROLS } from './controls'
 import { GlassActionButton } from '../../../vendor/liquid-glass/glass-action-button'
 
 type ActionResult = boolean | (() => void)
@@ -20,7 +21,7 @@ export function Action({ label, busy, run, plan = false }: Props) {
     next?.()
   }
   // The kit measures the label through ResizeObserver. Keep a native submit in old clients.
-  if (typeof ResizeObserver === 'undefined') {
+  if (PLAIN_CONTROLS || typeof ResizeObserver === 'undefined') {
     return (
       <button
         type="submit"

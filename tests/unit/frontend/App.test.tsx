@@ -8,7 +8,13 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import App from '@/App'
-import { clearSession, currentSession, saveSession } from '@/auth/session'
+import {
+  clearSession,
+  currentSession,
+  endSessionOf,
+  logOutEverywhere,
+  saveSession,
+} from '@/auth/session'
 
 import { fakeToken } from './fakeToken'
 import { STORED } from './storedRoute'
@@ -641,15 +647,146 @@ describe('App', () => {
   })
 })
 
-it('drops the form on explicit cross-tab logout (FR-13, #142)', async () => {
-  saveSession(ELENA, 3600, 'test@example.invalid')
-  render(<App />)
-  await userEvent.setup().type(screen.getByLabelText('Budget (TL)'), '100')
-  act(() => {
-    const oldValue = localStorage.getItem('rotala.session')
-    localStorage.removeItem('rotala.session')
-    window.dispatchEvent(new StorageEvent('storage', { key: 'rotala.session', oldValue }))
+describe('several tabs of one browser (NFR-15, #142)', () => {
+  const KEY = 'rotala.session'
+  const stored = (token: string, userId: string) =>
+    JSON.stringify({
+      token,
+      userId,
+      email: `${userId}@example.com`,
+      expiresAt: Date.now() + 3_600_000,
+    })
+  /** A storage event with everything a browser puts in it. */
+  const storageEvent = (key: string | null, oldValue: string | null, newValue: string | null) =>
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key,
+        oldValue,
+        newValue,
+        storageArea: localStorage,
+        url: window.location.href,
+      }),
+    )
+
+  /** What another tab does to the storage, as this tab's events, in order. */
+  function inAnotherTab(action: () => void) {
+    const events: [string, string | null, string | null][] = []
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
+      this: Storage,
+      key,
+      value,
+    ) {
+      events.push([key, this.getItem(key), value])
+      Object.defineProperty(this, key, { value, configurable: true, enumerable: true, writable: true })
+    })
+    const removeItem = vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(function (
+      this: Storage,
+      key,
+    ) {
+      if (this.getItem(key) !== null) events.push([key, this.getItem(key), null])
+      delete this[key]
+    })
+    action()
+    setItem.mockRestore()
+    removeItem.mockRestore()
+    act(() => events.forEach((event) => storageEvent(...event)))
+    return events.map(([key]) => key)
+  }
+
+  async function elenaTypesABudget() {
+    saveSession(ELENA, 3600, 'elena@example.com')
+    const user = userEvent.setup()
+    render(<App />)
+    await user.type(screen.getByLabelText('Budget (TL)'), '3000')
+    return user
+  }
+
+  it('drops the form when the traveler logs out in another tab (FR-13)', async () => {
+    await elenaTypesABudget()
+
+    inAnotherTab(() => logOutEverywhere())
+
+    expect(screen.getByRole('tab', { name: 'Log in' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Budget (TL)')).toBeNull()
+    expect(screen.queryByText(/Your session has ended/)).toBeNull()
+    expect(localStorage.length).toBe(0)
   })
-  expect(screen.queryByLabelText('Budget (TL)')).toBeNull()
-  expect(screen.queryByText(/Your session has ended/)).toBeNull()
+
+  it('keeps the form when the session ends in another tab, for the same traveler (UC-02 A3)', async () => {
+    const user = await elenaTypesABudget()
+
+    // Expiry or a 401 there removes the same entry as a log out.
+    inAnotherTab(() => endSessionOf(currentSession()!))
+
+    expect(screen.getByRole('status')).toHaveTextContent('Your session has ended.')
+    await logInAs(user, ELENA)
+    expect(screen.getByLabelText('Budget (TL)')).toHaveValue('3000')
+  })
+
+  it("ignores another account's log out that arrives late", async () => {
+    await elenaTypesABudget()
+
+    act(() => void storageEvent('rotala.logout', null, 'caner-id'))
+
+    expect(screen.getByLabelText('Budget (TL)')).toHaveValue('3000')
+  })
+
+  it("never sends one traveler's form with another account's token (#142)", async () => {
+    const user = await elenaTypesABudget()
+    // Caner logged in elsewhere; this tab has not processed the event yet.
+    localStorage.setItem(KEY, stored(CANER, 'caner-id'))
+
+    await user.click(screen.getByRole('button', { name: 'Plan my trip' }))
+
+    expect(routeRequests()).toHaveLength(0)
+    expect(screen.getByLabelText('Budget (TL)')).toHaveValue('')
+    expect(currentSession()?.userId).toBe('caner-id')
+  })
+
+  it("never sends one traveler's password with another account's token (#142)", async () => {
+    const user = await elenaTypesABudget()
+    await user.click(screen.getByRole('button', { name: 'Account' }))
+    await user.type(screen.getByLabelText('Password'), 'correct horse battery')
+    localStorage.setItem(KEY, stored(CANER, 'caner-id'))
+
+    await user.click(screen.getByRole('button', { name: 'Delete my account' }))
+
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(screen.getByText('caner-id@example.com')).toBeInTheDocument()
+    expect(screen.getByLabelText('Password')).toHaveValue('')
+  })
+
+  it("lets a deletion end only its own account's session, before the event of a new login", async () => {
+    const user = await elenaTypesABudget()
+    await user.click(screen.getByRole('button', { name: 'Account' }))
+    let answer: (response: Response) => void = () => {}
+    fetchMock.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    await user.type(screen.getByLabelText('Password'), 'correct horse battery')
+    await user.click(screen.getByRole('button', { name: 'Delete my account' }))
+    localStorage.setItem(KEY, stored(CANER, 'caner-id'))
+
+    await act(async () => answer(new Response(null, { status: 204 })))
+
+    expect(currentSession()?.userId).toBe('caner-id')
+  })
+
+  it("keeps another account's form when a late deletion answer arrives (FR-17)", async () => {
+    const user = await elenaTypesABudget()
+    await user.click(screen.getByRole('button', { name: 'Account' }))
+    let answer: (response: Response) => void = () => {}
+    fetchMock.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    await user.type(screen.getByLabelText('Password'), 'correct horse battery')
+    await user.click(screen.getByRole('button', { name: 'Delete my account' }))
+
+    // Caner logs in, fills the form, and that session ends before the answer.
+    otherTab(CANER)
+    await user.click(screen.getByRole('button', { name: 'Plan a trip' }))
+    await user.type(screen.getByLabelText('Budget (TL)'), '9000')
+    otherTab(null)
+    await act(async () => answer(new Response(null, { status: 204 })))
+
+    expect(screen.queryByText(/Your account and all your routes have been deleted/)).toBeNull()
+    await logInAs(user, CANER)
+    expect(screen.getByLabelText('Budget (TL)')).toHaveValue('9000')
+  })
 })
