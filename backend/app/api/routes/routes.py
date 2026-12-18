@@ -18,6 +18,8 @@ and in #71).
   request in a sentence (FR-44 to FR-48, WBS-6.2); 200 with a `status` (`applied`, `unchanged`,
   `clarification`, `rejected`), 429 at the daily limit of text edits (FR-29), 503 when no LLM
   provider answers (UC-05 E2).
+- GET /api/v1/routes/{route_id}/transit  information-only public transport suggestions for the
+  legs between visits from Google Routes (FR-69, R17 #177); the route never changes.
 
 One endpoint takes the trip request and generates the route (Q-55, answered by İbrahim on
 18 Nov), so a request is checked once and sent once. Another user's route gets the same 404 as
@@ -51,6 +53,7 @@ from app.generation.service import (
     get_route_completion,
     get_session_factory,
 )
+from app.route_engine.distance import Coordinate
 from app.saved_routes.service import (
     delete_route,
     list_routes,
@@ -60,8 +63,16 @@ from app.saved_routes.service import (
 )
 from app.schemas.stored_route import MyRoutes, StoredRoute, TitleChange, VisitDetails
 from app.schemas.text_edit import TextEditRequest, TextEditResult
+from app.schemas.transit import RouteTransit
 from app.schemas.trip import TripRequest
 from app.text_edits.service import TEXT_EDITING_UNAVAILABLE, edit_route_by_text
+from app.transit.client import TransitClient
+from app.transit.service import (
+    TransitCache,
+    get_transit_cache,
+    get_transit_client,
+    suggest_transit,
+)
 
 router = APIRouter(
     prefix="/routes",
@@ -340,4 +351,48 @@ def edit_by_text(
         completion=completion,
         started=started,
         now=clock.utcnow(),
+    )
+
+
+@router.get(
+    "/{route_id}/transit",
+    summary="Public transport suggestions for the route's legs",
+    responses={
+        **_NOT_FOUND,
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response("`route_id` is not a UUID"),
+    },
+)
+def transit_suggestions(
+    route_id: uuid.UUID,
+    user: CurrentUser,
+    db: DbSession,
+    client: Annotated[TransitClient | None, Depends(get_transit_client)],
+    cache: Annotated[TransitCache, Depends(get_transit_cache)],
+) -> RouteTransit:
+    """A Google Routes transit suggestion, or the reason there is none, for every leg between two
+    visits of one of the caller's routes. Implements FR-69 (R17, #177), NFR-04 and FR-15.
+
+    Information only: the route keeps its order, times, legs and costs, and nothing is stored.
+    The page asks after the route is shown; a day's first leg leaves the accommodation, whose
+    position goes to Google (PO decision, 18 Dec). Google failing or no key set is still 200,
+    with the leg's status as a notice and `available` false when no leg got an answer. Reading
+    changes neither the route's `version` nor `updated_at`.
+    """
+    stored = stored_route(db, get_owned_route_or_404(db, route_id, user, lock_for_reading=True))
+    # Ends the read lock: Google may take seconds, and a change must not wait for it (FR-63).
+    db.commit()
+    places = {
+        place_id: Coordinate(lat=place.lat, lon=place.lon)
+        for place_id, place in stored.places.items()
+    }
+    # The accommodation goes to Google for the day's first leg (PO decision, 18 Dec).
+    stay = stored.trip.accommodation
+    return suggest_transit(
+        stored.route.days,
+        stored.trip.start_date,
+        places,
+        client=client,
+        cache=cache,
+        now=clock.utcnow(),
+        accommodation=(None if stay is None else Coordinate(lat=stay.lat, lon=stay.lon)),
     )

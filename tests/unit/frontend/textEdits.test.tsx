@@ -337,7 +337,7 @@ describe('TextEditor with each answer', () => {
     expect(screen.queryByRole('button', { name: 'Search for a place' })).toBeNull()
   })
 
-  it.each([['Walk at most 10 minutes'], ['No museums'], ['Make the budget 8000 TL']])(
+  it.each([['Walk at most 5 minutes'], ['No museums'], ['Make the budget 12000 TL']])(
     'has the quick edit "%s", which only fills in the sentence',
     async (label) => {
       const submit = vi.fn<TextEditClient>()

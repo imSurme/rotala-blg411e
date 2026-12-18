@@ -330,6 +330,218 @@
   margin: 4px 0 10px;
   font-weight: 600;
 }
+/* The leg between two cards, as on a transit map (FR-54, FR-69). */
+.stop-connector {
+  margin: -4px 0 3px;
+  position: relative;
+}
+/* The whole row chooses the leg; it looks like a row, not a button. */
+.connector-choose {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  margin: 0;
+  padding: 5px 12px 5px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  box-shadow: none;
+  color: #46536b;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.connector-choose:disabled {
+  cursor: default;
+}
+.connector-choose:hover:not(:disabled) {
+  background: #f1f4fb;
+}
+.connector-choose:focus-visible {
+  outline: 2px solid #2349b8;
+  outline-offset: 1px;
+}
+.connector-text {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+/* The leg drawn in full on the map. */
+.stop-connector[data-active='true'] {
+  background: var(--wash);
+  border-radius: 12px;
+}
+/* The small window over a path on the map. */
+.leaflet-tooltip.leg-tip {
+  /* As wide as its longest line up to the cap; a longer line wraps inside the card. */
+  width: max-content;
+  max-width: min(320px, 80vw);
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: #fffffff5;
+  backdrop-filter: blur(10px);
+  box-shadow:
+    0 10px 26px #1636742e,
+    0 1px 3px #16367420;
+  color: #1c2a44;
+  font:
+    500 13px/1.35 'Figtree Variable',
+    sans-serif;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.leaflet-tooltip.leg-tip::before {
+  display: none;
+}
+.leg-card {
+  display: grid;
+  gap: 8px;
+  padding: 11px 14px 12px;
+}
+.leg-card-plain {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 13px;
+  font-weight: 650;
+}
+.leg-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px white;
+}
+.leg-card-head {
+  display: flex;
+  white-space: nowrap;
+  align-items: baseline;
+  gap: 8px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid #e3e9f5;
+}
+.leg-card-head b {
+  font-size: 17px;
+  font-weight: 760;
+}
+.leg-card-head span {
+  color: #5b6780;
+  font-weight: 600;
+}
+.leg-ride {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.leg-badge {
+  flex: none;
+  white-space: nowrap;
+  /* A very light line colour keeps its edge on white. */
+  box-shadow: inset 0 0 0 1px #1c2a441f;
+  min-width: 30px;
+  padding: 3px 7px;
+  border-radius: 7px;
+  color: white;
+  font-size: 12px;
+  font-weight: 760;
+  text-align: center;
+}
+.leg-ride-text {
+  display: grid;
+  min-width: 0;
+  font-weight: 650;
+}
+.leg-ride-text small {
+  color: #5b6780;
+  font-size: 12px;
+  font-weight: 500;
+}
+.leg-walk {
+  color: #5b6780;
+  font-size: 12px;
+}
+/* A clicked path gets no focus frame: the window and the list show what was chosen. */
+.route-map path.leg-hit:focus,
+.route-map path.leg-hit:focus-visible {
+  outline: none;
+}
+/* Carries the dashed timeline of the cards through the leg. */
+.stop-connector::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 25px;
+  border-left: 2px dashed #adc1f8;
+}
+.connector-choose > svg {
+  flex: none;
+  margin-top: 1px;
+  padding: 3px;
+  box-sizing: content-box;
+  border-radius: 50%;
+  background: white;
+  position: relative;
+  z-index: 2;
+}
+.stop-connector .stop-leg {
+  font-size: 13px;
+  font-weight: 600;
+}
+/* Under the row, in line with its text (the icon's width and gap). */
+.connector-maps {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin: 0 0 4px 52px;
+  color: #2349b8;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.connector-maps:hover {
+  text-decoration: underline;
+}
+/* A suggestion in the list, laid out like the map's window. */
+.stop-transit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: #1c2a44;
+  font-size: 12.5px;
+}
+.leg-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.leg-then {
+  color: #8a94a8;
+  font-weight: 700;
+}
+.stop-transit .leg-badge {
+  min-width: 26px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 11.5px;
+}
+.transit-stops {
+  font-weight: 600;
+}
+.transit-meta {
+  color: #5b6780;
+}
+.stop-transit-none {
+  gap: 5px;
+  color: #6b7280;
+}
+.transit-status {
+  margin: 0 0 8px;
+  font-size: 13px;
+}
 .stop-actions {
   justify-content: end;
   gap: 6px;

@@ -129,7 +129,11 @@ export const tr: Texts = {
     cityAndCountry: 'İstanbul, Türkiye',
   },
 
-  action: { planning: 'Planlanıyor…', wait: 'Bir saniye…', ready: 'Rota hazır' },
+  action: {
+    planning: 'Planlanıyor…',
+    wait: 'Bir saniye…',
+    ready: 'Rota hazır',
+  },
 
   auth: {
     login: {
@@ -279,8 +283,9 @@ export const tr: Texts = {
     remove: (name) => `${name}: kaldır`,
     titleExample: 'ör. Kültür turu',
     saveRoute: 'Rotayı kaydet',
+    wayTo: (name) => `Yol: ${name}`,
     walk: (time) => `Yürüyerek ${time}`,
-    drive: (time) => `Arabayla ${time}`,
+    drive: (time) => `Taksi/araçla ${time}`,
     fromStay: (move) => `Konaklama yerinden · ${move.toLocaleLowerCase('tr-TR')}`,
     estimated: (move) => `${move} · tahminî`,
     categories: {
@@ -311,6 +316,40 @@ export const tr: Texts = {
     approximate: 'Yaklaşık yol · ',
     stay: 'Konaklama yerin',
     select: (number, name) => `${number}. ${name}: seç`,
+  },
+
+  transit: {
+    loading: 'Toplu taşıma aranıyor…',
+    unavailable: 'Toplu taşıma bilgisi şu anda alınamıyor.',
+    via: 'Toplu taşıma bilgisi: via Google',
+    suggestion: (minutes, rides) => `Toplu taşıma ${minutes}: ${rides}`,
+    then: '; sonra ',
+    title: 'Toplu taşıma',
+    openInMaps: "Google Haritalar'da aç",
+    walkingInAll: (time) => `Toplam ${time} yürüyüş`,
+    stops: (n) => `${n} durak`,
+    line: 'Hat',
+    vehicles: {
+      BUS: 'Otobüs',
+      TROLLEYBUS: 'Troleybüs',
+      TRAM: 'Tramvay',
+      LIGHT_RAIL: 'Hafif raylı',
+      SUBWAY: 'Metro',
+      METRO_RAIL: 'Metro',
+      RAIL: 'Tren',
+      COMMUTER_TRAIN: 'Tren',
+      HEAVY_RAIL: 'Tren',
+      FERRY: 'Vapur',
+      FUNICULAR: 'Füniküler',
+      CABLE_CAR: 'Teleferik',
+      GONDOLA_LIFT: 'Teleferik',
+    },
+    notices: {
+      walking_shorter: 'Burada yürümek toplu taşıma kadar hızlı',
+      no_transit: 'Bu yol için toplu taşıma bağlantısı yok',
+      limit_reached: 'Bugünkü toplu taşıma sorgu hakkı doldu',
+      unavailable: 'Bu yol için toplu taşıma yanıt vermedi',
+    },
   },
 
   visit: {
@@ -355,9 +394,10 @@ export const tr: Texts = {
 
   editor: {
     quickEdits: {
-      walking: 'En fazla 10 dakika yürüyeyim',
-      museums: 'Müze olmasın',
-      budget: 'Bütçeyi 8000 TL yap',
+      walking: (minutes) => `En fazla ${minutes} dakika yürüyeyim`,
+      fewer: ({ one }) => `${one} olmasın`,
+      more: ({ one }) => `Daha çok ${one.toLocaleLowerCase('tr')}`,
+      budget: (amount) => `Bütçeyi ${amount} TL yap`,
     },
     quickEditsLabel: 'Hızlı düzenlemeler',
     heading: 'Neyi değiştirelim?',

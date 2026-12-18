@@ -10,6 +10,7 @@ import {
   XIcon,
 } from '@phosphor-icons/react'
 import type { StoredRoute } from '@/api/savedRoutes'
+import { quickEdits } from './quickEdits'
 import { messageText, useTexts } from '@/i18n'
 import { en } from '@/i18n/en'
 
@@ -32,11 +33,11 @@ interface Props {
   onBusy?: (busy: boolean) => void
 }
 
-const QUICK_EDITS = [
-  { id: 'walking', Icon: PersonSimpleWalkIcon },
-  { id: 'museums', Icon: BankIcon },
-  { id: 'budget', Icon: CoinsIcon },
-] as const
+const QUICK_EDIT_ICONS = {
+  walking: PersonSimpleWalkIcon,
+  category: BankIcon,
+  budget: CoinsIcon,
+} as const
 
 /**
  * FR-44 to FR-49, NFR-15. One sentence changes the route. Only an `applied` answer changes what is
@@ -228,20 +229,23 @@ export function TextEditor({
                       role="group"
                       aria-label={t.editor.quickEditsLabel}
                     >
-                      {QUICK_EDITS.map(({ id, Icon }) => (
-                        <button
-                          type="button"
-                          key={id}
-                          disabled={disabled}
-                          onClick={() => {
-                            write(t.editor.quickEdits[id])
-                            input.current?.focus()
-                          }}
-                        >
-                          <Icon size={22} weight="duotone" aria-hidden="true" />
-                          {t.editor.quickEdits[id]}
-                        </button>
-                      ))}
+                      {quickEdits(route).map(({ id, text }) => {
+                        const Icon = QUICK_EDIT_ICONS[id]
+                        return (
+                          <button
+                            type="button"
+                            key={id}
+                            disabled={disabled}
+                            onClick={() => {
+                              write(text)
+                              input.current?.focus()
+                            }}
+                          >
+                            <Icon size={22} weight="duotone" aria-hidden="true" />
+                            {text}
+                          </button>
+                        )
+                      })}
                     </div>
                   </>
                 )}

@@ -5,6 +5,9 @@
 const count = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`
 const lower = (text: string) => text[0].toLowerCase() + text.slice(1)
 
+/** An interest's name ("Museums") and a single place's ("Museum"), for the quick edits. */
+type CategoryNames = { plural: string; one: string }
+
 const categories = {
   museum: 'Museums',
   palace: 'Palaces',
@@ -277,7 +280,11 @@ export const en = {
       move: 'Visit moved.',
       saved: 'Route saved.',
     },
-    pending: { add: 'Adding visit…', remove: 'Removing visit…', move: 'Moving visit…' },
+    pending: {
+      add: 'Adding visit…',
+      remove: 'Removing visit…',
+      move: 'Moving visit…',
+    },
     meal: 'Meal',
     meals: { Lunch: 'Lunch', Dinner: 'Dinner' } as Record<string, string>,
     place: 'Place',
@@ -289,8 +296,11 @@ export const en = {
     remove: (name: string) => `Remove ${name}`,
     titleExample: 'e.g. Cultural Istanbul',
     saveRoute: 'Save route',
+    /** The leg before a stop, between its card and the previous one. */
+    wayTo: (name: string) => `Way to ${name}`,
     walk: (time: string) => `Walk ${time}`,
-    drive: (time: string) => `Drive ${time}`,
+    /** A driving leg: a taxi for most travelers, who have no car in Istanbul. */
+    drive: (time: string) => `By taxi or car ${time}`,
     fromStay: (move: string) => `From your accommodation · ${lower(move)}`,
     estimated: (move: string) => `${move} · estimated`,
     /** A stop's category in the singular ("Place of worship · 09:06–09:51"). */
@@ -322,6 +332,42 @@ export const en = {
     approximate: 'Approximate path · ',
     stay: 'Your accommodation',
     select: (number: number, name: string) => `${number}. Select ${name}`,
+  },
+
+  /** Public transport suggestions next to the legs (FR-69, R17 #177); information only. */
+  transit: {
+    loading: 'Looking up public transport…',
+    unavailable: 'Public transport information is not available right now.',
+    via: 'Public transport via Google',
+    suggestion: (minutes: string, rides: string) => `Public transport ${minutes}: ${rides}`,
+    then: '; then ',
+    /** The small window over a leg on the map. */
+    title: 'Public transport',
+    openInMaps: 'Open in Google Maps',
+    walkingInAll: (time: string) => `${time} walking in all`,
+    stops: (n: number) => count(n, 'stop'),
+    line: 'Line',
+    vehicles: {
+      BUS: 'Bus',
+      TROLLEYBUS: 'Trolleybus',
+      TRAM: 'Tram',
+      LIGHT_RAIL: 'Light rail',
+      SUBWAY: 'Metro',
+      METRO_RAIL: 'Metro',
+      RAIL: 'Train',
+      COMMUTER_TRAIN: 'Train',
+      HEAVY_RAIL: 'Train',
+      FERRY: 'Ferry',
+      FUNICULAR: 'Funicular',
+      CABLE_CAR: 'Cable car',
+      GONDOLA_LIFT: 'Cable car',
+    } as Record<string, string>,
+    notices: {
+      walking_shorter: 'Walking is as fast as public transport here',
+      no_transit: 'No public transport connection for this leg',
+      limit_reached: "Today's public transport lookups are used up",
+      unavailable: 'Public transport did not answer for this leg',
+    },
   },
 
   visit: {
@@ -365,10 +411,12 @@ export const en = {
   },
 
   editor: {
+    /** Written for the route on the screen (quickEdits.ts). */
     quickEdits: {
-      walking: 'Walk at most 10 minutes',
-      museums: 'No museums',
-      budget: 'Make the budget 8000 TL',
+      walking: (minutes: number) => `Walk at most ${minutes} minutes`,
+      fewer: ({ plural }: CategoryNames) => `No ${plural.toLowerCase()}`,
+      more: ({ plural }: CategoryNames) => `More ${plural.toLowerCase()}`,
+      budget: (amount: string) => `Make the budget ${amount} TL`,
     },
     quickEditsLabel: 'Quick edits',
     heading: 'What would you change?',

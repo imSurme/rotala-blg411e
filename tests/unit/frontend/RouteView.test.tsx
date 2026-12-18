@@ -12,6 +12,10 @@ import { RouteView } from '@/routes/RouteView'
 
 import { STORED, STRAINED } from './storedRoute'
 
+// Public transport suggestions (FR-69) are tested in transit.test.tsx; here they never answer, so
+// the page asks the API for nothing else than these tests expect.
+vi.mock('@/api/transit', () => ({ getTransit: () => new Promise(() => {}) }))
+
 afterEach(() => vi.restoreAllMocks())
 
 type Load = () => Promise<RouteResult>
@@ -27,6 +31,8 @@ function setup({
 }
 
 const stop = (name: string) => within(screen.getByRole('listitem', { name }))
+/** The leg to a stop, between its card and the one before (FR-54). */
+const way = (name: string) => within(screen.getByRole('listitem', { name: `Way to ${name}` }))
 
 describe('RouteView', () => {
   it('shows the route with its dates, totals and remaining budget (FR-54)', async () => {
@@ -55,11 +61,13 @@ describe('RouteView', () => {
     const mosque = stop('Sultan Ahmed Mosque')
     expect(mosque.getByText('1')).toBeInTheDocument()
     expect(mosque.getByText('Place of worship · 09:06–09:51')).toBeInTheDocument()
-    expect(mosque.getByText('From your accommodation · walk 6 min')).toBeInTheDocument()
+    expect(
+      way('Sultan Ahmed Mosque').getByText('From your accommodation · walk 6 min'),
+    ).toBeInTheDocument()
     expect(mosque.getByText('Free')).toBeInTheDocument()
     expect(mosque.getByText(/An Ottoman landmark/)).toBeInTheDocument()
 
-    expect(stop('Topkapı Palace').getByText('Walk 8 min')).toBeInTheDocument()
+    expect(way('Topkapı Palace').getByText('Walk 8 min')).toBeInTheDocument()
     expect(stop('Topkapı Palace').getByText('₺2,400')).toBeInTheDocument()
     expect(stop('Lunch').getByText('12:29–13:29')).toBeInTheDocument()
     expect(stop('Lunch').queryByText('3')).not.toBeInTheDocument()
@@ -101,7 +109,7 @@ describe('RouteView', () => {
     )
     const tower = stop('Galata Tower')
     expect(
-      tower.getByText('From your accommodation · drive 25 min · estimated'),
+      way('Galata Tower').getByText('From your accommodation · by taxi or car 25 min · estimated'),
     ).toBeInTheDocument()
     expect(tower.getByText('This place is currently not available')).toBeInTheDocument()
     expect(screen.queryByRole('listitem', { name: 'Topkapı Palace' })).not.toBeInTheDocument()
@@ -333,10 +341,10 @@ describe('RouteView', () => {
     it('starts the first leg at the accommodation even after a lunch there (FR-54)', async () => {
       setup({ load: vi.fn<Load>().mockResolvedValue({ ok: true, route: STRAINED }) })
 
-      expect((await screen.findByRole('listitem', { name: 'Museum C' })).textContent).toContain(
-        'From your accommodation · drive 1 h 15 min',
-      )
-      expect(stop('Small Gallery').getByText('Walk 10 min')).toBeInTheDocument()
+      expect(
+        (await screen.findByRole('listitem', { name: 'Way to Museum C' })).textContent,
+      ).toContain('From your accommodation · by taxi or car 1 h 15 min')
+      expect(way('Small Gallery').getByText('Walk 10 min')).toBeInTheDocument()
     })
 
     it('says a visit is closed at its planned time, on any day, and marks a stop after midnight', async () => {

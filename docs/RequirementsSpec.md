@@ -11,7 +11,7 @@
 | **Group members** | Deniz İnan Doğan — 150220115, İbrahim Mert Sürme — 150220052, Celil Aslan — 150210703, Mustafa Çağşak — 150220060, Hikmet Gültekin — 150220321 |
 | **Instructor** | Prof. Dr. Tolga Ovatman, Assoc. Prof. Dr. Ayşe Tosun |
 | **Submission date** | 2026-11-08 |
-| **Document version** | 1.10 |
+| **Document version** | 1.11 |
 
 ---
 
@@ -40,6 +40,7 @@
 | 1.8 | 2026-12-17 | Deniz İnan Doğan (with Gemini) | CR-14 (#195): FR-03, FR-04: an open-air monument without a gate may be free (0 TL, default) without a source; gated places stay unknown or get an official fee. UC-09 step 7, UC-10 A3: worded as the code does it (#191) |
 | 1.9 | 2026-12-18 | İbrahim Mert Sürme | CR-05 (#202): NFR-31: the UI in English or Turkish, chosen by the traveler; FR-24, FR-49: explanations and text-edit questions in the chosen language (R15, #175); Q-29 answered. FR-42 lists the assumed-free fee warning (#36, Q-53). FR-03, FR-04: a tomb, church, külliye, caravanserai, historic passage, archaeopark or park pavilion that is free to enter and has no ticket office may be free too (CR-14, #195, #198) |
 | 1.10 | 2026-12-18 | İbrahim Mert Sürme (with Claude) | CR-15 (#216): BR-12: a route call (generation and a text edit's regeneration) times out after 15 s instead of 10 s, measured on #196; edit-parsing calls keep 10 s |
+| 1.11 | 2026-12-18 | İbrahim Mert Sürme (with Claude) | CR-11 (#218): FR-69, UT-10, EI-09, SC-11, US-26 and UC-13, with the `@SC-11` scenarios: a public transport suggestion from the Google Routes API next to each leg of a day, from the accommodation or the last visit, information only; the route keeps its walking and driving times (R17, #177). The TA allowed Google Routes in this course project |
 
 **Changes to the Project Plan:**
 
@@ -164,7 +165,7 @@ Each requirement is linked to its Project Plan task (with the WBS activity) and 
 | FR-66 | T-02 (WBS-2.2), T-11 | D-02 | The system **may** let an administrator see, per day, the number of LLM requests by provider and outcome and their token totals.<br>*Rationale: the team checks the free-tier usage (NFR-26); until this is built, the team reads the LLM records (FR-28) in the database.* | Could | Integration test on fixture LLM records | Plan §1.4 (Cost); İbrahim (PO), Q-27, 6 Nov |
 | FR-67 | T-12 (WBS-12.1) | D-09 | A traveler **may** write one review per place, with a rating of 1–5 and an optional text of up to 1,000 characters, and change or delete only their own review; anyone, logged in or not, **may** read the reviews and the average rating of a place ("No reviews yet" when there are none); writing a review without logging in **shall** be rejected (HTTP 401).<br>*Rationale: customer request R4; reviews of routes are not planned because routes are private (Q-32, agreed by the PO).* | Could | API tests per rule; E2E | Customer Meeting 1 notes, R4 |
 | FR-68 | T-12 (WBS-12.1) | D-09 | The system **may** use the average rating of a place when ranking candidates, but **shall never** put review text into an LLM prompt.<br>*Rationale: text written by users could carry instructions to the LLM (prompt injection, R4 decision).* | Could | Unit test of the prompt builder with a malicious review | Customer Meeting 1 notes, R4 (team decision) |
-| FR-69 | T-13 (WBS-13.1) | D-09 | For a chosen trip day, the system **may** use public transport or live-traffic travel times where a data source provides them; when the source is unavailable, it **shall** use walking and driving times and tell the traveler.<br>*Rationale: customer request R2 (nice to have).* | Could | Integration tests with a mocked transit source, available and unavailable | Customer Meeting 1 notes, R2 |
+| FR-69 | T-13 (WBS-13.1) | D-09 | When a route is opened, the system **may** show, for each leg of a day to a visit (from the last visit, or from the accommodation for the day's first visit), a public transport suggestion where the transit source has one: its lines, the stops where the traveler gets on and off, the number of stops and the total time with the walks to and from the stops, and its path on the map in the colour of its line with the source's credit. The route **shall** be shown without waiting for the suggestions, and they **shall not** change the route's order, times, costs or checks. A leg **shall** show a short notice when the source does not answer, finds no connection, gives only a walk or one not shorter than the planned walk, or its limit is reached; the route keeps its walking and driving times. A leg asked for a short time before **shall** be answered from a cache, without a new request to the source.<br>*Rationale: customer requests R2 and R17 (nice to have). The route engine keeps OpenRouteService's times (BR-11), so the suggestions are information only (CR-11).* | Could | Integration and acceptance tests with a fake transit source: a suggestion, each notice, the route unchanged, the cache; Vitest tests of the page | Customer Meeting 1 notes, R2; Customer Meeting 3, R17 (#177); CR-11 |
 | FR-70 | T-14 (WBS-14.1) | D-09 | For a route with two or more museums covered by a museum card, the system **may** compare the sum of their single tickets for the traveler's visitor type with the card price, use the cheaper option in the budget check and show which option was chosen and how much it saves; the comparison **shall** be computed by the validation layer and the LLM **shall** only word the explanation.<br>*Rationale: customer request R5; keeping the arithmetic out of the LLM makes it testable (answered by the TA, Q-33).* | Could | Unit tests of the comparison for both visitor types; mocked LLM explanation | Customer Meeting 1 notes, R5 |
 
 **Functional requirement notes:**
@@ -256,7 +257,7 @@ Optional extensions (FR-67 to FR-70) are specified only so far as is needed to e
 - *Thresholds* come from the Project Plan (30 s, 2 s, 80%, 5 users), the cited standards (ASVS, WCAG), the Product Owner (BR-11, FR-29, NFR-02) or the authentication owner (the 60-minute token lifetime of FR-11, the 128-character password limit of NFR-08 and the login throttling of NFR-11).
 - *Constraints:* **C-01** the stack is fixed by the Charter §4 (FastAPI, PostgreSQL with PostGIS, SQLAlchemy and Alembic, JWT; React with Vite, Leaflet with OpenStreetMap tiles; LiteLLM with Gemini Flash and Groq as fallback, Pydantic for LLM outputs; pytest, Vitest, Playwright; Docker Compose, GitHub Actions; Render and Neon). **C-02** the LLM only selects and orders candidates, writes short explanations and parses edit requests (Charter §1). **C-03** only free tiers are used, except the LLM provider of staging and the demo (NFR-26). **C-04** Istanbul only, as a mobile-friendly web application. **C-05** documents in `docs/`, tests in `tests/`, every change through a branch, a pull request and a teammate's review; Code Freeze release `v1.0.0` on 25 Dec 2026, from which the demo on 26 Dec runs. **C-06** licences: OpenStreetMap ODbL attribution (NFR-29), Wikidata CC0, no storage of Google Places content (NFR-30).
 - *Assumptions:* **A-01** users have a current browser and an internet connection. **A-02** a route is planned for one traveler; fees and estimates are per person (BR-05). **A-03** the free tiers and models stay available until the demo; their limits are recorded in the external interfaces below (R-08). **A-04** opening hours and fees change; the top 100 places are checked again before the demo. **A-05** public holidays and one-off closures are not modelled; temporary closures are handled by deactivating the place (FR-65). **A-06** one euro-to-lira rate is set by hand before the demo (BR-01). **A-07** Rotala is a course prototype used by the team, the TA and test participants, not a public service. This does not exempt it from KVKK: it minimizes personal data (NFR-15) and informs users (NFR-16). Whether hosting abroad needs further steps under KVKK Art. 9 is not decided in this document.
-- *External interfaces* (the secondary actors of §3.1): **EI-01** Google Gemini API through LiteLLM (UT-05; measured free-tier limits of our project: Gemini 3.8 Flash 20 requests per day, 3.5 Flash Lite 500 per day, Q-30); **EI-02** Groq API through LiteLLM (fallback model `openai/gpt-oss-120b`, UT-05; 1,000 requests and 200K tokens per day, 8K tokens per minute, Q-30); **EI-03** OpenRouteService Matrix API v2 (UT-06; 500 matrix requests per day and 40 per minute, Q-26; the old host `api.openrouteservice.org` is retired in the first week of November 2026, requests go to `api.heigit.org/openrouteservice`); **EI-04** OpenStreetMap Overpass API and **EI-05** Wikidata SPARQL endpoint (pipeline only, UT-07; fair-use limits, responses cached); **EI-06** Google Places API (verification check only, UT-08; monthly free usage; NFR-30); **EI-07** OpenStreetMap tile server (UT-09; tile usage policy, NFR-29); **EI-08** Render and Neon (hosting; Render's free services stop after 15 minutes without traffic, Neon suspends idle compute); **EI-09** a public transport or traffic data source (UT-10; not chosen, only if T-13 is pulled in).
+- *External interfaces* (the secondary actors of §3.1): **EI-01** Google Gemini API through LiteLLM (UT-05; measured free-tier limits of our project: Gemini 3.8 Flash 20 requests per day, 3.5 Flash Lite 500 per day, Q-30); **EI-02** Groq API through LiteLLM (fallback model `openai/gpt-oss-120b`, UT-05; 1,000 requests and 200K tokens per day, 8K tokens per minute, Q-30); **EI-03** OpenRouteService Matrix API v2 (UT-06; 500 matrix requests per day and 40 per minute, Q-26; the old host `api.openrouteservice.org` is retired in the first week of November 2026, requests go to `api.heigit.org/openrouteservice`); **EI-04** OpenStreetMap Overpass API and **EI-05** Wikidata SPARQL endpoint (pipeline only, UT-07; fair-use limits, responses cached); **EI-06** Google Places API (verification check only, UT-08; monthly free usage; NFR-30); **EI-07** OpenStreetMap tile server (UT-09; tile usage policy, NFR-29); **EI-08** Render and Neon (hosting; Render's free services stop after 15 minutes without traffic, Neon suspends idle compute); **EI-09** Google Routes API `computeRoutes` in transit mode (UT-10; optional, T-13, CR-11): a field mask keeps each request in the Essentials tier with its monthly free requests, and a daily limit in the Google project keeps the cost at zero (NFR-26); each request carries only the positions of the leg's two ends (a place or the accommodation, as the routing service gets them; nothing that identifies the traveler, NFR-15) and the departure time; answers are kept in memory for a day and never stored in the database, and they are shown on our Leaflet map with the credit "via Google", which the TA allowed for this course project.
 
 ---
 ## 3. Use Cases
@@ -274,7 +275,7 @@ Optional extensions (FR-67 to FR-70) are specified only so far as is needed to e
 | UT-07 | Place data sources | Secondary actor, external system: OpenStreetMap Overpass API and Wikidata (EI-04, EI-05) | Provide place data to the pipeline | FR-01, FR-02, FR-06 |
 | UT-08 | Google Places API | Secondary actor, external system: Google Maps Platform (EI-06) | Return current hours and business status for the check | FR-07 |
 | UT-09 | Map tile server | Secondary actor, external system: OpenStreetMap tiles (EI-07) | Provide map images to the browser | FR-56, FR-57 |
-| UT-10 | Transit and traffic data source | Secondary actor, external system (optional): not chosen yet (EI-09) | Provide public transport or traffic times | FR-69 |
+| UT-10 | Transit data source | Secondary actor, external system (optional): the Google Routes API in transit mode (EI-09, CR-11) | Provide a public transport suggestion for a leg between two places | FR-69 |
 
 **Access or role distinctions:**
 
@@ -366,12 +367,12 @@ Elena's three days include five museums that one museum card covers. Rotala adds
 
 After his trip, Caner gives the Pierre Loti viewpoint five stars and a short comment. Elena, not logged in, reads the reviews and the average rating on the place's page; when she tries to write one, she is asked to log in first. The ratings may help rank candidates, but the review texts never reach the LLM.
 
-**SC-11 — Public transport times for Caner (optional, T-13)**  
+**SC-11 — Public transport suggestions for Caner (optional, T-13)**  
 **Persona:** P-02 — Caner Yılmaz  
 **Related requirements:** FR-69  
 **Acceptance criteria:** scenarios tagged `@SC-11` in `tests/acceptance/features/`
 
-Caner turns on public transport for Saturday. Where the transit source gives times, the legs show tram or ferry times; when the source does not answer, Rotala uses walking and driving times and tells him.
+Caner opens his Saturday route. It appears at once; a moment later the leg from Hagia Sophia to Galata Tower shows tram T1 from Gülhane to Karaköy, 3 stops, about 26 minutes, and the ride is drawn on the map in T1's colour with "via Google". The planned order, times and costs stay as they were. A leg where walking is as fast, or where the source finds nothing or does not answer, says so in a short notice; opening the route again a few minutes later asks the source nothing new.
 
 #### User Stories Linked to the Project Plan
 
@@ -414,7 +415,7 @@ Every WBS activity of Project Plan v1.1 is listed with its original ID. User-fac
 | – | WBS-11.2 | No user story: sprints, the board and customer meetings are project management work; the free-tier usage check of NFR-26 is part of each sprint review. | NFR-26 |
 | – | WBS-11.3 | No user story: the README, user guide and AI-usage report document the product and the team's work. The AI-usage report covers the team's use of AI assistants (`docs/ai-usage/`); Rotala's own LLM records (FR-28) serve the cost check of NFR-26. | NFR-24, NFR-26 |
 | SC-10 | WBS-12.1 *(optional)* | **US-25** As a traveler, I want to rate places and read other travelers' reviews, so that I can choose better stops. | FR-67, FR-68 |
-| SC-11 | WBS-13.1 *(optional)* | **US-26** As a traveler, I want public transport or live-traffic times where available, so that my timeline matches how I actually travel. | FR-69 |
+| SC-11 | WBS-13.1 *(optional)* | **US-26** As a traveler, I want a public transport suggestion for each leg of my route where one exists, so that I know which tram, ferry or bus I can take between two visits. | FR-69 |
 | SC-09 | WBS-14.1 *(optional)* | **US-27** As a foreign visitor, I want to be told when a museum card is cheaper than single tickets, so that I spend less. | FR-05, FR-70 |
 
 **Acceptance criteria.** The "confirmation" of each user story (Week 4, slides 27–29) is a set of Gherkin scenarios in `tests/acceptance/features/`, one file per function: `accounts`, `trip_request`, `route_generation`, `validation`, `natural_language_editing`, `manual_editing`, `route_view`, `saved_routes`, `place_data`, `administration` and `optional_extensions` (`.feature`). Each scenario is tagged with its narrative scenario (`@SC-xx`), its user story (`@US-xx`) and the requirements it verifies, and becomes an acceptance test in `tests/acceptance/` named `test_SC<nn>_<short_name>` (AGENTS.md). Changing an approved scenario follows NFR-24.
@@ -439,7 +440,7 @@ flowchart LR
         UC03(["UC-03 Plan a trip route"])
         UC05(["UC-05 Edit route in natural language"])
         UC06(["UC-06 Edit route manually"])
-        UC13(["UC-13 Use transit or traffic times (optional)"])
+        UC13(["UC-13 See public transport suggestions (optional)"])
         UC08(["UC-08 Validate and repair route"])
         UC14(["UC-14 Get a museum card suggestion (optional)"])
         UC04(["UC-04 View route and map"])
@@ -451,7 +452,7 @@ flowchart LR
 
     LLM["«system» UT-05 LLM provider (Gemini, Groq fallback)"]
     ORS["«system» UT-06 Routing service (OpenRouteService)"]
-    Transit["«system» UT-10 Transit or traffic source"]
+    Transit["«system» UT-10 Transit source (Google Routes)"]
     Tiles["«system» UT-09 Map tile server"]
     Sources["«system» UT-07 Place data sources (Overpass, Wikidata)"]
     Google["«system» UT-08 Google Places API"]
@@ -487,7 +488,7 @@ flowchart LR
 ```
 
 **Whole-system diagram notes:**  
-Four primary actors use fourteen use cases; six external systems are secondary actors. A guest registers or logs in and becomes a traveler, and an administrator can also act as a traveler (§3.1). To keep the overview readable, the «include» and «extend» relationships are drawn in the functionality-specific diagrams (§3.3.3 and §3.3.4): UC-03, UC-05 and UC-06 include UC-08 *Validate and repair route*, which has no actor of its own, and the optional UC-13 and UC-14 extend UC-08. There is no scheduler actor: draft cleanup is part of UC-03 (BR-07). Every planned feature and task appears: T-01 (UC-09, UC-10), T-02 (UC-01, UC-02, UC-11), T-03 and T-04 (UC-03), T-05 (UC-08), T-06 (UC-05), T-07 (UC-06), T-08 (UC-04), T-09 (UC-07) and the optional T-12 to T-14 (UC-12 to UC-14); T-10 and T-11 are process tasks without use cases (§3.4.1).
+Four primary actors use fourteen use cases; six external systems are secondary actors. A guest registers or logs in and becomes a traveler, and an administrator can also act as a traveler (§3.1). To keep the overview readable, the «include» and «extend» relationships are drawn in the functionality-specific diagrams (§3.3.3 and §3.3.4): UC-03, UC-05 and UC-06 include UC-08 *Validate and repair route*, which has no actor of its own, and the optional UC-13 extends UC-04 and the optional UC-14 extends UC-08. There is no scheduler actor: draft cleanup is part of UC-03 (BR-07). Every planned feature and task appears: T-01 (UC-09, UC-10), T-02 (UC-01, UC-02, UC-11), T-03 and T-04 (UC-03), T-05 (UC-08), T-06 (UC-05), T-07 (UC-06), T-08 (UC-04), T-09 (UC-07) and the optional T-12 to T-14 (UC-12 to UC-14); T-10 and T-11 are process tasks without use cases (§3.4.1).
 
 #### 3.3.2 Functionality-Specific Use Case Diagram — Accounts and access control
 
@@ -521,7 +522,6 @@ flowchart LR
 
     subgraph Planning["Rotala: trip planning and validation"]
         UC03(["UC-03 Plan a trip route"])
-        UC13(["UC-13 Use transit or traffic times (optional)"])
         UC14(["UC-14 Get a museum card suggestion (optional)"])
         UC08(["UC-08 Validate and repair route"])
     end
@@ -530,20 +530,18 @@ flowchart LR
     ORS["«system» UT-06 Routing service"]
 
     Traveler --- UC03
-    Traveler --- UC13
     UC03 -.->|«include»| UC08
-    UC13 -.->|«extend»| UC08
     UC14 -.->|«extend»| UC08
     UC03 --- LLM
     UC08 --- LLM
     UC08 --- ORS
 
     classDef optional stroke-dasharray: 6 4
-    class UC13,UC14 optional
+    class UC14 optional
 ```
 
-**Functionality covered:** T-03, T-04, T-05 / FR-18 to FR-43 / UC-03, UC-08 (UC-13, UC-14 optional)  
-**Diagram notes:** UC-03 always includes UC-08, which asks the routing service for travel times and may ask the LLM provider to help with a repair. The optional extensions plug into UC-08 at the travel-time step (UC-13) and at the total-cost step (UC-14); their own actors are shown in §3.3.7.
+**Functionality covered:** T-03, T-04, T-05 / FR-18 to FR-43 / UC-03, UC-08 (UC-14 optional)  
+**Diagram notes:** UC-03 always includes UC-08, which asks the routing service for travel times and may ask the LLM provider to help with a repair. The optional UC-14 plugs into UC-08 at the total-cost step; its own actor is shown in §3.3.7. UC-13 does not change the route's times, so it extends UC-04 instead (CR-11).
 
 #### 3.3.4 Functionality-Specific Use Case Diagram — Route editing
 
@@ -628,11 +626,11 @@ flowchart LR
 
     subgraph Optional["Rotala: optional extensions"]
         UC12(["UC-12 Write and read place reviews"])
-        UC13(["UC-13 Use transit or traffic times"])
+        UC13(["UC-13 See public transport suggestions"])
         UC14(["UC-14 Get a museum card suggestion"])
     end
 
-    Transit["«system» UT-10 Transit or traffic source"]
+    Transit["«system» UT-10 Transit source (Google Routes)"]
     LLM["«system» UT-05 LLM provider"]
 
     Guest --- UC12
@@ -646,7 +644,7 @@ flowchart LR
 ```
 
 **Functionality covered:** T-12, T-13, T-14 / FR-67 to FR-70 / UC-12, UC-13, UC-14  
-**Diagram notes:** These use cases are built only if the team pulls them in from the effort reserve (Project Plan §3). A guest may read reviews; writing one needs a login. UC-13 and UC-14 extend UC-08 (§3.3.3); UC-14 is triggered by the route's content, not by an actor, and uses the LLM provider only to word its explanation.
+**Diagram notes:** These use cases are built only if the team pulls them in from the effort reserve (Project Plan §3). A guest may read reviews; writing one needs a login. UC-13 extends UC-04 once the route is shown and never changes it (CR-11); UC-14 extends UC-08 (§3.3.3); UC-14 is triggered by the route's content, not by an actor, and uses the LLM provider only to word its explanation.
 
 ### 3.4 Use Cases
 
@@ -1013,7 +1011,7 @@ The route is saved, renamed or deleted as chosen; saved routes are never deleted
 | **Related Project Plan task(s)** | T-05 (WBS-5.1 to WBS-5.3) |
 | **Related functional requirement(s)** | FR-30, FR-31, FR-32, FR-33, FR-34, FR-35, FR-36, FR-37, FR-38, FR-39, FR-40, FR-41, FR-42, FR-43 |
 | **Related non-functional requirement(s)** | NFR-04, NFR-27, NFR-28 |
-| **Includes / extends** | Included by UC-03, UC-05, UC-06; extended by UC-13, UC-14 |
+| **Includes / extends** | Included by UC-03, UC-05, UC-06; extended by UC-14 |
 | **Priority** | Must |
 
 **Pre-condition(s):**  
@@ -1211,40 +1209,39 @@ The place is active. Writing requires a login.
 **Post-condition(s):**  
 After reading only (steps 1–2), nothing has changed. After step 4 the review is stored and visible to everyone, and its text is never used in an LLM prompt (FR-68). After A1 without a login, A2 or E1, no review is stored.
 
-#### 3.4.14 UC-13 — Use transit or traffic times (optional)
+#### 3.4.14 UC-13 — See public transport suggestions (optional)
 
 | Field | Description |
 |---|---|
 | **Use case ID** | UC-13 |
-| **Use case name** | Use transit or traffic times |
-| **Goal / Purpose** | The timeline uses public transport or live-traffic times where a source provides them |
-| **Actor(s)** | UT-02 — Traveler (primary); UT-10 — Transit or traffic source (secondary) |
+| **Use case name** | See public transport suggestions |
+| **Goal / Purpose** | The traveler sees which public transport can take them from one visit to the next, without the route changing |
+| **Actor(s)** | UT-02 — Traveler (primary); UT-10 — Transit source, Google Routes (secondary) |
 | **Related Project Plan task(s)** | T-13 (WBS-13.1) |
 | **Related functional requirement(s)** | FR-69 |
-| **Related non-functional requirement(s)** | NFR-04 |
-| **Includes / extends** | Extends UC-08 at step 1 (travel times) |
+| **Related non-functional requirement(s)** | NFR-04, NFR-26 |
+| **Includes / extends** | Extends UC-04 once the route is shown (CR-11) |
 | **Priority** | Could |
 
 **Pre-condition(s):**  
-A transit or traffic source has been chosen and connected (EI-09); the traveler has a route open.
+The traveler has opened one of their routes (UC-04) and a key for the transit source is set (EI-09).
 
 **Main success flow:**
 
-1. **Actor:** Turns on public transport or live traffic for a day of the route.
-2. **System:** In UC-08 step 1, takes the times from the source for the legs it covers and shows the mode of each leg.
-3. **System:** Continues UC-08 with these times and shows the updated day.
+1. **System:** Shows the route at once, then asks the transit source about every leg of each day, from the accommodation or the last visit to a visit, all legs together, under one deadline.
+2. **System:** Under each leg with a suggestion, shows its lines, the stops to get on and off, the number of stops and the total time with the walks, and draws each ride on the map in its line's colour with the credit "via Google".
 
 **Alternative flows:**
 
-- **A1 — Source does not cover a leg (branches from step 2):**
-  1. That leg uses walking or driving times.
+- **A1 — No suggestion for a leg (branches from step 2):** The leg shows a short notice that says why: the source found no connection, it gives only a walk or one not shorter than the planned walk, the source's limit is reached, or it did not answer for that leg.
+- **A2 — Asked a short time before (branches from step 1):** The leg's answer comes from the cache; no request is sent to the source.
 
 **Exception / error flows (if applicable):**
 
-- **E1 — Source unavailable (occurs at step 2):** All legs use walking and driving times, and the traveler is told so (FR-69).
+- **E1 — Source unavailable (occurs at step 1):** No key is set or no leg gets an answer; the page says once that public transport information is not available (FR-69, NFR-04).
 
 **Post-condition(s):**  
-The day's timeline uses the best available travel times, and the mode of each leg is visible.
+The route's order, times, costs and warnings are unchanged; nothing from the source is stored in the database.
 
 #### 3.4.15 UC-14 — Get a museum card suggestion (optional)
 
