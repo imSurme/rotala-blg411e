@@ -62,7 +62,11 @@ from app.llm.prompts import TripPreferences
 from app.llm.route_generation import GENERATION_SECONDS, REPAIR_SECONDS, generate_llm_route
 from app.models import LlmCall, User
 from app.route_engine.costs import day_plan_costs
-from app.route_engine.distance import Coordinate, ors_client_from_settings
+from app.route_engine.distance import (
+    Coordinate,
+    ors_client_from_settings,
+    straight_line_from_settings,
+)
 from app.route_engine.load import daily_load_limit
 from app.route_engine.timeline import day_plan_times
 from app.route_engine.validate import TripRules, load_place_data
@@ -161,6 +165,7 @@ def _generate_route(
         db,
         [candidate.id for candidate in candidates],
         ors=ors_client_from_settings(settings),
+        straight_line=straight_line_from_settings(settings),
         accommodation=(
             None
             if trip.accommodation is None

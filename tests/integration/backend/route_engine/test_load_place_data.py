@@ -9,7 +9,7 @@ from sqlalchemy import Connection, Engine, text
 from sqlalchemy.orm import Session
 
 from app.route_engine.costs import DayPlanCosts
-from app.route_engine.distance import Coordinate
+from app.route_engine.distance import BR_11_STRAIGHT_LINE, Coordinate
 from app.route_engine.validate import TripRules, load_place_data, validate_route
 
 pytestmark = pytest.mark.integration
@@ -61,7 +61,11 @@ def test_the_loaded_data_validates_a_route(conn: Connection, session: Session) -
     a, b = place(conn, 1, 28.970), place(conn, 2, 28.975)
 
     data = load_place_data(
-        session, [a, b, a], ors=None, accommodation=Coordinate(lat=41.01, lon=28.96)
+        session,
+        [a, b, a],
+        ors=None,
+        straight_line=BR_11_STRAIGHT_LINE,
+        accommodation=Coordinate(lat=41.01, lon=28.96),
     )
 
     assert set(data.hours) == set(data.fees) == set(data.visit_minutes) == {a, b}
@@ -92,7 +96,7 @@ def test_the_loaded_data_validates_a_route(conn: Connection, session: Session) -
 def test_without_an_accommodation_no_legs_from_it(conn: Connection, session: Session) -> None:
     a = place(conn, 1, 28.970)
 
-    data = load_place_data(session, [a], ors=None)
+    data = load_place_data(session, [a], ors=None, straight_line=BR_11_STRAIGHT_LINE)
 
     assert data.travel.walking_from_start == {}
     assert data.travel.driving_from_start == {}
@@ -101,4 +105,4 @@ def test_without_an_accommodation_no_legs_from_it(conn: Connection, session: Ses
 def test_an_unknown_place_is_an_error(conn: Connection, session: Session) -> None:
     a = place(conn, 1, 28.970)
     with pytest.raises(LookupError):
-        load_place_data(session, [a, a + 1000], ors=None)
+        load_place_data(session, [a, a + 1000], ors=None, straight_line=BR_11_STRAIGHT_LINE)
