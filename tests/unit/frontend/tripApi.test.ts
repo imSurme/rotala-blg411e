@@ -10,6 +10,7 @@ import {
   SOMETHING_WENT_WRONG,
   submitTripRequest,
 } from '@/api/trips'
+import { chooseLanguage } from '@/i18n'
 import type { TripRequest } from '@/trip/types'
 
 const FILLED: TripRequest = {
@@ -49,6 +50,8 @@ function json(status: number, body: unknown) {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  chooseLanguage('en')
+  localStorage.clear()
 })
 
 describe('submitTripRequest', () => {
@@ -70,7 +73,17 @@ describe('submitTripRequest', () => {
       pace: 'relaxed',
       visitor_type: 'citizen',
       interests: ['museum', 'viewpoint'],
+      language: 'en',
     })
+  })
+
+  it('sends the chosen language for the explanations (FR-24, NFR-31)', async () => {
+    const fetchMock = stubFetch(json(201, {}))
+    chooseLanguage('tr')
+
+    await submitTripRequest(FILLED, 'the-token')
+
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).language).toBe('tr')
   })
 
   it('leaves empty fields out so the API names them as missing (#41 Q3)', async () => {
@@ -81,6 +94,7 @@ describe('submitTripRequest', () => {
     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
       visitor_type: 'foreign',
       interests: [],
+      language: 'en',
     })
   })
 
