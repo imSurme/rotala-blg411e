@@ -14,6 +14,17 @@ function parseDate(value: string): Date | null {
   return Number.isNaN(date.getTime()) ? null : date
 }
 
+/** Milliseconds until the next midnight in Istanbul, which is UTC+3 all year (FR-19). */
+export function untilIstanbulMidnight(now = Date.now()): number {
+  const day = 86_400_000
+  return day - ((now + 3 * 3_600_000) % day)
+}
+
+/** Today in Istanbul as "2026-12-20", whatever the device's time zone (FR-19). */
+export function todayInIstanbul(): string {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Istanbul' })
+}
+
 /** The date of day `dayNumber` of a trip starting on `start`, or null for an invalid date. */
 export function tripDay(start: string, dayNumber: number): Date | null {
   const first = parseDate(start)

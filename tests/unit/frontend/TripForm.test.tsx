@@ -2,9 +2,9 @@
  * Trip request form (WBS-3.2). Tests FR-18, FR-20 and FR-21; SC-05 (@FR-20) in
  * tests/acceptance/features/trip_request.feature.
  */
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { TripForm } from '@/trip/TripForm'
 import type { SubmitResult, TripRequest } from '@/trip/types'
@@ -300,5 +300,61 @@ describe('TripForm', () => {
     expect(summary).toHaveTextContent('Sun 20 Dec – Mon 21 Dec')
     expect(summary).toHaveTextContent('₺3,001')
     expect(summary).toHaveTextContent('About ₺1,501 a day')
+  })
+})
+
+describe('the start date (FR-19, #179)', () => {
+  afterEach(() => void vi.useRealTimers())
+
+  const at = (now: string) => vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) })
+  const startDate = () => screen.getByLabelText('Start date')
+
+  it('offers today in Istanbul as the first date, also when it is still yesterday elsewhere', () => {
+    at('2026-12-19T21:30:00Z') // 00:30 on 20 December in Istanbul
+    render(<TripForm onSubmit={vi.fn()} />)
+
+    expect(startDate()).toHaveAttribute('min', '2026-12-20')
+  })
+
+  it('moves on when the page stays open past midnight', () => {
+    at('2026-12-19T20:59:00Z')
+    render(<TripForm onSubmit={vi.fn()} />)
+    expect(startDate()).toHaveAttribute('min', '2026-12-19')
+
+    vi.setSystemTime(new Date('2026-12-19T21:01:00Z'))
+    fireEvent.focus(startDate())
+
+    expect(startDate()).toHaveAttribute('min', '2026-12-20')
+  })
+
+  it('moves on at midnight while the field keeps the focus (#200 review)', () => {
+    vi.useFakeTimers({
+      toFake: ['Date', 'setTimeout', 'clearTimeout'],
+      now: new Date('2026-12-19T20:59:00Z'),
+    })
+    render(<TripForm onSubmit={vi.fn()} />)
+    fireEvent.focus(startDate())
+
+    act(() => void vi.advanceTimersByTime(2 * 60_000))
+
+    expect(startDate()).toHaveAttribute('min', '2026-12-20')
+    act(() => void vi.advanceTimersByTime(24 * 3_600_000))
+    expect(startDate()).toHaveAttribute('min', '2026-12-21')
+  })
+
+  it('keeps a typed past date and shows the message of the API next to it', async () => {
+    const message = 'The start date cannot be in the past'
+    const onSubmit = vi
+      .fn<(r: TripRequest) => Promise<SubmitResult>>()
+      .mockResolvedValue({ ok: false, fieldErrors: { start_date: message } })
+    const user = userEvent.setup()
+    render(<TripForm onSubmit={onSubmit} />)
+
+    await user.type(startDate(), '1993-05-01')
+    await user.click(screen.getByRole('button', { name: /plan/i }))
+
+    expect(await screen.findByText(message)).toBeVisible()
+    expect(startDate()).toHaveAccessibleDescription(message)
+    expect(startDate()).toHaveValue('1993-05-01')
   })
 })
