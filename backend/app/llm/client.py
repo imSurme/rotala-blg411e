@@ -43,7 +43,7 @@ EDIT_REASONING_EFFORT = "low"
 # BR-12, CR-15 (#216): a route call (generation and a text edit's regeneration) may take 15 s.
 # Gemini 3.8 Flash, first on staging and the demo (CR-13), took 8.8-12.6 s for 7-day trips on
 # #196 (18 Dec); with 15 s the calls still end 22 s after the request (REPAIR_SECONDS kept), so
-# Flash Lite has 7 s left after a 3.8 Flash timeout (it needs 2-3.3 s for 7 days).
+# Flash Lite has at most 7 s left after a 3.8 Flash timeout (it needs 2-3.3 s for 7 days).
 ROUTE_CALL_SECONDS = 15.0
 # BR-12, CR-15: an edit parsing call keeps 10 s. The parser's calls share EDIT_PARSE_SECONDS
 # (15 s, Q-63), so a longer call would leave no time for Groq after a hanging Flash Lite; both
