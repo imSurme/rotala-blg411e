@@ -513,10 +513,20 @@
   color: #1c2a44;
   font-size: 12.5px;
 }
+/* Many rides wrap onto a second line instead of overflowing a 360 px screen (NFR-19). */
 .leg-badges {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 3px;
+  min-width: 0;
+}
+/* A suggestion asked for the same weekday and hour soon, not the trip's date. */
+.transit-estimated {
+  flex-basis: 100%;
+  color: #46536b;
+  font-size: 12px;
+  font-style: italic;
 }
 .leg-then {
   color: #8a94a8;

@@ -73,9 +73,17 @@ interface RouteViewProps {
   onBack: () => void
 }
 
-/** The suggestions of the route on the page; `off` when the source gave none (FR-69). */
+/**
+ * The suggestions of the route on the page; `off` when the source gave none (FR-69). While the
+ * page asks again after a change, `data` keeps the suggestions of the legs that did not change.
+ */
 type TransitState =
-  { status: 'loading' } | { status: 'off' } | { status: 'ready'; data: RouteTransit }
+  | { status: 'loading'; data?: RouteTransit }
+  | { status: 'off' }
+  | { status: 'ready'; data: RouteTransit }
+
+/** The suggestions to show, also while asking again. */
+const shownTransit = (state: TransitState) => (state.status === 'off' ? undefined : state.data)
 
 type ViewState =
   | { status: 'loading' }
@@ -396,7 +404,7 @@ function LoadedRoute({
           focus={focus}
           details={show}
           busy={busy}
-          transit={transit.status === 'ready' ? transit.data : undefined}
+          transit={shownTransit(transit)}
         />
         <div ref={list} className="day-list">
           <div className="sheet-controls">
@@ -452,7 +460,7 @@ function LoadedRoute({
             details={show}
             busy={busy}
             change={change}
-            transit={transit.status === 'ready' ? transit.data : undefined}
+            transit={shownTransit(transit)}
           />
         </div>
       </section>
@@ -635,19 +643,25 @@ function mapLegs(route: StoredRoute, dayNumber: number, transit?: RouteTransit):
     const to: [number, number] = [place.lat, place.lon]
     if (from && stop.travel_mode) {
       const paths = legPaths(transit, dayNumber, stop.position)
-      const suggestion = transit?.legs.find(
+      const found = transit?.legs.find(
         (l) => l.day_number === dayNumber && l.to_position === stop.position,
-      )?.suggestion
+      )
+      const suggestion = found?.suggestion
+      // Marked as in the list when the route's own travel time is a straight-line estimate.
+      const estimated = (route.route.warnings ?? []).some(
+        (w) => w.code === 'TRAVEL_ESTIMATED' && w.day === dayNumber && w.position === stop.position,
+      )
       legs.push({
         visit: stop.place_id,
         label: suggestion
           ? suggestionText(suggestion)
-          : leg(stop, legs.length === 0 && !!stay, false),
+          : leg(stop, legs.length === 0 && !!stay, estimated),
         mode: stop.travel_mode,
         from,
         to,
         transit: paths,
         suggestion: suggestion ?? undefined,
+        otherDate: !!suggestion && !!found?.estimated,
       })
     }
     from = to
@@ -744,6 +758,7 @@ function DayView({
             <Fragment key={id ?? 'meal-' + stop.position}>
               {stop.travel_minutes_from_previous != null && stop.travel_mode && (
                 // The leg sits between the two cards it joins, as on a transit map (FR-54, FR-69).
+                // A list item of its own: an <ol> may hold only list items (axe "list").
                 <li
                   className="stop-connector"
                   aria-label={t.route.wayTo(name)}
@@ -781,6 +796,7 @@ function DayView({
                       href={mapsUrl(legTo.get(id)!.from, legTo.get(id)!.to)}
                       target="_blank"
                       rel="noopener noreferrer"
+                      aria-label={t.transit.openWayInMaps(name)}
                     >
                       {t.transit.openInMaps}
                       <ArrowSquareOutIcon size={12} aria-hidden="true" />
@@ -1000,37 +1016,70 @@ function SaveDraft({
   )
 }
 
-/** Asks for the route's suggestions once it is shown, and again after each change (FR-69). */
+/**
+ * Asks for the route's suggestions once it is shown, and again after each change, for the
+ * version on the page (FR-69). A change aborts the request still running and keeps only the
+ * suggestions of the legs it did not change; an answer for another version, or one that comes
+ * after a change, is dropped (#219 review: Celil 3, Hikmet 3, 4).
+ */
 function useTransit(route: StoredRoute, loadTransit: TransitLoader): TransitState {
   const [state, setState] = useState<TransitState>({ status: 'loading' })
   const current = useRef(route)
   current.current = route
   useEffect(() => {
-    let live = true
-    setState({ status: 'loading' })
-    loadTransit(current.current).then(
+    const shown = current.current
+    const controller = new AbortController()
+    setState((old) => {
+      const data = shownTransit(old)
+      return { status: 'loading', data: data && unchangedLegs(data, shown) }
+    })
+    loadTransit(shown, controller.signal).then(
       (result) => {
-        if (!live) return
-        setState(
-          result.ok && result.data.available
-            ? { status: 'ready', data: result.data }
-            : { status: 'off' },
-        )
+        if (controller.signal.aborted) return
+        const data = result.ok && result.data.version === shown.version ? result.data : undefined
+        // Without an answer for any leg the page says once that there is none, unless Google's
+        // limit refused them: then each leg says so (SC-11).
+        const usable = data?.available || data?.legs.some((l) => l.status === 'limit_reached')
+        setState(data && usable ? { status: 'ready', data } : { status: 'off' })
       },
-      () => live && setState({ status: 'off' }),
+      () => !controller.signal.aborted && setState({ status: 'off' }),
     )
-    return () => {
-      live = false
-    }
+    return () => controller.abort()
   }, [route.id, route.version, loadTransit])
   return state
+}
+
+/**
+ * The suggestions of `data` whose leg is still in `route`, between the same two places of the
+ * same day, at the leg's position in `route`; the others are dropped at once.
+ */
+function unchangedLegs(data: RouteTransit, route: StoredRoute): RouteTransit {
+  if (data.version === route.version) return data
+  const positions = new Map<string, number>()
+  const stay = !!route.trip.accommodation
+  for (const day of route.route.days) {
+    let from: number | null | undefined = stay ? null : undefined
+    for (const stop of day.stops) {
+      if (stop.kind !== 'visit' || stop.place_id == null) continue
+      if (from !== undefined && stop.travel_mode)
+        positions.set(`${day.day_number}:${from}:${stop.place_id}`, stop.position)
+      from = stop.place_id
+    }
+  }
+  const legs = data.legs.flatMap((l) => {
+    const position = positions.get(`${l.day_number}:${l.from_place_id}:${l.to_place_id}`)
+    return position == null ? [] : [{ ...l, to_position: position }]
+  })
+  return { ...data, version: route.version, legs }
 }
 
 /** "Looking up public transport…", the source's absence, or the Google credit for the list. */
 function TransitStatus({ state, dayNumber }: { state: TransitState; dayNumber: number }) {
   const t = useTexts().transit
-  if (state.status === 'ready') {
-    const suggested = state.data.legs.some((l) => l.day_number === dayNumber && l.suggestion)
+  const data = shownTransit(state)
+  if (data) {
+    // While asking again, the kept suggestions stay without a new announcement.
+    const suggested = data.legs.some((l) => l.day_number === dayNumber && l.suggestion)
     return suggested ? <p className="hint transit-status">{t.via}</p> : null
   }
   return (
@@ -1090,6 +1139,7 @@ function LegTransit({
       <span className="transit-meta" aria-hidden="true">
         {meta}
       </span>
+      {leg.estimated && <span className="transit-estimated">{texts().transit.estimated}</span>}
     </span>
   )
 }

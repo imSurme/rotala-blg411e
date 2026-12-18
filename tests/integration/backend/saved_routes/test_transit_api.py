@@ -22,12 +22,19 @@ from app.models import User
 from app.route_engine.distance import Coordinate
 from app.schemas.transit import TransitLine, TransitSuggestion
 from app.transit.client import TransitUnavailableError
-from app.transit.service import TransitCache, get_transit_cache, get_transit_client
+from app.transit.service import (
+    TransitCache,
+    TransitCalls,
+    get_transit_cache,
+    get_transit_calls,
+    get_transit_client,
+)
 
 pytestmark = pytest.mark.integration
 
 ROUTES = "/api/v1/routes"
 ROUTE_NOT_FOUND = {"detail": "Route not found"}
+ROUTE_CHANGED = {"detail": "This route was changed elsewhere. Reload to see the latest version."}
 THREE_DAYS_AGO = datetime.now(UTC).replace(microsecond=0) - timedelta(days=3)
 
 BY_TRAM = TransitSuggestion(
@@ -56,7 +63,12 @@ class FakeTransit:
         self.during_call: Callable[[], None] | None = None
 
     def transit(
-        self, origin: Coordinate, destination: Coordinate, departure: datetime
+        self,
+        origin: Coordinate,
+        destination: Coordinate,
+        departure: datetime,
+        *,
+        timeout: float = 5.0,
     ) -> TransitSuggestion | None:
         self.calls.append((origin, destination, departure))
         if self.during_call is not None:
@@ -70,8 +82,10 @@ def bearer(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
-def transit_url(route_id: uuid.UUID | str) -> str:
-    return f"{ROUTES}/{route_id}/transit"
+def transit_url(route_id: uuid.UUID | str, version: int | None = 1) -> str:
+    """The route's transit address for the version the page shows (stored routes start at 1)."""
+    query = "" if version is None else f"?version={version}"
+    return f"{ROUTES}/{route_id}/transit{query}"
 
 
 def driving(place_id: int) -> dict[str, Any]:
@@ -91,6 +105,7 @@ def fake() -> FakeTransit:
 def transit_app(api_app: Any, fake: FakeTransit) -> Any:
     api_app.dependency_overrides[get_transit_client] = lambda: fake
     api_app.dependency_overrides[get_transit_cache] = TransitCache
+    api_app.dependency_overrides[get_transit_calls] = TransitCalls
     return api_app
 
 
@@ -126,7 +141,9 @@ def test_suggests_transit_for_the_driving_legs(
     as_elena: dict[str, str],
     places: dict[str, int],
     fake: FakeTransit,
+    set_clock: Callable[[datetime], None],
 ) -> None:
+    set_clock(datetime(2026, 12, 14, 12, 0, tzinfo=UTC))  # the trip on 26 Dec is ahead
     route = store_route(
         db_session,
         elena,
@@ -144,6 +161,7 @@ def test_suggests_transit_for_the_driving_legs(
 
     assert response.status_code == 200
     assert response.json() == {
+        "version": 1,
         "available": True,
         "legs": [
             {
@@ -170,6 +188,7 @@ def test_suggests_transit_for_the_driving_legs(
                     ],
                     "walks": [],
                 },
+                "estimated": False,
             },
             {
                 "day_number": 1,
@@ -179,6 +198,7 @@ def test_suggests_transit_for_the_driving_legs(
                 # The planned walk of 10 min is shorter than 26 min by tram.
                 "status": "walking_shorter",
                 "suggestion": None,
+                "estimated": False,
             },
         ],
     }
@@ -378,6 +398,109 @@ def test_reading_changes_neither_version_nor_updated_at(
     assert after == before
 
 
+# --- Version, caching and the daily number of requests (#219 review) ---------------------------
+
+
+def test_a_version_that_is_not_the_stored_one_is_refused_before_google_is_asked(
+    client: TestClient,
+    db_session: Session,
+    elena: Any,
+    as_elena: dict[str, str],
+    places: dict[str, int],
+    fake: FakeTransit,
+) -> None:
+    # The page shows version 1 while the route is already at 2 (changed in another tab).
+    route = store_route(
+        db_session, elena, [[visit(places["hagia_sophia"]), driving(places["galata"])]]
+    )
+
+    for shown in (2, 7):
+        response = client.get(transit_url(route.id, version=shown), headers=as_elena)
+        assert response.status_code == 409
+        assert response.json() == ROUTE_CHANGED
+    assert fake.calls == []
+
+
+def test_the_version_shown_is_required(
+    client: TestClient,
+    db_session: Session,
+    elena: Any,
+    as_elena: dict[str, str],
+    places: dict[str, int],
+    fake: FakeTransit,
+) -> None:
+    route = store_route(
+        db_session, elena, [[visit(places["hagia_sophia"]), driving(places["galata"])]]
+    )
+
+    for url in (transit_url(route.id, version=None), transit_url(route.id, version=0)):
+        assert client.get(url, headers=as_elena).status_code == 422
+    assert fake.calls == []
+
+
+def test_another_users_route_is_not_found_even_with_another_version(
+    client: TestClient,
+    db_session: Session,
+    make_user: Callable[..., Any],
+    as_elena: dict[str, str],
+    places: dict[str, int],
+) -> None:
+    # 404 before the version is compared, so a 409 never reveals another user's route.
+    other = make_user("other@example.com")
+    route = store_route(
+        db_session, other, [[visit(places["hagia_sophia"]), driving(places["galata"])]]
+    )
+
+    response = client.get(transit_url(route.id, version=5), headers=as_elena)
+
+    assert response.status_code == 404
+
+
+def test_the_answer_is_kept_by_no_browser_or_proxy(
+    client: TestClient,
+    db_session: Session,
+    elena: Any,
+    as_elena: dict[str, str],
+    places: dict[str, int],
+) -> None:
+    route = store_route(
+        db_session, elena, [[visit(places["hagia_sophia"]), driving(places["galata"])]]
+    )
+
+    response = client.get(transit_url(route.id), headers=as_elena)
+
+    assert response.headers["cache-control"] == "private, no-store"
+
+
+def test_each_account_has_its_own_daily_number_of_google_requests(
+    transit_app: Any,
+    db_session: Session,
+    elena: Any,
+    as_elena: dict[str, str],
+    make_user: Callable[..., Any],
+    issue_token: Callable[..., str],
+    places: dict[str, int],
+    fake: FakeTransit,
+) -> None:
+    # One cache and one count for the process, as in the app.
+    calls, cache = TransitCalls(per_account_per_day=1), TransitCache()
+    transit_app.dependency_overrides[get_transit_calls] = lambda: calls
+    transit_app.dependency_overrides[get_transit_cache] = lambda: cache
+    days = [[visit(places["hagia_sophia"]), driving(places["galata"]), driving(places["pera"])]]
+    deniz = make_user("deniz@example.com")
+    elenas = store_route(db_session, elena, days)
+    denizs = store_route(db_session, deniz, days)
+
+    with TestClient(transit_app) as client:
+        first = client.get(transit_url(elenas.id), headers=as_elena).json()
+        other = client.get(transit_url(denizs.id), headers=bearer(issue_token(deniz.id))).json()
+
+    assert [leg["status"] for leg in first["legs"]] == ["suggested", "limit_reached"]
+    # Deniz's first leg is answered from the cache Elena filled, the second is his one request.
+    assert [leg["status"] for leg in other["legs"]] == ["suggested", "suggested"]
+    assert len(fake.calls) == 2
+
+
 # --- With one session per request, as in the app -----------------------------------------------
 
 
@@ -453,6 +576,7 @@ def test_the_route_is_not_held_while_google_is_asked(
     app.dependency_overrides[get_db] = one_session_per_request
     app.dependency_overrides[get_transit_client] = lambda: fake
     app.dependency_overrides[get_transit_cache] = TransitCache
+    app.dependency_overrides[get_transit_calls] = TransitCalls
     with TestClient(app) as client:
         response = client.get(transit_url(route.id), headers=bearer(issue_token(traveler.id)))
 

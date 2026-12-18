@@ -10,9 +10,14 @@ export interface QuickEdit {
 type Category = StoredRoute['places'][string]['category_code']
 
 /**
- * Three quick edits that would change this route: a shorter longest walk, fewer of the interest
- * with the most visits (or more of another category for a single interest, Q-85), and a budget
- * the route does not have yet: lower when the route fits, higher when it goes over (FR-46).
+ * Up to three quick edits, each of which would change this route on the screen: a shorter longest
+ * walk, fewer of the interest with the most visits (or more of another category for a single
+ * interest, Q-85), and a budget the route does not have yet: lower when the route fits, higher
+ * when it goes over (FR-46). An edit that would change nothing is left out (PO decision 19 Dec,
+ * #219 review): no walk longer than 5 minutes, a budget equal to the current one, or no visit of
+ * the interest to make fewer. "More" is offered only for a category outside the interests (a
+ * category the traveler asked more of becomes an interest, Q-85); parks and viewpoints both have
+ * many active places, so it always has candidates.
  */
 export function quickEdits(route: StoredRoute): QuickEdit[] {
   const t = texts()
@@ -25,22 +30,25 @@ export function quickEdits(route: StoredRoute): QuickEdit[] {
   )
   const { interests } = route.trip
   const name = (code: Category) => ({ plural: t.categories[code], one: t.route.categories[code] })
-  let category: string
+  const edits: QuickEdit[] = []
+  const limit = longest > 10 ? 10 : 5
+  if (longest > limit) edits.push({ id: 'walking', text: t.editor.quickEdits.walking(limit) })
   if (interests.length > 1) {
     const count = (code: Category) =>
       visits.filter((s) => route.places[String(s.place_id)]?.category_code === code).length
     const most = [...interests].sort((a, b) => count(b) - count(a))[0]
-    category = t.editor.quickEdits.fewer(name(most))
-  } else category = t.editor.quickEdits.more(name(interests[0] === 'park' ? 'viewpoint' : 'park'))
+    if (count(most) > 0) edits.push({ id: 'category', text: t.editor.quickEdits.fewer(name(most)) })
+  } else {
+    const other = interests[0] === 'park' ? 'viewpoint' : 'park'
+    edits.push({ id: 'category', text: t.editor.quickEdits.more(name(other)) })
+  }
   const budget = Number(route.trip.budget_try)
   const total = Number(route.route.total_cost_try)
   const amount =
     total > budget
       ? Math.ceil(total / 500) * 500
       : Math.max(500, Math.floor((budget * 0.8) / 500) * 500)
-  return [
-    { id: 'walking', text: t.editor.quickEdits.walking(longest > 10 ? 10 : 5) },
-    { id: 'category', text: category },
-    { id: 'budget', text: t.editor.quickEdits.budget(String(amount)) },
-  ]
+  if (amount !== budget)
+    edits.push({ id: 'budget', text: t.editor.quickEdits.budget(String(amount)) })
+  return edits
 }

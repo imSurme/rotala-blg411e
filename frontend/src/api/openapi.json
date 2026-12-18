@@ -642,7 +642,7 @@
           "routes"
         ],
         "summary": "Public transport suggestions for the route's legs",
-        "description": "A Google Routes transit suggestion, or the reason there is none, for every leg between two\nvisits of one of the caller's routes. Implements FR-69 (R17, #177), NFR-04 and FR-15.\n\nInformation only: the route keeps its order, times, legs and costs, and nothing is stored.\nThe page asks after the route is shown; a day's first leg leaves the accommodation, whose\nposition goes to Google (PO decision, 18 Dec). Google failing or no key set is still 200,\nwith the leg's status as a notice and `available` false when no leg got an answer. Reading\nchanges neither the route's `version` nor `updated_at`.",
+        "description": "A Google Routes transit suggestion, or the reason there is none, for every leg between two\nvisits of one of the caller's routes. Implements FR-69 (R17, #177), NFR-04 and FR-15.\n\nInformation only: the route keeps its order, times, legs and costs, and nothing is stored.\nThe page asks after the route is shown, with the version it shows: another version than the\nstored one gets 409 before Google is asked, and the answer carries its version (#219 review).\nA day's first leg leaves the accommodation, whose position goes to Google (PO decision,\n18 Dec). Google failing, its limit, the account's daily number of requests or no key set is\nstill 200, with the leg's status as a notice and `available` false when no leg got an answer.\nNo browser or proxy keeps the answer. Reading changes neither the route's `version` nor\n`updated_at`.",
         "operationId": "transit_suggestions_api_v1_routes__route_id__transit_get",
         "security": [
           {
@@ -659,6 +659,18 @@
               "format": "uuid",
               "title": "Route Id"
             }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The version of the route on the page",
+              "title": "Version"
+            },
+            "description": "The version of the route on the page"
           }
         ],
         "responses": {
@@ -678,8 +690,11 @@
           "404": {
             "description": "`{\"detail\": \"Route not found\"}`: no route with this id is yours"
           },
+          "409": {
+            "description": "`{\"detail\": \"This route was changed elsewhere. Reload to see the latest version.\"}`: `version` is not the stored version; nothing is changed"
+          },
           "422": {
-            "description": "`route_id` is not a UUID",
+            "description": "`route_id` is not a UUID, or `version` is missing or not a positive integer",
             "content": {
               "application/json": {
                 "schema": {
@@ -2104,10 +2119,15 @@
       },
       "RouteTransit": {
         "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version",
+            "description": "The route's version the suggestions are for; the page drops an answer for another version than the one it shows"
+          },
           "available": {
             "type": "boolean",
             "title": "Available",
-            "description": "False when no key is set or every request sent failed; the page then says \"Transit information is not available\""
+            "description": "False when no key is set, or requests were needed and none got an answer; the page then says \"Transit information is not available\", unless a leg is `limit_reached`, whose notice it shows instead"
           },
           "legs": {
             "items": {
@@ -2119,6 +2139,7 @@
         },
         "type": "object",
         "required": [
+          "version",
           "available",
           "legs"
         ],
@@ -2931,6 +2952,11 @@
                 "type": "null"
               }
             ]
+          },
+          "estimated": {
+            "type": "boolean",
+            "title": "Estimated",
+            "description": "True when Google could not be asked for the trip's date (it has passed, is within minutes, or is more than 100 days ahead): the suggestion is for the same weekday and time in the coming week, and the page says so"
           }
         },
         "type": "object",
@@ -2940,7 +2966,8 @@
           "to_place_id",
           "to_position",
           "status",
-          "suggestion"
+          "suggestion",
+          "estimated"
         ],
         "title": "TransitLeg",
         "description": "The leg from one visit to the next visit of the same day; meals are skipped."

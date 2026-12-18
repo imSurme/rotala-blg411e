@@ -2,8 +2,10 @@
 
 One `computeRoutes` request with `travelMode: TRANSIT` per leg, with a field mask of only the
 fields the page shows (that keeps the request in the Essentials SKU: check the SKU before adding
-a field). The key goes in a header, never in the URL or a log. `post` is the HTTP call; tests pass
-a fake, so no test ever calls Google.
+a field). The key goes in a header, never in the URL or a log, and a redirect is refused, so the
+header never goes to another host. The answer is not trusted: at most `MAX_ANSWER_BYTES`, at most
+`MAX_STEPS` steps, durations, names and polylines checked (`polyline.py`); anything else makes the
+leg unavailable. `post` is the HTTP call; tests pass a fake, so no test ever calls Google.
 """
 
 import http.client
@@ -22,6 +24,12 @@ from app.transit.polyline import decode_polyline
 
 ROUTES_URL = "https://routes.googleapis.com/directions/v2:computeRoutes"
 TIMEOUT_SECONDS = 5.0
+# A transit answer with its polylines is a few tens of kB.
+MAX_ANSWER_BYTES = 1_000_000
+MAX_STEPS = 300
+# Longer than any trip in a city: an answer above it is not believed.
+MAX_SECONDS = 24 * 60 * 60
+MAX_NAME_CHARS = 100
 # Stop names as on the signs (Gülhane, Karaköy).
 LANGUAGE = "tr"
 
@@ -62,17 +70,33 @@ class TransitLimitError(TransitUnavailableError):
 
 class TransitClient(Protocol):
     def transit(
-        self, origin: Coordinate, destination: Coordinate, departure: datetime
+        self,
+        origin: Coordinate,
+        destination: Coordinate,
+        departure: datetime,
+        *,
+        timeout: float,
     ) -> TransitSuggestion | None: ...
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Refuses every redirect: urllib would follow it with the same headers, the key included."""
+
+    def redirect_request(self, *_: Any, **__: Any) -> None:
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect())
+
+
 def urllib_post(url: str, headers: dict[str, str], body: bytes, timeout: float) -> bytes:
-    """POST with the standard library (no new dependency); failures become short reasons."""
+    """POST with the standard library (no new dependency); failures become short reasons. A
+    redirect is an error (`HTTP 3xx`), and an answer above `MAX_ANSWER_BYTES` is not read."""
     # The URL is always ROUTES_URL (https).
     request = urllib.request.Request(url, data=body, headers=headers, method="POST")  # noqa: S310
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
-            return response.read()
+        with _OPENER.open(request, timeout=timeout) as response:
+            raw = response.read(MAX_ANSWER_BYTES + 1)
     except urllib.error.HTTPError as error:
         if error.code == 429:
             raise TransitLimitError("HTTP 429") from None
@@ -81,11 +105,14 @@ def urllib_post(url: str, headers: dict[str, str], body: bytes, timeout: float) 
         raise TransitUnavailableError("timeout") from None
     except (urllib.error.URLError, OSError, http.client.HTTPException):
         raise TransitUnavailableError("network error") from None
+    if len(raw) > MAX_ANSWER_BYTES:
+        raise TransitUnavailableError("answer too large")
+    return raw
 
 
 def _seconds(value: object) -> float:
     match = _DURATION.match(value) if isinstance(value, str) else None
-    if match is None:
+    if match is None or float(match.group(1)) > MAX_SECONDS:
         raise TransitUnavailableError("unreadable duration")
     return float(match.group(1))
 
@@ -98,8 +125,30 @@ def _dict(value: object) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
+def _object(value: object) -> dict[str, Any]:
+    """A part of the answer that must be an object."""
+    if not isinstance(value, dict):
+        raise TransitUnavailableError("unexpected answer")
+    return value
+
+
+def _count(value: object) -> int | None:
+    # bool is an int in Python, but true is no count.
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+
 def _text(value: object) -> str | None:
-    return value.strip() or None if isinstance(value, str) else None
+    return value.strip()[:MAX_NAME_CHARS] or None if isinstance(value, str) else None
+
+
+def _path(step: dict[str, Any]) -> list[tuple[float, float]]:
+    encoded = _dict(step.get("polyline")).get("encodedPolyline")
+    if not isinstance(encoded, str):
+        return []
+    try:
+        return decode_polyline(encoded)
+    except ValueError:
+        raise TransitUnavailableError("unreadable polyline") from None
 
 
 def _line(step: dict[str, Any], seconds: float) -> TransitLine:
@@ -107,26 +156,36 @@ def _line(step: dict[str, Any], seconds: float) -> TransitLine:
     line = _dict(details.get("transitLine"))
     stops = _dict(details.get("stopDetails"))
     color = line.get("color")
-    stop_count = details.get("stopCount")
-    encoded = _dict(step.get("polyline")).get("encodedPolyline")
     return TransitLine(
         name=_text(line.get("nameShort")) or _text(line.get("name")),
         vehicle=_text(_dict(line.get("vehicle")).get("type")),
         color=color if isinstance(color, str) and _COLOR.match(color) else None,
         from_stop=_text(_dict(stops.get("departureStop")).get("name")),
         to_stop=_text(_dict(stops.get("arrivalStop")).get("name")),
-        stop_count=stop_count if isinstance(stop_count, int) and stop_count >= 0 else None,
+        stop_count=_count(details.get("stopCount")),
         minutes=_minutes(seconds),
-        path=decode_polyline(encoded) if isinstance(encoded, str) else [],
+        path=_path(step),
     )
 
 
 def parse_answer(raw: bytes) -> TransitSuggestion | None:
-    """The first route of Google's answer; None when Google found no route."""
+    """The first route of Google's answer; None when Google found no route.
+
+    Raises TransitUnavailableError for an answer it cannot read or trust.
+    """
+    if len(raw) > MAX_ANSWER_BYTES:
+        raise TransitUnavailableError("answer too large")
     try:
         answer = json.loads(raw)
-    except ValueError:
+    except (ValueError, RecursionError):
         raise TransitUnavailableError("not JSON") from None
+    try:
+        return _suggestion(answer)
+    except ValueError:  # a model's check, e.g. a value Pydantic refuses
+        raise TransitUnavailableError("unexpected answer") from None
+
+
+def _suggestion(answer: object) -> TransitSuggestion | None:
     if not isinstance(answer, dict):
         raise TransitUnavailableError("unexpected answer")
     routes = answer.get("routes", [])
@@ -134,7 +193,7 @@ def parse_answer(raw: bytes) -> TransitSuggestion | None:
         raise TransitUnavailableError("unexpected answer")
     if not routes:
         return None
-    route = _dict(routes[0])
+    route = _object(routes[0])
     total = _seconds(route.get("duration"))
     legs = route.get("legs", [])
     if not isinstance(legs, list):
@@ -144,10 +203,14 @@ def parse_answer(raw: bytes) -> TransitSuggestion | None:
     # Walking steps next to each other make one walk; a ride ends it.
     walks: list[list[tuple[float, float]]] = []
     current: list[tuple[float, float]] = []
+    steps_read = 0
     for leg in legs:
-        steps = _dict(leg).get("steps", [])
+        steps = _object(leg).get("steps", [])
         for step in steps if isinstance(steps, list) else []:
-            step = _dict(step)
+            steps_read += 1
+            if steps_read > MAX_STEPS:
+                raise TransitUnavailableError("too many steps")
+            step = _object(step)
             seconds = _seconds(step.get("staticDuration", "0s"))
             if step.get("travelMode") == "TRANSIT":
                 lines.append(_line(step, seconds))
@@ -156,17 +219,15 @@ def parse_answer(raw: bytes) -> TransitSuggestion | None:
                 current = []
                 continue
             walking += seconds
-            encoded = _dict(step.get("polyline")).get("encodedPolyline")
-            for point in decode_polyline(encoded) if isinstance(encoded, str) else []:
+            for point in _path(step):
                 if not current or current[-1] != point:
                     current.append(point)
     if current:
         walks.append(current)
-    meters = route.get("distanceMeters")
     return TransitSuggestion(
         minutes=_minutes(total),
         walking_minutes=_minutes(walking),
-        distance_meters=meters if isinstance(meters, int) and meters >= 0 else None,
+        distance_meters=_count(route.get("distanceMeters")),
         lines=lines,
         walks=[walk for walk in walks if len(walk) > 1],
     )
@@ -192,9 +253,15 @@ class GoogleRoutesClient:
         return f"GoogleRoutesClient(timeout={self.timeout!r})"
 
     def transit(
-        self, origin: Coordinate, destination: Coordinate, departure: datetime
+        self,
+        origin: Coordinate,
+        destination: Coordinate,
+        departure: datetime,
+        *,
+        timeout: float | None = None,
     ) -> TransitSuggestion | None:
-        """The transit route at `departure`, None when there is none.
+        """The transit route at `departure`, None when there is none; `timeout` shortens the
+        client's own (the time the caller's deadline leaves).
 
         Raises TransitUnavailableError when the request fails or the answer cannot be read.
         """
@@ -213,5 +280,6 @@ class GoogleRoutesClient:
             "X-Goog-FieldMask": FIELD_MASK,
             "Content-Type": "application/json",
         }
-        raw = self._post(ROUTES_URL, headers, json.dumps(body).encode(), self.timeout)
+        seconds = self.timeout if timeout is None else min(timeout, self.timeout)
+        raw = self._post(ROUTES_URL, headers, json.dumps(body).encode(), seconds)
         return parse_answer(raw)

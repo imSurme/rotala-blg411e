@@ -20,9 +20,10 @@ export async function send<T>(
   url: string,
   valid: (value: T) => boolean,
   body?: unknown,
+  signal?: AbortSignal,
 ): Promise<Result<T>> {
   const { current, result } = await withSession(async (token) => {
-    const res = await request(method, url, { token, body })
+    const res = await request(method, url, { token, body, signal })
     if (!res) return { ok: false as const, message: CONNECTION_FAILED, reload: false }
     const value = await readJson(res)
     if (res.ok && value && valid(value as T)) return { ok: true as const, data: value as T }

@@ -5,10 +5,12 @@ Every test passes a fake `post`, so no test ever calls Google; the key in these 
 
 import http.client
 import json
+import threading
 import urllib.error
-import urllib.request
+from collections.abc import Callable
 from datetime import UTC, datetime
 from email.message import Message
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 import pytest
@@ -249,8 +251,18 @@ class _Response:
     def __exit__(self, *_: object) -> None:
         return None
 
-    def read(self) -> bytes:
-        return self.body
+    def read(self, size: int = -1) -> bytes:
+        return self.body if size < 0 else self.body[:size]
+
+
+def _open_with(monkeypatch: pytest.MonkeyPatch, urlopen: Callable[..., Any]) -> None:
+    """The client's opener (it refuses redirects) answers with `urlopen`; nothing goes out."""
+
+    class Opener:
+        def open(self, request: Any, timeout: float) -> Any:
+            return urlopen(request, timeout)
+
+    monkeypatch.setattr("app.transit.client._OPENER", Opener())
 
 
 def test_urllib_post_sends_the_request_and_returns_the_body(
@@ -264,7 +276,7 @@ def test_urllib_post_sends_the_request_and_returns_the_body(
         )
         return _Response(b'{"routes": []}')
 
-    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    _open_with(monkeypatch, urlopen)
     body = urllib_post(ROUTES_URL, {"X-Goog-Api-Key": FAKE_KEY}, b"{}", 3.0)
 
     assert body == b'{"routes": []}'
@@ -286,7 +298,7 @@ def test_urllib_post_turns_failures_into_short_reasons(
     def urlopen(request: Any, timeout: float) -> _Response:
         raise error
 
-    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    _open_with(monkeypatch, urlopen)
     with pytest.raises(TransitUnavailableError) as raised:
         urllib_post(ROUTES_URL, {}, b"{}", 3.0)
     # A short reason only: never the URL's answer, which could echo the key.
@@ -298,7 +310,7 @@ def test_googles_limit_is_its_own_error(monkeypatch: pytest.MonkeyPatch) -> None
     def urlopen(request: Any, timeout: float) -> _Response:
         raise urllib.error.HTTPError(ROUTES_URL, 429, "Too Many Requests", Message(), None)
 
-    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    _open_with(monkeypatch, urlopen)
     with pytest.raises(TransitLimitError, match="HTTP 429"):
         urllib_post(ROUTES_URL, {}, b"{}", 3.0)
 
@@ -307,7 +319,7 @@ def test_another_http_error_is_not_the_limit(monkeypatch: pytest.MonkeyPatch) ->
     def urlopen(request: Any, timeout: float) -> _Response:
         raise urllib.error.HTTPError(ROUTES_URL, 403, "Forbidden", Message(), None)
 
-    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    _open_with(monkeypatch, urlopen)
     with pytest.raises(TransitUnavailableError) as raised:
         urllib_post(ROUTES_URL, {}, b"{}", 3.0)
     assert not isinstance(raised.value, TransitLimitError)
@@ -362,3 +374,152 @@ def test_a_walk_without_a_path_is_left_out() -> None:
     assert suggestion is not None
     assert suggestion.walks == []
     assert suggestion.walking_minutes == 3
+
+
+# --- Redirects and answer size (#219 review, Celil 5 and 9) ------------------------------------
+
+
+class _Server:
+    """A local HTTP server on 127.0.0.1 that answers every request with `reply`, and records the
+    requests it gets (method, path, headers). Never Google: only this machine."""
+
+    def __init__(self, reply: Callable[[BaseHTTPRequestHandler], None]) -> None:
+        self.requests: list[tuple[str, str, dict[str, str]]] = []
+        server = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def _any(self) -> None:
+                server.requests.append((self.command, self.path, dict(self.headers.items())))
+                # Read the request's body first: answering with it unread can end the
+                # connection with a reset on Windows, which the client reads as a network error.
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                reply(self)
+
+            do_GET = do_POST = _any  # noqa: N815 - the names http.server calls
+
+            def log_message(self, *_: object) -> None:
+                return None
+
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}/"
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+
+    def __enter__(self) -> "_Server":
+        self.thread.start()
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+
+def _ok(handler: BaseHTTPRequestHandler) -> None:
+    body = b'{"routes": []}'
+    handler.send_response(200)
+    handler.send_header("Content-Length", str(len(body)))
+    handler.end_headers()
+    handler.wfile.write(body)
+
+
+@pytest.mark.parametrize("code", [301, 302, 303, 307, 308])
+def test_a_redirect_is_refused_and_the_key_never_goes_to_another_host(code: int) -> None:
+    with _Server(_ok) as elsewhere:
+
+        def redirect(handler: BaseHTTPRequestHandler) -> None:
+            handler.send_response(code)
+            handler.send_header("Location", elsewhere.url)
+            handler.send_header("Content-Length", "0")
+            handler.end_headers()
+
+        with _Server(redirect) as first, pytest.raises(TransitUnavailableError) as raised:
+            urllib_post(first.url, {"X-Goog-Api-Key": FAKE_KEY}, b"{}", 3.0)
+
+    assert str(raised.value) == f"HTTP {code}"
+    assert elsewhere.requests == []
+
+
+def test_an_answer_larger_than_the_limit_is_not_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("app.transit.client.MAX_ANSWER_BYTES", 1000)
+
+    def big(handler: BaseHTTPRequestHandler) -> None:
+        body = b'{"routes": [], "x": "' + b"a" * 5000 + b'"}'
+        handler.send_response(200)
+        handler.send_header("Content-Length", str(len(body)))
+        handler.end_headers()
+        handler.wfile.write(body)
+
+    with _Server(big) as server, pytest.raises(TransitUnavailableError) as raised:
+        urllib_post(server.url, {}, b"{}", 3.0)
+
+    assert str(raised.value) == "answer too large"
+
+
+# --- Answers that cannot be trusted (#219 review, Celil 9) ------------------------------------
+
+
+def _route_with(steps: Any = None, *, legs: Any = None) -> bytes:
+    route = {"duration": "600s", "legs": legs if legs is not None else [{"steps": steps}]}
+    return json.dumps({"routes": [route]}).encode()
+
+
+def _transit_on(encoded: str) -> dict[str, Any]:
+    return {**T1_STEP, "polyline": {"encodedPolyline": encoded}}
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param(_route_with(["a step that is not an object"]), id="step not an object"),
+        pytest.param(_route_with(legs=["a leg that is not an object"]), id="leg not an object"),
+        pytest.param(_route_with([walk(10)] * 301), id="too many steps"),
+        pytest.param(_route_with([_transit_on("{nhyF swzoD")]), id="polyline with a space"),
+        pytest.param(_route_with([_transit_on("{nhyF\x00swzoD")]), id="polyline with a NUL"),
+        # 91 degrees north is outside the earth.
+        pytest.param(_route_with([_transit_on(encode([(91.0, 28.9)]))]), id="latitude above 90"),
+        pytest.param(
+            _route_with([_transit_on(encode([(41.0, 28.9), (41.0, 190.0)]))]),
+            id="longitude above 180",
+        ),
+        pytest.param(_route_with([_transit_on("?" * 50_001)]), id="polyline too long"),
+        pytest.param(_route_with([{**walk(0), "staticDuration": "999999999s"}]), id="duration"),
+        pytest.param(
+            json.dumps({"routes": [{"duration": "1e400s", "legs": []}]}).encode(), id="huge"
+        ),
+        pytest.param(b"[" * 100_000 + b"]" * 100_000, id="deeply nested"),
+    ],
+)
+def test_an_answer_it_cannot_trust_is_unavailable(body: bytes) -> None:
+    with pytest.raises(TransitUnavailableError):
+        client(FakePost(body)).transit(HAGIA_SOPHIA, GALATA_TOWER, DEPARTURE)
+
+
+def test_a_count_or_distance_that_is_not_a_number_is_left_out() -> None:
+    step = {**T1_STEP, "transitDetails": {**T1_STEP["transitDetails"], "stopCount": True}}
+    body = json.loads(answer(step))
+    body["routes"][0]["distanceMeters"] = True
+
+    suggestion = client(FakePost(json.dumps(body).encode())).transit(
+        HAGIA_SOPHIA, GALATA_TOWER, DEPARTURE
+    )
+
+    assert suggestion is not None
+    assert suggestion.lines[0].stop_count is None
+    assert suggestion.distance_meters is None
+
+
+def test_a_very_long_name_is_cut() -> None:
+    step = json.loads(json.dumps(T1_STEP))
+    step["transitDetails"]["stopDetails"]["departureStop"]["name"] = "G" * 5000
+
+    suggestion = client(FakePost(answer(step))).transit(HAGIA_SOPHIA, GALATA_TOWER, DEPARTURE)
+
+    assert suggestion is not None
+    assert suggestion.lines[0].from_stop == "G" * 100
+
+
+def test_a_caller_can_shorten_the_timeout_but_not_lengthen_it() -> None:
+    post = FakePost(answer(T1_STEP))
+    client(post, timeout=5.0).transit(HAGIA_SOPHIA, GALATA_TOWER, DEPARTURE, timeout=1.5)
+    client(post, timeout=5.0).transit(HAGIA_SOPHIA, GALATA_TOWER, DEPARTURE, timeout=30.0)
+
+    assert [request["timeout"] for request in post.requests] == [1.5, 5.0]

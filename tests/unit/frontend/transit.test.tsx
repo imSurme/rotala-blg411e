@@ -5,11 +5,19 @@
  * route's own legs, times and costs stay as they are.
  */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import L from 'leaflet'
 import { afterEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 
 import type { RouteResult } from '@/api/savedRoutes'
-import type { RouteTransit, TransitLeg, TransitLoader, TransitSuggestion } from '@/api/transit'
+import {
+  getTransit,
+  type RouteTransit,
+  type TransitLeg,
+  type TransitLoader,
+  type TransitSuggestion,
+} from '@/api/transit'
+import { saveSession } from '@/auth/session'
 import { chooseLanguage } from '@/i18n'
 import { dayPoints } from '@/routes/mapPoints'
 import { RouteMap, type MapLeg } from '@/routes/RouteMap'
@@ -24,6 +32,10 @@ import {
   tipDirection,
 } from '@/routes/transitFormat'
 
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+import { fakeToken } from './fakeToken'
 import { STORED } from './storedRoute'
 
 afterEach(() => {
@@ -96,10 +108,12 @@ function leg(
     to_position,
     status,
     suggestion: status === 'suggested' ? BY_TRAM : null,
+    estimated: false,
   }
 }
 
 const DAY_ONE: RouteTransit = {
+  version: STORED.version,
   available: true,
   legs: [leg(2, 'suggested'), leg(4, 'no_transit', 12, 13)],
 }
@@ -113,7 +127,8 @@ function setup(loadTransit: TransitLoader) {
 }
 
 const stop = (name: string) => within(screen.getByRole('listitem', { name }))
-const way = (name: string) => within(screen.getByRole('listitem', { name: `Way to ${name}` }))
+const connector = (name: string) => screen.getByRole('listitem', { name: `Way to ${name}` })
+const way = (name: string) => within(connector(name))
 
 describe('suggestionText', () => {
   it('names each ride with its line, stops and the whole time with the walks', () => {
@@ -146,6 +161,7 @@ describe('legNotice', () => {
 describe('legPaths', () => {
   it("takes the suggestion of the leg that arrives at a visit: its walks and its rides' colours", () => {
     const transit: RouteTransit = {
+      version: STORED.version,
       available: true,
       legs: [
         { ...leg(2, 'suggested'), suggestion: TWO_RIDES },
@@ -162,7 +178,7 @@ describe('legPaths', () => {
       walks: BY_TRAM.walks,
     })
     expect(legPaths(transit, 1, 1)).toBeUndefined()
-    expect(legPaths({ available: true, legs: [leg(4, 'no_transit')] }, 1, 4)).toBeUndefined()
+    expect(legPaths({ version: 4, available: true, legs: [leg(4, 'no_transit')] }, 1, 4)).toBeUndefined()
     expect(legPaths(undefined, 1, 2)).toBeUndefined()
   })
 })
@@ -176,7 +192,9 @@ describe('RouteView with public transport', () => {
     expect(screen.getByText('Looking up public transport…')).toBeInTheDocument()
     expect(way('Topkapı Palace').getByText('Walk 8 min')).toBeInTheDocument()
     // Asked right after the route is drawn, once.
-    await waitFor(() => expect(loadTransit).toHaveBeenCalledExactlyOnceWith(STORED))
+    await waitFor(() =>
+      expect(loadTransit).toHaveBeenCalledExactlyOnceWith(STORED, expect.any(AbortSignal)),
+    )
   })
 
   it('shows a suggestion under its leg and a notice under a leg without one', async () => {
@@ -211,9 +229,7 @@ describe('RouteView with public transport', () => {
     const fromStay = { ...DAY_ONE, legs: [leg(1, 'suggested', null, 11), ...DAY_ONE.legs] }
     setup(vi.fn<TransitLoader>().mockResolvedValue({ ok: true, data: fromStay }))
 
-    const first = within(
-      await screen.findByRole('listitem', { name: 'Way to Sultan Ahmed Mosque' }),
-    )
+    const first = within(await screen.findByRole('listitem', { name: 'Way to Sultan Ahmed Mosque' }))
     expect(await first.findByText(/Public transport ~26 min/)).toBeInTheDocument()
     expect(first.getByText('From your accommodation · walk 6 min')).toBeInTheDocument()
   })
@@ -247,7 +263,7 @@ describe('RouteView with public transport', () => {
     fireEvent.click(way('Topkapı Palace').getByRole('button'))
 
     await waitFor(() =>
-      expect(screen.getByRole('listitem', { name: 'Way to Topkapı Palace' })).toHaveAttribute(
+      expect(connector('Topkapı Palace').closest('.stop-connector')).toHaveAttribute(
         'data-active',
         'true',
       ),
@@ -291,6 +307,7 @@ describe('RouteView with public transport', () => {
 
   it('says once that transit information is not available, without notices per leg', async () => {
     const off: RouteTransit = {
+      version: STORED.version,
       available: false,
       legs: [leg(2, 'unavailable'), leg(4, 'unavailable', 12, 13)],
     }
@@ -325,6 +342,12 @@ const tipText = (line: L.Polyline) => {
     : ((content as HTMLElement | undefined)?.textContent ?? '')
 }
 
+/** WCAG's contrast ratio of two `#rrggbb` colours. */
+const contrast = (x: string, y: string) => {
+  const [hi, lo] = [luminance(x), luminance(y)].sort((p, q) => q - p)
+  return (hi + 0.05) / (lo + 0.05)
+}
+
 /** The drawn lines, without the invisible ones that only catch the pointer. */
 const visible = (lines: MockInstance<typeof L.polyline>) =>
   lines.mock.calls.filter(([, options]) => options?.opacity !== 0)
@@ -334,12 +357,30 @@ describe('lineColors', () => {
     expect(lineColors('#1f5faa')).toEqual({ badge: '#1f5faa', text: '#ffffff', path: '#1f5faa' })
   })
 
-  it('gives a light line colour dark text and a darker path, so both can be read', () => {
+  it('gives a light line colour black text and a darker path, so both can be read', () => {
     const colors = lineColors('#ffe500')
     expect(colors.badge).toBe('#ffe500')
-    expect(colors.text).toBe('#1c2a44')
-    expect(luminance(colors.path)).toBeLessThanOrEqual(0.45)
+    expect(colors.text).toBe('#000000')
+    expect(contrast(colors.path, '#ffffff')).toBeGreaterThanOrEqual(3)
     expect(colors.path).not.toBe('#ffe500')
+  })
+
+  it('gives grey black text: white on #aaaaaa was 2.32:1 (#219 review, Celil 10, Hikmet 2)', () => {
+    expect(lineColors('#aaaaaa').text).toBe('#000000')
+  })
+
+  it('keeps every badge text at 4.5:1 or more and every path at 3:1 on the light map (NFR-20)', () => {
+    const steps = Array.from({ length: 18 }, (_, i) => Math.min(255, i * 15))
+    const failures: string[] = []
+    for (const r of steps)
+      for (const g of steps)
+        for (const b of steps) {
+          const color = '#' + [r, g, b].map((c) => c.toString(16).padStart(2, '0')).join('')
+          const { badge, text, path } = lineColors(color)
+          if (contrast(badge, text) < 4.5) failures.push(`${color} text ${text}`)
+          if (contrast(path, '#ffffff') < 3) failures.push(`${color} path ${path}`)
+        }
+    expect(failures).toEqual([])
   })
 
   it('uses the default colour for a line without one', () => {
@@ -669,9 +710,9 @@ describe('RouteView list and map together', () => {
         .at(-1)
     await waitFor(() => expect(tram()).toBeDefined())
     tram()!.fire('click')
-    const connector = screen.getByRole('listitem', { name: 'Way to Topkapı Palace' })
-    expect(scrolled.at(-1)).toBe(connector)
-    await waitFor(() => expect(connector).toHaveAttribute('data-active', 'true'))
+    const row = connector('Topkapı Palace').closest('.stop-connector')
+    expect(scrolled.at(-1)).toBe(row)
+    await waitFor(() => expect(row).toHaveAttribute('data-active', 'true'))
   })
 
   it('stays on the map on a phone, where the list is not beside it', async () => {
@@ -689,5 +730,296 @@ describe('RouteView list and map together', () => {
 
     expect(scroll).not.toHaveBeenCalled()
     vi.unstubAllGlobals()
+  })
+})
+
+// --- #219 review: version, reloading, aborting, limits, dates, accessibility --------------------
+
+/** Version 5: Topkapı Palace removed from day 1, so the legs to it and from it are gone. */
+function withoutPalace(): typeof STORED {
+  const next = structuredClone(STORED)
+  next.version = STORED.version + 1
+  const day = next.route.days[0]
+  day.stops = day.stops.filter((s) => s.place_id !== 12).map((s, i) => ({ ...s, position: i + 1 }))
+  return next
+}
+
+/** A promise the test resolves when it wants to. */
+function later<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((r) => (resolve = r))
+  return { promise, resolve }
+}
+
+const FROM_STAY: RouteTransit = {
+  ...DAY_ONE,
+  legs: [leg(1, 'suggested', null, 11), ...DAY_ONE.legs],
+}
+
+/** Renders the route and applies a text edit whose result is `next`. */
+async function editTo(next: typeof STORED, loadTransit: TransitLoader) {
+  const user = userEvent.setup()
+  render(
+    <RouteView
+      load={load()}
+      save={save()}
+      onBack={vi.fn()}
+      loadTransit={loadTransit}
+      editText={async () => ({
+        ok: true,
+        data: { status: 'applied', route: next, changes: [], notices: [] },
+      })}
+    />,
+  )
+  await screen.findByRole('heading', { name: 'Cultural Istanbul' })
+  return async () => {
+    await user.type(await screen.findByLabelText('Describe a change'), 'Remove Topkapı Palace')
+    await user.click(screen.getByRole('button', { name: 'Apply change' }))
+    await waitFor(() =>
+      expect(screen.queryByRole('listitem', { name: 'Way to Topkapı Palace' })).toBeNull(),
+    )
+  }
+}
+
+describe('RouteView suggestions and the route version (#219 review, Celil 3, Hikmet 3, 4, 9)', () => {
+  it('drops an answer for another version than the one shown', async () => {
+    setup(vi.fn<TransitLoader>().mockResolvedValue({ ok: true, data: { ...DAY_ONE, version: 3 } }))
+
+    expect(
+      await screen.findByText('Public transport information is not available right now.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Public transport ~26 min/)).not.toBeInTheDocument()
+  })
+
+  it('asks again after a change, for the new version, and aborts the old request', async () => {
+    const first = later<Awaited<ReturnType<TransitLoader>>>()
+    const loadTransit = vi
+      .fn<TransitLoader>()
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValue(new Promise(() => {}))
+    const next = withoutPalace()
+    const apply = await editTo(next, loadTransit)
+
+    await apply()
+
+    await waitFor(() => expect(loadTransit).toHaveBeenCalledTimes(2))
+    expect(loadTransit.mock.calls[1][0]).toBe(next)
+    expect(loadTransit.mock.calls[0][1]?.aborted).toBe(true)
+    expect(loadTransit.mock.calls[1][1]?.aborted).toBe(false)
+  })
+
+  it('keeps the suggestions of unchanged legs while it asks again, and drops the others', async () => {
+    const loadTransit = vi
+      .fn<TransitLoader>()
+      .mockResolvedValueOnce({ ok: true, data: FROM_STAY })
+      .mockReturnValue(new Promise(() => {}))
+    const apply = await editTo(withoutPalace(), loadTransit)
+    await way('Sultan Ahmed Mosque').findByText(/Public transport ~26 min/)
+
+    await apply()
+
+    // The leg from the accommodation is the same: its suggestion stays, without a new
+    // "Looking up" announcement. The leg to the museum is new: the old notice must not move to it.
+    expect(way('Sultan Ahmed Mosque').getByText(/Public transport ~26 min/)).toBeInTheDocument()
+    expect(screen.queryByText('Looking up public transport…')).not.toBeInTheDocument()
+    expect(screen.queryByText('No public transport connection for this leg')).toBeNull()
+  })
+
+  it('drops a reply that comes after the route has changed', async () => {
+    const first = later<Awaited<ReturnType<TransitLoader>>>()
+    const loadTransit = vi
+      .fn<TransitLoader>()
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValue({ ok: true, data: { version: 5, available: true, legs: [] } })
+    const apply = await editTo(withoutPalace(), loadTransit)
+    await apply()
+    await waitFor(() => expect(loadTransit).toHaveBeenCalledTimes(2))
+
+    await act(async () => first.resolve({ ok: true, data: FROM_STAY }))
+
+    expect(screen.queryByText(/Public transport ~26 min/)).not.toBeInTheDocument()
+  })
+
+  it('aborts the request when the route is closed', async () => {
+    const loadTransit = vi.fn<TransitLoader>(() => new Promise(() => {}))
+    const { unmount } = render(
+      <RouteView load={load()} save={save()} onBack={vi.fn()} loadTransit={loadTransit} />,
+    )
+    await waitFor(() => expect(loadTransit).toHaveBeenCalled())
+
+    unmount()
+
+    expect(loadTransit.mock.calls[0][1]?.aborted).toBe(true)
+  })
+})
+
+describe("RouteView with Google's limit or a moved date (#219 review, Celil 7, 8)", () => {
+  it("shows the limit's notice under each leg when every lookup was refused (SC-11)", async () => {
+    const limited: RouteTransit = {
+      version: STORED.version,
+      available: false,
+      legs: [leg(2, 'limit_reached'), leg(4, 'limit_reached', 12, 13)],
+    }
+    setup(vi.fn<TransitLoader>().mockResolvedValue({ ok: true, data: limited }))
+    await screen.findByRole('heading', { name: 'Cultural Istanbul' })
+
+    expect(
+      await way('Topkapı Palace').findByText("Today's public transport lookups are used up"),
+    ).toBeInTheDocument()
+    expect(
+      way('İstanbul Arkeoloji Müzeleri').getByText("Today's public transport lookups are used up"),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByText('Public transport information is not available right now.'),
+    ).not.toBeInTheDocument()
+  })
+
+  it('says when a suggestion is for another date than the trip, in the list and on the map', async () => {
+    const lines = vi.spyOn(L, 'polyline')
+    const moved = { ...DAY_ONE, legs: [{ ...leg(2, 'suggested'), estimated: true }] }
+    setup(vi.fn<TransitLoader>().mockResolvedValue({ ok: true, data: moved }))
+    await screen.findByRole('heading', { name: 'Cultural Istanbul' })
+
+    expect(
+      await way('Topkapı Palace').findByText(
+        'Times of the same weekday and hour soon, not of your trip date',
+      ),
+    ).toBeInTheDocument()
+    // Only the chosen leg opens its window on the map.
+    fireEvent.click(way('Topkapı Palace').getByRole('button'))
+    await waitFor(() =>
+      expect(
+        lines.mock.results.some((r) =>
+          /not of your trip date/.test(tipText(r.value as L.Polyline)),
+        ),
+      ).toBe(true),
+    )
+
+    act(() => chooseLanguage('tr'))
+    expect(
+      within(screen.getByRole('listitem', { name: 'Topkapı Sarayı için yol' })).getByText(
+        'Gezi tarihin değil, yakın bir tarihte aynı gün ve saat esas alındı',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it("marks an estimated leg in the map's window as the list does (Hikmet 5)", async () => {
+    const lines = vi.spyOn(L, 'polyline')
+    const route = structuredClone(STORED)
+    route.route.warnings = [{ code: 'TRAVEL_ESTIMATED', day: 1, position: 2 }]
+    render(
+      <RouteView
+        load={vi.fn().mockResolvedValue({ ok: true, route })}
+        save={save()}
+        onBack={vi.fn()}
+        loadTransit={() => new Promise(() => {})}
+      />,
+    )
+    await screen.findByRole('heading', { name: 'Cultural Istanbul' })
+    expect(way('Topkapı Palace').getByText('Walk 8 min · estimated')).toBeInTheDocument()
+    fireEvent.click(way('Topkapı Palace').getByRole('button'))
+
+    await waitFor(() =>
+      expect(
+        lines.mock.results.some((r) => tipText(r.value as L.Polyline) === 'Walk 8 min · estimated'),
+      ).toBe(true),
+    )
+  })
+})
+
+describe('RouteView legs for screen readers and in Turkish (#219 review, Hikmet 6, 7)', () => {
+  // axe's "list" rule: an <ol> holds only <li> elements that keep their list item role. A leg
+  // with role="none" (tried for Hikmet 7) broke it on the route view in every e2e size.
+  it('keeps the stop list a valid list: only list items, none with another role', async () => {
+    setup(vi.fn<TransitLoader>().mockResolvedValue({ ok: true, data: DAY_ONE }))
+    await screen.findByText(/Public transport ~26 min/)
+
+    const list = document.querySelector<HTMLElement>('.stop-list')!
+    const children = [...list.children]
+    expect(children.map((child) => child.tagName)).toEqual(children.map(() => 'LI'))
+    expect(children.filter((child) => child.hasAttribute('role'))).toEqual([])
+    // Day 1: three visits, two meals and the three legs between the visits.
+    expect(list.querySelectorAll(':scope > .stop')).toHaveLength(5)
+    expect(within(list).getAllByRole('listitem', { name: /^Way to / })).toHaveLength(3)
+  })
+
+  it('names each Google Maps link by its leg and says it opens a new tab', async () => {
+    setup(vi.fn<TransitLoader>().mockResolvedValue({ ok: true, data: DAY_ONE }))
+    await screen.findByText(/Public transport ~26 min/)
+
+    expect(
+      screen.getByRole('link', { name: 'Open the way to Topkapı Palace in Google Maps (new tab)' }),
+    ).toBeInTheDocument()
+
+    act(() => chooseLanguage('tr'))
+    expect(
+      screen.getByRole('link', {
+        // "için" avoids a case suffix after the name (Hikmet 6).
+        name: "Topkapı Sarayı için yolu Google Haritalar'da aç (yeni sekme)",
+      }),
+    ).toBeInTheDocument()
+  })
+
+  it('reads naturally in Turkish: the source and the name of a leg', async () => {
+    chooseLanguage('tr')
+    setup(vi.fn<TransitLoader>().mockResolvedValue({ ok: true, data: DAY_ONE }))
+    await screen.findAllByText(/Toplu taşıma ~26 dk/)
+
+    expect(screen.getByRole('listitem', { name: 'Topkapı Sarayı için yol' })).toBeInTheDocument()
+    expect(screen.getAllByText(/Kaynak: Google/).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/via Google/)).not.toBeInTheDocument()
+  })
+
+  it('lets the line badges of a leg wrap on a narrow phone (NFR-19)', () => {
+    // The tests run in frontend/ (npm test).
+    const css = readFileSync(resolve(process.cwd(), 'src/styles/routes.css'), 'utf8')
+    const rule = css.match(/\.leg-badges\s*\{[^}]*\}/)?.[0] ?? ''
+    expect(rule).toMatch(/flex-wrap:\s*wrap/)
+  })
+})
+
+describe('getTransit (#219 review, Celil 3, Hikmet 3)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    localStorage.clear()
+  })
+
+  it('sends the version shown and the abort signal, and checks the answer has a version', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        new Response(JSON.stringify(DAY_ONE), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+    vi.stubGlobal('fetch', fetchMock)
+    saveSession(fakeToken('caner-id'), 3600, 'caner@example.com')
+    const controller = new AbortController()
+
+    const result = await getTransit(STORED, controller.signal)
+
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe(`/api/v1/routes/${STORED.id}/transit?version=${STORED.version}`)
+    expect(init?.signal).toBe(controller.signal)
+    expect(result).toEqual({ ok: true, data: DAY_ONE })
+  })
+
+  it('refuses an answer without a version', async () => {
+    const { version: _, ...unversioned } = DAY_ONE
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(
+          new Response(JSON.stringify(unversioned), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        ),
+    )
+    saveSession(fakeToken('caner-id'), 3600, 'caner@example.com')
+
+    expect((await getTransit(STORED)).ok).toBe(false)
   })
 })

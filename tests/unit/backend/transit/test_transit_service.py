@@ -21,8 +21,11 @@ from app.schemas.route import RouteDay, RouteStop
 from app.schemas.transit import RouteTransit, TransitLine, TransitSuggestion
 from app.transit.client import GoogleRoutesClient, TransitLimitError, TransitUnavailableError
 from app.transit.service import (
+    MAX_CONCURRENT_CALLS,
+    MAX_DAYS_AHEAD,
     MAX_PATH_POINTS,
     TransitCache,
+    TransitCalls,
     departure_time,
     get_transit_cache,
     get_transit_client,
@@ -121,13 +124,30 @@ class FakeTransit:
         self.default = default
         self.block = block or {}
         self.calls: list[tuple[Coordinate, Coordinate, datetime]] = []
+        self.timeouts: list[float] = []
+        self.running = self.most_at_once = 0
         self._lock = threading.Lock()
 
     def transit(
-        self, origin: Coordinate, destination: Coordinate, departure: datetime
+        self,
+        origin: Coordinate,
+        destination: Coordinate,
+        departure: datetime,
+        *,
+        timeout: float = 5.0,
     ) -> TransitSuggestion | None:
         with self._lock:
             self.calls.append((origin, destination, departure))
+            self.timeouts.append(timeout)
+            self.running += 1
+            self.most_at_once = max(self.most_at_once, self.running)
+        try:
+            return self._answer(origin, destination)
+        finally:
+            with self._lock:
+                self.running -= 1
+
+    def _answer(self, origin: Coordinate, destination: Coordinate) -> TransitSuggestion | None:
         event = self.block.get((origin, destination))
         if event is not None:
             event.wait(5)
@@ -154,7 +174,9 @@ def suggest(
     start_date: date = TRIP_START,
     deadline_seconds: float = 8.0,
     accommodation: Coordinate | None = None,
+    **extra: Any,
 ) -> RouteTransit:
+    """`extra`: the newer arguments (`calls`, `account`, `version`, `day_start`)."""
     return suggest_transit(
         days,
         start_date,
@@ -164,6 +186,7 @@ def suggest(
         now=now,
         deadline_seconds=deadline_seconds,
         accommodation=accommodation,
+        **extra,
     )
 
 
@@ -222,7 +245,7 @@ def test_no_leg_crosses_days_and_without_an_accommodation_the_first_visit_has_no
 
 def test_the_leg_from_the_accommodation_is_asked_about_too() -> None:
     # PO decision 18 Dec: the accommodation may go to Google, so the first leg gets a suggestion.
-    route = day(1, visit(1, 1, 540, 600, (25, "driving")), visit(2, 2, 625, 680, (25, "driving")))
+    route = day(1, visit(1, 1, 565, 625, (25, "driving")), visit(2, 2, 650, 705, (25, "driving")))
     client = FakeTransit()
     answer = suggest([route], client, accommodation=STAY)
 
@@ -231,8 +254,8 @@ def test_the_leg_from_the_accommodation_is_asked_about_too() -> None:
         (1, 2, 2),
     ]
     assert client.calls[0][0] == STAY
-    # It leaves when the visit's arrival minus its travel: 09:00 - 25 min = 08:35 Istanbul time.
-    assert client.calls[0][2] == datetime(2026, 12, 26, 5, 35, tzinfo=UTC)
+    # It leaves when the day starts, 09:00 Istanbul time.
+    assert client.calls[0][2] == datetime(2026, 12, 26, 6, 0, tzinfo=UTC)
 
 
 # --- A leg without a suggestion says why --------------------------------------------------------
@@ -413,7 +436,7 @@ def test_a_leg_still_waiting_at_the_deadline_is_unavailable() -> None:
     ],
 )
 def test_departure_time(trip_date: date, minute: int, expected: datetime) -> None:
-    assert departure_time(trip_date, minute, NOW) == expected
+    assert departure_time(trip_date, minute, NOW)[0] == expected
 
 
 def test_a_past_trip_asks_for_a_future_departure() -> None:
@@ -595,14 +618,14 @@ def test_the_cache_is_shared_by_the_requests() -> None:
     assert get_transit_cache() is get_transit_cache()
 
 
-def test_a_kept_answer_for_a_place_without_coordinates_is_not_compared() -> None:
-    # The place lost its coordinates after the answer was kept: no walk to compare with.
+def test_a_place_that_lost_its_coordinates_gets_no_kept_answer() -> None:
+    # The cache is keyed by the coordinates sent to Google, so without them nothing matches.
     cache = TransitCache()
     suggest([one_leg()], FakeTransit(), cache=cache)
     client = FakeTransit()
     answer = suggest_transit([one_leg()], TRIP_START, {}, client=client, cache=cache, now=NOW)
 
-    assert statuses(answer) == ["suggested"]
+    assert statuses(answer) == ["unavailable"]
     assert client.calls == []
 
 
@@ -615,3 +638,299 @@ def test_a_long_walk_is_thinned_too() -> None:
     [thinned] = suggestion.walks
     assert len(thinned) <= MAX_PATH_POINTS
     assert (thinned[0], thinned[-1]) == (walk[0], walk[-1])
+
+
+# --- Shared bounds on Google calls (#219 review, Celil 2) --------------------------------------
+
+
+def _legs_from(first_place: int, count: int) -> RouteDay:
+    """`count` driving legs through places first_place, first_place + 1, ... (all in PLACES_10)."""
+    stops = [visit(1, first_place, 540, 600)]
+    for n in range(1, count + 1):
+        start = 600 + 60 * (n - 1)
+        stops.append(visit(n + 1, first_place + n, start + 20, start + 60, (20, "driving")))
+    return day(1, *stops)
+
+
+PLACES_10 = {n: Coordinate(lat=41.0 + n / 100, lon=28.9 + n / 100) for n in range(1, 30)}
+
+
+def test_identical_legs_asked_at_the_same_time_make_one_call() -> None:
+    # Two pages open the same route at once: the second waits for the first page's call.
+    release = threading.Event()
+    client = FakeTransit(block={(PLACES[1], PLACES[2]): release})
+    cache = TransitCache()
+    answers: list[RouteTransit] = []
+
+    def ask() -> None:
+        answers.append(suggest([one_leg()], client, cache=cache))
+
+    threads = [threading.Thread(target=ask) for _ in range(2)]
+    for thread in threads:
+        thread.start()
+    time.sleep(0.2)
+    release.set()
+    for thread in threads:
+        thread.join(5)
+
+    assert len(client.calls) == 1
+    assert [statuses(answer) for answer in answers] == [["suggested"], ["suggested"]]
+
+
+def test_at_most_four_google_calls_run_at_once_in_the_whole_process() -> None:
+    # Three routes of four legs each, asked at the same time: one shared bound, not one per page.
+    gate = threading.Event()
+    client = FakeTransit()
+    original = client._answer
+
+    def slow(origin: Coordinate, destination: Coordinate) -> TransitSuggestion | None:
+        gate.wait(0.3)
+        return original(origin, destination)
+
+    client._answer = slow  # type: ignore[method-assign]
+    threads = [
+        threading.Thread(
+            target=suggest_transit,
+            args=([_legs_from(first, 4)], TRIP_START, PLACES_10),
+            kwargs={"client": client, "cache": TransitCache(), "now": NOW},
+        )
+        for first in (1, 10, 20)
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(10)
+
+    assert len(client.calls) == 12
+    assert client.most_at_once <= MAX_CONCURRENT_CALLS == 4
+
+
+def test_a_call_waiting_in_the_queue_at_the_deadline_never_starts() -> None:
+    # One call at a time: the first one hangs past the deadline, the second one must not start.
+    stuck = threading.Event()
+    client = FakeTransit(block={(PLACES[1], PLACES[2]): stuck})
+    calls = TransitCalls(max_concurrent=1)
+    route = day(
+        1,
+        visit(1, 1, 540, 600),
+        visit(2, 2, 625, 680, (25, "driving")),
+        visit(3, 4, 705, 760, (25, "driving")),
+    )
+    try:
+        answer = suggest([route], client, deadline_seconds=0.3, calls=calls)
+    finally:
+        stuck.set()
+    calls.shutdown()
+
+    assert statuses(answer) == ["unavailable", "unavailable"]
+    assert [(origin, destination) for origin, destination, _ in client.calls] == [
+        (PLACES[1], PLACES[2])
+    ]
+
+
+def test_a_call_gets_no_more_time_than_the_deadline_leaves() -> None:
+    client = FakeTransit()
+    suggest([one_leg()], client, deadline_seconds=1.5, calls=TransitCalls())
+
+    [timeout] = client.timeouts
+    assert 0 < timeout <= 1.5
+
+
+# --- At most 100 Google requests per account and Istanbul day (#219 review, Celil 2) -------------
+
+
+def test_an_account_asks_google_at_most_its_daily_number_of_legs() -> None:
+    calls = TransitCalls(per_account_per_day=3)
+    client = FakeTransit()
+    answer = suggest_transit(
+        [_legs_from(1, 5)],
+        TRIP_START,
+        PLACES_10,
+        client=client,
+        cache=TransitCache(),
+        now=NOW,
+        calls=calls,
+        account="elena",
+    )
+
+    assert len(client.calls) == 3
+    assert statuses(answer) == ["suggested"] * 3 + ["limit_reached"] * 2
+    assert answer.available is True
+
+
+def test_legs_from_the_cache_do_not_count_and_another_account_has_its_own_count() -> None:
+    calls = TransitCalls(per_account_per_day=2)
+    cache = TransitCache()
+    client = FakeTransit()
+
+    def ask(account: str, legs: int = 2) -> RouteTransit:
+        return suggest_transit(
+            [_legs_from(1, legs)],
+            TRIP_START,
+            PLACES_10,
+            client=client,
+            cache=cache,
+            now=NOW,
+            calls=calls,
+            account=account,
+        )
+
+    ask("elena")
+    again = ask("elena")  # both legs from the cache: nothing counted
+    more = ask("elena", legs=3)  # the third leg is new, and Elena's two are used up
+    other = ask("deniz", legs=3)
+
+    assert statuses(again) == ["suggested", "suggested"]
+    assert statuses(more) == ["suggested", "suggested", "limit_reached"]
+    assert statuses(other) == ["suggested"] * 3
+    assert len(client.calls) == 3
+
+
+def test_the_daily_count_starts_again_at_midnight_istanbul_time() -> None:
+    calls = TransitCalls(per_account_per_day=1)
+    client = FakeTransit()
+    # 20:59 UTC is 23:59 in Istanbul; 21:00 UTC is already the next day there.
+    before_midnight = datetime(2026, 12, 14, 20, 59, tzinfo=UTC)
+
+    def ask(now: datetime) -> RouteTransit:
+        return suggest_transit(
+            [_legs_from(1, 1)],
+            TRIP_START,
+            PLACES_10,
+            client=client,
+            cache=TransitCache(),
+            now=now,
+            calls=calls,
+            account="elena",
+        )
+
+    assert statuses(ask(before_midnight)) == ["suggested"]
+    assert statuses(ask(before_midnight)) == ["limit_reached"]
+    assert statuses(ask(before_midnight + timedelta(minutes=1))) == ["suggested"]
+
+
+def test_when_the_account_has_no_requests_left_nothing_is_asked() -> None:
+    calls = TransitCalls(per_account_per_day=0)
+    client = FakeTransit()
+    answer = suggest([two_legs()], client, calls=calls, account="elena")
+
+    assert client.calls == []
+    assert statuses(answer) == ["limit_reached", "limit_reached"]
+    assert answer.available is False
+
+
+def test_the_daily_bound_is_100_requests() -> None:
+    assert TransitCalls().per_account_per_day == 100
+
+
+# --- The cache key is what Google is asked (#219 review, Celil 6) ------------------------------
+
+
+def test_another_minute_is_asked_again() -> None:
+    cache = TransitCache()
+    client = FakeTransit()
+    suggest([one_leg()], client, cache=cache)
+    suggest([one_leg(departure=610)], client, cache=cache)  # 10:10 instead of 10:00
+
+    assert len(client.calls) == 2
+
+
+def test_the_same_weekday_of_another_week_is_asked_again() -> None:
+    cache = TransitCache()
+    client = FakeTransit()
+    suggest([one_leg()], client, cache=cache)
+    suggest([one_leg()], client, cache=cache, start_date=TRIP_START + timedelta(weeks=1))
+
+    assert len(client.calls) == 2
+
+
+def test_a_place_that_moved_is_asked_again() -> None:
+    cache = TransitCache()
+    client = FakeTransit()
+    suggest([one_leg()], client, cache=cache)
+    moved = {**PLACES, 2: Coordinate(lat=41.03, lon=28.98)}
+    suggest_transit([one_leg()], TRIP_START, moved, client=client, cache=cache, now=NOW)
+
+    assert len(client.calls) == 2
+
+
+def test_another_accommodation_is_asked_again() -> None:
+    cache = TransitCache()
+    client = FakeTransit()
+    route = day(1, visit(1, 1, 565, 625, (25, "driving")))
+    suggest([route], client, cache=cache, accommodation=STAY)
+    suggest([route], client, cache=cache, accommodation=Coordinate(lat=41.04, lon=28.99))
+
+    assert len(client.calls) == 2
+
+
+def test_expired_answers_are_removed_not_only_skipped() -> None:
+    clock = FakeMonotonic()
+    cache = TransitCache(ttl_seconds=60, clock=clock)
+    client = FakeTransit()
+    for start in (TRIP_START, TRIP_START + timedelta(days=1)):
+        suggest([one_leg()], client, cache=cache, start_date=start)
+    assert len(cache) == 2
+
+    clock.now += 61
+    suggest([one_leg()], client, cache=cache, start_date=TRIP_START + timedelta(days=2))
+
+    assert len(cache) == 1
+
+
+# --- Departure (#219 review, Celil 7) ----------------------------------------------------------
+
+
+def test_the_first_leg_leaves_when_the_day_starts_even_if_the_first_visit_waits() -> None:
+    # The engine leaves the accommodation at 09:00, arrives at 09:25 and waits until 10:00.
+    route = day(1, visit(1, 1, 600, 660, (25, "driving")))
+    client = FakeTransit()
+    suggest([route], client, accommodation=STAY)
+
+    assert client.calls[0][2] == datetime(2026, 12, 26, 6, 0, tzinfo=UTC)  # 09:00 Istanbul
+
+
+def test_the_day_start_comes_from_the_settings() -> None:
+    route = day(1, visit(1, 1, 600, 660, (25, "driving")))
+    client = FakeTransit()
+    suggest([route], client, accommodation=STAY, day_start=8 * 60 + 30)
+
+    assert client.calls[0][2] == datetime(2026, 12, 26, 5, 30, tzinfo=UTC)  # 08:30 Istanbul
+
+
+def test_a_departure_in_the_next_minutes_is_moved_a_week_and_marked_estimated() -> None:
+    # Google may get it after it has passed: asked one week later, at the same time.
+    departure, estimated = departure_time(date(2026, 12, 14), 15 * 60 + 2, NOW)
+
+    assert departure == datetime(2026, 12, 21, 12, 2, tzinfo=UTC)
+    assert estimated is True
+
+
+def test_a_departure_inside_googles_window_is_not_estimated() -> None:
+    departure, estimated = departure_time(TRIP_START, 600, NOW)
+
+    assert departure == datetime(2026, 12, 26, 7, 0, tzinfo=UTC)
+    assert estimated is False
+
+
+def test_a_moved_departure_never_leaves_googles_window() -> None:
+    for days_ahead in range(-400, 400, 7):
+        for minute in (0, 600, 1439, 1500, 2879):
+            trip = NOW.date() + timedelta(days=days_ahead)
+            departure, _ = departure_time(trip, minute, NOW)
+            assert NOW + timedelta(minutes=5) < departure <= NOW + timedelta(days=MAX_DAYS_AHEAD)
+
+
+def test_a_leg_whose_date_was_moved_is_marked_estimated() -> None:
+    past = suggest([one_leg()], FakeTransit(), start_date=date(2026, 11, 1))
+    coming = suggest([one_leg()], FakeTransit())
+
+    assert [leg.estimated for leg in past.legs] == [True]
+    assert [leg.estimated for leg in coming.legs] == [False]
+
+
+# --- Version (#219 review, Celil 3) ------------------------------------------------------------
+
+
+def test_the_answer_carries_the_version_it_was_made_for() -> None:
+    assert suggest([one_leg()], FakeTransit(), version=7).version == 7

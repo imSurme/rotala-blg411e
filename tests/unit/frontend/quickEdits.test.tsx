@@ -35,6 +35,42 @@ describe('quick edits fitted to the route', () => {
     expect(texts(one)[1]).toBe('More parks')
   })
 
+  // A quick edit must change the route on the screen; a button that would not is left out
+  // (PO decision 19 Dec, #219 review).
+  it('leaves the walking edit out when no walk is longer than the shortest limit', () => {
+    const route = structuredClone(STORED)
+    for (const day of route.route.days)
+      for (const stop of day.stops)
+        if (stop.travel_mode === 'walking') stop.travel_minutes_from_previous = 5
+
+    expect(quickEdits(route).map((edit) => edit.id)).not.toContain('walking')
+  })
+
+  it('leaves the walking edit out when every leg is driven', () => {
+    const route = structuredClone(STORED)
+    for (const day of route.route.days)
+      for (const stop of day.stops) if (stop.travel_mode) stop.travel_mode = 'driving'
+
+    expect(quickEdits(route).map((edit) => edit.id)).not.toContain('walking')
+  })
+
+  it('leaves the budget out when the lower budget would be the same', () => {
+    const tiny = structuredClone(STORED)
+    tiny.trip.budget_try = '500.00'
+    tiny.route.total_cost_try = '400.00'
+
+    expect(quickEdits(tiny).map((edit) => edit.id)).not.toContain('budget')
+  })
+
+  it("leaves \"fewer\" out when no visit is of the trip's interests", () => {
+    const route = {
+      ...STORED,
+      trip: { ...STORED.trip, interests: ['park' as const, 'market' as const] },
+    }
+
+    expect(quickEdits(route).map((edit) => edit.id)).not.toContain('category')
+  })
+
   it('is in Turkish when the traveler chose Turkish (NFR-31)', () => {
     chooseLanguage('tr')
 

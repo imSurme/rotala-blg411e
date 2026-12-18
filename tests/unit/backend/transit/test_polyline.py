@@ -1,5 +1,7 @@
 """Decoding Google's encoded polylines for the transit paths on the map (FR-69, R17 #177)."""
 
+import pytest
+
 from app.transit.polyline import decode_polyline
 
 # Google's documented example (Encoded Polyline Algorithm Format).
@@ -36,3 +38,23 @@ def test_a_broken_polyline_gives_the_points_read_so_far() -> None:
     # A cut answer must never raise in the endpoint; the leg just gets a shorter path.
     points = decode_polyline("_p~iF~ps|U_ulL")
     assert points == [(38.5, -120.2)]
+
+
+# --- The string comes from outside (#219 review, Celil 9) --------------------------------------
+
+
+@pytest.mark.parametrize("text", ["{nhyF swzoD", "{nhyF\x00swzoD", "{nhyF\u00e9swzoD"])
+def test_a_character_outside_the_format_is_refused(text: str) -> None:
+    with pytest.raises(ValueError, match="character"):
+        decode_polyline(text)
+
+
+def test_a_point_outside_the_earth_is_refused() -> None:
+    # "_ibE" is +1 degree; 91 of them in latitude leave the earth.
+    with pytest.raises(ValueError, match="earth"):
+        decode_polyline("_ibE?" * 91)
+
+
+def test_a_very_long_string_is_refused_before_it_is_read() -> None:
+    with pytest.raises(ValueError, match="too long"):
+        decode_polyline("?" * 50_001)

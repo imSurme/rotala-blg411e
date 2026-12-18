@@ -240,10 +240,13 @@ export interface paths {
          *     visits of one of the caller's routes. Implements FR-69 (R17, #177), NFR-04 and FR-15.
          *
          *     Information only: the route keeps its order, times, legs and costs, and nothing is stored.
-         *     The page asks after the route is shown; a day's first leg leaves the accommodation, whose
-         *     position goes to Google (PO decision, 18 Dec). Google failing or no key set is still 200,
-         *     with the leg's status as a notice and `available` false when no leg got an answer. Reading
-         *     changes neither the route's `version` nor `updated_at`.
+         *     The page asks after the route is shown, with the version it shows: another version than the
+         *     stored one gets 409 before Google is asked, and the answer carries its version (#219 review).
+         *     A day's first leg leaves the accommodation, whose position goes to Google (PO decision,
+         *     18 Dec). Google failing, its limit, the account's daily number of requests or no key set is
+         *     still 200, with the leg's status as a notice and `available` false when no leg got an answer.
+         *     No browser or proxy keeps the answer. Reading changes neither the route's `version` nor
+         *     `updated_at`.
          */
         get: operations["transit_suggestions_api_v1_routes__route_id__transit_get"];
         put?: never;
@@ -799,8 +802,13 @@ export interface components {
         /** RouteTransit */
         RouteTransit: {
             /**
+             * Version
+             * @description The route's version the suggestions are for; the page drops an answer for another version than the one it shows
+             */
+            version: number;
+            /**
              * Available
-             * @description False when no key is set or every request sent failed; the page then says "Transit information is not available"
+             * @description False when no key is set, or requests were needed and none got an answer; the page then says "Transit information is not available", unless a leg is `limit_reached`, whose notice it shows instead
              */
             available: boolean;
             /** Legs */
@@ -1130,6 +1138,11 @@ export interface components {
              */
             status: "suggested" | "walking_shorter" | "no_transit" | "limit_reached" | "unavailable";
             suggestion: components["schemas"]["TransitSuggestion"] | null;
+            /**
+             * Estimated
+             * @description True when Google could not be asked for the trip's date (it has passed, is within minutes, or is more than 100 days ahead): the suggestion is for the same weekday and time in the coming week, and the page says so
+             */
+            estimated: boolean;
         };
         /**
          * TransitLine
@@ -1864,7 +1877,10 @@ export interface operations {
     };
     transit_suggestions_api_v1_routes__route_id__transit_get: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description The version of the route on the page */
+                version: number;
+            };
             header?: never;
             path: {
                 route_id: string;
@@ -1896,7 +1912,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `route_id` is not a UUID */
+            /** @description `{"detail": "This route was changed elsewhere. Reload to see the latest version."}`: `version` is not the stored version; nothing is changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `route_id` is not a UUID, or `version` is missing or not a positive integer */
             422: {
                 headers: {
                     [name: string]: unknown;

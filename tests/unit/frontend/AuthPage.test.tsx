@@ -2,11 +2,14 @@
  * Log in and register page, UI-01 (WBS-2.3). Tests FR-08, FR-10 to FR-12, NFR-08, NFR-11 and
  * NFR-16; UC-01 A1 and E1, UC-02 E1; US-05 and US-07.
  */
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { AuthPage, type AuthSubmit } from '@/auth/AuthPage'
+import { chooseLanguage } from '@/i18n'
+
+afterEach(() => chooseLanguage('en'))
 
 const ok = { ok: true as const, token: 't', expiresIn: 3600 }
 
@@ -88,6 +91,23 @@ describe('AuthPage', () => {
     expect(notice.getByText(/never sent to the AI providers/)).toBeInTheDocument()
     expect(notice.getByText(/KVKK Article 11/)).toBeInTheDocument()
     expect(notice.getByText(/under Account, with your password/)).toBeInTheDocument()
+  })
+
+  it('says what goes to Google Routes and what the Google Maps link shows (NFR-16, FR-69)', async () => {
+    const { user } = setup()
+    await user.click(screen.getByRole('tab', { name: 'Register' }))
+
+    const notice = within(screen.getByRole('region', { name: 'Privacy notice' }))
+    const routes = notice.getByText(/Google Routes/)
+    expect(routes).toHaveTextContent(/including where you stay/)
+    expect(routes).toHaveTextContent(/planned departure times/)
+    expect(routes).toHaveTextContent(/"Open in Google Maps" opens google\.com/)
+
+    act(() => chooseLanguage('tr'))
+    const turkish = notice.getByText(/Google Routes/)
+    expect(turkish).toHaveTextContent(/konakladığın yer dâhil/)
+    expect(turkish).toHaveTextContent(/planlanan çıkış saatleri/)
+    expect(turkish).toHaveTextContent(/google\.com/)
   })
 
   it('shows one message for a wrong address or password and keeps the address (FR-12)', async () => {

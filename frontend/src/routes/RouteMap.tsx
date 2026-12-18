@@ -62,6 +62,7 @@ function tip(leg: MapLeg): HTMLElement {
     ),
     ...rides,
     el('div', 'leg-walk', t.transit.walkingInAll(t.common.minutes(suggestion.walking_minutes))),
+    ...(leg.otherDate ? [el('div', 'leg-walk', t.transit.estimated)] : []),
   )
 }
 
@@ -111,6 +112,8 @@ export interface MapLeg {
   transit?: LegPaths
   /** The leg's suggestion, for the small window over its path. */
   suggestion?: TransitSuggestion
+  /** The suggestion is for the same weekday and hour soon, not for the trip's date. */
+  otherDate?: boolean
 }
 
 /**
@@ -187,6 +190,10 @@ export function RouteMap({
       const overlays = L.layerGroup().addTo(m)
       // The legs to draw instead of one line through the visits; undefined draws that line.
       let current: MapLeg[] | undefined
+      // The legs of the last drawing of the day's places: a leg not among them is new and is
+      // traced after a change, as the single line is (FR-56, NFR-20; #219 review, Celil 11).
+      let drawnLegs = new Set<string>()
+      const legKey = (leg: MapLeg) => JSON.stringify([leg.from, leg.to])
       // The leg to the chosen visit in full; the others faint, so the day stays readable.
       let chosen: number | undefined
       const look = (leg: MapLeg) => {
@@ -202,7 +209,8 @@ export function RouteMap({
           lineCap: 'round',
           interactive: false,
         }).addTo(routeLine)
-      const drawLine = (trace: boolean) => {
+      // `places`: a drawing of the day's places, which also notes its legs for the next one.
+      const drawLine = (trace: boolean, places = false) => {
         routeLine.clearLayers()
         if (!current) {
           if (line.length < 2) return
@@ -214,8 +222,15 @@ export function RouteMap({
         const ordered = [...current].sort(
           (x, y) => Number(x.visit === chosen) - Number(y.visit === chosen),
         )
+        const before = drawnLegs
+        if (places) drawnLegs = new Set(current.map(legKey))
         for (const leg of ordered) {
           const style = look(leg)
+          const fresh = trace && !before.has(legKey(leg))
+          const show = (path: L.Polyline) => {
+            if (fresh) traceRoute(path)
+            return path
+          }
           // A wide invisible line over each part: the thin paths are hard to point at.
           // Only the leg to the chosen visit opens its window; a faint one is chosen by a click.
           const open = chosen === undefined || leg.visit === chosen
@@ -243,7 +258,7 @@ export function RouteMap({
             line.on('click', () => pickLeg.current?.(leg.visit)).addTo(routeLine)
           }
           if (leg.transit) {
-            for (const points of leg.transit.walks) walk(points, style)
+            for (const points of leg.transit.walks) show(walk(points, style))
             for (const ride of leg.transit.rides) {
               // A white casing under the ride, as on transit maps, so any line colour stands out.
               L.polyline(ride.points, {
@@ -252,24 +267,28 @@ export function RouteMap({
                 opacity: style.opacity,
                 interactive: false,
               }).addTo(routeLine)
-              L.polyline(ride.points, {
-                color: lineColors(ride.color).path,
-                weight: 5 - style.thinner,
-                opacity: style.opacity,
-                interactive: false,
-              }).addTo(routeLine)
+              show(
+                L.polyline(ride.points, {
+                  color: lineColors(ride.color).path,
+                  weight: 5 - style.thinner,
+                  opacity: style.opacity,
+                  interactive: false,
+                }).addTo(routeLine),
+              )
             }
             const parts = [...leg.transit.walks, ...leg.transit.rides.map((r) => r.points)]
             for (const part of parts.length ? parts : [[leg.from, leg.to]]) hit(part)
           } else {
-            if (leg.mode === 'walking') walk([leg.from, leg.to], style)
+            if (leg.mode === 'walking') show(walk([leg.from, leg.to], style))
             else
-              L.polyline([leg.from, leg.to], {
-                color: '#2349b8',
-                weight: 3 - style.thinner,
-                opacity: style.opacity,
-                interactive: false,
-              }).addTo(routeLine)
+              show(
+                L.polyline([leg.from, leg.to], {
+                  color: '#2349b8',
+                  weight: 3 - style.thinner,
+                  opacity: style.opacity,
+                  interactive: false,
+                }).addTo(routeLine),
+              )
             hit([leg.from, leg.to])
           }
         }
@@ -394,7 +413,7 @@ export function RouteMap({
             })
           }
         }
-        drawLine(trace)
+        drawLine(trace, true)
       }
       if (typeof ResizeObserver !== 'undefined') {
         afterSheet = fit

@@ -56,11 +56,21 @@ class TransitLeg(BaseModel):
         "`unavailable`: Google did not answer in time, failed, or no key is set"
     )
     suggestion: TransitSuggestion | None
+    estimated: bool = Field(
+        description="True when Google could not be asked for the trip's date (it has passed, is "
+        "within minutes, or is more than 100 days ahead): the suggestion is for the same weekday "
+        "and time in the coming week, and the page says so"
+    )
 
 
 class RouteTransit(BaseModel):
+    version: int = Field(
+        description="The route's version the suggestions are for; the page drops an answer for "
+        "another version than the one it shows"
+    )
     available: bool = Field(
-        description="False when no key is set or every request sent failed; the page then says "
-        '"Transit information is not available"'
+        description="False when no key is set, or requests were needed and none got an answer; "
+        'the page then says "Transit information is not available", unless a leg is '
+        "`limit_reached`, whose notice it shows instead"
     )
     legs: list[TransitLeg]

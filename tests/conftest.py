@@ -21,6 +21,7 @@ test does not exist yet.
 import os
 import re
 import secrets
+import socket
 import uuid
 from collections.abc import Callable, Iterator
 from datetime import date, datetime
@@ -56,6 +57,33 @@ LLM_VARIABLES = {
 os.environ["LITELLM_MODE"] = "PRODUCTION"
 for _name in [name for name in os.environ if name.upper() in LLM_VARIABLES]:
     del os.environ[_name]
+
+# Tests never reach Google Routes (FR-69, #219): a key exported in the shell is removed, and a
+# lookup of a Google API host raises and fails the test at teardown, even when it happened in a
+# worker thread whose error the code only logs. Tests use a fake client instead.
+for _name in [name for name in os.environ if name.upper() == "GOOGLE_ROUTES_API_KEY"]:
+    del os.environ[_name]
+_GOOGLE_API_LOOKUPS: list[str] = []
+_getaddrinfo = socket.getaddrinfo
+
+
+def _no_google_api(host: Any, *args: Any, **kwargs: Any) -> Any:
+    name = host.decode() if isinstance(host, bytes) else str(host)
+    if name.lower().rstrip(".").endswith("googleapis.com"):
+        _GOOGLE_API_LOOKUPS.append(name)
+        raise RuntimeError(f"tests never call {name}")
+    return _getaddrinfo(host, *args, **kwargs)
+
+
+socket.getaddrinfo = _no_google_api
+
+
+@pytest.fixture(autouse=True)
+def google_api_lookups() -> Iterator[list[str]]:
+    _GOOGLE_API_LOOKUPS.clear()
+    yield _GOOGLE_API_LOOKUPS
+    assert not _GOOGLE_API_LOOKUPS, f"a test tried to reach Google: {_GOOGLE_API_LOOKUPS}"
+
 
 # Generated for each run, never written in the code (no secrets in the repository, NFR-13).
 TEST_JWT_SECRET = secrets.token_urlsafe(48)

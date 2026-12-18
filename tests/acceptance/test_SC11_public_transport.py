@@ -19,7 +19,13 @@ from tests.integration.backend.saved_routes.route_data import LUNCH, add_place, 
 from app.route_engine.distance import Coordinate
 from app.schemas.transit import TransitLine, TransitSuggestion
 from app.transit.client import TransitLimitError, TransitUnavailableError
-from app.transit.service import TransitCache, get_transit_cache, get_transit_client
+from app.transit.service import (
+    TransitCache,
+    TransitCalls,
+    get_transit_cache,
+    get_transit_calls,
+    get_transit_client,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -46,7 +52,12 @@ class FakeSource:
         self.calls = 0
 
     def transit(
-        self, origin: Coordinate, destination: Coordinate, departure: datetime
+        self,
+        origin: Coordinate,
+        destination: Coordinate,
+        departure: datetime,
+        *,
+        timeout: float = 5.0,
     ) -> TransitSuggestion | None:
         self.calls += 1
         if isinstance(self.answer, Exception):
@@ -65,6 +76,7 @@ def client(api_app: Any, source: FakeSource) -> Iterator[TestClient]:
     cache = TransitCache()
     api_app.dependency_overrides[get_transit_client] = lambda: source
     api_app.dependency_overrides[get_transit_cache] = lambda: cache
+    api_app.dependency_overrides[get_transit_calls] = TransitCalls
     with TestClient(api_app) as client:
         yield client
 
@@ -102,7 +114,8 @@ def opened(client: TestClient, route_id: Any, headers: dict) -> dict[str, Any]:
 
 
 def suggestions(client: TestClient, route_id: Any, headers: dict) -> dict[str, Any]:
-    response = client.get(f"{ROUTES}/{route_id}/transit", headers=headers)
+    # The page sends the version it shows; a stored route starts at 1.
+    response = client.get(f"{ROUTES}/{route_id}/transit?version=1", headers=headers)
     assert response.status_code == 200
     return response.json()
 

@@ -2,8 +2,9 @@
 
 Everything else is Rotala as it runs: accounts, generation, validation, repair, manual and text
 edits, versions and storage. Only `litellm.completion` is replaced, so the run is deterministic and
-free, and travel times are straight-line estimates (no OpenRouteService key). The database is one
-of its own, created and loaded here, so no other data is touched.
+free, and travel times are straight-line estimates (no OpenRouteService key); there are no public
+transport suggestions (no Google Routes key). The database is one of its own, created and loaded
+here, so no other data is touched.
 
 Run from the repository root (README.md in this folder):
     docker compose up -d db
@@ -101,18 +102,28 @@ def completion(**request: Any) -> SimpleNamespace:
     )
 
 
+def e2e_settings() -> Any:
+    """The app's settings with every outside provider off (routing, LLMs, transit)."""
+    from app.core.config import Settings
+
+    return Settings().model_copy(
+        update={
+            "ors_api_key": None,
+            "gemini_api_key": None,
+            "groq_api_key": None,
+            "google_routes_api_key": None,
+        }
+    )
+
+
 def main() -> None:
     os.environ["DATABASE_URL"] = DATABASE_URL  # read by the settings, Alembic and the loader
     _create_database()
 
-    from app.core.config import get_settings
     from app.generation.service import get_route_completion
     from app.main import create_app
 
-    settings = get_settings().model_copy(
-        update={"ors_api_key": None, "gemini_api_key": None, "groq_api_key": None}
-    )
-    app = create_app(settings)
+    app = create_app(e2e_settings())
     app.dependency_overrides[get_route_completion] = lambda: completion
     uvicorn.run(app, host="127.0.0.1", port=8000, log_level="warning")
 

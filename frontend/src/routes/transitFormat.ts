@@ -91,9 +91,14 @@ export function tipDirection(point: Size, card: Size, map: Size): Direction {
 
 /** The colour of a line without one in the transit source. */
 export const DEFAULT_LINE_COLOR = '#8a3fb0'
-const DARK_TEXT = '#1c2a44'
-/** Lighter than this, white text and a path on the light map can no longer be read. */
-const LIGHT = 0.45
+const DARK_TEXT = '#000000'
+/**
+ * Up to this luminance white text keeps 4.5:1 ((1 + 0.05) / (0.18 + 0.05) ≈ 4.57); above it
+ * black text does ((0.18 + 0.05) / 0.05 = 4.6). NFR-20; #219 review (Celil 10, Hikmet 2).
+ */
+const WHITE_TEXT_UP_TO = 0.18
+/** A path at most this light keeps 3:1 against the white casing and the light map. */
+const PATH_UP_TO = 0.3
 
 /** The relative luminance of a `#rrggbb` colour (WCAG), 0 for black to 1 for white. */
 export function luminance(hex: string): number {
@@ -105,14 +110,15 @@ export function luminance(hex: string): number {
 }
 
 /**
- * A line's colours for its badge and its path. Some lines come very light (near white or yellow):
- * their badge gets dark text, and their path a darker shade of the same colour.
+ * A line's colours for its badge and its path: white text on a dark line, black text on a light
+ * one (at least 4.5:1 either way), and for a light line a darker shade of the same colour as its
+ * path (at least 3:1 on the map).
  */
 export function lineColors(color: string | null): { badge: string; text: string; path: string } {
   const badge = color && /^#[0-9a-f]{6}$/i.test(color) ? color.toLowerCase() : DEFAULT_LINE_COLOR
-  if (luminance(badge) <= LIGHT) return { badge, text: '#ffffff', path: badge }
+  const text = luminance(badge) <= WHITE_TEXT_UP_TO ? '#ffffff' : DARK_TEXT
   let path = badge
-  for (let k = 0.9; luminance(path) > LIGHT && k > 0; k -= 0.05) {
+  for (let k = 0.95; luminance(path) > PATH_UP_TO && k > 0; k -= 0.05) {
     path =
       '#' +
       [1, 3, 5]
@@ -123,7 +129,7 @@ export function lineColors(color: string | null): { badge: string; text: string;
         )
         .join('')
   }
-  return { badge, text: DARK_TEXT, path }
+  return { badge, text, path }
 }
 
 /** Google Maps' public transport directions for a leg, for step-by-step help on the day. */

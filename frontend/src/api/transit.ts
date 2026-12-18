@@ -9,15 +9,23 @@ export type TransitLeg = Models['TransitLeg']
 export type TransitSuggestion = Models['TransitSuggestion']
 export type TransitLine = Models['TransitLine']
 
-export type TransitLoader = (route: StoredRoute) => Promise<Result<RouteTransit>>
+export type TransitLoader = (
+  route: StoredRoute,
+  signal?: AbortSignal,
+) => Promise<Result<RouteTransit>>
 
 /**
- * Public transport suggestions for the legs of a route, from Google Routes through the API.
- * Information only: the route itself never changes. Implements FR-69 (R17, #177).
+ * Public transport suggestions for the legs of a route, from Google Routes through the API, for
+ * the version on the page (another version gets 409). `signal` aborts the request when the route
+ * changes or the page closes. Information only: the route itself never changes. Implements FR-69
+ * (R17, #177).
  */
-export const getTransit: TransitLoader = (route) =>
+export const getTransit: TransitLoader = (route, signal) =>
   send<RouteTransit>(
     'GET',
-    routeUrl(route) + '/transit',
-    (v) => typeof v.available === 'boolean' && Array.isArray(v.legs),
+    routeUrl(route) + '/transit?version=' + route.version,
+    (v) =>
+      typeof v.version === 'number' && typeof v.available === 'boolean' && Array.isArray(v.legs),
+    undefined,
+    signal,
   )
