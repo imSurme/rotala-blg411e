@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { editByText, type TextEditResult } from '@/api/textEdits'
 import { saveSession } from '@/auth/session'
+import { chooseLanguage } from '@/i18n'
 import { changeText, noticeText, rejectionText, supportedText } from '@/routes/textEditCopy'
 import { TextEditor, type TextEditClient } from '@/routes/TextEditor'
 
@@ -27,11 +28,12 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.unstubAllGlobals()
+  chooseLanguage('en')
   localStorage.clear()
 })
 
 describe('editByText, the request', () => {
-  it('sends exactly the version and the sentence to the route (FR-44, FR-63)', async () => {
+  it('sends exactly the version, the sentence and the language (FR-44, FR-63)', async () => {
     fetchMock.mockResolvedValueOnce(json(200, { status: 'unchanged', notices: [] }))
 
     await editByText(STORED, { text: 'No museums' })
@@ -43,7 +45,17 @@ describe('editByText, the request', () => {
     expect(JSON.parse(String(init?.body))).toStrictEqual({
       version: STORED.version,
       text: 'No museums',
+      language: 'en',
     })
+  })
+
+  it('sends the chosen language for questions and explanations (FR-49, NFR-31)', async () => {
+    fetchMock.mockResolvedValueOnce(json(200, { status: 'unchanged', notices: [] }))
+    chooseLanguage('tr')
+
+    await editByText(STORED, { text: 'Müze olmasın' })
+
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).language).toBe('tr')
   })
 
   it('sends an answer as the text, with the first request and the question (Q-62)', async () => {
@@ -58,6 +70,7 @@ describe('editByText, the request', () => {
       version: STORED.version,
       text: 'Day 2',
       clarification: { original_request: 'Add a museum', question: 'Which day?' },
+      language: 'en',
     })
   })
 })
