@@ -91,7 +91,7 @@ export function messageText(message: string): string {
     return t.messages[key].replace(PLACEHOLDER, (_, name: string) => {
       const value = match[names.indexOf(name) + 1]
       const counted = t.values[name as keyof Texts['values']]
-      return counted ? counted(parseInt(value, 10)) : value
+      return counted ? counted(value) : value
     })
   }
   return message

@@ -71,7 +71,8 @@ const apiMessages = {
   placeAlreadyInRoute: 'This place is already in the route',
   dayOutOfRange: 'Choose one of the days of the trip',
   dayFull: 'This day already has {visits} visits',
-  dayDoesNotFit: 'This change would make day {days} end after the next night, so it is not stored',
+  dayDoesNotFit:
+    'This change would make day {dayList} end after the next night, so it is not stored',
   emailInvalid: 'Enter a valid e-mail address',
   emailTaken: 'An account with this e-mail address already exists',
   incorrectCredentials: 'E-mail address or password is incorrect',
@@ -98,11 +99,13 @@ const validationMessages = {
 export const en = {
   locale: 'en-GB',
   messages: { ...appMessages, ...apiMessages, ...validationMessages },
-  /** Values inside a message, e.g. "5 routes". */
+  /** Values inside a message, as the API wrote them, e.g. "5" becomes "5 routes". */
   values: {
-    routes: (n: number) => count(n, 'route'),
-    edits: (n: number) => count(n, 'text edit'),
-    wait: (n: number) => count(n, 'minute'),
+    routes: (v: string) => count(parseInt(v, 10), 'route'),
+    edits: (v: string) => count(parseInt(v, 10), 'text edit'),
+    wait: (v: string) => count(parseInt(v, 10), 'minute'),
+    /** "2" or "2, 3". */
+    dayList: (v: string) => v,
   },
 
   common: {

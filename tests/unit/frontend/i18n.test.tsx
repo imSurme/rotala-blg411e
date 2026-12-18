@@ -113,9 +113,17 @@ describe('texts in Turkish', () => {
     expect(messageText('Too many failed logins. Try again in 1 minute.')).toContain(
       '1 dakika sonra',
     )
-    expect(
-      messageText('This change would make day 2, 3 end after the next night, so it is not stored'),
-    ).toContain('2, 3. gün')
+    const tooLong = (days: string) =>
+      messageText(
+        `This change would make day ${days} end after the next night, so it is not stored`,
+      )
+    expect(tooLong('2')).toBe(
+      'Bu değişiklikle 2. gün ertesi geceden sonra bitecekti, bu yüzden kaydedilmedi',
+    )
+    expect(tooLong('2, 3')).toContain('2. ve 3. gün ertesi')
+    expect(tooLong('1, 2, 3')).toContain('1., 2. ve 3. gün ertesi')
+    // The licence credit of the map (FR-57): "katkıda bulunanlar" after the ©.
+    expect(tr.common.osmContributors).toBe('OpenStreetMap katkıda bulunanlar')
   })
 
   it('shows an unknown message as it came', () => {
@@ -168,6 +176,27 @@ describe('the language switch', () => {
     await user.click(screen.getByRole('tab', { name: 'Kayıt ol' }))
     expect(screen.getByText(/5. maddesinin 2. fıkrasının \(c\) bendi/)).toBeInTheDocument()
     expectNoEnglish()
+  })
+
+  it('goes back to English with the same page, values and messages', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi.fn<(r: TripRequest) => Promise<SubmitResult>>().mockResolvedValue({
+      ok: false,
+      fieldErrors: { start_date: 'The start date cannot be in the past' },
+    })
+    act(() => chooseLanguage('tr'))
+    render(<TripForm onSubmit={onSubmit} />)
+    await user.type(screen.getByLabelText('Bütçe (TL)'), '15000,50')
+    await user.click(screen.getByRole('button', { name: 'Gezimi planla' }))
+    await screen.findByText('Başlangıç tarihi geçmişte olamaz')
+
+    act(() => chooseLanguage('en'))
+
+    expect(screen.getByLabelText('Budget (TL)')).toHaveValue('15000,50')
+    expect(screen.getByText('The start date cannot be in the past')).toBeInTheDocument()
+    expect(screen.getByText('₺15,000.50')).toBeInTheDocument()
+    expect(document.documentElement.lang).toBe('en')
+    expect(localStorage.getItem('rotala.language')).toBe('en')
   })
 
   it('is still Turkish after a reload', async () => {
@@ -259,6 +288,55 @@ describe('every page in Turkish', () => {
 
     await user.click(screen.getByRole('button', { name: 'Yer ekle' }))
     expect(screen.getByLabelText('Veya bir kategori seç')).toBeInTheDocument()
+    expectNoEnglish()
+  })
+
+  it('shows the details of a visit without an English text', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(
+          json(200, {
+            place_id: 11,
+            day_number: 1,
+            position: 1,
+            date: STORED.trip.start_date,
+            arrival_minute: 546,
+            departure_minute: 591,
+            planned_cost_try: '0',
+            website: 'https://example.org',
+            address: 'Example square',
+            hours: {
+              status: 'verified',
+              source_url: 'https://example.org/hours',
+              visit_status: 'open',
+              intervals: [{ opens_minute: 540, closes_minute: 1080, last_entry_minute: 1020 }],
+            },
+            current_fee: {
+              amount_try: '1500',
+              synthetic: true,
+              assumed_free: false,
+              source_url: 'https://example.org/fees',
+            },
+          }),
+        ),
+      ),
+    )
+    saveSession(fakeToken('elena-id'), 3600, 'elena@example.com')
+    const user = userEvent.setup()
+    render(
+      <RouteView
+        load={() => Promise.resolve({ ok: true, route: STORED })}
+        save={vi.fn()}
+        onBack={vi.fn()}
+      />,
+    )
+    await user.click(await screen.findByRole('button', { name: 'Sultan Ahmet Camii: ayrıntılar' }))
+    const dialog = within(await screen.findByRole('dialog'))
+
+    expect(await dialog.findByText('Example square')).toBeInTheDocument()
+    expect(dialog.getByText(/Ziyaret saatinde açık/)).toBeInTheDocument()
+    expect(dialog.getByText(/₺1\.500/)).toBeInTheDocument()
     expectNoEnglish()
   })
 

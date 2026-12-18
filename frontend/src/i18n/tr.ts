@@ -64,7 +64,7 @@ export const tr: Texts = {
     dayOutOfRange: 'Gezinin günlerinden birini seç',
     dayFull: 'Bu günde zaten {visits} ziyaret var',
     dayDoesNotFit:
-      'Bu değişiklikle {days}. gün ertesi geceden sonra bitecekti, bu yüzden kaydedilmedi',
+      'Bu değişiklikle {dayList} ertesi geceden sonra bitecekti, bu yüzden kaydedilmedi',
     emailInvalid: 'Geçerli bir e-posta adresi gir',
     emailTaken: 'Bu e-posta adresiyle açılmış bir hesap zaten var',
     incorrectCredentials: 'E-posta adresi veya şifre yanlış',
@@ -85,9 +85,14 @@ export const tr: Texts = {
     tooLong: 'En fazla {n} karakter gir',
   },
   values: {
-    routes: (n) => `${n} rota`,
-    edits: (n) => `${n} yazarak düzenleme`,
-    wait: (n) => `${n} dakika`,
+    routes: (v) => `${parseInt(v, 10)} rota`,
+    edits: (v) => `${parseInt(v, 10)} yazarak düzenleme`,
+    wait: (v) => `${parseInt(v, 10)} dakika`,
+    // "2" → "2. gün", "2, 3" → "2. ve 3. gün"
+    dayList: (v) => {
+      const days = v.split(', ').map((day) => `${day}.`)
+      return `${days.length > 1 ? `${days.slice(0, -1).join(', ')} ve ${days.at(-1)}` : days[0]} gün`
+    },
   },
 
   common: {
@@ -111,8 +116,8 @@ export const tr: Texts = {
     unknown: 'Bilinmiyor',
     free: 'Ücretsiz',
     loadingRoute: 'Rota yükleniyor…',
-    osmContributors: 'OpenStreetMap katkıda bulunanları',
-    osmAfter: ' katkıda bulunanları',
+    osmContributors: 'OpenStreetMap katkıda bulunanlar',
+    osmAfter: ' katkıda bulunanlar',
   },
 
   app: {
