@@ -18,7 +18,13 @@ import { SOMETHING_WENT_WRONG } from '@/api/trips'
 
 import { BUDGET_FORMAT_MESSAGE, normalizeBudget } from './budget'
 import { InterestIcon } from './icons'
-import { dateRange, formatLira, parseBudget, todayInIstanbul } from './summary'
+import {
+  dateRange,
+  formatLira,
+  parseBudget,
+  todayInIstanbul,
+  untilIstanbulMidnight,
+} from './summary'
 import {
   BUDGET_LEVELS,
   INTERESTS,
@@ -68,6 +74,16 @@ export function TripForm({ onSubmit }: TripFormProps) {
   const [picking, setPicking] = useState(false)
   const [today, setToday] = useState(todayInIstanbul)
   const root = useRef<HTMLFormElement>(null)
+  // A page left open, or a field left focused, past midnight offers no longer yesterday (FR-19).
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>
+    const atMidnight = () => {
+      setToday(todayInIstanbul())
+      timer = setTimeout(atMidnight, untilIstanbulMidnight() + 1000)
+    }
+    timer = setTimeout(atMidnight, untilIstanbulMidnight() + 1000)
+    return () => clearTimeout(timer)
+  }, [])
   useEffect(() => {
     if (submitting || !root.current || root.current.closest('[hidden]')) return
     const invalid = root.current.querySelector<HTMLElement>(
@@ -194,7 +210,7 @@ export function TripForm({ onSubmit }: TripFormProps) {
                 value={request.start_date}
                 aria-invalid={!!fieldErrors.start_date}
                 aria-describedby={errorId('start_date')}
-                // The page may have stayed open past midnight.
+                // A sleeping computer may have missed the midnight timer.
                 onFocus={() => setToday(todayInIstanbul())}
                 onChange={(e) => update('start_date', e.target.value)}
               />
