@@ -16,9 +16,10 @@ text edit's regeneration does, and reports how many of them each valid answer in
 
 The 15 Dec trip (#189): `--hard` sends the local test trip that went wrong on 15 Dec (from
 Monday 21 Dec, 3 days, foreign visitor, economy, 6,000 TL, intensive, museum + palace +
-historic) with its 60 real candidates and their fees (`llm_smoke_hard_trip.json`), and adds the
-figures of #189 to each answer: fees against the entry budget, visit minutes per day against the
-day's visit minutes, areas per day and areas repeated across days:
+historic) with its 60 real candidates, their fees and descriptions (`llm_smoke_hard_trip.json`,
+rebuilt from the 18 Dec data for #196), and adds the figures of #189 to each answer: fees against
+the entry budget, visit minutes per day against the day's visit minutes, areas per day and areas
+repeated across days:
 
     uv run python backend/scripts/llm_smoke_check.py --hard --runs 5 --pause 10 \\
         --models gemini/gemini-3.8-flash gemini/gemini-3.5-flash-lite groq/openai/gpt-oss-120b
@@ -287,7 +288,8 @@ CANDIDATES = [
 
 # #189: the 15 Dec local trip (`--hard`): Monday 21 Dec, 3 days, foreign visitor, economy,
 # 6,000 TL (2,850 TL for entries), intensive (380 visit minutes a day), museum + palace +
-# historic, no accommodation, with the 60 candidates candidate selection chose for it.
+# historic, no accommodation, with the 60 candidates candidate selection chose for it (rebuilt
+# from the 18 Dec data for #196: #183's district cap, #198's fees, descriptions).
 HARD_TRIP = TripPreferences(
     start_date=date(2026, 12, 21),  # Monday, Tuesday, Wednesday
     day_count=3,
