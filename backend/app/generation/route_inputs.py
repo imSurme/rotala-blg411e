@@ -35,7 +35,7 @@ from app.route_engine.costs import DayPlanCosts, lookup_fee
 from app.route_engine.validate import PlaceData, TripRules
 from app.schemas.candidate import CandidatePlace
 from app.schemas.llm_route import PlaceId
-from app.schemas.trip import BudgetLevel, CategoryCode, Pace
+from app.schemas.trip import BudgetLevel, CategoryCode, Language, Pace
 
 # Share of the daily load set aside for travel between the visits (issue #189).
 TRAVEL_SHARE = 0.2
@@ -93,9 +93,11 @@ def trip_preferences(
     budget_level: BudgetLevel,
     rules: TripRules,
     required_ids: frozenset[PlaceId] = frozenset(),
+    language: Language = "en",
 ) -> TripPreferences:
     """The prompt's trip, with the entry budget and the visit minutes of a day from `rules`
-    (the same budget, estimates and load the route engine checks). Implements FR-24, NFR-15."""
+    (the same budget, estimates and load the route engine checks) and the language of the
+    explanations (CR-05). Implements FR-24, NFR-15."""
     return TripPreferences(
         start_date=rules.start_date,
         day_count=day_count,
@@ -105,4 +107,5 @@ def trip_preferences(
         entry_budget_try=entry_budget_try(rules.budget_try, rules.plan, day_count),
         day_visit_minutes=day_visit_minutes(rules.load_limit),
         required_ids=required_ids,
+        language=language,
     )

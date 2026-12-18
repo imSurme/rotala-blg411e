@@ -26,7 +26,9 @@ describe('AuthPage', () => {
     setup()
 
     expect(screen.getByRole('tab', { name: 'Log in' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByText('Log in to plan and keep your Istanbul trips.')).toBeInTheDocument()
+    expect(
+      screen.getByText('Log in to plan your next trip or revisit a saved route.'),
+    ).toBeInTheDocument()
     expect(screen.getByLabelText('E-mail address')).toHaveAttribute('autocomplete', 'email')
     expect(screen.getByLabelText('Password')).toHaveAttribute('autocomplete', 'current-password')
     expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password')
@@ -61,7 +63,7 @@ describe('AuthPage', () => {
     await user.click(screen.getByRole('tab', { name: 'Register' }))
 
     expect(
-      screen.getByText('Create an account to plan and keep your Istanbul trips.'),
+      screen.getByText('Create an account to plan trips and save your routes.'),
     ).toBeInTheDocument()
     expect(screen.getByLabelText('Password')).toHaveAttribute('autocomplete', 'new-password')
     expect(screen.getByLabelText('Password')).toHaveAccessibleDescription(
@@ -81,6 +83,7 @@ describe('AuthPage', () => {
     const notice = within(screen.getByRole('region', { name: 'Privacy notice' }))
     expect(notice.getByText(/is the data controller/)).toBeInTheDocument()
     expect(notice.getByText(/a hash of your password/)).toBeInTheDocument()
+    expect(notice.getByText(/legal basis is KVKK Article 5\(2\)\(c\)/)).toBeInTheDocument() // Q-70
     expect(notice.getByText(/servers in Germany/)).toBeInTheDocument()
     expect(notice.getByText(/never sent to the AI providers/)).toBeInTheDocument()
     expect(notice.getByText(/KVKK Article 11/)).toBeInTheDocument()

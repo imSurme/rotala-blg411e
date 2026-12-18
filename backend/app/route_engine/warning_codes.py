@@ -11,8 +11,8 @@ Each code, where it applies (a stop, a day or the route) and what it means:
 - `PRAYER_TIMES` (stop): A place of worship; visits may be restricted at prayer times (FR-42)
 - `FEE_UNKNOWN` (stop): No fee is known for this visit; it is not counted as free (BR-01, FR-35)
 - `FEE_SYNTHETIC` (stop): The fee is an estimate, not a published price (R3, FR-42)
-- `FEE_ASSUMED_FREE` (stop): The fee is the category default, so the visit is assumed free; check
-  before going (Q-53, BR-03)
+- `FEE_ASSUMED_FREE` (stop): The fee is the category default or a gateless open-air monument
+  default (0 TL), so the visit is assumed free; check before going (Q-53, BR-03, CR-14)
 - `BUDGET_INCOMPLETE` (route): A fee is unknown and the known costs are within the budget, so the
   total is only a lower bound (FR-35)
 - `BUDGET_EXCEEDED` (route): The known costs alone are above the budget; given instead of

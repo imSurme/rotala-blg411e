@@ -67,16 +67,27 @@ with `--pause 5` Groq gets a request about every 10 s, within its 8K tokens per 
 `--save-fixtures` writes the real answers to `tests/unit/backend/fixtures/edit_answers/` (one
 file per model, merged by case), which `test_llm_edit_recorded.py` replays without a real call;
 read them before committing. Calls that failed (timeout, rate limit) are not saved.
+
+The traveler's language (CR-05, #202): `--language tr` asks for Turkish explanations (route) or
+Turkish questions (`--edit`, where a question then matches only if it reads as Turkish). Each
+route answer also counts the explanations that read as Turkish and those that name a fee, a
+price or a time (FR-24 forbids it), with word lists; the text itself is never printed. Turkish
+answers are not saved as recordings:
+
+    uv run python backend/scripts/llm_smoke_check.py --hard --runs 5 --pause 10 --language tr \\
+        --models gemini/gemini-3.8-flash gemini/gemini-3.5-flash-lite groq/openai/gpt-oss-120b
+    uv run python backend/scripts/llm_smoke_check.py --edit --pause 5 --language tr
 """
 
 import argparse
+import hashlib
 import json
 import os
 import sys
 import time
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from decimal import Decimal
 from functools import partial
@@ -93,6 +104,7 @@ from litellm.utils import type_to_response_format_param
 from pydantic import ValidationError
 
 from app.core.config import Settings
+from app.core.text import fold
 from app.generation.route_inputs import day_visit_minutes, entry_budget_try
 from app.llm.areas import area_of
 from app.llm.client import (
@@ -118,7 +130,7 @@ from app.route_engine.costs import day_plan_costs
 from app.route_engine.load import daily_load_limit
 from app.schemas.candidate import WEEKDAY_NAMES
 from app.schemas.llm_route import LLMRoute
-from app.schemas.trip import BudgetLevel, Pace
+from app.schemas.trip import LANGUAGES, BudgetLevel, Pace
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 HARD_TRIP_FILE = Path(__file__).resolve().with_name("llm_smoke_hard_trip.json")
@@ -440,7 +452,41 @@ class RouteFigures:
     visit_minutes: list[int]  # per day
     areas_repeated: int  # areas planned on more than one day
     closed_day_visits: int
+    explanations: int
+    turkish_explanations: int  # CR-05: explanations that read as Turkish (a word list)
+    fee_or_time_words: int  # explanations that name a fee, a price or a time (FR-24 forbids it)
     text: str
+
+
+# Words that tell a Turkish explanation from an English one (folded, see `fold`), and words of
+# fees, prices and times, which explanations must not mention (FR-24). Word lists, not
+# detectors: only counts are printed, never the text (CR-05, #202).
+_TURKISH_WORDS = frozenset({
+    "ve", "bir", "icin", "ile", "bu", "cok", "olan", "gibi", "en", "da", "de", "sunar",
+    "sunuyor", "eder", "etmek", "harika", "tarihi", "eşsiz", "essiz", "muhtesem", "sizin",
+    "senin", "ilgi", "ilginize", "ilgine", "uygun",
+})  # fmt: skip
+_ENGLISH_WORDS = frozenset({
+    "the", "and", "with", "of", "for", "this", "its", "a", "an", "is", "your", "you", "offers",
+})  # fmt: skip
+_FEE_OR_TIME_WORDS = frozenset({
+    "tl", "lira", "try", "fee", "fees", "price", "prices", "ticket", "free", "hour", "hours",
+    "minute", "minutes", "open", "opens", "closed", "ucret", "ucretsiz", "fiyat", "bilet",
+    "saat", "dakika", "acik", "kapali",
+})  # fmt: skip
+
+
+def _words(text: str) -> set[str]:
+    return set(fold(text).replace("'", " ").split())
+
+
+def looks_turkish(explanation: str) -> bool:
+    words = _words(explanation)
+    return len(words & _TURKISH_WORDS) > len(words & _ENGLISH_WORDS)
+
+
+def names_a_fee_or_time(explanation: str) -> bool:
+    return bool(_words(explanation) & _FEE_OR_TIME_WORDS)
 
 
 def budget_check(fees_known: int, fees_unknown: int, entry_budget_try: int) -> str:
@@ -466,7 +512,10 @@ def check_route(
     the entry budget), "not checkable" (the known fees fit, some are unknown) or "over" (#194,
     FR-35). closed_day_visits: visits planned on one of the place's closed_weekdays (issue #26;
     should be 0, the route engine removes them anyway). required_in: required places in the
-    route, with `--required` only (Q-83; should be all of them).
+    route, with `--required` only (Q-83; should be all of them). turkish_explanations and
+    fee_or_time_words (CR-05): explanations that read as Turkish, and explanations that name a
+    fee, a price or a time, counted from the explanations with word lists (only counts are
+    printed).
     """
     trip = request.trip
     by_id = {c.place_id: c for c in request.candidates}
@@ -493,6 +542,9 @@ def check_route(
         for stop in day.stops
         if stop.place_id in by_id
     )
+    explanations = [stop.explanation for day in route.days for stop in day.stops]
+    turkish = sum(looks_turkish(e) for e in explanations)
+    fee_or_time = sum(names_a_fee_or_time(e) for e in explanations)
     text = (
         f"days={len(route.days)} visits/day={per_day} unknown_ids={unknown} "
         f"repeated={repeated} longest_explanation={longest} districts/day={districts} "
@@ -500,7 +552,8 @@ def check_route(
         f"interest_match={match}% "
         f"visit_min/day={'/'.join(map(str, minutes))} of {trip.day_visit_minutes} "
         f"fees={fees_known}/{trip.entry_budget_try} TL unknown_fees={fees_unknown} "
-        f"budget={budget.replace(' ', '_')} closed_day_visits={closed}"
+        f"budget={budget.replace(' ', '_')} closed_day_visits={closed} "
+        f"turkish_explanations={turkish}/{len(explanations)} fee_or_time_words={fee_or_time}"
     )
     if required:
         text += f" required_in={len(required & set(ids))}/{len(required)}"
@@ -513,6 +566,9 @@ def check_route(
         visit_minutes=minutes,
         areas_repeated=areas_repeated,
         closed_day_visits=closed,
+        explanations=len(explanations),
+        turkish_explanations=turkish,
+        fee_or_time_words=fee_or_time,
         text=text,
     )
 
@@ -537,9 +593,9 @@ def print_route_summary(
         "| Unknown fees, median | Interest match, median | Days over the visit minutes "
         "| Visit minutes per day, median | Areas repeated, median | Closed-day visits "
         "| Latency median / max (ms) | Calls over 10 s | Completion tokens, median "
-        "| JSON end closed |"
+        "| JSON end closed | Explanations in Turkish | Naming a fee or time |"
     )
-    print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     for model, rows in figures.items():
         times = latencies[model]
         valid = len(rows)
@@ -567,7 +623,9 @@ def print_route_summary(
             f"| {med(times)} / {max(times) if times else '-'} "
             f"| {sum(t > CALL_LIMIT_MS for t in times)} "
             f"| {med(completion_tokens[model])} "
-            f"| {ends_closed[model]} |"
+            f"| {ends_closed[model]} "
+            f"| {sum(r.turkish_explanations for r in rows)}/{sum(r.explanations for r in rows)} "
+            f"| {sum(r.fee_or_time_words for r in rows)} |"
         )
 
 
@@ -593,6 +651,10 @@ class EditProbe:
         return response
 
 
+def _short_hash(text: str) -> str:
+    return hashlib.sha256(text.encode()).hexdigest()[:12]
+
+
 def _load_edit_cases() -> Any:
     sys.path.insert(0, str(REPO_ROOT))
     from tests.unit.backend import edit_cases  # only in a repository checkout
@@ -600,12 +662,13 @@ def _load_edit_cases() -> Any:
     return edit_cases
 
 
-def _expected(cases_module: Any, case: Any) -> str:
+def _expected(cases_module: Any, case: Any, language: str = "en") -> str:
     code = cases_module.result_code(case.expected)
     if not code.startswith("clarification"):
         return code
     options = {True: ", options", False: ", no options", None: ""}[case.options]
-    return f"clarification (any, English{options})"
+    name = "Turkish" if language == "tr" else "English"
+    return f"clarification (any, {name}{options})"
 
 
 def _short(model: str) -> str:
@@ -627,7 +690,7 @@ def run_edit(args: argparse.Namespace) -> int:
     ]
     if args.list_cases:
         for case in cases:
-            print(f"{case.id}  expects {_expected(cases_module, case)}")
+            print(f"{case.id}  expects {_expected(cases_module, case, args.language)}")
         return 0
     if not cases:
         print("no case matches --cases", file=sys.stderr)
@@ -640,11 +703,17 @@ def run_edit(args: argparse.Namespace) -> int:
         print(f"set {', '.join(sorted(missing)).upper()}_API_KEY in .env first", file=sys.stderr)
         return 2
     effort = args.reasoning_effort or EDIT_REASONING_EFFORT
-    system = build_edit_messages(EditRequest(text="-"), cases_module.ROUTE)[0]["content"]
-    prompt = cases_module.prompt_hash()  # the hash the replay test compares (#57 review)
+    language = args.language
+    system = build_edit_messages(EditRequest(text="-"), cases_module.ROUTE, language=language)[0][
+        "content"
+    ]
+    # the hash the replay test compares (#57 review); the Turkish prompt is pinned in
+    # test_llm_language.py and has no recordings
+    prompt = cases_module.prompt_hash() if language == "en" else _short_hash(system)
     print(
         f"edit parsing: {len(cases)} sentences x {len(models)} models, system prompt "
-        f"{len(system)} characters (sha256 {prompt}), reasoning_effort={effort}"
+        f"{len(system)} characters (sha256 {prompt}), reasoning_effort={effort}, "
+        f"language={language}"
     )
     print()
 
@@ -673,14 +742,15 @@ def run_edit(args: argparse.Namespace) -> int:
                 case.route,
                 client=client,
                 find_places=cases_module.FakeSearch(),
+                language=language,
             )
-            ok = cases_module.case_matches(case, result)
+            ok = cases_module.case_matches(case, result, language)
             code = cases_module.result_code(result)
             latency = sum(r.latency_ms for r in records)
             calls[model].extend(records)
             results[(case.id, model)] = (ok, code, len(records), latency)
             outcomes = ",".join(r.outcome for r in records)
-            fields = [] if ok else cases_module.case_differences(case, result)
+            fields = [] if ok else cases_module.case_differences(case, result, language)
             detail = f" differs in {','.join(fields)}" if fields else ""
             errors = f" {'; '.join(probe.errors)}" if probe.errors else ""
             print(
@@ -724,7 +794,7 @@ def run_edit(args: argparse.Namespace) -> int:
             ok, code, attempts, latency = results[(case.id, model)]
             retries = f", {attempts} calls" if attempts != 1 else ""
             cells.append(f"{'ok' if ok else 'MISS ' + code} ({latency} ms{retries})")
-        expected = _expected(cases_module, case)
+        expected = _expected(cases_module, case, language)
         print(f"| {case.id} | {expected} | " + " | ".join(cells) + " |")
 
     if args.save_fixtures:
@@ -799,6 +869,13 @@ def main() -> int:
         "--list-cases", action="store_true", help="with --edit: list the cases and stop (no call)"
     )
     parser.add_argument(
+        "--language",
+        choices=LANGUAGES,
+        default="en",
+        help="the traveler's language (CR-05): of the explanations, or with --edit of the "
+        "questions; questions are then checked for Turkish",
+    )
+    parser.add_argument(
         "--save-fixtures",
         action="store_true",
         help="with --edit: save the real answers for test_llm_edit_recorded.py",
@@ -814,9 +891,13 @@ def main() -> int:
         parser.error("--json-schema is for the route prompt only")
     if args.json_schema and args.no_json_mode:
         parser.error("--json-schema replaces JSON mode: not with --no-json-mode")
+    if args.save_fixtures and args.language != "en":
+        parser.error("--save-fixtures records the English edit prompt only")
     if args.edit:
         return run_edit(args)
     request = route_request(args.hard, args.required)
+    if args.language != "en":
+        request = replace(request, trip=request.trip.model_copy(update={"language": args.language}))
     trip = request.trip
     args.models = args.models or list(ROUTE_MODELS)
     args.reasoning_effort = args.reasoning_effort or ROUTE_REASONING_EFFORT

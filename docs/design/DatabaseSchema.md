@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | v1.6 (28 Nov 2026): each traveler's generations and text edits per Istanbul day on `users` (§3.2, migration `0005`; FR-29, #92). v1.5 (28 Nov 2026): a place with `fee_status = 'unknown'` and no fee rows of its own gets an unknown fee instead of its category's default (§3.1, §3.7 b; Q-59, #40). v1.4 (19 Nov 2026): adds the mark of a place an administrator deactivated (§3.1, migration `0004`, #23 PR C; Q-34). v1.3 (4 Nov 2026): agreed by the team (§6) and implemented (SQLAlchemy models, migrations `0002` and `0003`, pytest tests). The category default values of v1.2 (§3.1) are confirmed by Deniz (Q-16). |
+| **Status** | v1.7 (17 Dec 2026): open-air monuments without a gate may be stored with `fee_status = 'default'` and resolve to `0.00` TRY (§3.1, §3.7 b; CR-14, #195). v1.6 (28 Nov 2026): each traveler's generations and text edits per Istanbul day on `users` (§3.2, migration `0005`; FR-29, #92). v1.5 (28 Nov 2026): a place with `fee_status = 'unknown'` and no fee rows of its own gets an unknown fee instead of its category's default (§3.1, §3.7 b; Q-59, #40). v1.4 (19 Nov 2026): adds the mark of a place an administrator deactivated (§3.1, migration `0004`, #23 PR C; Q-34). v1.3 (4 Nov 2026): agreed by the team (§6) and implemented (SQLAlchemy models, migrations `0002` and `0003`, pytest tests). The category default values of v1.2 (§3.1) are confirmed by Deniz (Q-16). |
 | **Owner** | Celil Aslan (WBS-2.1 schema and migrations) |
 | **Reviewers** | Deniz (place data, §3.1), Mustafa (validation needs, travel times), İbrahim (trip request, edits and interests, LLM log), Hikmet (what the screens show) |
 | **Based on** | `docs/Charter.md` (§3 scope, edit types, out of scope), `docs/ProjectPlan.md` (§1.1 data constraints, T-01–T-14, D-01, NFR table, R-07, R-08), Customer Meeting 1 (R3, R4), Week 5 slides (data model, data dictionary) |
@@ -220,7 +220,7 @@ below); changing a value later is a new data migration, never a schema change.
 | `code` | text | PK, lower-case letters and `_` | Stable code used by the API and the LLM, e.g. `museum` |
 | `name_en`, `name_tr` | text | not null | Labels for the UI |
 | `default_visit_minutes` | smallint | not null, > 0 | Used when a place has no visit time of its own (daily-load check) |
-| `default_fee_try` | numeric(10,2) | null or ≥ 0 | Fee when a place has none and its `fee_status` is not `unknown` (Q-59); `0` = free (e.g. parks), null = unknown |
+| `default_fee_try` | numeric(10,2) | null or ≥ 0 | Fee when a place has none and its `fee_status` is not `unknown` (Q-59); `0` = free (e.g. parks), null = unknown (except gateless open-air monuments with `fee_status = 'default'`, which fall back to `0.00` per CR-14) |
 | `default_opening_hours` | text | null | Default hours in OSM syntax, e.g. `Tu-Su 10:00-17:00` for museums; the loader expands them into `place_opening_hours` rows (R-07 mitigation); null = unknown |
 | `sort_order` | smallint | not null | Order in the interest picker |
 
@@ -252,7 +252,7 @@ the order of the interest picker can change with a data migration.
 **How the loader uses the defaults.** A place's own data always wins. A place without hours of its
 own gets rows from `default_opening_hours` (all year, no dates) and `hours_status = 'default'`;
 when the default is null it gets no rows and `hours_status = 'unknown'`. A place without fees gets
-`fee_status = 'default'` (the fee lookup below falls back to `default_fee_try`), or `unknown` when
+`fee_status = 'default'` (the fee lookup below falls back to `COALESCE(default_fee_try, 0.00)`, covering both free-by-default categories and gateless open-air monuments under CR-14), or `unknown` when
 that is null or the place is known to charge a fee that the data lacks (#53). A null `visit_minutes` means the category default. The UI shows "check opening hours"
 for `default` and `unknown` hours alike (R-07), so a default never hides the warning.
 
@@ -275,7 +275,7 @@ for `default` and `unknown` hours alike (R-07), so a default never hides the war
 | `opening_hours_raw` | text | null | Hours exactly as collected (OSM `opening_hours` syntax), kept for traceability |
 | `hours_status` | text | `verified`, `osm`, `default`, `unknown` | How reliable the hours are; the UI shows "check opening hours" unless `verified` or `osm` |
 | `hours_source_url`, `hours_checked_at` | text, date | **required when `hours_status = 'verified'`**; link `http(s)://` only | Source and date for the manually verified top 100 (D-01 acceptance criterion) |
-| `fee_status` | text | `verified`, `osm`, `default`, `synthetic`, `unknown` | How reliable the fees are; `synthetic` when any fee row of the place is synthetic (Q-12) |
+| `fee_status` | text | `verified`, `osm`, `default`, `synthetic`, `unknown` | How reliable the fees are; `synthetic` when any fee row of the place is synthetic (Q-12); `default` resolves to `COALESCE(categories.default_fee_try, 0.00)` (CR-14) |
 | `is_active` | boolean | not null, default true | Hides closed or duplicate places without deleting them (saved routes still point to them) |
 | `deactivated_by_admin_at` | timestamptz | null; **only on an inactive place** (`ck_places_admin_deactivated_inactive`) | When an administrator deactivated the place (FR-65). Set together with `is_active = false`, cleared when an administrator reactivates it; while it is set, a data load keeps the place inactive (loader rule 2, Q-34). Who deactivated it is not stored (data minimization) |
 | `created_at`, `updated_at` | timestamptz | not null | When the loader first added and last changed the row |
@@ -553,7 +553,10 @@ SELECT COALESCE(
    WHERE f.place_id = p.id AND f.visitor_type IN (:visitor_type, 'standard')
    ORDER BY f.visitor_type = 'standard'                          -- exact visitor type first
    LIMIT 1),
-  CASE WHEN p.fee_status <> 'unknown' THEN c.default_fee_try END) AS fee_try  -- Q-59
+  CASE
+    WHEN p.fee_status = 'default' THEN COALESCE(c.default_fee_try, CAST(0.00 AS numeric(10, 2)))
+    WHEN p.fee_status <> 'unknown' THEN c.default_fee_try
+  END) AS fee_try  -- Q-59, CR-14
 FROM places p JOIN categories c ON c.code = p.category_code
 WHERE p.id = :place_id;
 ```
@@ -723,3 +726,4 @@ None. Hikmet's view on how draft routes appear in the UI (Q-08) goes into the UI
 | 1.4 | 19 Nov 2026 | The mark of a place an administrator deactivated (FR-65, Q-34; #23 PR C, written with Claude Code by Celil): `places.deactivated_by_admin_at` and `ck_places_admin_deactivated_inactive` (migration `0004`); loader rule 2 keeps a marked place inactive and counts it. 25 Nov, from the review of #60: a marked place makes no room under `uq_places_wikidata_active`, and a reactivation is not marked, so it lasts until the next load when the data lists the place as inactive (§3.1 rule 2) |
 | 1.5 | 28 Nov 2026 | The fee lookup honours `places.fee_status = 'unknown'` (Q-59, answered by İbrahim as PO on #53; #40): without its own fee rows, such a place gets an unknown fee (null, warning) instead of its category's default, so the documented lookup and the route costs no longer count a paid park or viewpoint without a known fee as free (candidate selection's estimate in `CANDIDATE_QUERY_SQL` did so too until #107, 2 Dec). §3.1's lookup rule, loader note and data dictionary, §3.7 (b) and its test (one more case) changed; `route_engine/costs.py` already did this since #79 (Celil, with Claude Code) |
 | 1.6 | 28 Nov 2026 | Each traveler's route generations and text edits per Istanbul day (FR-29, agreed with İbrahim on #64; #92): `users.usage_day`, `generations` and `text_edits` with their CHECKs (migration `0005`), to be counted by route generation in one `UPDATE` (WBS-4.4). §4.2 no longer counts generations from `routes.created_at`. The migration adds one nullable date, two integers that default to 0 and three CHECKs that existing rows meet (Celil, with Claude Code). Follows v1.5 (#89) |
+| 1.7 | 17 Dec 2026 | Open-air monuments without a gate or ticket office (`historic` / `attraction`) may be stored with `fee_status = 'default'` and no `place_fees` rows, resolving to `0.00` TRY (`COALESCE(c.default_fee_try, 0.00)`) with `FEE_ASSUMED_FREE` while gated places with `fee_status = 'unknown'` stay `NULL` (CR-14, #195; Deniz, with Gemini). No schema migration needed |

@@ -1,0 +1,466 @@
+:root {
+  --spring: cubic-bezier(0.2, 1.55, 0.34, 1);
+  --settle: cubic-bezier(0.22, 0.83, 0.28, 1);
+  --bevel: inset 0 1px 1px #fff, inset 1px 0 1px #ffffffc7, inset -1px -1px 1px #ffffff80;
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --spring: linear(
+      0,
+      0.06 4%,
+      0.23 9%,
+      0.69 19%,
+      0.92 26%,
+      1.044 33%,
+      1.074 40%,
+      1.042 50%,
+      0.994 65%,
+      0.995 78%,
+      1
+    );
+  }
+}
+.picker .leaflet-control-zoom {
+  background: #ffffffb8;
+  backdrop-filter: blur(12px) saturate(160%);
+  box-shadow:
+    var(--bevel),
+    0 4px 17px #21385825;
+  border: 1px solid #ffffffc9;
+}
+.picker .leaflet-control-zoom a {
+  background: transparent;
+}
+.picker .leaflet-control-zoom a:hover {
+  background: #ffffff9c;
+}
+
+/* UI-01–03. The actual GlassLens samples the flat pill and renders the moving lens. */
+.liquid-track {
+  isolation: isolate;
+  background: #f0f2f5;
+}
+.liquid-track:not(.topnav) {
+  position: relative;
+}
+@media (max-width: 850px) {
+  .topnav.liquid-track {
+    position: relative;
+    left: auto;
+  }
+}
+.liquid-track > button {
+  position: relative;
+}
+.liquid-track > button > :not([data-glass-highlight]) {
+  position: relative;
+  z-index: 20;
+}
+.liquid-track > button:is([aria-selected='true'], [aria-pressed='true'], [aria-current]) {
+  background: transparent;
+  box-shadow: none;
+  color: var(--blue);
+  border-color: transparent;
+}
+.liquid-track [data-glass-highlight] {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background: white;
+}
+[data-glass-highlight] {
+  box-shadow: 0 2px 5px #1f31481f;
+}
+[data-glass-moving] [data-glass-highlight] {
+  opacity: 0;
+}
+[data-glass-moving] button {
+  transition: none;
+}
+[data-glass-traveling].liquid-track > button,
+[data-glass-traveling].choices [role='radio'] {
+  color: #364257;
+}
+[data-glass-host] button:focus-visible,
+button[data-glass-host]:focus-visible,
+[data-glass-host] [role='radio']:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}
+[data-glass-host] button,
+button[data-glass-host] {
+  transition: none;
+}
+[data-glass-host] button:active:not(:disabled),
+button[data-glass-host]:active:not(:disabled) {
+  transform: none;
+}
+.entry .sample,
+.trip .summary {
+  border-radius: 23px;
+  color: var(--ink);
+}
+.trip .summary {
+  display: flex;
+}
+.choices[data-glass-host] {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  padding: 4px;
+  gap: 2px;
+  background: #f0f2f5;
+}
+.choices [role='radio'] {
+  min-width: 0;
+  flex: 1;
+  padding: 0 5px;
+  color: #364257;
+  font-size: 14px;
+}
+.choices [aria-checked='true'] {
+  color: var(--blue);
+}
+.pace-track[data-glass-host] {
+  border-radius: 20px;
+}
+.pace-track [role='radio'] {
+  height: auto;
+  min-height: 58px;
+  white-space: normal;
+  border-radius: 16px;
+  padding: 6px 5px;
+}
+.pace-track [data-glass-highlight] {
+  border-radius: inherit;
+}
+.pace-track .choice-hint {
+  display: block;
+  margin-top: 2px;
+}
+.glass-submit {
+  background-color: var(--blue);
+  color: #fff;
+  justify-content: center;
+  line-height: 1.4;
+  font-weight: 700;
+}
+.auth-form .glass-submit {
+  justify-self: end;
+}
+.glass-submit:disabled {
+  opacity: 1;
+  cursor: progress;
+}
+.glass-submit [data-glass-drop] svg {
+  width: 18px;
+  height: 18px;
+}
+.map-tools {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: grid;
+  gap: 8px;
+}
+.map-tools button {
+  width: 42px;
+  height: 42px;
+  padding: 0;
+}
+.map-tools svg {
+  width: 18px;
+  height: 18px;
+}
+.route-map .fit-map {
+  position: absolute;
+  color: var(--blue);
+}
+.route-map .floating-stop {
+  background: #fffffff2;
+  box-shadow: 0 8px 24px #18315921;
+  backdrop-filter: blur(10px);
+}
+.floating-stop:not([data-glass-ready]) {
+  color: var(--ink);
+}
+@media (max-width: 580px) {
+  .choices [role='radio'] {
+    font-size: 13px;
+  }
+  .map-tools {
+    top: 9px;
+    right: 9px;
+  }
+  .map-tools button {
+    width: 36px;
+    height: 36px;
+  }
+  .submit-row .glass-submit {
+    font-size: 14px;
+  }
+}
+.cover-flight {
+  pointer-events: none;
+  position: fixed;
+  z-index: 1050;
+  object-fit: cover;
+  box-shadow: 0 10px 26px #17376220;
+}
+@media (prefers-reduced-motion: no-preference) {
+  button:not(.open-route, [data-glass-host], [data-glass-host] button),
+  .pill {
+    transition:
+      background-color 0.23s,
+      box-shadow 0.23s,
+      color 0.17s,
+      scale 0.51s var(--spring);
+  }
+  button:active:not(:disabled) {
+    transform: none;
+  }
+  button:not(.open-route, [data-glass-host], [data-glass-host] button):active:not(:disabled),
+  .pill:active {
+    scale: 0.94;
+    transition-duration: 0.12s;
+  }
+  .pill:has(:checked) svg:last-child,
+  .floating-stop b,
+  .stop[data-active='true'] .stop-number {
+    animation: drop 0.5s var(--spring);
+  }
+  @keyframes drop {
+    from {
+      scale: 0.7;
+    }
+    to {
+      scale: 1;
+    }
+  }
+  .stop {
+    transition: background-color 0.28s;
+  }
+  .stop[data-active='true'] {
+    box-shadow: inset 0 0 0 1px #477ced16;
+  }
+  .notice,
+  .options,
+  .save-draft,
+  .route-confirm,
+  .route-rename,
+  .stay-map,
+  .timeline,
+  .auth-form,
+  .account-who {
+    transform-origin: top center;
+    animation: unfold 0.39s var(--settle);
+  }
+  .options {
+    transform-origin: right top;
+    animation: menu 0.42s var(--spring);
+  }
+  @keyframes menu {
+    from {
+      scale: 0.7;
+      border-radius: 32px;
+    }
+  }
+  @keyframes unfold {
+    from {
+      translate: 0 9px;
+      scale: 0.986;
+    }
+  }
+  dialog[open]::backdrop {
+    animation: shade 0.28s ease-out;
+  }
+  dialog[data-closing]::backdrop {
+    opacity: 0;
+    transition: opacity 0.19s;
+  }
+  @keyframes shade {
+    from {
+      opacity: 0;
+    }
+  }
+  .route-info > .stats,
+  .routes-section > h2,
+  .planner:not([hidden]) .destination,
+  .auth:not(.entry) {
+    animation: arrive 0.39s var(--settle);
+  }
+  @keyframes arrive {
+    from {
+      translate: 0 14px;
+    }
+  }
+  @media (hover: hover) {
+    :is(.chip-button, .round, .step, .pill, .secondary):hover:not(:disabled) {
+      scale: 1.045;
+    }
+    .route-card {
+      transition:
+        box-shadow 0.3s,
+        transform 0.45s var(--spring);
+    }
+    .route-card:has(.open-route:hover) {
+      transform: translateY(-4px);
+    }
+  }
+}
+@media (max-width: 960px) {
+  #day-panel {
+    position: relative;
+    isolation: isolate;
+    overflow-anchor: none;
+  }
+  #day-panel[data-moving] .route-map {
+    height: max(1px, var(--sheet-height));
+    border-width: 0;
+  }
+  #day-panel[data-moving] .list-credit {
+    display: none;
+  }
+  #day-panel[data-moving] .route-map-layer {
+    height: var(--rest-height);
+    transform-origin: 50% 0;
+    scale: var(--sheet-zoom);
+    pointer-events: none;
+  }
+  #day-panel[data-moving] .floating-stop {
+    pointer-events: none;
+  }
+  #day-panel[data-moving] .route-map {
+    overflow: clip;
+  }
+  .day-list {
+    position: relative;
+    padding: 0 4px 12px;
+    background: white;
+    border-radius: 22px 22px 0 0;
+  }
+  .sheet-controls {
+    padding: 26px 0 0;
+  }
+  .sheet-handle {
+    width: 100%;
+    user-select: none;
+    cursor: grab;
+  }
+  .sheet-handle:active {
+    cursor: grabbing;
+  }
+  .sheet-handle::before {
+    top: 10px;
+    background: #b6c1d1;
+  }
+  .sheet-handle:active::before {
+    background: var(--blue);
+    width: 62px;
+    left: calc(50% - 31px);
+  }
+  .sheet-switch {
+    display: flex;
+    gap: 3px;
+    padding: 4px;
+    border-radius: 28px;
+  }
+  .sheet-switch button {
+    flex: 1;
+  }
+  #day-panel[data-moving] .day-list {
+    box-shadow: 0 -10px 24px #1b446118;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass,
+  .topbar,
+  .destination .glass,
+  .route-map .floating-stop {
+    background: #fff;
+    backdrop-filter: none;
+  }
+}
+
+/* Keep the prototype's light glass on dark and light destination photos. */
+.destination [data-glass-host],
+.route-map [data-glass-host] {
+  --glass-tint: #fff;
+}
+.topbar {
+  overflow: clip;
+}
+@media (max-width: 580px) {
+  .submit-row {
+    margin-inline: calc(-1 * var(--gutter));
+    padding-inline: var(--gutter);
+    overflow: clip;
+  }
+}
+
+/* The button already has an explicit accessible name. Keep the kit's live
+   status, but avoid a second copy of the idle label in the measured text. */
+.glass-submit[aria-label] > .sr-only:not([role]) {
+  display: none;
+}
+
+/* While the planner is hidden the kit measures its label as zero. Use the full
+   text width on first paint, then let the droplet animate subsequent changes. */
+.glass-submit[data-state='idle']:not(:has([data-glass-letter])) > .box-content {
+  min-width: max-content;
+  transition: none;
+}
+
+/* VITE_CONTROLS=plain: the native counterparts in components/ui/plain.tsx (#168). */
+.plain-card {
+  background: #fffffff2;
+  border: 1px solid #ffffffc9;
+  box-shadow: 0 4px 17px #21385825;
+}
+.plain-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 20px;
+  border-radius: 999px;
+  background: white;
+  box-shadow: 0 2px 8px #21385830;
+  font-weight: 640;
+}
+.plain-choices .choice {
+  position: relative;
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  place-content: center;
+  padding: 6px 5px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  color: #364257;
+  font-size: 14px;
+  font-weight: 640;
+  text-align: center;
+  cursor: pointer;
+}
+.plain-choices .choice input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.plain-choices .choice:has(:checked) {
+  border-color: var(--blue);
+  box-shadow: inset 0 0 0 1px var(--blue);
+  color: var(--blue);
+}
+.plain-choices .choice:has(:focus-visible) {
+  outline: 3px solid var(--blue);
+  outline-offset: 2px;
+}

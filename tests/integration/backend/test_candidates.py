@@ -329,6 +329,42 @@ def test_select_candidates_keeps_unknown_fee_status_null_despite_zero_category_d
     assert citizen_by_id[default_park_id].estimated_fee_try == Decimal("0.00")
 
 
+def test_select_candidates_resolves_gateless_historic_default_to_zero_and_gated_unknown_to_none(
+    db_session: Session,
+) -> None:
+    # CR-14 (#195): historic has default_fee_try=NULL; gateless open-air monuments with
+    # fee_status='default' resolve to 0.00 TRY while gated historic places with
+    # fee_status='unknown' stay NULL.
+    gateless_id = db_session.scalar(
+        text(
+            "INSERT INTO places (osm_type, osm_id, name, category_code, location,"
+            " popularity_score, hours_status, fee_status, is_active)"
+            " VALUES ('way', 206, 'Dikilitaş', 'historic',"
+            " ST_SetSRID(ST_MakePoint(28.9755, 41.0059), 4326)::geography,"
+            " 0.85, 'default', 'default', true) RETURNING id"
+        )
+    )
+    gated_id = db_session.scalar(
+        text(
+            "INSERT INTO places (osm_type, osm_id, name, category_code, location,"
+            " popularity_score, hours_status, fee_status, is_active)"
+            " VALUES ('way', 207, 'Yedikule Zindanları', 'historic',"
+            " ST_SetSRID(ST_MakePoint(28.9234, 40.9931), 4326)::geography,"
+            " 0.82, 'default', 'unknown', true) RETURNING id"
+        )
+    )
+
+    candidates = select_candidates(
+        db_session,
+        CandidateQueryParams(interests=["historic"], visitor_type="foreign", max_candidates=60),
+    )
+    by_id = {c.id: c for c in candidates}
+    assert by_id[gateless_id].estimated_fee_try == Decimal("0.00")
+    assert by_id[gateless_id].fee_status == "default"
+    assert by_id[gated_id].estimated_fee_try is None
+    assert by_id[gated_id].fee_status == "unknown"
+
+
 def test_select_candidates_caps_district_at_20_and_backfills_when_needed(
     db_session: Session,
 ) -> None:

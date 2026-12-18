@@ -57,7 +57,7 @@ def fee(amount: str) -> PlaceFees:
     return PlaceFees((FeeRow("standard", Decimal(amount), "TRY"),), None)
 
 
-UNKNOWN_FEE = PlaceFees((), None)
+UNKNOWN_FEE = PlaceFees((), None, fee_status="unknown")
 
 
 def travel(ids: list[int], minutes: int = 10, estimated: bool = False) -> TravelTimes:

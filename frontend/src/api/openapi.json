@@ -2712,6 +2712,15 @@
                 "type": "null"
               }
             ]
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "tr"
+            ],
+            "title": "Language",
+            "description": "The language of the questions and of new explanations (CR-05); English if left out"
           }
         },
         "additionalProperties": false,
@@ -2721,7 +2730,7 @@
           "text"
         ],
         "title": "TextEditRequest",
-        "description": "A traveler's edit request for one of their routes. Implements FR-44, FR-63, NFR-12."
+        "description": "A traveler's edit request for one of their routes. Implements FR-44, FR-49 (CR-05),\nFR-63, NFR-12."
       },
       "TextEditUnchanged": {
         "properties": {
@@ -2886,6 +2895,15 @@
                 "type": "null"
               }
             ]
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "tr"
+            ],
+            "title": "Language",
+            "description": "The language of the route's explanations (CR-05); English if left out"
           }
         },
         "additionalProperties": false,
@@ -2899,7 +2917,7 @@
           "interests"
         ],
         "title": "TripRequest",
-        "description": "A trip request. Implements FR-18, FR-19, NFR-12 and NFR-28 (Q-80)."
+        "description": "A trip request. Implements FR-18, FR-19, FR-24 (the language of the explanations,\nCR-05), NFR-12 and NFR-28 (Q-80)."
       },
       "VisitAdd": {
         "properties": {
