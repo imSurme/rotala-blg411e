@@ -27,6 +27,7 @@ by git. Adding the run to CI is a separate step (Celil, `.github/workflows/`).
 | `keyboard.spec.ts` | The login and the trip form with the keyboard only: each control is reached with Tab in reading order, and every stop on the way matches `:focus-visible` and looks different from the same element without the focus (an outline, ring or border on it or on its card); radios move with the arrow keys, checkboxes toggle with Space, the forms are sent with Enter, and both empty fields are named. |
 | `journey.spec.ts` | The route view with fixed API answers: plan, move, details, save and reopen; a removal with and without motion; seven days, keyboard markers, the phone's list and the place search. |
 | `glass.spec.ts` | The Liquid Glass controls: the lens, the plan button, the cover, focus after a dialog and the phone's sheet. |
+| `language.spec.ts` | Every page in Turkish (#175): the typed values stay after the switch, the choice outlives a reload, the page's `lang`, the checks of each page, and no label wider than its button. |
 | `real_api.spec.ts` | The whole flow against the real API and database; see below. |
 | `helpers.ts` | A new account per test, deleted afterwards; Istanbul dates; the login, which waits for the trip form or My routes; and the checks of each page: no *serious* or *critical* axe violation of WCAG 2.2 A/AA, with `color-contrast` (4.5:1) and `target-size` (24 × 24 px) required to have run; nodes whose contrast axe could not decide are listed as annotations in the HTML report; no horizontal scrolling (`scrollWidth <= clientWidth`). |
 

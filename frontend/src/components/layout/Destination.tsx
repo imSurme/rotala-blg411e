@@ -1,5 +1,6 @@
 import { FlightContext, landCover } from '@/motion/coverFlight'
 import { useContext, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useTexts } from '@/i18n'
 import { MapPinIcon } from '@phosphor-icons/react'
 import coast from '@/assets/istanbul.webp'
 import galata from '@/assets/galata.webp'
@@ -8,13 +9,14 @@ import sophia from '@/assets/sophia.webp'
 
 /** Decorative local Istanbul covers for UI-01, UI-02, UI-03 and UI-07. */
 export function Destination({ children, auth = false }: { children: ReactNode; auth?: boolean }) {
+  const t = useTexts()
   return (
     <div className="destination">
       <img src={auth ? galata : coast} alt="" fetchPriority="high" />
       <div className="destination-content">
         <p className="country">
           <MapPinIcon weight="fill" aria-hidden="true" />
-          {auth ? 'Istanbul, Türkiye' : 'Türkiye'}
+          {auth ? t.app.cityAndCountry : t.app.country}
         </p>
         {children}
       </div>

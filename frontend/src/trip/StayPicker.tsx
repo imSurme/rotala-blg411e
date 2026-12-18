@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { tileLayer } from '@/routes/tileLayer'
+import { useTexts } from '@/i18n'
 import type { Accommodation } from './types'
 
 /**
@@ -17,6 +18,7 @@ export default function StayPicker({
   value?: Accommodation
   choose: (a: Accommodation) => void
 }) {
+  const t = useTexts()
   const node = useRef<HTMLDivElement>(null)
   const map = useRef<L.Map | null>(null)
   const [offline, setOffline] = useState(false)
@@ -58,11 +60,9 @@ export default function StayPicker({
   }, [lat, lon])
   return (
     <div className="stay-map">
-      <p className="hint">
-        Click the map or use the arrow keys to move your stay under the pin. Zoom with + and −.
-      </p>
+      <p className="hint">{t.stay.help}</p>
       <div className="picker-frame">
-        <div ref={node} className="picker" role="region" aria-label="Accommodation map" />
+        <div ref={node} className="picker" role="region" aria-label={t.stay.map} />
         <span aria-hidden="true" className="center-pin">
           H
         </span>
@@ -71,10 +71,10 @@ export default function StayPicker({
         ©{' '}
         <a target="_blank" rel="noreferrer" href="https://www.openstreetmap.org/copyright">
           OpenStreetMap
-        </a>{' '}
-        contributors
+        </a>
+        {t.common.osmAfter}
       </p>
-      {offline && <p role="alert">Map unavailable. Try again or continue without a stay.</p>}
+      {offline && <p role="alert">{t.stay.offline}</p>}
       <button
         type="button"
         className="chip-button chip-primary"
@@ -84,7 +84,7 @@ export default function StayPicker({
           if (point) choose({ ...value, lat: point.lat, lon: point.lng })
         }}
       >
-        Use map center
+        {t.stay.use}
       </button>
     </div>
   )

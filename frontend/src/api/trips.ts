@@ -1,6 +1,7 @@
 import type { PostBody } from '@/api/contract'
 import { fieldErrorsFrom422 } from '@/api/fieldErrors'
 import { CONNECTION_FAILED, detailMessage, postJson, readJson } from '@/api/http'
+import { en } from '@/i18n/en'
 import { normalizeBudget } from '@/trip/budget'
 import type { SubmitResult, TripRequest } from '@/trip/types'
 
@@ -8,7 +9,7 @@ import type { SubmitResult, TripRequest } from '@/trip/types'
 const ROUTES_URL = '/api/v1/routes'
 
 export { CONNECTION_FAILED, SOMETHING_WENT_WRONG } from '@/api/http'
-export const LOGIN_NEEDED = 'Please log in to plan your trip.'
+export const LOGIN_NEEDED = en.messages.loginNeeded
 
 /** The body of `POST /api/v1/routes` as the API's schema describes it (generated, #99). */
 type ApiTripRequest = PostBody<typeof ROUTES_URL>

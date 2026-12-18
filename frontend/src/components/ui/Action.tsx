@@ -1,4 +1,5 @@
 import { useRef } from 'react'
+import { useTexts } from '@/i18n'
 import { PLAIN_CONTROLS } from './controls'
 import { GlassActionButton } from '../../../vendor/liquid-glass/glass-action-button'
 
@@ -9,6 +10,7 @@ type Props = { label: string; busy: boolean; run: () => Promise<ActionResult>; p
  * new route at its change frame. On refusal restore the whole accessible
  * label in one transition instead of revealing individual letters. */
 export function Action({ label, busy, run, plan = false }: Props) {
+  const t = useTexts()
   const change = useRef<(() => void) | null>(null)
   async function execute() {
     const result = await run()
@@ -43,8 +45,8 @@ export function Action({ label, busy, run, plan = false }: Props) {
       aria-label={label}
       disabled={busy}
       onAction={execute}
-      pendingLabel={plan ? 'Planning…' : 'One moment…'}
-      successLabel={plan ? 'Route ready' : label}
+      pendingLabel={plan ? t.action.planning : t.action.wait}
+      successLabel={plan ? t.action.ready : label}
       errorLabel={<span>{label}</span>}
       resetAfter={plan ? 700 : 1}
       sweep={

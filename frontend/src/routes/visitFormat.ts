@@ -1,8 +1,10 @@
+import { texts } from '@/i18n'
 import { formatLira } from '@/trip/summary'
 
 /** FR-54–55. Unknown never reads as free. */
 export function cost(value: string | null) {
-  return value === null ? 'Unknown' : Number(value) === 0 ? 'Free' : formatLira(Number(value))
+  const { unknown, free } = texts().common
+  return value === null ? unknown : Number(value) === 0 ? free : formatLira(Number(value))
 }
 /** NFR-31. Minutes start at midnight, including overnight visits. */
 export function clock(minute: number) {

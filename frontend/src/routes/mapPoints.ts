@@ -1,5 +1,6 @@
 /** The map data of a route's day and the tile address (WBS-8.2). */
 import type { StoredRoute } from '@/api/savedRoutes'
+import { placeName } from '@/i18n'
 
 export type LatLon = [number, number]
 
@@ -22,7 +23,7 @@ export function dayPoints(route: StoredRoute, dayNumber: number): MapPoints {
     visits.push({
       id: stop.place_id,
       number: visits.length + 1,
-      name: place.name_en ?? place.name,
+      name: placeName(place),
       lat: place.lat,
       lon: place.lon,
     })

@@ -10,6 +10,8 @@ import {
   XIcon,
 } from '@phosphor-icons/react'
 import type { StoredRoute } from '@/api/savedRoutes'
+import { messageText, useTexts } from '@/i18n'
+import { en } from '@/i18n/en'
 
 import { MAX_SENTENCE, type TextEditResult, type TextEditSentence } from '@/api/textEdits'
 import type { Problem, Result } from '@/api/visits'
@@ -31,10 +33,10 @@ interface Props {
 }
 
 const QUICK_EDITS = [
-  { label: 'Walk at most 10 minutes', Icon: PersonSimpleWalkIcon },
-  { label: 'No museums', Icon: BankIcon },
-  { label: 'Make the budget 8000 TL', Icon: CoinsIcon },
-]
+  { id: 'walking', Icon: PersonSimpleWalkIcon },
+  { id: 'museums', Icon: BankIcon },
+  { id: 'budget', Icon: CoinsIcon },
+] as const
 
 /**
  * FR-44 to FR-49, NFR-15. One sentence changes the route. Only an `applied` answer changes what is
@@ -49,6 +51,7 @@ export function TextEditor({
   locked,
   onBusy,
 }: Props) {
+  const t = useTexts()
   const [text, write] = useState(''),
     [answer, reply] = useState('')
   const [result, setResult] = useState<TextEditResult>()
@@ -122,7 +125,7 @@ export function TextEditor({
       setProblem({
         ok: false,
         reload: false,
-        message: 'Unable to apply your change. Try again.',
+        message: en.messages.editFailed,
       })
     } finally {
       busy.current = false
@@ -187,22 +190,22 @@ export function TextEditor({
               <button
                 type="button"
                 className="ai-close"
-                aria-label={question ? 'Cancel' : 'Dismiss'}
+                aria-label={question ? t.common.cancel : t.editor.dismiss}
                 onClick={dismiss}
               >
                 <XIcon size={16} aria-hidden="true" />
               </button>
             )}
             {pending ? (
-              <p role="status">Updating your trip…</p>
+              <p role="status">{t.editor.updating}</p>
             ) : (
               <>
                 {problem && (
                   <div role="alert" className="ai-error">
-                    {problem.message}{' '}
+                    {messageText(problem.message)}{' '}
                     {problem.reload && (
                       <button type="button" className="inline-link" onClick={onReload}>
-                        Reload
+                        {t.common.reload}
                       </button>
                     )}
                   </div>
@@ -219,20 +222,24 @@ export function TextEditor({
                 {question && <p role="status">{question.question}</p>}
                 {showSuggestions && (
                   <>
-                    <p className="ai-heading">What would you change?</p>
-                    <div className="ai-suggestions" role="group" aria-label="Quick edits">
-                      {QUICK_EDITS.map(({ label, Icon }) => (
+                    <p className="ai-heading">{t.editor.heading}</p>
+                    <div
+                      className="ai-suggestions"
+                      role="group"
+                      aria-label={t.editor.quickEditsLabel}
+                    >
+                      {QUICK_EDITS.map(({ id, Icon }) => (
                         <button
                           type="button"
-                          key={label}
+                          key={id}
                           disabled={disabled}
                           onClick={() => {
-                            write(label)
+                            write(t.editor.quickEdits[id])
                             input.current?.focus()
                           }}
                         >
                           <Icon size={22} weight="duotone" aria-hidden="true" />
-                          {label}
+                          {t.editor.quickEdits[id]}
                         </button>
                       ))}
                     </div>
@@ -254,7 +261,7 @@ export function TextEditor({
                 )}
                 {(expanded || question) && (
                   <p className="hint" id="edit-note">
-                    English or Turkish · No personal information, please.
+                    {t.editor.note}
                   </p>
                 )}
               </>
@@ -272,11 +279,11 @@ export function TextEditor({
             ref={input}
             autoComplete="off"
             maxLength={MAX_SENTENCE}
-            aria-label={question ? 'Your answer' : 'Describe a change'}
+            aria-label={question ? t.editor.yourAnswer : t.editor.describe}
             aria-describedby={expanded && !pending ? 'edit-note' : undefined}
             disabled={pending || locked}
             value={value}
-            placeholder={question ? 'Your answer…' : 'Change my trip…'}
+            placeholder={question ? t.editor.answerPlaceholder : t.editor.placeholder}
             onFocus={() => expand(true)}
             onChange={(e) => {
               setProblem(undefined)
@@ -290,7 +297,7 @@ export function TextEditor({
           <button
             type="submit"
             className="ai-send"
-            aria-label="Apply change"
+            aria-label={t.editor.apply}
             disabled={disabled || !value.trim()}
           >
             <ArrowUpIcon size={22} weight="bold" aria-hidden="true" />
@@ -309,20 +316,21 @@ function Outcome({
   result: Exclude<TextEditResult, { status: 'clarification' }>
   findPlace: (name: string) => void
 }) {
+  const t = useTexts()
   if (result.status === 'rejected') {
     const supported = supportedText(result.supported_changes)
     const search = result.reason === 'unknown_place' || result.reason === 'ambiguous_place'
     return (
       <div role="status" className="ai-outcome">
         <p>{rejectionText(result)}</p>
-        {supported && <p className="hint">You can change: {supported}.</p>}
+        {supported && <p className="hint">{t.editor.youCanChange(supported)}</p>}
         {search && (
           <button
             type="button"
             className="inline-link"
             onClick={() => findPlace(result.place_name ?? '')}
           >
-            Search for a place
+            {t.editor.searchForPlace}
           </button>
         )}
       </div>
@@ -333,14 +341,14 @@ function Outcome({
   return (
     <div role="status" className="ai-outcome">
       {changes.length > 0 && (
-        <ul aria-label="Changes">
+        <ul aria-label={t.editor.changesLabel}>
           {changes.map((line, index) => (
             <li key={index}>{line}</li>
           ))}
         </ul>
       )}
       {changes.length + notices.length === 0 && (
-        <p>{result.status === 'applied' ? 'Your trip was updated.' : 'Nothing was changed.'}</p>
+        <p>{result.status === 'applied' ? t.editor.updated : t.editor.nothingChanged}</p>
       )}
       {notices.map((line, index) => (
         <p key={index} className={changes.length ? 'hint' : undefined}>

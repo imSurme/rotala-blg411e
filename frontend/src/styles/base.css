@@ -453,3 +453,43 @@ label.field > .input,
     font-size: 0;
   }
 }
+
+/* The language of the interface (#175), beside the pages on desktops and phones. */
+.language-switch {
+  display: flex;
+  margin-left: auto;
+}
+.language-switch button {
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0 8px;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 650;
+  color: #56627a;
+}
+.language-switch button[aria-pressed='true'] {
+  color: var(--blue);
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
+}
+@media (max-width: 850px) {
+  .topnav + .language-switch {
+    margin-left: 6px;
+  }
+}
+@media (max-width: 580px) {
+  .topbar:has(nav) .wordmark {
+    font-size: 0;
+  }
+  .topnav + .language-switch {
+    margin-left: 2px;
+  }
+  .language-switch button {
+    min-width: 28px;
+    min-height: 36px;
+    padding: 0 4px;
+    font-size: 12px;
+  }
+}

@@ -1,4 +1,5 @@
 import { withSession } from '@/auth/session'
+import { en } from '@/i18n/en'
 import type { components } from './schema'
 import { hasItinerary, type StoredRoute } from './savedRoutes'
 import { CONNECTION_FAILED, readJson, request, detailMessage } from './http'
@@ -33,7 +34,7 @@ export async function send<T>(
       message: res.status === 422 && typeof field === 'string' ? field : detailMessage(value),
     }
   })
-  return current ? result : { ok: false, message: 'Log in again to continue.', reload: true }
+  return current ? result : { ok: false, message: en.messages.logInAgain, reload: true }
 }
 export const routeUrl = (route: StoredRoute) => '/api/v1/routes/' + encodeURIComponent(route.id)
 
