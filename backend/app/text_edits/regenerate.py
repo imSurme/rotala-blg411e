@@ -227,10 +227,14 @@ def regenerate(
         )
         if isinstance(fallback, Applied):
             gaps = [Notice(code="gaps_not_filled")] if dropped else []
-            # A required stop the stored route keeps is named by `apply_to_stored` (Q-90 note),
-            # once (Deniz, #164).
+            # A required stop the stored route keeps, or one of a dropped day it has no room for,
+            # is named by `apply_to_stored` (Q-90 note, FR-41), once (Deniz, #164, #205).
             planned = set().union(*visits_of(fallback.plan))
-            ours = [n for n in notices[len(merged.notices) :] if n.place_id not in planned]
+            ours = [
+                n
+                for n in notices[len(merged.notices) :]
+                if n.place_id not in planned and n not in fallback.notices
+            ]
             return replace(fallback, notices=[*fallback.notices, *ours, *gaps])
         if not any(n.code == "last_visit_of_day" for n in fallback.notices):
             return fallback
@@ -367,7 +371,8 @@ def on_named_days(
 ) -> list[list[int]]:
     """Q-91 (PO, 15 Dec; Celil, #164): each addition with a named day moved to that day as its
     last visit, unless the day has 13 visits (BR-04). A day it leaves empty takes the named day's
-    last visit that is neither named nor kept (else neither named), or the place stays."""
+    last visit that is not named for that day and not kept (else not named for it), so two
+    additions on each other's named days swap (Deniz, #164, #205); without one the place stays."""
     days = [list(day) for day in visits]
     for place_id, number in named.items():
         target = number - 1
@@ -380,9 +385,9 @@ def on_named_days(
         days[target].append(place_id)
         if days[current]:
             continue
-        others = [p for p in reversed(days[target]) if p not in named]
+        others = [p for p in reversed(days[target]) if named.get(p) != number]
         spare = next((p for p in others if p not in keep), next(iter(others), None))
-        if spare is None:  # only named places there: leave this one where it was
+        if spare is None:  # only places named for that day: leave this one where it was
             days[target].remove(place_id)
             days[current].append(place_id)
             continue
