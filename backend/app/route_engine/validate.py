@@ -33,6 +33,7 @@ from app.route_engine.costs import (
 from app.route_engine.distance import (
     Coordinate,
     OrsClient,
+    StraightLine,
     get_travel_from_point,
     get_travel_matrix,
 )
@@ -177,29 +178,34 @@ def load_place_data(
     place_ids: Sequence[int],
     *,
     ors: OrsClient | None,
+    straight_line: StraightLine,
     accommodation: Coordinate | None = None,
 ) -> PlaceData:
     """Hours, fees, visit times and travel times of the given places. Implements FR-31, FR-34,
     FR-35 (the data the checks need).
 
-    Travel times come from the cache or ORS, with straight-line estimates as the fallback (FR-32);
-    new rows are written in the session's transaction, so the caller commits. Legs from the
-    accommodation are asked for when one is given and never cached. Raises LookupError for an
-    unknown place id.
+    Travel times come from the cache or ORS, with the configured straight-line values as the
+    fallback (FR-32, BR-11). New rows are written in the session's transaction, so the caller
+    commits. Legs from the accommodation are asked for when one is given and never cached.
+    Raises LookupError for an unknown place id.
     """
     ids = list(dict.fromkeys(place_ids))
     travel = TravelTimes(
-        walking=get_travel_matrix(session, ids, "walking", ors),
-        driving=get_travel_matrix(session, ids, "driving", ors),
+        walking=get_travel_matrix(session, ids, "walking", ors, straight_line=straight_line),
+        driving=get_travel_matrix(session, ids, "driving", ors, straight_line=straight_line),
         walking_from_start=(
             {}
             if accommodation is None
-            else get_travel_from_point(session, accommodation, ids, "walking", ors)
+            else get_travel_from_point(
+                session, accommodation, ids, "walking", ors, straight_line=straight_line
+            )
         ),
         driving_from_start=(
             {}
             if accommodation is None
-            else get_travel_from_point(session, accommodation, ids, "driving", ors)
+            else get_travel_from_point(
+                session, accommodation, ids, "driving", ors, straight_line=straight_line
+            )
         ),
     )
     return PlaceData(

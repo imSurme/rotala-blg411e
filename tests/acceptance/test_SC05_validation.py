@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.route_engine.costs import DayPlanCosts, check_costs, day_plan_costs, load_place_fees
+from app.route_engine.distance import BR_11_STRAIGHT_LINE
 from app.route_engine.repair import repair_route
 from app.route_engine.validate import TripRules, load_place_data, validate_route
 from app.route_engine.warning_codes import BUDGET_BELOW_ESTIMATES, BUDGET_EXCEEDED
@@ -124,7 +125,12 @@ def test_SC05_a_route_over_budget_is_repaired_with_free_places(
     planned = [[tower, free(make_place, "Park 1")], [free(make_place, "Park 2")]]
     # And free candidates that pass all checks are available
     candidates = [free(make_place, "Park 3")]
-    data = load_place_data(db_session, [p for d in planned for p in d] + candidates, ors=None)
+    data = load_place_data(
+        db_session,
+        [p for d in planned for p in d] + candidates,
+        ors=None,
+        straight_line=BR_11_STRAIGHT_LINE,
+    )
     assert validate_route(planned, data, rules).total_try == Decimal("3250.00")
 
     # When the route is validated and repaired
@@ -146,7 +152,9 @@ def test_SC05_a_budget_that_cannot_be_met_gives_a_warning(
     # And Caner's 2-day trip at the economy level has a budget of 1500 TL
     rules = caners_rules("1500.00")
     planned = [[free(make_place, "Park 1")], [free(make_place, "Park 2")]]
-    data = load_place_data(db_session, [p for d in planned for p in d], ors=None)
+    data = load_place_data(
+        db_session, [p for d in planned for p in d], ors=None, straight_line=BR_11_STRAIGHT_LINE
+    )
 
     # When the route is validated and repaired
     result = repair_route(planned, data, rules, required=set(), candidates=[], deadline=_deadline())

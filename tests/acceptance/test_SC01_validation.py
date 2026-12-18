@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.route_engine.costs import check_costs, day_plan_costs, load_place_fees
-from app.route_engine.distance import get_travel_matrix
+from app.route_engine.distance import BR_11_STRAIGHT_LINE, get_travel_matrix
 from app.route_engine.hours import check_opening_hours, classify_visit, load_place_hours
 from app.route_engine.load import daily_load_limit, day_load_minutes
 from app.route_engine.reorder import reorder_route
@@ -209,7 +209,7 @@ def test_SC01_validating_a_route_again_does_not_add_meal_breaks(
 ) -> None:
     """`revalidate_route` takes the route with its meals (WBS-5.3a, review of #51)."""
     places = [make_place(f"Place {n}", "museum", visit_minutes=120) for n in range(3)]
-    data = load_place_data(db_session, places, ors=None)
+    data = load_place_data(db_session, places, ors=None, straight_line=BR_11_STRAIGHT_LINE)
     rules = TripRules(
         start_date=TUESDAY,
         visitor_type="foreign",
@@ -277,7 +277,7 @@ def test_SC01_reordering_a_day_does_not_increase_its_travel_time(
                 ),
                 {"a": a, "b": b, "m": mode, "s": abs(x - y) * 60, "d": abs(x - y) * 80},
             )
-    data = load_place_data(db_session, places, ors=None)
+    data = load_place_data(db_session, places, ors=None, straight_line=BR_11_STRAIGHT_LINE)
     rules = TripRules(
         start_date=TUESDAY,
         visitor_type="foreign",
@@ -352,7 +352,9 @@ def test_SC01_no_place_is_planned_on_a_day_it_is_closed(
     ]
     # And the LLM plans Topkapı Palace on Tuesday 2026-12-29, day 1 of Elena's 2-day route
     planned = [[topkapi, others[0]], [others[1]]]
-    data = load_place_data(db_session, [topkapi, *others], ors=None)
+    data = load_place_data(
+        db_session, [topkapi, *others], ors=None, straight_line=BR_11_STRAIGHT_LINE
+    )
     rules = elenas_rules(mid_range)
     assert PLACE_CLOSED in {w.code for w in validate_route(planned, data, rules).warnings}
 
@@ -382,7 +384,7 @@ def test_SC01_no_day_is_planned_beyond_the_daily_load_of_the_pace(
     ]
     everything = planned_places + shorter
     legs_of(db_session, {(a, b): 10 for a in everything for b in everything if a != b})
-    data = load_place_data(db_session, everything, ors=None)
+    data = load_place_data(db_session, everything, ors=None, straight_line=BR_11_STRAIGHT_LINE)
     rules = elenas_rules(mid_range, "relaxed")
     # And the LLM plans 380 minutes of visits and travel on day 1 of Elena's relaxed route
     planned = [planned_places]
