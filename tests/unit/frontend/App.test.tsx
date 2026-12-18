@@ -772,6 +772,59 @@ describe('several tabs of one browser (NFR-15, #142)', () => {
     expect(currentSession()?.userId).toBe('caner-id')
   })
 
+  it('logs out only the account the page shows, not a newer login of another tab (FR-13)', async () => {
+    const user = await elenaTypesABudget()
+    await user.click(screen.getByRole('button', { name: 'Account' }))
+    // Caner logged in elsewhere; this tab has not processed the event yet.
+    localStorage.setItem(KEY, stored(CANER, 'caner-id'))
+    const broadcast = vi.spyOn(Storage.prototype, 'setItem')
+
+    await user.click(screen.getByRole('button', { name: 'Log out' }))
+
+    expect(currentSession()?.userId).toBe('caner-id')
+    expect(broadcast).not.toHaveBeenCalled()
+    expect(screen.getByText('caner-id@example.com')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Plan a trip' }))
+    expect(screen.getByLabelText('Budget (TL)')).toHaveValue('')
+  })
+
+  describe('a login answered after another tab logged in', () => {
+    async function elenaLogsInSlowly() {
+      const user = userEvent.setup()
+      render(<App />)
+      let answer: (response: Response) => void = () => {}
+      fetchMock.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+      await user.type(screen.getByLabelText('E-mail address'), 'elena@example.com')
+      await user.type(screen.getByLabelText('Password'), 'correct horse battery')
+      await user.click(screen.getByRole('button', { name: 'Log in' }))
+      return () =>
+        act(async () =>
+          answer(json(200, { access_token: ELENA, token_type: 'bearer', expires_in: 3600 })),
+        )
+    }
+
+    it('keeps the newer login when its event came first', async () => {
+      const answer = await elenaLogsInSlowly()
+      otherTab(CANER)
+
+      await answer()
+
+      expect(currentSession()?.userId).toBe('caner-id')
+      expect(screen.getByRole('navigation', { name: 'Pages' })).toBeInTheDocument()
+    })
+
+    it('keeps the newer login when its event has not come yet', async () => {
+      const answer = await elenaLogsInSlowly()
+      localStorage.setItem(KEY, stored(CANER, 'caner-id'))
+
+      await answer()
+
+      expect(currentSession()?.userId).toBe('caner-id')
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Account' }))
+      expect(screen.getByText('caner-id@example.com')).toBeInTheDocument()
+    })
+  })
+
   it("keeps another account's form when a late deletion answer arrives (FR-17)", async () => {
     const user = await elenaTypesABudget()
     await user.click(screen.getByRole('button', { name: 'Account' }))
