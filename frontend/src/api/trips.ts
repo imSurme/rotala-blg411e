@@ -1,6 +1,7 @@
 import type { PostBody } from '@/api/contract'
 import { fieldErrorsFrom422 } from '@/api/fieldErrors'
 import { CONNECTION_FAILED, detailMessage, postJson, readJson } from '@/api/http'
+import { language } from '@/i18n'
 import { en } from '@/i18n/en'
 import { normalizeBudget } from '@/trip/budget'
 import type { SubmitResult, TripRequest } from '@/trip/types'
@@ -32,7 +33,8 @@ export type PlanResult = { ok: true; routeId: string | null } | Extract<SubmitRe
  * The request body of `POST /api/v1/routes` (contract in #41). Empty fields are left out, so the
  * API names them as missing instead of reporting a parsing error (#41, Q3). `interests` is always
  * sent: an empty list gets the SC-05 message. A decimal comma in the budget becomes a point
- * (`normalizeBudget`); the form refuses other formats before sending.
+ * (`normalizeBudget`); the form refuses other formats before sending. `language` is the
+ * interface's language, in which the LLM writes the explanations (FR-24, NFR-31, CR-05).
  */
 function requestBody(request: TripRequest): TripRequestBody {
   const budget = normalizeBudget(request.budget_try) ?? request.budget_try.trim()
@@ -45,6 +47,7 @@ function requestBody(request: TripRequest): TripRequestBody {
     visitor_type: request.visitor_type,
     interests: request.interests,
     accommodation: request.accommodation,
+    language: language(),
   }
   // Leaving out the empty fields keeps the body a TripRequestBody.
   return Object.fromEntries(

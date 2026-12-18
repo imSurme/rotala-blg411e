@@ -67,7 +67,12 @@ from app.manual_edits.service import (
     recalculate,
 )
 from app.models import Place, PlaceExtraCategory, Route
-from app.route_engine.distance import Coordinate, OrsClient
+from app.route_engine.distance import (
+    Coordinate,
+    OrsClient,
+    StraightLine,
+    straight_line_from_settings,
+)
 from app.route_engine.validate import PlaceData, TripRules, load_place_data, visits_of
 from app.route_engine.warning_codes import EXPLANATIONS_UNAVAILABLE
 from app.schemas import route as route_format
@@ -162,7 +167,14 @@ def regenerate(
     keep = (required | kept) & set(candidate_ids)
 
     data = with_planned_fees(
-        _place_data(db, sessions, candidate_ids, ors, accommodation_of(db, route)),
+        _place_data(
+            db,
+            sessions,
+            candidate_ids,
+            ors,
+            accommodation_of(db, route),
+            straight_line=straight_line_from_settings(settings),
+        ),
         list(stored_visits.values()),
     )
     named = {a.place_id: a.day for a in edit.add_places if a.day is not None}
@@ -337,13 +349,19 @@ def _place_data(
     place_ids: Sequence[int],
     ors: OrsClient | None,
     accommodation: Coordinate | None,
+    *,
+    straight_line: StraightLine,
 ) -> PlaceData:
     """`load_place_data` in a session of its own, committed at once (FR-31), so the travel-time
     cache rows are not held during the LLM calls (as generation does; Celil, #164)."""
     if sessions is None:
-        return load_place_data(db, place_ids, ors=ors, accommodation=accommodation)
+        return load_place_data(
+            db, place_ids, ors=ors, straight_line=straight_line, accommodation=accommodation
+        )
     with sessions() as session:
-        data = load_place_data(session, place_ids, ors=ors, accommodation=accommodation)
+        data = load_place_data(
+            session, place_ids, ors=ors, straight_line=straight_line, accommodation=accommodation
+        )
         session.commit()
     return data
 

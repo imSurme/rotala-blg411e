@@ -488,7 +488,7 @@ def test_the_deadline_is_required_and_keyword_only() -> None:
 
 
 def test_the_deadline_cuts_the_call_timeout() -> None:
-    # the client cuts the 10 s call timeout to the time left before the deadline (BR-12)
+    # the client cuts the 15 s call timeout to the time left before the deadline (BR-12)
     clock = FakeClock()
 
     _, completion = run(VALID, deadline=clock.now + 4.0, clock=clock)
