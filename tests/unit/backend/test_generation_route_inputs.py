@@ -260,7 +260,8 @@ def test_engine_fees_follow_the_route_engine_fee_lookup() -> None:
                 2: PlaceFees((FeeRow("standard", Decimal("30.00"), "EUR"),), None),  # x rate
                 3: PlaceFees((), Decimal("0.00"), "default"),  # category default: free
                 4: PlaceFees((), Decimal("0.00"), "unknown"),  # unknown never takes the default
-                5: PlaceFees((), None, "default"),  # no default either: unknown
+                5: PlaceFees((), None, "default"),  # CR-14 gateless monument: free (0.00)
+                6: PlaceFees((), None, "unknown"),  # no default and unknown: None
             }
         ),
         rules(visitor_type="citizen", eur_try_rate=Decimal("38.00")),
@@ -271,7 +272,8 @@ def test_engine_fees_follow_the_route_engine_fee_lookup() -> None:
         2: Decimal("1140.00"),
         3: Decimal("0.00"),
         4: None,
-        5: None,
+        5: Decimal("0.00"),
+        6: None,
     }
 
 

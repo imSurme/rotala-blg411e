@@ -88,9 +88,14 @@ def test_candidate_schema_reuses_shared_trip_types() -> None:
 
 
 def test_candidate_query_sql_suppresses_category_default_for_unknown_fee_status() -> None:
-    # Q-59 (FR-04, FR-35, BR-01): fee_status = 'unknown' must stay NULL, not c.default_fee_try.
+    # Q-59 + CR-14 (FR-04, FR-35, BR-01): fee_status = 'default' resolves to
+    # COALESCE(c.default_fee_try, 0.00) while fee_status = 'unknown' stays NULL.
     normalized_sql = " ".join(CANDIDATE_QUERY_SQL.split())
-    assert "CASE WHEN p.fee_status <> 'unknown' THEN c.default_fee_try END" in normalized_sql
+    assert (
+        "CASE WHEN p.fee_status = 'default' THEN COALESCE(c.default_fee_try, "
+        "CAST(0.00 AS numeric(10, 2))) WHEN p.fee_status <> 'unknown' THEN c.default_fee_try END"
+        in normalized_sql
+    )
 
     records = [
         _make_record(

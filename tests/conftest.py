@@ -42,6 +42,21 @@ ALEMBIC_INI = Path(__file__).resolve().parents[1] / "backend" / "alembic.ini"
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 TEST_DATABASE_NAME = re.compile(r"^[a-z0-9_]+_test$")
 
+# A developer's LLM settings must not decide a test's result or put a real key in
+# `Settings(_env_file=None)` (#27, NFR-13). This runs before any test module is imported. LiteLLM
+# loads the nearest `.env` into os.environ when it is imported, unless its mode is PRODUCTION;
+# variables exported in the shell are removed. A test that needs one sets it with monkeypatch.
+LLM_VARIABLES = {
+    "LLM_ROUTE_MODELS",
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
+    "PALM_API_KEY",
+    "GROQ_API_KEY",
+}
+os.environ["LITELLM_MODE"] = "PRODUCTION"
+for _name in [name for name in os.environ if name.upper() in LLM_VARIABLES]:
+    del os.environ[_name]
+
 # Generated for each run, never written in the code (no secrets in the repository, NFR-13).
 TEST_JWT_SECRET = secrets.token_urlsafe(48)
 
