@@ -270,6 +270,7 @@ export const tr: Texts = {
     },
     meal: 'Yemek',
     meals: { Lunch: 'Öğle yemeği', Dinner: 'Akşam yemeği' },
+    dish: (name) => `Yöresel lezzet: ${name}`,
     place: 'Yer',
     updated: 'Güncellendi',
     details: 'Ayrıntılar',

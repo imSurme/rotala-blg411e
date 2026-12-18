@@ -24,6 +24,7 @@ from sqlalchemy import CursorResult, cast, delete, func, select, text
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
+from app.meals.suggestions import suggest_dishes
 from app.models import Category, Place, Route, RouteInterest, RouteStop, User
 from app.route_engine.costs import load_place_fees, lookup_fee, split_total
 from app.route_engine.hours import classify_visit, load_place_hours
@@ -127,6 +128,12 @@ def stored_route(db: Session, route: Route) -> StoredRoute:
     warnings += [
         warning for warning in inactive_place_warnings(days, places) if warning not in warnings
     ]
+    # A local dish for each meal break, chosen now, never stored (FR-37, CR-06).
+    days = suggest_dishes(
+        days,
+        {place_id: (place.lat, place.lon) for place_id, place in places.items()},
+        route.budget_level,
+    )
     plan = route_format.Route(
         days=days,
         total_cost_try=route.total_cost_try,
@@ -299,7 +306,9 @@ def replace_route_plan(
     if day_count is not None:
         route.day_count = day_count
     db.add_all(
-        RouteStop(route_id=route.id, day_number=day.day_number, **stop.model_dump())
+        RouteStop(
+            route_id=route.id, day_number=day.day_number, **stop.model_dump(exclude={"suggestion"})
+        )
         for day in plan.days
         for stop in day.stops
     )
@@ -372,7 +381,9 @@ def create_draft(
     db.flush()
     db.add_all(RouteInterest(route_id=route.id, category_code=code) for code in trip.interests)
     db.add_all(
-        RouteStop(route_id=route.id, day_number=day.day_number, **stop.model_dump())
+        RouteStop(
+            route_id=route.id, day_number=day.day_number, **stop.model_dump(exclude={"suggestion"})
+        )
         for day in plan.days
         for stop in day.stops
     )

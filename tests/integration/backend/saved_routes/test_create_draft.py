@@ -146,7 +146,8 @@ def test_stores_the_trip_and_the_route_as_a_draft_of_the_traveler(
         {"id": stored.id},
     ).all()
     expected = [
-        (day.day_number, *stop.model_dump().values())
+        # The dish of a meal break is chosen when the route is read, never stored (CR-06).
+        (day.day_number, *stop.model_dump(exclude={"suggestion"}).values())
         for day in plan(*places).days
         for stop in day.stops
     ]
