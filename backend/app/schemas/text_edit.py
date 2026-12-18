@@ -2,7 +2,8 @@
 
 The request carries the traveler's sentence, the version it is based on (FR-63) and, when it
 answers a clarification question, the earlier request and the question (Q-62): the server keeps
-nothing between the two requests (BR-13).
+nothing between the two requests (BR-13). `language` is the language the traveler chose (CR-05,
+#202): the questions and options, and the explanations of a regenerated route, are written in it.
 
 The answer is 200 with a `status`:
 
@@ -26,7 +27,7 @@ from app.llm.edit_prompts import Clarification, RequestText
 from app.schemas.candidate import CategoryWeight
 from app.schemas.llm_edit import ChangeType
 from app.schemas.stored_route import StoredRoute
-from app.schemas.trip import CategoryCode
+from app.schemas.trip import CategoryCode, Language, optional_in_typescript
 
 NoticeCode = Literal[
     # The parser (WBS-6.1): parts of the sentence that change nothing (BR-13).
@@ -61,13 +62,22 @@ RejectionReason = Literal[
 
 
 class TextEditRequest(BaseModel):
-    """A traveler's edit request for one of their routes. Implements FR-44, FR-63, NFR-12."""
+    """A traveler's edit request for one of their routes. Implements FR-44, FR-49 (CR-05),
+    FR-63, NFR-12."""
 
     model_config = ConfigDict(extra="forbid")
 
     version: Annotated[StrictInt, Field(ge=1, description="The version the change is based on")]
     text: RequestText
     clarification: Clarification | None = None
+    language: Annotated[
+        Language,
+        Field(
+            description="The language of the questions and of new explanations (CR-05); "
+            "English if left out",
+            json_schema_extra=optional_in_typescript,
+        ),
+    ] = "en"
 
 
 class TextEditChange(BaseModel):

@@ -2,7 +2,7 @@
  * The route view, UI-03 (WBS-8.1). Tests FR-54, FR-58, FR-59, FR-60 and FR-15; UC-04; US-21;
  * route_view.feature (@SC-01, warnings as text).
  */
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import L from 'leaflet'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -215,6 +215,7 @@ describe('RouteView', () => {
     const { user } = setup()
 
     expect(await screen.findByRole('region', { name: 'Map of day 1' })).toBeInTheDocument()
+    await waitFor(() => expect(markers).toHaveBeenCalledTimes(4))
     markers.mockClear()
     await user.click(screen.getByRole('tab', { name: 'Day 2 · Sun 27 Dec' }))
 
@@ -231,6 +232,8 @@ describe('RouteView', () => {
     const { user } = setup()
     await screen.findByRole('region', { name: 'Map of day 1' })
 
+    // Leaflet is initialized in a passive effect after the region has mounted.
+    await waitFor(() => expect(tiles).toHaveBeenCalledOnce())
     act(() => {
       tiles.mock.results[0].value.fire('tileerror')
     })
@@ -300,11 +303,22 @@ describe('RouteView', () => {
     })
 
     it('never shows the route as within budget while a fee is unknown (FR-35)', async () => {
-      const underBudget = { ...STRAINED, trip: { ...STRAINED.trip, budget_try: '9000.00' } }
+      const underBudget = {
+        ...STRAINED,
+        route: {
+          ...STRAINED.route,
+          warnings: STRAINED.route.warnings?.map((w) =>
+            w.code === 'BUDGET_EXCEEDED' ? { ...w, code: 'BUDGET_INCOMPLETE' } : w,
+          ),
+        },
+        trip: { ...STRAINED.trip, budget_try: '9000.00' },
+      }
       setup({ load: vi.fn<Load>().mockResolvedValue({ ok: true, route: underBudget }) })
 
       const totals = within(await screen.findByRole('region', { name: 'Trip totals' }))
       expect(totals.getByText('Budget left')).toBeInTheDocument()
+      expect(screen.queryByText('The planned costs are above your budget')).toBeNull()
+      expect(screen.getByText(/Some entry fees are unknown/)).toBeVisible()
       expect(totals.getByText('At most ₺200')).toBeInTheDocument()
     })
 

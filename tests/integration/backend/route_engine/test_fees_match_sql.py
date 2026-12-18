@@ -34,6 +34,7 @@ PLACES = [
     ("Only foreign", "palace", [("foreign", "10.00", "TRY", False)]),
     ("Park", "park", []),  # category default 0 = free
     ("Market", "market", []),  # category default 0 = free
+    ("Monument", "historic", []),  # CR-14: gateless open-air monument -> default 0 = free
     ("Attraction", "attraction", []),  # category default null = unknown
 ]
 RATES = [Decimal("38.30"), Decimal("38.47"), Decimal("38.50"), Decimal("40.00")]  # 38.30: x.xx5
@@ -47,11 +48,15 @@ def conn(engine: Engine) -> Iterator[Connection]:
         transaction.rollback()
 
 
-def _fee_status(rows: list[tuple[str, str, str, bool]]) -> str:
-    """The loader's status: synthetic, a status from its own rows, or the category default."""
+def _fee_status(name: str, category: str, rows: list[tuple[str, str, str, bool]]) -> str:
+    """Loader status: synthetic, own rows, default (free category / CR-14 monument), or unknown."""
     if any(synthetic for *_, synthetic in rows):
         return "synthetic"
-    return "osm" if rows else "default"
+    if rows:
+        return "osm"
+    if name == "Monument" or category in ("park", "market", "viewpoint", "place_of_worship"):
+        return "default"
+    return "unknown"
 
 
 @pytest.fixture
@@ -63,7 +68,7 @@ def ids(conn: Connection) -> dict[str, int]:
                 "INSERT INTO places (osm_type, osm_id, name, category_code, location, fee_status)"
                 " VALUES ('node', :i, :n, :c, 'SRID=4326;POINT(28.98 41.01)', :s) RETURNING id"
             ),
-            {"i": osm_id, "n": name, "c": category, "s": _fee_status(rows)},
+            {"i": osm_id, "n": name, "c": category, "s": _fee_status(name, category, rows)},
         ).scalar_one()
         for visitor_type, amount, currency, synthetic in rows:
             conn.execute(
@@ -103,12 +108,21 @@ def test_python_and_sql_agree_on_every_place_visitor_type_and_rate(
 def test_load_place_fees_reads_rows_synthetic_flag_and_category_default(
     session: Session, ids: dict[str, int]
 ) -> None:
-    places = load_place_fees(session, [ids["Synthetic"], ids["Park"], ids["Attraction"]])
+    places = load_place_fees(
+        session, [ids["Synthetic"], ids["Park"], ids["Monument"], ids["Attraction"]]
+    )
 
     assert lookup_fee(places[ids["Synthetic"]], "foreign", Decimal("40")).synthetic
     assert places[ids["Park"]].rows == ()
     assert places[ids["Park"]].default_fee_try == Decimal("0.00")
+    assert places[ids["Monument"]].default_fee_try is None
+    assert places[ids["Monument"]].fee_status == "default"
+    assert lookup_fee(places[ids["Monument"]], "foreign", Decimal("40")).amount_try == Decimal(
+        "0.00"
+    )
     assert places[ids["Attraction"]].default_fee_try is None
+    assert places[ids["Attraction"]].fee_status == "unknown"
+    assert lookup_fee(places[ids["Attraction"]], "foreign", Decimal("40")).amount_try is None
 
 
 def test_load_place_fees_rejects_an_unknown_place(session: Session, ids: dict[str, int]) -> None:

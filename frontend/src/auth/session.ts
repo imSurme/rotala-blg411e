@@ -22,6 +22,8 @@ export interface Session {
 }
 
 const KEY = 'rotala.session'
+/** Written and removed at once on a log out, so only the `storage` events of other tabs see it. */
+const LOGOUT_KEY = 'rotala.logout'
 const listeners = new Set<() => void>()
 
 /** The account named by an access token, or null for anything that is not one of ours. */
@@ -102,9 +104,54 @@ export function saveSession(
   return currentSession(now)
 }
 
-/** Logs out: the browser keeps no token. Implements FR-13. */
+/** Ends the session: the browser keeps no token. Implements FR-13. */
 export function clearSession(): void {
   write(null)
+}
+
+/**
+ * Logs out on purpose and tells the other tabs who did. An expired token or a 401 removes the same
+ * entry, and then the traveler logs in again and continues (UC-02 A3); after a log out nothing of
+ * them may stay on any page. Nothing is left in the storage. Implements FR-13 and NFR-15.
+ */
+export function logOutEverywhere(): void {
+  const session = parse(readRaw())
+  clearSession()
+  if (!session) return
+  try {
+    localStorage.setItem(LOGOUT_KEY, session.userId)
+    localStorage.removeItem(LOGOUT_KEY)
+  } catch {
+    // Storage blocked: no other tab shares this session.
+  }
+}
+
+/**
+ * Logs out `session`, the one the page shows, if it is still the browser's session; otherwise
+ * another tab has logged in since, and the page only catches up with that newer login, which
+ * stays. Returns whether `session` was logged out. Implements FR-13 and NFR-15.
+ */
+export function logOutOf(session: Session): boolean {
+  if (parse(readRaw())?.token !== session.token) {
+    refreshSession()
+    return false
+  }
+  logOutEverywhere()
+  return true
+}
+
+/** Calls `listener` with the account that logged out in another tab; returns the way to stop. */
+export function onLogOutElsewhere(listener: (userId: string) => void): () => void {
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === LOGOUT_KEY && event.newValue) listener(event.newValue)
+  }
+  window.addEventListener('storage', onStorage)
+  return () => window.removeEventListener('storage', onStorage)
+}
+
+/** Makes the page follow the stored session now, before the `storage` event of another tab. */
+export function refreshSession(): void {
+  listeners.forEach((listener) => listener())
 }
 
 /**

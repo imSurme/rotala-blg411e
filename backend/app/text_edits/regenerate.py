@@ -79,6 +79,7 @@ from app.schemas import route as route_format
 from app.schemas.candidate import WEEKDAY_NAMES, CandidatePlace, CandidateQueryParams
 from app.schemas.candidate import RouteConstraints as Constraints
 from app.schemas.llm_route import LLMRoute
+from app.schemas.trip import Language
 from app.text_edits.apply import (
     DEFAULT_WEIGHT,
     Applied,
@@ -110,6 +111,7 @@ def regenerate(
     deadline: float,
     clock: Callable[[], float] = time.monotonic,
     sessions: Callable[[], Session] | None = None,
+    language: Language = "en",
 ) -> Applied | Unchanged:
     """Regenerate the route for an edit that needs the route LLM (see the module docstring).
 
@@ -118,8 +120,9 @@ def regenerate(
     edit request started (BR-12): the repair ends then, the LLM calls `REPAIR_SECONDS` earlier.
     `sessions` opens the session that loads the place data and commits the travel-time cache
     before the LLM calls, apart from the route's transaction, which keeps the route locked
-    (Celil, #164); without it, `db` is used (tests). Raises ValueError for an edit that needs no
-    route LLM.
+    (Celil, #164); without it, `db` is used (tests). `language` is the edit request's: the new
+    explanations are written in it (CR-05, FR-24); kept visits keep theirs. Raises ValueError for
+    an edit that needs no route LLM.
     """
     stored_interests = interests_of(db, route)
     merged = merge_edit(route, stored_interests, edit)
@@ -189,6 +192,7 @@ def regenerate(
                 budget_level=route.budget_level,
                 rules=rules,  # the edit's budget and days (#189)
                 required_ids=frozenset(keep),
+                language=language,
             ),
             [prompt_candidate(c, fees) for c in candidates if c.id not in closed],
             client=llm,

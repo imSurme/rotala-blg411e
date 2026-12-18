@@ -23,8 +23,9 @@ Issue #26, Q-38, Q-59, and DatabaseSchema.md §3.3, §3.7(b)-(c), §4.2:
   and never returns `removed_place_ids` (FR-23, BR-06).
 - Enforces mandatory `user_id` route ownership on route queries (FR-15, DatabaseSchema.md §4.2),
   converts EUR fees to TRY in SQL using `Settings.eur_try_rate` read at call time (BR-01, NFR-28),
-  and suppresses `categories.default_fee_try` when `places.fee_status = 'unknown'` and no matching
-  `place_fees` row exists (FR-04, FR-35, BR-01, Q-59).
+  resolves `places.fee_status = 'default'` to `COALESCE(categories.default_fee_try, 0.00)` for
+  gateless open-air monuments (CR-14, #195), and suppresses `categories.default_fee_try` when
+  `places.fee_status = 'unknown'` and no matching `place_fees` row exists (FR-04, FR-35, Q-59).
 """
 
 from __future__ import annotations
@@ -307,7 +308,10 @@ SELECT
      WHERE f.place_id = p.id AND f.visitor_type IN (:visitor_type, 'standard')
      ORDER BY f.visitor_type = 'standard'
      LIMIT 1),
-    CASE WHEN p.fee_status <> 'unknown' THEN c.default_fee_try END  -- Q-59
+    CASE
+      WHEN p.fee_status = 'default' THEN COALESCE(c.default_fee_try, CAST(0.00 AS numeric(10, 2)))
+      WHEN p.fee_status <> 'unknown' THEN c.default_fee_try
+    END  -- Q-59, CR-14
   ) AS estimated_fee_try,
   p.fee_status,
   p.hours_status,

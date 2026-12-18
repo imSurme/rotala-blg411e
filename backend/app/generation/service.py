@@ -292,6 +292,7 @@ def _preferences(trip: TripRequest, rules: TripRules) -> TripPreferences:
         pace=trip.pace,
         budget_level=trip.budget_level,
         rules=rules,
+        language=trip.language,  # CR-05: only the wording of the explanation rule
     )
 
 

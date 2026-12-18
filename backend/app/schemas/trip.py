@@ -13,6 +13,11 @@ A top-level field sent as `null` counts as left out: a required field gets `miss
 
 `CategoryCode`, `Pace` and `BudgetLevel` are the one definition of these options (Q-56, answered
 by İbrahim on 18 Nov); the prompt (`app/llm/prompts.py`) imports them from here (#69).
+
+`language` is the language the traveler chose for the texts Rotala writes for them, English or
+Turkish (CR-05, #202): the LLM's explanations follow it (FR-24). It is not stored with the route:
+a route keeps the explanations it was planned with. Error messages stay English (the frontend
+translates them, #201).
 """
 
 from datetime import date
@@ -52,6 +57,17 @@ CATEGORY_CODES: tuple[str, ...] = get_args(CategoryCode)
 Pace = Literal["relaxed", "normal", "intensive"]
 BudgetLevel = Literal["economy", "mid_range", "high"]
 VisitorType = Literal["foreign", "citizen"]
+# The languages a traveler can choose (NFR-31, CR-05 #202); the text-edit request uses it too.
+Language = Literal["en", "tr"]
+LANGUAGES: tuple[str, ...] = get_args(Language)
+
+
+def optional_in_typescript(schema: dict[str, Any]) -> None:
+    """Leave the default out of the OpenAPI document. openapi-typescript makes a field with a
+    default required in the generated request type, so the frontend's request bodies stay valid
+    without the field until it sends one (#201); the API still applies the default."""
+    schema.pop("default", None)
+
 
 MIN_DAYS = 1
 MAX_ACCOMMODATION_NAME_LENGTH = 200  # routes.accommodation_name
@@ -148,7 +164,8 @@ class Accommodation(BaseModel):
 
 
 class TripRequest(BaseModel):
-    """A trip request. Implements FR-18, FR-19, NFR-12 and NFR-28 (Q-80)."""
+    """A trip request. Implements FR-18, FR-19, FR-24 (the language of the explanations,
+    CR-05), NFR-12 and NFR-28 (Q-80)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -160,6 +177,13 @@ class TripRequest(BaseModel):
     visitor_type: VisitorType = "foreign"
     interests: Interests
     accommodation: Accommodation | None = None
+    language: Annotated[
+        Language,
+        Field(
+            description="The language of the route's explanations (CR-05); English if left out",
+            json_schema_extra=optional_in_typescript,
+        ),
+    ] = "en"
 
     @model_validator(mode="after")
     def _last_day_exists(self) -> Self:

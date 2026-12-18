@@ -4,11 +4,13 @@ Implements FR-35 and the cost warnings of FR-42 (BR-01, BR-05, BR-11; DatabaseSc
 §3.7 b). All amounts are `Decimal` lira with two decimals (NFR-28); a float is never accepted.
 
 - **Fee of a visit (BR-01):** the place's fee for the route's visitor type; if there is none, its
-  `standard` fee; if there is none, its category's default fee, unless the place's `fee_status` is
-  `unknown` (Q-59); otherwise unknown (`None`, a warning, never 0). A fee from the category default
-  is assumed free and gets `FEE_ASSUMED_FREE`, as default hours get `HOURS_UNVERIFIED` (Q-53,
-  BR-03). Euro amounts are converted with one configured rate and rounded half up to 0.01 lira,
-  like `round(numeric, 2)` in the SQL of §3.7 (b), which an integration test compares.
+  `standard` fee; if there is none and `fee_status == 'default'`, its category's default fee or
+  `0.00` lira for gateless open-air monuments (CR-14, #195); if there is none and `fee_status` is
+  not `unknown`, its category's default fee (Q-59); otherwise unknown (`None`, a warning, never 0).
+  A fee from the default fallback is assumed free and gets `FEE_ASSUMED_FREE`, as default hours get
+  `HOURS_UNVERIFIED` (Q-53, BR-03, CR-14). Euro amounts are converted with one configured rate and
+  rounded half up to 0.01 lira, like `round(numeric, 2)` in the SQL of §3.7 (b), which an
+  integration test compares.
 - **Total (FR-35):** visit fees + the meal breaks' costs + the daily transport estimate * days. The
   meal breaks get their estimate when they are placed (WBS-5.2c), so here they must have a cost.
   With an unknown fee the total is a lower bound and the route gets `BUDGET_INCOMPLETE`; when the
@@ -121,7 +123,7 @@ def _to_lira(amount: Decimal) -> Decimal:
 
 
 def lookup_fee(place: PlaceFees, visitor_type: VisitorType, eur_try_rate: Decimal) -> Fee:
-    """The fee of a visit in lira by BR-01. Implements FR-35, FR-42 (BR-01, BR-03; Q-53, Q-59)."""
+    """Fee of a visit in lira (FR-35, FR-42, BR-01, BR-03; Q-53, Q-59, CR-14)."""
     if not isinstance(eur_try_rate, Decimal):
         raise TypeError("eur_try_rate must be a Decimal, never a float (NFR-28)")
     by_type = {row.visitor_type: row for row in place.rows}
@@ -129,6 +131,9 @@ def lookup_fee(place: PlaceFees, visitor_type: VisitorType, eur_try_rate: Decima
     if row is not None:
         amount = row.amount * eur_try_rate if row.currency == "EUR" else row.amount
         return Fee(_to_lira(amount), row.is_synthetic, row=row)
+    if place.fee_status == "default":
+        default_fee = Decimal("0") if place.default_fee_try is None else place.default_fee_try
+        return Fee(_to_lira(default_fee), assumed_free=True)
     if place.fee_status != "unknown" and place.default_fee_try is not None:
         return Fee(_to_lira(place.default_fee_try), assumed_free=True)
     return Fee(None)

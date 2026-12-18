@@ -193,6 +193,40 @@ def test_only_candidates_are_sent_and_the_accommodation_never_is(
 
 
 @pytest.mark.usefixtures("museums")
+@pytest.mark.parametrize(
+    ("language", "name"),
+    [pytest.param(None, "English", id="default"), pytest.param("tr", "Turkish", id="turkish")],
+)
+def test_the_explanations_are_asked_for_in_the_travelers_language(
+    app: FastAPI, api_client: TestClient, headers: dict[str, str], language: str | None, name: str
+) -> None:
+    """CR-05 (#202), FR-24: only the explanation rule names the language; it is not sent as data
+    and not stored with the route."""
+    llm = ScriptedLLM(route_from_prompt(per_day=2))
+    use_llm(app, llm)
+
+    response = plan(api_client, headers, **({} if language is None else {"language": language}))
+
+    assert response.status_code == 201
+    [(_, messages)] = llm.calls
+    assert f"write an explanation in {name} of at most" in messages[0]["content"]
+    assert "language" not in messages[1]["content"]
+    assert "language" not in response.json()["trip"]
+
+
+def test_another_language_gets_422_without_an_llm_call(
+    app: FastAPI, api_client: TestClient, headers: dict[str, str]
+) -> None:
+    llm = ScriptedLLM(route_from_prompt(per_day=2))
+    use_llm(app, llm)
+
+    response = plan(api_client, headers, language="de")
+
+    assert response.status_code == 422
+    assert llm.calls == []
+
+
+@pytest.mark.usefixtures("museums")
 def test_the_route_keeps_the_validation_warnings(
     app: FastAPI, api_client: TestClient, headers: dict[str, str]
 ) -> None:
