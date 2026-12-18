@@ -18,15 +18,14 @@ _MEALS: tuple[Meal, ...] = ("Lunch", "Dinner")
 def _area(
     stops: Sequence[RouteStop], index: int, places: Mapping[int, tuple[float, float]]
 ) -> AreaName | None:
-    """The area of the visit just before the break, or for a break before the first visit, the
-    one after it; None without a visit of a known place."""
-    before = [s for s in reversed(stops[:index]) if s.place_id is not None]
-    after = [s for s in stops[index + 1 :] if s.place_id is not None]
-    for stop in (*before[:1], *after[:1]):
-        point = places.get(stop.place_id) if stop.place_id is not None else None
-        if point is not None:
-            return area_of(*point)
-    return None
+    """The area of the visit just before the break; for a break before the first visit, of the
+    visit after it. None when that visit's point is unknown: the city-wide list is used then,
+    never another visit's area (#220 review)."""
+    before = [s.place_id for s in reversed(stops[:index]) if s.place_id is not None]
+    after = [s.place_id for s in stops[index + 1 :] if s.place_id is not None]
+    anchor = before[0] if before else after[0] if after else None
+    point = places.get(anchor) if anchor is not None else None
+    return area_of(*point) if point is not None else None
 
 
 def _candidates(area: AreaName | None, meal: Meal, level: BudgetLevel) -> list[Dish]:
@@ -44,13 +43,15 @@ def suggest_dishes(
 
     The dish fits the area of the visit just before the break (or, before the first visit, the
     one after it) and the budget level: the first of the area's dishes, then of the city-wide
-    ones, that the same meal of the day before did not get. `places` gives (lat, lon) by
-    `place_id`. The cost and the label of a break do not change; the given days are not changed.
+    ones, that neither the day before nor an earlier break of the same day got (R18). If every
+    fitting dish was used the day before, the first one not used today is taken. `places` gives
+    (lat, lon) by `place_id`. The cost and the label of a break do not change; the given days are
+    not changed.
     """
-    previous: dict[str, str] = {}
+    previous: set[str] = set()
     result: list[RouteDay] = []
     for day in days:
-        today: dict[str, str] = {}
+        today: set[str] = set()
         stops: list[RouteStop] = []
         for index, stop in enumerate(day.stops):
             meal = stop.label if stop.kind == "meal" else None
@@ -58,11 +59,14 @@ def suggest_dishes(
                 stops.append(stop)
                 continue
             options = _candidates(_area(day.stops, index, places), meal, budget_level)
-            dish = next((d for d in options if d.code != previous.get(meal)), None)
+            fresh = [d for d in options if d.code not in today]
+            dish = next((d for d in fresh if d.code not in previous), None) or next(
+                iter(fresh), None
+            )
             if dish is None:
                 stops.append(stop)
                 continue
-            today[meal] = dish.code
+            today.add(dish.code)
             suggestion = MealSuggestion(code=dish.code, name=dish.name, name_en=dish.name_en)
             stops.append(stop.model_copy(update={"suggestion": suggestion}))
         previous = today

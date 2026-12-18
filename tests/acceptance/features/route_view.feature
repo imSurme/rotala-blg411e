@@ -37,10 +37,10 @@ Feature: Route view and map
     And the lunch break still costs the mid-range lunch estimate
 
   @SC-01 @US-14 @FR-37
-  Scenario: The same meal does not get the same dish on two days in a row
+  Scenario: No dish is suggested on two days in a row
     Given Elena's 3-day route visits the Historic Peninsula on every day
     When she opens the route
-    Then no lunch and no dinner has the dish of the same meal of the day before
+    Then no dish of a day is suggested again on the next day
 
   @SC-01 @US-14 @FR-37 @FR-51
   Scenario: After an edit every day still has one lunch and one dinner, each with a dish

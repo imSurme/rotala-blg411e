@@ -2,8 +2,9 @@
 
 Covered here (CR-06, #178, R18): the API steps. A route is stored as generation stores it and
 opened or edited through the API; each meal break carries a dish from the team's list
-(`app.meals.dishes`). Covered in `tests/unit/frontend/mealDishes.test.tsx`: the screen text
-("Local dish: …") and "The dish is shown in the chosen language".
+(`app.meals.dishes`). Covered in `tests/unit/frontend/mealDishes.test.tsx`, not here: the screen
+text ("Local dish: …") of the first two scenarios and the whole of "The dish is shown in the
+chosen language".
 """
 
 from collections.abc import Callable
@@ -114,7 +115,7 @@ def test_SC01_a_suggestion_names_a_dish_of_the_area_never_a_restaurant_or_a_pric
     assert lunch["place_id"] is None
 
 
-def test_SC01_the_same_meal_does_not_get_the_same_dish_on_two_days_in_a_row(
+def test_SC01_no_dish_is_suggested_on_two_days_in_a_row(
     api_client: TestClient, db_session: Session, elena: Any, as_elena: dict[str, str]
 ) -> None:
     # Given Elena's 3-day route visits the Historic Peninsula on every day
@@ -128,11 +129,10 @@ def test_SC01_the_same_meal_does_not_get_the_same_dish_on_two_days_in_a_row(
     # When she opens the route
     body = api_client.get(f"{ROUTES}/{route.id}", headers=as_elena).json()
 
-    # Then no lunch and no dinner has the dish of the same meal of the day before
-    codes = [[stop["suggestion"]["code"] for stop in day] for day in meals(body)]
+    # Then no dish of a day is suggested again on the next day
+    codes = [{stop["suggestion"]["code"] for stop in day} for day in meals(body)]
     for before, after in pairwise(codes):
-        assert before[0] != after[0]
-        assert before[1] != after[1]
+        assert not before & after
 
 
 def test_SC01_after_an_edit_every_day_still_has_one_lunch_and_one_dinner_each_with_a_dish(

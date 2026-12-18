@@ -10,6 +10,7 @@ from itertools import pairwise
 import pytest
 
 from app.llm.areas import AREA_NAMES, area_of
+from app.meals import suggestions as suggestions_module
 from app.meals.dishes import CITY_WIDE, DISHES, Dish
 from app.meals.suggestions import suggest_dishes
 from app.schemas.route import RouteDay, RouteStop
@@ -137,6 +138,18 @@ class TestTheChoice:
         assert chosen is not None
         assert "Beşiktaş-Ortaköy" in next(d for d in DISHES if d.code == chosen.code).areas
 
+    def test_a_visit_before_the_break_without_a_point_gives_a_city_wide_dish(
+        self, places: dict[int, tuple[float, float]]
+    ) -> None:
+        # Place 99 has no point; the visit after the break (Ortaköy) is not used (#220 review).
+        days = [day(1, visit(1, 99), meal(2, "Lunch"), visit(3, 3))]
+
+        (planned,) = suggest_dishes(days, places, "economy")
+
+        chosen = planned.stops[1].suggestion
+        assert chosen is not None
+        assert chosen.code in {d.code for d in CITY_WIDE}
+
     def test_a_break_before_the_first_visit_takes_the_area_of_the_visit_after_it(
         self, places: dict[int, tuple[float, float]]
     ) -> None:
@@ -159,7 +172,7 @@ class TestTheChoice:
         assert {s.suggestion.code for s in planned.stops if s.suggestion} <= city
 
     @pytest.mark.parametrize("level", LEVELS)
-    def test_the_same_meal_never_repeats_on_two_days_in_a_row(
+    def test_no_dish_of_a_day_is_suggested_again_the_next_day(
         self, places: dict[int, tuple[float, float]], level: BudgetLevel
     ) -> None:
         # Seven days in the same area: the area's first dish would win every day.
@@ -170,9 +183,31 @@ class TestTheChoice:
         planned = suggestions(suggest_dishes(days, places, level))
 
         for before, after in pairwise(planned):
-            assert before[0] != after[0]
-            assert before[1] != after[1]
+            # R18: not the same suggestion on two days in a row, whatever the meal (#220 review).
+            assert not set(before) & set(after)
         assert all(code is not None for codes in planned for code in codes)
+
+    def test_the_rule_holds_even_if_a_dish_were_for_lunch_and_dinner(
+        self, places: dict[int, tuple[float, float]], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # The list keeps lunch and dinner apart today; the choice must not rely on that.
+        both = Dish("both", "her öğün", "any meal", ("Lunch", "Dinner"), ("economy",))
+        lunch_only = Dish("lunch", "öğle", "lunch", ("Lunch",), ("economy",))
+        dinner_only = Dish("dinner", "akşam", "dinner", ("Dinner",), ("economy",))
+        dinner_two = Dish("dinner2", "akşam 2", "dinner 2", ("Dinner",), ("economy",))
+        listed = (both, lunch_only, dinner_only, dinner_two)
+        monkeypatch.setattr(suggestions_module, "AREA_DISHES", ())
+        monkeypatch.setattr(suggestions_module, "CITY_WIDE", listed)
+        days = [
+            day(n, visit(1, 1), meal(2, "Lunch"), visit(3, 5), meal(4, "Dinner"))
+            for n in range(1, 4)
+        ]
+
+        planned = suggestions(suggest_dishes(days, places, "economy"))
+
+        assert planned == [["both", "dinner"], ["lunch", "dinner2"], ["both", "dinner"]]
+        for before, after in pairwise(planned):
+            assert not set(before) & set(after)
 
     def test_the_names_are_turkish_and_english_and_the_cost_stays(
         self, places: dict[int, tuple[float, float]]

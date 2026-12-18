@@ -1,8 +1,8 @@
 """A local dish on every meal break of a stored route (CR-06, issue #178, R18; FR-37).
 
 The dish is chosen when the route is read: opening the route and the answer of a manual edit both
-carry one on each lunch and dinner break, the same meal never has the same dish on two days in a
-row, and nothing about it is stored.
+carry one on each lunch and dinner break, no dish is suggested on two days in a row, and nothing
+about it is stored.
 """
 
 from itertools import pairwise
@@ -42,8 +42,8 @@ def assert_dishes(body: dict[str, Any]) -> None:
             assert label in dish.meals
             assert LEVEL in dish.levels
     for before, after in pairwise(days):
-        for label in ("Lunch", "Dinner"):
-            assert before[label]["suggestion"]["code"] != after[label]["suggestion"]["code"]
+        yesterday = {stop["suggestion"]["code"] for stop in before.values()}
+        assert not yesterday & {stop["suggestion"]["code"] for stop in after.values()}
     for day in body["route"]["days"]:
         for stop in day["stops"]:
             if stop["kind"] == "visit":
