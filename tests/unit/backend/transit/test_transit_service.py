@@ -253,9 +253,11 @@ def test_the_leg_from_the_accommodation_is_asked_about_too() -> None:
         (None, 1, 1),
         (1, 2, 2),
     ]
-    assert client.calls[0][0] == STAY
+    # The legs are asked at the same time, so the calls come in any order.
+    [from_stay] = [call for call in client.calls if call[0] == STAY]
+    assert len(client.calls) == 2
     # It leaves when the day starts, 09:00 Istanbul time.
-    assert client.calls[0][2] == datetime(2026, 12, 26, 6, 0, tzinfo=UTC)
+    assert from_stay[2] == datetime(2026, 12, 26, 6, 0, tzinfo=UTC)
 
 
 # --- A leg without a suggestion says why --------------------------------------------------------
