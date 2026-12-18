@@ -73,10 +73,10 @@ If staging does not answer on demo day (R-01, NFR-06), run Docker Compose 2.24 o
 uv on the demo laptop, from the same commit as staging (the `v1.0.0` release on demo day).
 Rehearse all steps on that laptop while online. The first build downloads images and packages.
 
-1. Copy [`.env.example`](.env.example) to `.env` in the repository root. Get the demo's
-   `GEMINI_API_KEY`, `GROQ_API_KEY` and `ORS_API_KEY` from Celil, the current key holder
-   ([#152](https://github.com/imSurme/rotala-blg411e/issues/152#issuecomment-7661682051)).
-   Keep the keys in the ignored `.env` file.
+1. Copy [`.env.example`](.env.example) to `.env` in the repository root. The demo and its
+   Compose fallback use the staging provider keys. Get `GEMINI_API_KEY`, `GROQ_API_KEY`,
+   and `ORS_API_KEY` from Celil and keep them in the ignored local `.env` file.
+   See the [18 December PO decision in #47](https://github.com/imSurme/rotala-blg411e/issues/47#issuecomment-7841623779).
 
    Use the same effective non-secret values as staging for the settings below.
 
@@ -127,9 +127,12 @@ Rehearse all steps on that laptop while online. The first build downloads images
    The loader reports how many places it upserted. The missing coverage report notice is expected.
 4. Open <http://localhost:8080> and register a demo account with a made-up e-mail address.
    The trip planner is bound to this laptop. Use your `WEB_PORT` if you changed it.
-5. The day before the demo, plan a short trip and open the returned route. Plans use the account's
-   generation allowance and provider calls use the demo keys' shared quotas. Create demo
-   routes in the trip planner so the API can validate them.
+5. The day before the demo, plan a short trip and open the returned route. A failed generation
+   still counts against the traveler's daily allowance once the LLM has been called (FR-29).
+   Use a separate traveler account for rehearsals on demo day to save the demo account's
+   allowance. Provider quotas are shared with staging. Create demo routes in the trip planner.
+   The API refuses to open invalid stored routes, such as a route with a day that has no visits
+   or other stops.
 
 If the generation providers return no usable answer, Rotala plans a deterministic route
 from its local place data and shows that explanations are unavailable (FR-26). When the
