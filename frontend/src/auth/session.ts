@@ -126,6 +126,20 @@ export function logOutEverywhere(): void {
   }
 }
 
+/**
+ * Logs out `session`, the one the page shows, if it is still the browser's session; otherwise
+ * another tab has logged in since, and the page only catches up with that newer login, which
+ * stays. Returns whether `session` was logged out. Implements FR-13 and NFR-15.
+ */
+export function logOutOf(session: Session): boolean {
+  if (parse(readRaw())?.token !== session.token) {
+    refreshSession()
+    return false
+  }
+  logOutEverywhere()
+  return true
+}
+
 /** Calls `listener` with the account that logged out in another tab; returns the way to stop. */
 export function onLogOutElsewhere(listener: (userId: string) => void): () => void {
   const onStorage = (event: StorageEvent) => {

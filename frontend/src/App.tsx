@@ -20,6 +20,7 @@ import { AuthPage, type AuthMode } from '@/auth/AuthPage'
 import {
   currentSession,
   logOutEverywhere,
+  logOutOf,
   onLogOutElsewhere,
   refreshSession,
   saveSession,
@@ -113,6 +114,9 @@ export default function App() {
   if (session && accountDeleted) setAccountDeleted(false)
 
   function handleAuthenticated(token: string, expiresIn: number, email: string, mode: AuthMode) {
+    // Another tab logged in while this answer was on its way: its login stays, and the page,
+    // which may not have had the event yet, follows it (NFR-15).
+    if (currentSession()) return refreshSession()
     const session = saveSession(token, expiresIn, email)
     const returning = mode === 'login' && !!session && session.userId === formOwner
     if (!returning) setView(mode === 'login' ? 'routes' : 'trip')
@@ -148,9 +152,10 @@ export default function App() {
     return result
   }
 
+  /** Logs out the account the page shows, never a newer login of another tab (FR-13). */
   function logOut() {
+    if (!session || !logOutOf(session)) return
     flight.current = null
-    logOutEverywhere()
     forget()
   }
 
