@@ -2,7 +2,7 @@
  * Trip request form (WBS-3.2). Tests FR-18, FR-20 and FR-21; SC-05 (@FR-20) in
  * tests/acceptance/features/trip_request.feature.
  */
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -325,6 +325,21 @@ describe('the start date (FR-19, #179)', () => {
     fireEvent.focus(startDate())
 
     expect(startDate()).toHaveAttribute('min', '2026-12-20')
+  })
+
+  it('moves on at midnight while the field keeps the focus (#200 review)', () => {
+    vi.useFakeTimers({
+      toFake: ['Date', 'setTimeout', 'clearTimeout'],
+      now: new Date('2026-12-19T20:59:00Z'),
+    })
+    render(<TripForm onSubmit={vi.fn()} />)
+    fireEvent.focus(startDate())
+
+    act(() => void vi.advanceTimersByTime(2 * 60_000))
+
+    expect(startDate()).toHaveAttribute('min', '2026-12-20')
+    act(() => void vi.advanceTimersByTime(24 * 3_600_000))
+    expect(startDate()).toHaveAttribute('min', '2026-12-21')
   })
 
   it('keeps a typed past date and shows the message of the API next to it', async () => {
