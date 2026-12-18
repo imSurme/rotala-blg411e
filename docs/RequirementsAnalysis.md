@@ -11,7 +11,7 @@
 | **Group members** | Deniz İnan Doğan (150220115), İbrahim Mert Sürme (150220052), Celil Aslan (150210703), Mustafa Çağşak (150220060), Hikmet Gültekin (150220321) |
 | **Instructor** | Prof. Dr. Tolga Ovatman, Assoc. Prof. Dr. Ayşe Tosun |
 | **Submission date** | 2026-11-29 |
-| **Document version** | 1.3 |
+| **Document version** | 1.4 |
 
 ---
 
@@ -37,6 +37,7 @@
 | 1.1 | 2026-12-13 | Celil Aslan | §3.4 | Updated | UC-10: unpublished non-museum fees |
 | 1.2 | 2026-12-13 | Celil Aslan | All | Updated | Full revision history (TA review); punctuation |
 | 1.3 | 2026-12-15 | İbrahim&nbsp;Mert&nbsp;Sürme | §2 | Updated | CR-13: small paid LLM tier (NFR-26, C-03) |
+| 1.4 | 2026-12-18 | İbrahim&nbsp;Mert&nbsp;Sürme | §2 | Updated | CR-05: English or Turkish (NFR-31, FR-24, FR-49); CR-14 in FR-04 |
 
 ---
 
@@ -57,7 +58,7 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 | FR-01 | T-01 | D-01 | Rotala **shall** store each place's names, main and extra categories, coordinates, visit duration, hours (seasons, last entry), fees, status and source. | Must | `@SC-06` |
 | FR-02 | T-01 | D-01 | Rotala **shall** hold at least 300 active Istanbul places across eight categories (museum, palace, historic, worship, viewpoint, park, market, attraction). | Must | `@SC-06` |
 | FR-03 | T-01 | D-01 | Top-100 places (by sitelinks and OSM completeness) **shall** have officially checked hours and fees with URL and date where published, else `osm`, `default`, `synthetic` (museum fees, FR-05) or `unknown`. | Must | `@SC-06` |
-| FR-04 | T-01 | D-01 | Without place-specific hours or fees, Rotala **shall** apply its category `default`, or mark `unknown` (never closed or free). | Must | Integration test |
+| FR-04 | T-01 | D-01 | Without place-specific hours or fees, Rotala **shall** apply its category `default`, or mark `unknown` (never closed or free, except ticketless free places, CR-14). | Must | Integration test |
 | FR-05 | T-01 | D-01 | Active `museum` places (main or extra category) **shall** have foreign and citizen fees, sourced or `synthetic` without a URL. | Must | `@SC-06` |
 | FR-06 | T-01 | D-01 | Re-runs **shall not** duplicate places; runs **shall** deactivate missing places unless their category failed, used cache or had rejected records (reported), keeping and counting admin-deactivated places (FR-65). | Must | `@SC-06`, `@SC-07` |
 | FR-07 | T-01 | D-01 | Rotala **should** check selected places against Google Places for differing hours or closures without storing Google data (NFR-30). | Should | `@SC-06` |
@@ -77,7 +78,7 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 | FR-21 | T-03, T-04 | D-05 | During generation, Rotala **should** show progress and block duplicate submissions. | Should | Delayed-mock E2E |
 | FR-22 | T-04 | D-01, D-03 | Candidates **shall** be 30–60 active interest-matched places (by popularity and proximity; all if fewer qualify), excluding Adalar on mainland stays unless required (FR-23); fewer qualifying places than days gives no route and suggests more interests or fewer days. | Must | `@SC-01` |
 | FR-23 | T-04, T-06, T-07 | D-03 | Candidates **shall** include all active required places (even outside interests or beyond 60), exclude removed ones and omit inactive ones (FR-41). | Must | `@SC-01`, `@SC-02` |
-| FR-24 | T-04 | D-03 | LLM **shall** only choose and order candidates into trip days (1–13 visits a day, BR-04), explaining each in at most 200 characters. | Must | `@SC-01` |
+| FR-24 | T-04 | D-03 | LLM **shall** only choose and order candidates into trip days (1–13 visits a day, BR-04), explaining each in at most 200 characters, in the traveler's language. | Must | `@SC-01` |
 | FR-25 | T-04 | D-03 | LLM answers **shall** match route format using distinct candidates only (1–13 visits a day); else re-asked at most twice (BR-12). | Must | `@SC-01`, `@SC-08` |
 | FR-26 | T-04 | D-03 | On provider error, timeout or rate limit, fallback **shall** run; without usable output, Rotala orders candidates unexplained and says so. | Must | `@SC-08` |
 | FR-27 | T-04, T-09 | D-02 | Generated routes **shall** be stored immediately as drafts and shown. | Must | `@SC-01` |
@@ -102,7 +103,7 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 | FR-46 | T-06 | D-03 | Unclear, unsupported or unknown-place requests **shall** keep route unchanged and return a question or supported changes. | Must | `@SC-02` |
 | FR-47 | T-06 | D-02, D-03, D-04 | Parsed changes **shall** apply and persist across regenerations; affected days replan or adjust, then validate and repair (FR-38–FR-43). | Must | `@SC-02` |
 | FR-48 | T-06 | D-05 | After text edits, Rotala **should** summarize changes (e.g. "Budget set to 3,000 TL; Galata Tower removed"). | Should | `@SC-02` |
-| FR-49 | T-06 | D-03 | Text edit requests **should** work in Turkish and English. | Should | `@SC-02` |
+| FR-49 | T-06 | D-03 | Text edit requests **should** work in Turkish and English; questions follow the traveler's language. | Should | `@SC-02` |
 | FR-50 | T-07 | D-02, D-05 | Rotala **shall** let travelers remove any visit except a day's last remaining visit. | Must | `@SC-03` |
 | FR-51 | T-07 | D-02, D-05 | Rotala **shall** let travelers move visits up or down one position within a day (meals re-placed, FR-37). | Must | `@SC-03` |
 | FR-52 | T-07 | D-02, D-05 | Rotala **shall** let travelers add active places not in the route via name (case- and Turkish-insensitive) or category search. | Must | `@SC-03` |
@@ -173,7 +174,7 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 | NFR-28 | Accuracy | Amounts **shall** be exact decimal TL; times Istanbul time. | FR-30, FR-34, FR-35, FR-54 | Unit tests |
 | NFR-29 | Legal | Map **shall** credit OSM and follow tile policy. | FR-56, FR-57 | E2E |
 | NFR-30 | Legal | Google Places data **shall not** be stored, mapped or shown to travelers. | FR-07 | Test |
-| NFR-31 | Localization | UI **shall** use English, TL and 24-hour times. | UI | E2E |
+| NFR-31 | Localization | UI **shall** use English or Turkish (traveler's choice), TL and 24-hour times. | UI | E2E |
 | NFR-32 | Operability | Backend **should** log requests without personal data. | Backend | Log check |
 
 **Notes.** NFR-01–NFR-03 measured post-warm-up (EI-08). *Interfaces:* **EI-01–EI-07**: §3.1 UT-05–UT-09; **EI-08**: Render and Neon. *Constraints:* **C-01** Charter stack; **C-02** LLM only selects, orders, explains and parses; **C-03** free tiers, except the staging and demo LLM; **C-04** Istanbul web app; **C-05** PR reviews, `v1.0.0` 25 Dec; **C-06** ODbL, CC0, no Google content. *Assumptions:* **A-01** online browser; **A-02** single traveler per route; **A-03** free tiers hold; **A-04** top-100 rechecked pre-demo; **A-05** closures deactivated; **A-06** manual EUR rate; **A-07** KVKK-minded prototype.
