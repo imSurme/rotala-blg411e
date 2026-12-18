@@ -9,9 +9,13 @@ Applying the result to the route is WBS-6.2.
 Decisions of the Product Owner (İbrahim, 18 Nov, `docs/QUESTIONS.md`): Q-60 requests without a
 value, Q-61 which BR-13 cases stop the whole request, Q-62 the original request in a clarification
 answer, Q-63 the time limit, Q-64 "less" of a category.
+
+The questions the parser writes itself, and their options, are in the language the traveler chose
+(CR-05, #202, FR-49; Q-72 changed): `_Wording` holds them in English and Turkish. The English
+texts are the ones the recordings were checked with.
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from functools import partial
@@ -43,7 +47,7 @@ from app.schemas.llm_edit import (
     SetMaxWalking,
 )
 from app.schemas.llm_route import MAX_DAYS, PlaceId
-from app.schemas.trip import CategoryCode  # defined once there (Q-56)
+from app.schemas.trip import CategoryCode, Language  # defined once there (Q-56)
 
 __all__ = [
     "EDIT_PARSE_SECONDS",
@@ -81,7 +85,6 @@ PLACES_IN_QUESTION = 5
 _MAX_FEEDBACK_CHARS = 1000
 _DEFAULT_WEIGHT = 1
 _WEIGHTS = {"none": 0, "default": 1, "more": 2}
-_BUDGET_QUESTION = "What should the new total budget be?"
 # The largest budget a route can store (routes.budget_try is NUMERIC(10, 2), `RouteEdit`).
 MAX_BUDGET_TRY = Decimal("99999999.99")
 
@@ -214,22 +217,24 @@ def parse_edit(
     client: LLMClient,
     find_places: PlaceLookup,
     deadline: float | None = None,
+    language: Language = "en",
 ) -> EditParseResult:
     """Turn an edit request into the changes of one route edit, or a reply without changes.
 
-    Implements FR-45, FR-46, FR-49, BR-12 (at most three attempts, the error sent back each
+    Implements FR-45, FR-46, FR-49 (questions and options in the traveler's `language`, CR-05),
+    BR-12 (at most three attempts, the error sent back each
     time), BR-13, NFR-14 and NFR-15 (e-mail addresses and phone numbers masked before every
     call, retries and the fallback provider included). Every call is recorded by the client's
     recorder (FR-28). `deadline` is a value of the client's clock (see `LLMClient.attempt`).
     """
-    messages = build_edit_messages(_masked(request), route)
+    messages = build_edit_messages(_masked(request), route, language=language)
     parse = partial(parse_edit_answer, route_place_ids={p.place_id for p in route.places})
     for _ in range(MAX_ATTEMPTS):
         result = client.attempt("edit_parse", messages, parse, deadline=deadline)
         if result.status == "no_provider":
             return EditUnavailable()
         if result.status == "ok" and result.value is not None:
-            return _interpret(result.value, route, find_places)
+            return _interpret(result.value, route, find_places, _WORDINGS[language])
         messages = [
             *messages,
             {"role": "assistant", "content": result.raw_text or ""},
@@ -261,14 +266,14 @@ def _feedback(error: str) -> str:
 
 
 def _interpret(
-    answer: LLMEditAnswer, route: EditRouteContext, find_places: PlaceLookup
+    answer: LLMEditAnswer, route: EditRouteContext, find_places: PlaceLookup, wording: "_Wording"
 ) -> EditParseResult:
     if answer.kind == "unsupported":
         return EditRejected(reason="unsupported")
     if answer.kind == "clarify" and answer.question is not None:
         return EditClarification(reason="llm", question=answer.question, options=answer.options)
     try:
-        return _Resolver(route, find_places).resolve(answer.changes)
+        return _Resolver(route, find_places, wording).resolve(answer.changes)
     except _NoChangeError as stop:
         return stop.result
 
@@ -286,9 +291,84 @@ def _clarify(reason: str, question: str, options: Sequence[str] = ()) -> _NoChan
     return _NoChangeError(clarification)
 
 
+def _amount(amount: Decimal) -> str:
+    """An amount as travelers type it: no thousands separator ("2,600" reads as 2.6 in
+    Turkish) and cents only when there are any (amounts have at most two decimals).
+    """
+    return f"{amount:.0f}" if amount == amount.to_integral_value() else f"{amount:.2f}"
+
+
+def _capitalized(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
+def _turkish_capitalized(text: str) -> str:
+    # Python's "i".upper() is "I"; Turkish writes "İ" (and "I" for "ı").
+    return {"i": "İ", "ı": "I"}.get(text[:1], text[:1].upper()) + text[1:]
+
+
+@dataclass(frozen=True)
+class _Wording:
+    """The questions the parser writes itself and their option labels, in one language
+    (CR-05, #202). A button sends its label as the answer, so each label must name the value
+    on its own (#83). Templates take their values by name.
+    """
+
+    plural: Mapping[CategoryCode, str]  # "museums": the label of a category
+    singular: Mapping[CategoryCode, str]  # "museum", for the Turkish weight options
+    capitalized: Callable[[str], str]
+    budget_question: str
+    budget_too_high: str  # {maximum}
+    leave_out: str  # {label}, {Label}
+    yes_no: tuple[str, str]
+    which_place: str  # {places}
+    contradiction: str  # {what}
+    budget: str
+    day_count: str
+    walking_limit: str
+    day_of: str  # {place}
+    day_out_of_range: str  # {days}, {place}
+    all_excluded: str  # {interests}
+    adds_and_removes: str  # {place}
+    add_option: str  # {place}
+    remove_option: str  # {place}
+    days_option: Callable[[int], str]
+    walking_option: Callable[[int], str]
+    day_option: str  # {day}
+    weight_options: tuple[str, str, str]  # weights 0, 1 and 2: {label}, {Label}, {one}, {One}
+
+    def label(self, category: CategoryCode) -> str:
+        return self.plural[category]
+
+    def weight_option(self, category: CategoryCode) -> Callable[[int], str]:
+        label, one = self.plural[category], self.singular[category]
+        values = {
+            "label": label,
+            "Label": self.capitalized(label),
+            "one": one,
+            "One": self.capitalized(one),
+        }
+        texts = [template.format(**values) for template in self.weight_options]
+        return lambda weight: texts[weight] if 0 <= weight < len(texts) else texts[-1]
+
+
+def _english_days(count: int) -> str:
+    return f"{count} day" if count == 1 else f"{count} days"
+
+
+def _english_walking(minutes: int) -> str:
+    if minutes == 0:
+        return "No walking"
+    return f"{minutes} minute" if minutes == 1 else f"{minutes} minutes"
+
+
+def _turkish_walking(minutes: int) -> str:
+    return "Yürüme olmasın" if minutes == 0 else f"{minutes} dakika"
+
+
 # One plural label per category, so texts read "No parks", not "No park places" (Celil's review
 # of #85).
-_CATEGORY_LABELS: dict[CategoryCode, str] = {
+_ENGLISH_LABELS: dict[CategoryCode, str] = {
     "museum": "museums",
     "palace": "palaces",
     "historic": "historic places",
@@ -298,49 +378,88 @@ _CATEGORY_LABELS: dict[CategoryCode, str] = {
     "market": "markets",
     "attraction": "attractions",
 }
-
-
-def _label(category: CategoryCode) -> str:
-    return _CATEGORY_LABELS[category]
-
-
-def _amount(amount: Decimal) -> str:
-    """An amount as travelers type it: no thousands separator ("2,600" reads as 2.6 in
-    Turkish) and cents only when there are any (amounts have at most two decimals).
-    """
-    return f"{amount:.0f}" if amount == amount.to_integral_value() else f"{amount:.2f}"
-
-
-# Option labels of the code-built questions (#83). A button sends its label as the answer, so
-# each label must name the value on its own.
-
-
-def _capitalized(text: str) -> str:
-    return text[:1].upper() + text[1:]
+_BUDGET_QUESTION = "What should the new total budget be?"
+_ENGLISH = _Wording(
+    plural=_ENGLISH_LABELS,
+    singular=_ENGLISH_LABELS,
+    capitalized=_capitalized,
+    budget_question=_BUDGET_QUESTION,
+    budget_too_high="The budget can be at most {maximum} TL. " + _BUDGET_QUESTION,
+    leave_out="Should I leave out {label} completely?",
+    yes_no=("Yes", "No"),
+    which_place="Which place do you mean: {places}? Please name the district.",
+    contradiction="Your request gives different values for {what}. Which one do you want?",
+    budget="the budget",
+    day_count="the number of days",
+    walking_limit="the walking limit",
+    day_of="the day of {place}",
+    day_out_of_range="The trip has {days} days. Which day should {place} be added to?",
+    all_excluded=(
+        "This leaves out all your interests ({interests}). Which kinds of places should the "
+        "route include?"
+    ),
+    adds_and_removes="Your request both adds and removes {place}. Which one do you want?",
+    add_option="Add {place}",
+    remove_option="Remove {place}",
+    days_option=_english_days,
+    walking_option=_english_walking,
+    day_option="Day {day}",
+    weight_options=("No {label}", "{Label} as usual", "More {label}"),
+)
+# The categories as the Turkish interface names them (#201, `frontend/src/i18n/tr.ts`).
+_TURKISH_LABELS: dict[CategoryCode, str] = {
+    "museum": "müzeler",
+    "palace": "saraylar",
+    "historic": "tarihî yerler",
+    "place_of_worship": "ibadethaneler",
+    "viewpoint": "manzara noktaları",
+    "park": "parklar",
+    "market": "çarşılar",
+    "attraction": "diğer gezi yerleri",
+}
+_TURKISH_SINGULAR: dict[CategoryCode, str] = {
+    "museum": "müze",
+    "palace": "saray",
+    "historic": "tarihî yer",
+    "place_of_worship": "ibadethane",
+    "viewpoint": "manzara noktası",
+    "park": "park",
+    "market": "çarşı",
+    "attraction": "gezi yeri",
+}
+_TURKISH_BUDGET_QUESTION = "Yeni toplam bütçe ne kadar olsun?"
+_TURKISH = _Wording(
+    plural=_TURKISH_LABELS,
+    singular=_TURKISH_SINGULAR,
+    capitalized=_turkish_capitalized,
+    budget_question=_TURKISH_BUDGET_QUESTION,
+    budget_too_high="Bütçe en fazla {maximum} TL olabilir. " + _TURKISH_BUDGET_QUESTION,
+    leave_out="{Label} tamamen çıkarılsın mı?",
+    yes_no=("Evet", "Hayır"),
+    which_place="Hangi yeri kastediyorsun: {places}? Lütfen ilçeyi yaz.",
+    contradiction="İsteğinde {what} için farklı değerler var. Hangisini istiyorsun?",
+    budget="bütçe",
+    day_count="gün sayısı",
+    walking_limit="yürüme sınırı",
+    day_of="{place} eklenecek gün",
+    day_out_of_range="Gezi {days} gün. {place} hangi güne eklensin?",
+    all_excluded=(
+        "Bu istek tüm ilgi alanlarını dışarıda bırakıyor ({interests}). Rotada hangi tür yerler "
+        "olsun?"
+    ),
+    adds_and_removes="İsteğin {place} için hem ekleme hem çıkarma istiyor. Hangisini istiyorsun?",
+    add_option="{place} eklensin",
+    remove_option="{place} çıkarılsın",
+    days_option=lambda count: f"{count} gün",
+    walking_option=_turkish_walking,
+    day_option="{day}. gün",
+    weight_options=("{One} olmasın", "{Label} her zamanki gibi", "Daha çok {one}"),
+)
+_WORDINGS: dict[Language, _Wording] = {"en": _ENGLISH, "tr": _TURKISH}
 
 
 def _budget_option(amount: Decimal) -> str:
     return f"{_amount(amount)} TL"
-
-
-def _days_option(count: int) -> str:
-    return f"{count} day" if count == 1 else f"{count} days"
-
-
-def _walking_option(minutes: int) -> str:
-    if minutes == 0:
-        return "No walking"
-    return f"{minutes} minute" if minutes == 1 else f"{minutes} minutes"
-
-
-def _day_option(day: int) -> str:
-    return f"Day {day}"
-
-
-def _weight_option(category: CategoryCode) -> Callable[[int], str]:
-    label = _label(category)
-    texts = {0: f"No {label}", 1: f"{_capitalized(label)} as usual"}
-    return lambda weight: texts.get(weight, f"More {label}")
 
 
 class _Named(Protocol):
@@ -429,9 +548,12 @@ class _Resolver:
     then the skip rules (Q-61), so that a skipped value cannot hide a contradiction.
     """
 
-    def __init__(self, route: EditRouteContext, find_places: PlaceLookup) -> None:
+    def __init__(
+        self, route: EditRouteContext, find_places: PlaceLookup, wording: _Wording = _ENGLISH
+    ) -> None:
         self.route = route
         self.find_places = find_places
+        self.wording = wording
         self.budgets: list[Decimal] = []
         self.day_counts: list[int] = []
         self.walking: list[int] = []
@@ -466,11 +588,11 @@ class _Resolver:
         else:
             amount = self.route.budget_try + (change.change_try or Decimal(0))
         if amount <= 0:  # no options: the answer is a number (#83)
-            raise _clarify("budget_not_positive", _BUDGET_QUESTION)
+            raise _clarify("budget_not_positive", self.wording.budget_question)
         if amount > MAX_BUDGET_TRY:
             raise _clarify(
                 "budget_too_high",
-                f"The budget can be at most {_amount(MAX_BUDGET_TRY)} TL. {_BUDGET_QUESTION}",
+                self.wording.budget_too_high.format(maximum=_amount(MAX_BUDGET_TRY)),
             )
         self.budgets.append(amount)
 
@@ -486,11 +608,13 @@ class _Resolver:
         if change.level == "less":  # Q-64: from "more" back to the default, otherwise ask
             current = self.route.constraints.category_weights.get(change.category, _DEFAULT_WEIGHT)
             if current <= _DEFAULT_WEIGHT:
-                label = _label(change.category)
+                label = self.wording.label(change.category)
                 raise _clarify(
                     "category_level",
-                    f"Should I leave out {label} completely?",
-                    ["Yes", "No"],
+                    self.wording.leave_out.format(
+                        label=label, Label=self.wording.capitalized(label)
+                    ),
+                    self.wording.yes_no,
                 )
             value = _DEFAULT_WEIGHT
         else:
@@ -512,7 +636,7 @@ class _Resolver:
                     EditRejected(reason="unknown_place", place_name=change.place_name)
                 )
             if len(matches) > 1:
-                raise self._ambiguous(matches, change.place_name)
+                raise self._ambiguous(matches, change.place_name, self.wording)
             place, place_id = matches[0], matches[0].id
         self.additions.append(
             _Addition(
@@ -533,7 +657,7 @@ class _Resolver:
         if not matches:  # BR-13: changes nothing and says so (also for unknown places)
             self.not_in_route.append((change.place_name, change.district))
         elif len(matches) > 1:
-            raise self._ambiguous(matches, change.place_name)
+            raise self._ambiguous(matches, change.place_name, self.wording)
         else:
             self.removals.append((matches[0].place_id, change.place_name))
 
@@ -547,7 +671,7 @@ class _Resolver:
         return exact or matches
 
     @staticmethod
-    def _ambiguous(matches: Sequence[_Named], place_name: str) -> _NoChangeError:
+    def _ambiguous(matches: Sequence[_Named], place_name: str, wording: _Wording) -> _NoChangeError:
         """Ask for the district; if the places cannot be told apart by it, end the loop and
         offer the place search instead (UC-05 A3, FR-52).
         """
@@ -557,15 +681,12 @@ class _Resolver:
         shown = labels[:PLACES_IN_QUESTION]
         more = ", …" if len(labels) > PLACES_IN_QUESTION else ""
         return _clarify(
-            "ambiguous_place",
-            f"Which place do you mean: {', '.join(shown)}{more}? Please name the district.",
-            shown,
+            "ambiguous_place", wording.which_place.format(places=", ".join(shown) + more), shown
         )
 
     # The changes together ---------------------------------------------------------------------
 
-    @staticmethod
-    def _single[T](values: Sequence[T], what: str, option: Callable[[T], str]) -> T | None:
+    def _single[T](self, values: Sequence[T], what: str, option: Callable[[T], str]) -> T | None:
         """The one value given for something; different values are a contradiction, and its
         question offers each of them (#83).
         """
@@ -573,19 +694,20 @@ class _Resolver:
         if len(distinct) > 1:
             raise _clarify(
                 "contradiction",
-                f"Your request gives different values for {what}. Which one do you want?",
+                self.wording.contradiction.format(what=what),
                 [option(value) for value in distinct],
             )
         return distinct[0] if distinct else None
 
     def _build(self) -> EditAccepted:
         # 1. What stops the whole request (Q-61), contradictions first.
-        budget = self._single(self.budgets, "the budget", _budget_option)
-        day_count = self._single(self.day_counts, "the number of days", _days_option)
+        wording = self.wording
+        budget = self._single(self.budgets, wording.budget, _budget_option)
+        day_count = self._single(self.day_counts, wording.day_count, wording.days_option)
         # above 20 included
-        walking = self._single(self.walking, "the walking limit", _walking_option)
+        walking = self._single(self.walking, wording.walking_limit, wording.walking_option)
         weights = {
-            category: self._single(values, _label(category), _weight_option(category))
+            category: self._single(values, wording.label(category), wording.weight_option(category))
             for category, values in self.weights.items()
         }
         additions = self._place_additions()
@@ -593,23 +715,22 @@ class _Resolver:
         names = {a.place_id: a.place_name for a in self.additions}
         for place_id in removals:
             if place_id in additions:
-                raise self._adds_and_removes(names[place_id])
+                raise self._adds_and_removes(names[place_id], wording)
         for removed, district in self.not_in_route:
             for addition in self.additions:
                 # The same name in another district is another place (#57 review).
                 if fold(removed) in addition.names and _district_matches(
                     district, addition.district
                 ):
-                    raise self._adds_and_removes(addition.place_name)
+                    raise self._adds_and_removes(addition.place_name, wording)
 
         last_day = day_count or self.route.day_count
         for place_id, day in additions.items():
             if day is not None and not 1 <= day <= last_day:  # day 0 as well as day 5 (Q-61)
                 raise _clarify(
                     "day_out_of_range",
-                    f"The trip has {last_day} days. Which day should {names[place_id]} be "
-                    "added to?",
-                    [_day_option(d) for d in range(1, last_day + 1)],
+                    wording.day_out_of_range.format(days=last_day, place=names[place_id]),
+                    [wording.day_option.format(day=d) for d in range(1, last_day + 1)],
                 )
 
         saved = self.route.constraints.category_weights
@@ -618,12 +739,11 @@ class _Resolver:
         # here too (Deniz, review of #159).
         added = [c for c, w in weights.items() if c not in self.route.interests and w > 0]
         if not added and all(merged.get(i, _DEFAULT_WEIGHT) == 0 for i in self.route.interests):
-            interests = ", ".join(_label(i) for i in self.route.interests)
+            interests = ", ".join(wording.label(i) for i in self.route.interests)
             raise _clarify(
                 "all_interests_excluded",
-                f"This leaves out all your interests ({interests}). Which kinds of places "
-                "should the route include?",
-                [_capitalized(_label(i)) for i in self.route.interests],
+                wording.all_excluded.format(interests=interests),
+                [wording.capitalized(wording.label(i)) for i in self.route.interests],
             )
 
         # 2. The skip rules: the change does nothing and the reply says so (BR-13).
@@ -657,11 +777,14 @@ class _Resolver:
         )
 
     @staticmethod
-    def _adds_and_removes(place_name: str) -> _NoChangeError:
+    def _adds_and_removes(place_name: str, wording: _Wording) -> _NoChangeError:
         return _clarify(
             "contradiction",
-            f"Your request both adds and removes {place_name}. Which one do you want?",
-            [f"Add {place_name}", f"Remove {place_name}"],
+            wording.adds_and_removes.format(place=place_name),
+            [
+                wording.add_option.format(place=place_name),
+                wording.remove_option.format(place=place_name),
+            ],
         )
 
     def _place_additions(self) -> dict[int, int | None]:
@@ -673,6 +796,10 @@ class _Resolver:
                 days[addition.place_id].append(addition.day)
         names = {a.place_id: a.place_name for a in self.additions}
         return {
-            place_id: self._single(values, f"the day of {names[place_id]}", _day_option)
+            place_id: self._single(
+                values,
+                self.wording.day_of.format(place=names[place_id]),
+                lambda day: self.wording.day_option.format(day=day),
+            )
             for place_id, values in days.items()
         }

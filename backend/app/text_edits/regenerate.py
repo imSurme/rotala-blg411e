@@ -67,13 +67,19 @@ from app.manual_edits.service import (
     recalculate,
 )
 from app.models import Place, PlaceExtraCategory, Route
-from app.route_engine.distance import Coordinate, OrsClient
+from app.route_engine.distance import (
+    Coordinate,
+    OrsClient,
+    StraightLine,
+    straight_line_from_settings,
+)
 from app.route_engine.validate import PlaceData, TripRules, load_place_data, visits_of
 from app.route_engine.warning_codes import EXPLANATIONS_UNAVAILABLE
 from app.schemas import route as route_format
 from app.schemas.candidate import WEEKDAY_NAMES, CandidatePlace, CandidateQueryParams
 from app.schemas.candidate import RouteConstraints as Constraints
 from app.schemas.llm_route import LLMRoute
+from app.schemas.trip import Language
 from app.text_edits.apply import (
     DEFAULT_WEIGHT,
     Applied,
@@ -105,6 +111,7 @@ def regenerate(
     deadline: float,
     clock: Callable[[], float] = time.monotonic,
     sessions: Callable[[], Session] | None = None,
+    language: Language = "en",
 ) -> Applied | Unchanged:
     """Regenerate the route for an edit that needs the route LLM (see the module docstring).
 
@@ -113,8 +120,9 @@ def regenerate(
     edit request started (BR-12): the repair ends then, the LLM calls `REPAIR_SECONDS` earlier.
     `sessions` opens the session that loads the place data and commits the travel-time cache
     before the LLM calls, apart from the route's transaction, which keeps the route locked
-    (Celil, #164); without it, `db` is used (tests). Raises ValueError for an edit that needs no
-    route LLM.
+    (Celil, #164); without it, `db` is used (tests). `language` is the edit request's: the new
+    explanations are written in it (CR-05, FR-24); kept visits keep theirs. Raises ValueError for
+    an edit that needs no route LLM.
     """
     stored_interests = interests_of(db, route)
     merged = merge_edit(route, stored_interests, edit)
@@ -159,7 +167,14 @@ def regenerate(
     keep = (required | kept) & set(candidate_ids)
 
     data = with_planned_fees(
-        _place_data(db, sessions, candidate_ids, ors, accommodation_of(db, route)),
+        _place_data(
+            db,
+            sessions,
+            candidate_ids,
+            ors,
+            accommodation_of(db, route),
+            straight_line=straight_line_from_settings(settings),
+        ),
         list(stored_visits.values()),
     )
     named = {a.place_id: a.day for a in edit.add_places if a.day is not None}
@@ -177,6 +192,7 @@ def regenerate(
                 budget_level=route.budget_level,
                 rules=rules,  # the edit's budget and days (#189)
                 required_ids=frozenset(keep),
+                language=language,
             ),
             [prompt_candidate(c, fees) for c in candidates if c.id not in closed],
             client=llm,
@@ -329,13 +345,19 @@ def _place_data(
     place_ids: Sequence[int],
     ors: OrsClient | None,
     accommodation: Coordinate | None,
+    *,
+    straight_line: StraightLine,
 ) -> PlaceData:
     """`load_place_data` in a session of its own, committed at once (FR-31), so the travel-time
     cache rows are not held during the LLM calls (as generation does; Celil, #164)."""
     if sessions is None:
-        return load_place_data(db, place_ids, ors=ors, accommodation=accommodation)
+        return load_place_data(
+            db, place_ids, ors=ors, straight_line=straight_line, accommodation=accommodation
+        )
     with sessions() as session:
-        data = load_place_data(session, place_ids, ors=ors, accommodation=accommodation)
+        data = load_place_data(
+            session, place_ids, ors=ors, straight_line=straight_line, accommodation=accommodation
+        )
         session.commit()
     return data
 

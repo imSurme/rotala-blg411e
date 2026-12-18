@@ -2,6 +2,7 @@ import { WarningCircleIcon } from '@phosphor-icons/react'
 import { useRef, useState, type FormEvent } from 'react'
 
 import { SOMETHING_WENT_WRONG } from '@/api/http'
+import { messageText, useTexts } from '@/i18n'
 import type { FieldErrors, SubmitResult } from '@/trip/types'
 
 /** Deletes the account of the current session; the app ends the session when it succeeds. */
@@ -20,6 +21,7 @@ interface AccountPageProps {
  * (BR-08) and too many attempts (NFR-11) get the API's message. Implements FR-13 and FR-17.
  */
 export function AccountPage({ email, submitDeletion, onLogOut }: AccountPageProps) {
+  const t = useTexts()
   const [password, setPassword] = useState('')
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [message, setMessage] = useState<string>()
@@ -50,23 +52,21 @@ export function AccountPage({ email, submitDeletion, onLogOut }: AccountPageProp
   return (
     <main className="page auth">
       <div className="auth-card">
-        <h1>Account</h1>
+        <h1>{t.common.account}</h1>
         <div className="account-who">
-          <span className="hint">Logged in as</span>
+          <span className="hint">{t.account.loggedInAs}</span>
           <strong>{email}</strong>
         </div>
         <button type="button" className="secondary" onClick={onLogOut}>
-          Log out
+          {t.account.logOut}
         </button>
 
         <section className="danger-zone" aria-labelledby="delete-title">
-          <h2 id="delete-title">Delete account</h2>
-          <p className="hint">
-            Your account and all your routes are deleted. This cannot be undone.
-          </p>
+          <h2 id="delete-title">{t.account.deleteTitle}</h2>
+          <p className="hint">{t.account.deleteHint}</p>
           <form className="auth-form" onSubmit={handleSubmit} noValidate>
             <div className="field">
-              <label htmlFor="delete-password">Password</label>
+              <label htmlFor="delete-password">{t.common.password}</label>
               <input
                 id="delete-password"
                 className="input"
@@ -80,17 +80,17 @@ export function AccountPage({ email, submitDeletion, onLogOut }: AccountPageProp
               {fieldErrors.password && (
                 <p id="delete-password-error" className="field-error">
                   <WarningCircleIcon size={18} weight="fill" aria-hidden="true" />
-                  {fieldErrors.password}
+                  {messageText(fieldErrors.password)}
                 </p>
               )}
             </div>
             {message && (
               <p role="alert" className="form-error">
-                {message}
+                {messageText(message)}
               </p>
             )}
             <button type="submit" className="danger" disabled={sending}>
-              Delete my account
+              {t.account.deleteAction}
             </button>
           </form>
         </section>

@@ -1,0 +1,18 @@
+{
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    "incremental": true,
+    "tsBuildInfoFile": "./node_modules/.tmp/tests.tsbuildinfo",
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["src/*"],
+      "@testing-library/*": ["node_modules/@testing-library/*"],
+      "openapi-typescript": ["node_modules/openapi-typescript/dist/index.d.mts"],
+      "vitest": ["node_modules/vitest"],
+      "leaflet": ["node_modules/@types/leaflet"],
+      "react": ["node_modules/@types/react"],
+      "react/*": ["node_modules/@types/react/*"]
+    }
+  },
+  "include": ["src", "vitest.setup.ts", "../tests/unit/frontend"]
+}

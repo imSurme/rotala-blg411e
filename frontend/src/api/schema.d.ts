@@ -1008,7 +1008,8 @@ export interface components {
         };
         /**
          * TextEditRequest
-         * @description A traveler's edit request for one of their routes. Implements FR-44, FR-63, NFR-12.
+         * @description A traveler's edit request for one of their routes. Implements FR-44, FR-49 (CR-05),
+         *     FR-63, NFR-12.
          */
         TextEditRequest: {
             /**
@@ -1019,6 +1020,12 @@ export interface components {
             /** Text */
             text: string;
             clarification?: components["schemas"]["Clarification"] | null;
+            /**
+             * Language
+             * @description The language of the questions and of new explanations (CR-05); English if left out
+             * @enum {string}
+             */
+            language?: "en" | "tr";
         };
         /** TextEditUnchanged */
         TextEditUnchanged: {
@@ -1062,7 +1069,8 @@ export interface components {
         };
         /**
          * TripRequest
-         * @description A trip request. Implements FR-18, FR-19, NFR-12 and NFR-28 (Q-80).
+         * @description A trip request. Implements FR-18, FR-19, FR-24 (the language of the explanations,
+         *     CR-05), NFR-12 and NFR-28 (Q-80).
          */
         TripRequest: {
             /**
@@ -1105,6 +1113,12 @@ export interface components {
              */
             interests: ("museum" | "palace" | "historic" | "place_of_worship" | "viewpoint" | "park" | "market" | "attraction")[];
             accommodation?: components["schemas"]["Accommodation"] | null;
+            /**
+             * Language
+             * @description The language of the route's explanations (CR-05); English if left out
+             * @enum {string}
+             */
+            language?: "en" | "tr";
         };
         /**
          * VisitAdd

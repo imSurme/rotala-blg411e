@@ -25,13 +25,33 @@ by git. Adding the run to CI is a separate step (Celil, `.github/workflows/`).
 |---|---|
 | `smoke.spec.ts` | Log in, submit a valid trip request with the token (201 with a draft, or 503 with the API's message while no route can be planned, as without LLM keys); past date and no interest are named and the values stay (SC-05, FR-19, FR-20); a budget with a thousands separator is refused before sending (FR-18). axe on the login page, the registration page with the privacy notice, the trip form, and the trip form with field errors. |
 | `keyboard.spec.ts` | The login and the trip form with the keyboard only: each control is reached with Tab in reading order, and every stop on the way matches `:focus-visible` and looks different from the same element without the focus (an outline, ring or border on it or on its card); radios move with the arrow keys, checkboxes toggle with Space, the forms are sent with Enter, and both empty fields are named. |
+| `journey.spec.ts` | The route view with fixed API answers: plan, move, details, save and reopen; a removal with and without motion; seven days, keyboard markers, the phone's list and the place search. |
+| `glass.spec.ts` | The Liquid Glass controls: the lens, the plan button, the cover, focus after a dialog and the phone's sheet. |
+| `language.spec.ts` | Every page in Turkish (#175): the typed values stay after the switch, the choice outlives a reload, the page's `lang`, the checks of each page, and no label wider than its button. |
+| `real_api.spec.ts` | The whole flow against the real API and database; see below. |
 | `helpers.ts` | A new account per test, deleted afterwards; Istanbul dates; the login, which waits for the trip form or My routes; and the checks of each page: no *serious* or *critical* axe violation of WCAG 2.2 A/AA, with `color-contrast` (4.5:1) and `target-size` (24 × 24 px) required to have run; nodes whose contrast axe could not decide are listed as annotations in the HTML report; no horizontal scrolling (`scrollWidth <= clientWidth`). |
 
 `npm run typecheck` in `frontend/` also type-checks these files and `playwright.config.ts`.
 
-**Next step** (when WBS-4.4, WBS-8.1 and the save UI are on `main`): generate a route with
-deterministic LLM and routing substitutes, see the expected stops, save the route under a title
-and reopen it.
+## The whole flow against the real API
+
+`real_api.spec.ts` plans a trip, moves a visit, edits with sentences (a question and its answer, a
+request that changes nothing, an unsupported one, an unknown place, a stale version with Reload),
+saves, reloads the page and reopens the route (FR-27, FR-44 to FR-48, FR-51, FR-59, FR-60, FR-63).
+The API, the database and the places are the real ones; `api_with_scripted_llm.py` replaces only
+the LLM's answers and leaves out the routing service, so the run is free and repeatable. It drops,
+creates and loads its own database, `rotala_e2e_test`, and needs port 8000, so stop the `api`
+container first. Without `E2E_SCRIPTED_API` the test is skipped.
+
+```bash
+docker compose up -d db
+uv run python tests/e2e/api_with_scripted_llm.py    # from the repository root, in its own terminal
+cd frontend
+E2E_SCRIPTED_API=1 npm run e2e
+```
+
+`VITE_CONTROLS=plain npm run e2e` runs the same pages with native controls instead of Liquid Glass
+(#168); `glass.spec.ts` is skipped then.
 
 ## Keyboard walk-through (record, 8 Dec 2026)
 

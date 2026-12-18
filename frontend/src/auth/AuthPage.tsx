@@ -1,8 +1,14 @@
+import { GlassCard, GlassLens } from '@/components/ui/glass'
+import { submitAction } from '@/components/ui/formSubmit'
+import { Destination } from '@/components/layout/Destination'
+import { Action } from '@/components/ui/Action'
 import { WarningCircleIcon } from '@phosphor-icons/react'
-import { useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 
 import type { AuthResult } from '@/api/auth'
 import { SOMETHING_WENT_WRONG } from '@/api/http'
+import { messageText, useTexts } from '@/i18n'
+import { en } from '@/i18n/en'
 import type { FieldErrors } from '@/trip/types'
 
 export type AuthMode = 'login' | 'register'
@@ -16,21 +22,11 @@ interface AuthPageProps {
   notice?: string
 }
 
-const COPY: Record<AuthMode, { title: string; lead: string; action: string; unavailable: string }> =
-  {
-    login: {
-      title: 'Welcome back',
-      lead: 'Log in to plan and keep your Istanbul trips.',
-      action: 'Log in',
-      unavailable: 'Logging in is not possible right now. Please try again later.',
-    },
-    register: {
-      title: 'Create your account',
-      lead: 'Create an account to plan and keep your Istanbul trips.',
-      action: 'Create account',
-      unavailable: 'Registration is not possible right now. Please try again later.',
-    },
-  }
+/** Kept in English like every message on the page; `messageText` shows them. */
+const UNAVAILABLE: Record<AuthMode, string> = {
+  login: en.messages.loginUnavailable,
+  register: en.messages.registrationUnavailable,
+}
 
 /**
  * UI-01: log in or register with an e-mail address and a password. A registration logs the guest
@@ -40,6 +36,7 @@ const COPY: Record<AuthMode, { title: string; lead: string; action: string; unav
  * (privacy notice), UC-01 A1 and E1, UC-02 E1 and US-07.
  */
 export function AuthPage({ submit, onAuthenticated, notice }: AuthPageProps) {
+  const t = useTexts()
   const [mode, setMode] = useState<AuthMode>('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -48,7 +45,7 @@ export function AuthPage({ submit, onAuthenticated, notice }: AuthPageProps) {
   const inFlight = useRef(false)
   const emailInput = useRef<HTMLInputElement>(null)
   const passwordInput = useRef<HTMLInputElement>(null)
-  const copy = COPY[mode]
+  const copy = t.auth[mode]
   const registering = mode === 'register'
   const { fieldErrors } = failure
 
@@ -57,9 +54,8 @@ export function AuthPage({ submit, onAuthenticated, notice }: AuthPageProps) {
     setFailure(NO_FAILURE)
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (inFlight.current) return
+  async function handleSubmit() {
+    if (inFlight.current) return false
     inFlight.current = true
     setSending(true)
     setFailure(NO_FAILURE)
@@ -67,9 +63,9 @@ export function AuthPage({ submit, onAuthenticated, notice }: AuthPageProps) {
       const result = await submit(mode, email, password)
       if (result.ok) {
         onAuthenticated(result.token, result.expiresIn, email.trim().toLowerCase(), mode)
-        return
+        return true
       }
-      const next = failureOf(result, copy.unavailable)
+      const next = failureOf(result, UNAVAILABLE[mode])
       setFailure(next)
       if (next.fieldErrors.email) emailInput.current?.focus()
       else if (next.fieldErrors.password) passwordInput.current?.focus()
@@ -79,20 +75,44 @@ export function AuthPage({ submit, onAuthenticated, notice }: AuthPageProps) {
       inFlight.current = false
       setSending(false)
     }
+    return false
   }
 
   return (
-    <main className="page auth">
+    <main className="page auth entry">
+      <Destination auth>
+        <p className="slogan">
+          {t.auth.slogan[0]}
+          <br />
+          {t.auth.slogan[1]}
+        </p>
+        <GlassCard
+          className="sample rounded-[23px]"
+          tint={0.65}
+          blur={12}
+          optics={{ borderColor: '#ffffff', borderAlpha: 0.45, borderWidth: 1 }}
+        >
+          <small>{t.auth.sample}</small>
+          <strong>{t.auth.sampleTrip}</strong>
+          <span>{t.auth.sampleKinds}</span>
+        </GlassCard>
+      </Destination>
       <div className="auth-card">
         <h1>{copy.title}</h1>
         <p className="auth-lead">{copy.lead}</p>
         {notice && (
           <p role="status" className="auth-notice">
-            {notice}
+            {messageText(notice)}
           </p>
         )}
 
-        <div className="tabs" role="tablist" aria-label="Account">
+        <div
+          data-glass-host=""
+          className="tabs liquid-track"
+          role="tablist"
+          aria-label={t.common.account}
+        >
+          <GlassLens value={mode} />
           {(['login', 'register'] as const).map((tab) => (
             <button
               key={tab}
@@ -100,12 +120,31 @@ export function AuthPage({ submit, onAuthenticated, notice }: AuthPageProps) {
               role="tab"
               id={`tab-${tab}`}
               aria-selected={mode === tab}
+              tabIndex={mode === tab ? 0 : -1}
+              onKeyDown={(event) => {
+                const next =
+                  event.key === 'Home'
+                    ? 'login'
+                    : event.key === 'End'
+                      ? 'register'
+                      : ['ArrowRight', 'ArrowLeft'].includes(event.key)
+                        ? registering
+                          ? 'login'
+                          : 'register'
+                        : null
+                if (next) {
+                  event.preventDefault()
+                  switchTo(next)
+                  document.getElementById('tab-' + next)?.focus()
+                }
+              }}
               aria-controls="auth-form"
               className="tab"
               disabled={sending}
               onClick={() => switchTo(tab)}
             >
-              {tab === 'login' ? 'Log in' : 'Register'}
+              {mode === tab && <span data-glass-highlight="" aria-hidden="true" />}
+              <span>{tab === 'login' ? t.common.logIn : t.auth.registerTab}</span>
             </button>
           ))}
         </div>
@@ -115,11 +154,11 @@ export function AuthPage({ submit, onAuthenticated, notice }: AuthPageProps) {
           role="tabpanel"
           aria-labelledby={`tab-${mode}`}
           className="auth-form"
-          onSubmit={handleSubmit}
+          onSubmit={submitAction}
           noValidate
         >
           <div className="field">
-            <label htmlFor="email">E-mail address</label>
+            <label htmlFor="email">{t.auth.email}</label>
             <input
               ref={emailInput}
               id="email"
@@ -135,13 +174,13 @@ export function AuthPage({ submit, onAuthenticated, notice }: AuthPageProps) {
             <FieldMessage id="email-error" text={fieldErrors.email}>
               {failure.emailTaken && (
                 <button type="button" className="inline-link" onClick={() => switchTo('login')}>
-                  Log in with this address
+                  {t.auth.logInWithAddress}
                 </button>
               )}
             </FieldMessage>
           </div>
           <div className="field">
-            <label htmlFor="password">Password</label>
+            <label htmlFor="password">{t.common.password}</label>
             <input
               ref={passwordInput}
               id="password"
@@ -158,7 +197,7 @@ export function AuthPage({ submit, onAuthenticated, notice }: AuthPageProps) {
             />
             {registering && (
               <p id="password-rules" className="hint">
-                8 to 128 characters. Common passwords are not accepted.
+                {t.auth.passwordRules}
               </p>
             )}
             <FieldMessage id="password-error" text={fieldErrors.password} />
@@ -166,14 +205,11 @@ export function AuthPage({ submit, onAuthenticated, notice }: AuthPageProps) {
 
           {failure.message && (
             <p role="alert" className="form-error">
-              {failure.message}
+              {messageText(failure.message)}
             </p>
           )}
 
-          <button type="submit" className="primary" disabled={sending}>
-            {sending && <span className="spinner" aria-hidden="true" />}
-            {copy.action}
-          </button>
+          <Action key={mode} run={handleSubmit} label={copy.action} busy={sending} />
         </form>
 
         {registering && <PrivacyNotice />}
@@ -217,36 +253,24 @@ function FieldMessage({ id, text, children }: { id: string; text?: string; child
     <p id={id} className="field-error">
       <WarningCircleIcon size={18} weight="fill" aria-hidden="true" />
       <span>
-        {text} {children}
+        {messageText(text)} {children}
       </span>
     </p>
   )
 }
 
 /**
- * The privacy notice of the registration page (NFR-16, KVKK Art. 10). The legal basis is not
- * stated yet: docs/QUESTIONS.md Q-70.
+ * The privacy notice of the registration page (NFR-16, KVKK Art. 10). The legal basis is
+ * the PO's answer to docs/QUESTIONS.md Q-70.
  */
 function PrivacyNotice() {
+  const t = useTexts()
   return (
     <section className="privacy" aria-labelledby="privacy-title">
-      <h2 id="privacy-title">Privacy notice</h2>
-      <p>
-        The Rotala project team (BLG 411E course project, Istanbul Technical University) is the data
-        controller. To give you an account and keep your routes, we store the e-mail address and the
-        routes you enter, including where you stay, a hash of your password (never the password
-        itself), your role and the time of your last login.
-      </p>
-      <p>
-        This data is stored on servers in Germany (Render and Neon). Your e-mail address, your
-        account and your accommodation are never sent to the AI providers (Google Gemini, Groq);
-        text you type as an edit request is, with e-mail addresses and phone numbers masked.
-      </p>
-      <p>
-        Under KVKK Article 11 you can ask what we store about you and have it corrected or deleted.
-        You can delete your account and all your routes at any time under Account, with your
-        password.
-      </p>
+      <h2 id="privacy-title">{t.auth.privacyTitle}</h2>
+      {t.auth.privacy.map((paragraph, index) => (
+        <p key={index}>{paragraph}</p>
+      ))}
     </section>
   )
 }

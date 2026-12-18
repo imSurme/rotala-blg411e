@@ -1,7 +1,9 @@
 /** What the frontend's API calls share (WBS-2.3, WBS-3.2, WBS-9.2). */
+import { en } from '@/i18n/en'
 
-export const CONNECTION_FAILED = 'Rotala could not be reached. Check your connection and try again.'
-export const SOMETHING_WENT_WRONG = 'Something went wrong. Please try again.'
+// Messages are kept in English and shown with `messageText` (#175).
+export const CONNECTION_FAILED = en.messages.connectionFailed
+export const SOMETHING_WENT_WRONG = en.messages.somethingWentWrong
 
 /**
  * The address of an API path such as `/api/v1/auth/login`. A build with `VITE_API_BASE_URL`
