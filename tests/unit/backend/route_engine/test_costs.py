@@ -49,7 +49,8 @@ MUSEUM_A = fees(  # validation.feature @FR-35: 20 EUR for foreign visitors, 300 
 SYNTHETIC_MUSEUM = fees(FeeRow("standard", Decimal("150.00"), "TRY", True))
 FREE_PARK = fees(default="0.00")  # free by the category default: assumed free (Q-53)
 FREE_KNOWN = fees(FeeRow("standard", Decimal("0.00"), "TRY", False), status="verified")
-UNKNOWN = fees()
+GATELESS_MONUMENT = fees(default=None, status="default")  # CR-14: gateless open-air monument
+UNKNOWN = fees(status="unknown")
 
 
 # --- BR-01 fee lookup -------------------------------------------------------------------------
@@ -64,6 +65,7 @@ UNKNOWN = fees()
         (MUSEUM_A, "citizen", "300.00", False),
         (SYNTHETIC_MUSEUM, "foreign", "150.00", True),
         (FREE_PARK, "citizen", "0.00", False),  # the category default; 0 = free
+        (GATELESS_MONUMENT, "foreign", "0.00", False),  # CR-14: gateless monument default; 0 = free
         (UNKNOWN, "foreign", None, False),  # unknown, never 0
         (
             fees(FeeRow("foreign", Decimal("10"), "TRY", False), default="25"),
@@ -94,6 +96,45 @@ def test_euro_amounts_are_rounded_half_up_to_two_decimals() -> None:
 def test_a_float_rate_is_rejected() -> None:
     with pytest.raises(TypeError, match="Decimal"):
         lookup_fee(MUSEUM_A, "foreign", 40.0)  # type: ignore[arg-type]
+
+
+def test_gateless_monument_is_assumed_free_while_gated_historic_is_unknown() -> None:
+    # CR-14 (#195): historic/attraction have default_fee_try=None; fee_status='default' resolves
+    # to 0.00 TRY with FEE_ASSUMED_FREE, while fee_status='unknown' stays None with FEE_UNKNOWN.
+    monument_fee = lookup_fee(GATELESS_MONUMENT, "foreign", RATE)
+    assert monument_fee.amount_try == Decimal("0.00")
+    assert monument_fee.assumed_free is True
+
+    gated_fee = lookup_fee(UNKNOWN, "foreign", RATE)
+    assert gated_fee.amount_try is None
+    assert gated_fee.assumed_free is False
+
+    places_map = {2: FREE_KNOWN, 10: GATELESS_MONUMENT, 11: UNKNOWN}
+    free_trip = route(day_of(10, 2))
+    free_res = check_costs(
+        free_trip,
+        places=places_map,
+        visitor_type="foreign",
+        budget_try=Decimal("3000"),
+        plan=ECONOMY,
+        eur_try_rate=RATE,
+    )
+    assert free_res.complete is True
+    assert free_res.route.days[0].stops[0].cost_try == Decimal("0.00")
+    assert codes(free_res.warnings) == [(FEE_ASSUMED_FREE, 1, 1)]
+
+    unknown_trip = route(day_of(11, 2))
+    unknown_res = check_costs(
+        unknown_trip,
+        places=places_map,
+        visitor_type="foreign",
+        budget_try=Decimal("3000"),
+        plan=ECONOMY,
+        eur_try_rate=RATE,
+    )
+    assert unknown_res.complete is False
+    assert unknown_res.route.days[0].stops[0].cost_try is None
+    assert codes(unknown_res.warnings) == [(FEE_UNKNOWN, 1, 1), (BUDGET_INCOMPLETE, None, None)]
 
 
 # --- BR-11 amounts ----------------------------------------------------------------------------

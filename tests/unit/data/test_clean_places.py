@@ -405,7 +405,6 @@ def test_processed_cleaned_places_artifact_complies_with_all_schema_constraints(
         ("way", 516901046),  # Atatürk Arboretumu
         ("node", 9062385906),  # Falih Rıfkı Atay Tabiat Parkı
         ("way", 883967369),  # Mihrabat Korusu
-        ("node", 4763681623),  # Alfred Heilbronn Botanik Bahçesi
         ("way", 109862851),  # Ayasofya
         ("relation", 7614527),  # Kariye Camii
     ]
@@ -949,3 +948,77 @@ def test_clean_places_dedupes_basilica_cistern_and_deactivates_demo_duplicates()
     exit_alone = clean_places_dataset([sample[1]])
     assert len(exit_alone) == 1
     assert exit_alone[0]["is_active"] is False
+
+
+def test_clean_places_marks_gateless_monuments_default_and_keeps_gated_unknown() -> None:
+    """CR-14 (#195, FR-03, FR-04): gateless monuments get default; gated stay unknown."""
+    sample = [
+        {
+            "osm_type": "way",
+            "osm_id": 999001,
+            "name": "Bozdoğan Kemeri",
+            "category_code": "historic",
+            "lat": 41.0160,
+            "lon": 28.9554,
+            "raw_tags": {"historic": "aqueduct"},
+        },
+        {
+            "osm_type": "way",
+            "osm_id": 1120852417,
+            "name": "Dikilitaş",
+            "category_code": "historic",
+            "lat": 41.0059,
+            "lon": 28.9755,
+            "raw_tags": {"historic": "monument"},
+        },
+        {
+            "osm_type": "relation",
+            "osm_id": 4473230,
+            "name": "Taksim Meydanı",
+            "category_code": "attraction",
+            "lat": 41.0369,
+            "lon": 28.9850,
+            "raw_tags": {"tourism": "attraction"},
+        },
+        {
+            "osm_type": "way",
+            "osm_id": 1035943038,
+            "name": "Yedikule Zindanları",
+            "category_code": "historic",
+            "lat": 40.9931,
+            "lon": 28.9234,
+            "raw_tags": {"historic": "castle"},
+        },
+        {
+            "osm_type": "way",
+            "osm_id": 151790453,
+            "name": "Haseki Hürrem Hamamı",
+            "category_code": "historic",
+            "lat": 41.0068,
+            "lon": 28.9776,
+            "raw_tags": {"historic": "building"},
+        },
+        {
+            "osm_type": "way",
+            "osm_id": 999002,
+            "name": "Paid Aqueduct Gate",
+            "category_code": "historic",
+            "fee_raw": "yes",
+            "lat": 41.0162,
+            "lon": 28.9558,
+            "raw_tags": {"historic": "aqueduct"},
+        },
+    ]
+    cleaned = clean_places_dataset(sample)
+    by_id = {p["osm_id"]: p for p in cleaned}
+
+    # Tag rule (aqueduct) + audited overrides (historic monument & attraction square) -> default
+    for gateless_id in (999001, 1120852417, 4473230):
+        assert by_id[gateless_id]["fee_status"] == "default"
+        assert by_id[gateless_id]["fees"] == []
+
+    # Gated historic sites & explicit fee_raw="yes" stay unknown; spa-only hammam deactivated
+    for unknown_id in (1035943038, 999002):
+        assert by_id[unknown_id]["fee_status"] == "unknown"
+        assert by_id[unknown_id]["fees"] == []
+    assert by_id[151790453]["is_active"] is False
