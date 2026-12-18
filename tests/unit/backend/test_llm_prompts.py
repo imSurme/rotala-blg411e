@@ -508,7 +508,8 @@ def test_start_date_is_never_sent() -> None:
 
 def test_trip_preferences_have_no_personal_or_location_fields() -> None:
     # A new field here would reach the LLM; adding one must be a deliberate decision
-    # (required_ids: Q-83, #144; entry_budget_try and day_visit_minutes: Q-94, #189).
+    # (required_ids: Q-83, #144; entry_budget_try and day_visit_minutes: Q-94, #189; language:
+    # CR-05, #202, only the wording of the explanation rule, never sent as data).
     assert set(TripPreferences.model_fields) == {
         "start_date",
         "day_count",
@@ -518,6 +519,7 @@ def test_trip_preferences_have_no_personal_or_location_fields() -> None:
         "entry_budget_try",
         "day_visit_minutes",
         "required_ids",
+        "language",
     }
 
 
