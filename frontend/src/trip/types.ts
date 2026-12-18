@@ -1,3 +1,5 @@
+import type { components } from '@/api/schema'
+export type Accommodation = components['schemas']['Accommodation']
 /**
  * Trip request as the form sends it. Field names follow the `routes` table (DatabaseSchema §3.3);
  * the final names are agreed with the trip request API in issue #41 (WBS-3.1).
@@ -47,13 +49,18 @@ export interface TripRequest {
   pace: Pace | ''
   visitor_type: VisitorType
   interests: Interest[]
+  accommodation?: Accommodation
 }
 
 /** Message per invalid field, keyed by the API's field name. */
 export type FieldErrors = Partial<Record<string, string>>
 
 export type SubmitResult =
-  | { ok: true }
+  | {
+      ok: true
+      /** The draft the API created for a trip request (201 of POST /api/v1/routes, FR-27). */
+      routeId?: string | null
+    }
   | {
       ok: false
       fieldErrors: FieldErrors

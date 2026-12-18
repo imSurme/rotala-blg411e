@@ -3,7 +3,12 @@ import type { StoredRoute } from '@/api/savedRoutes'
 
 /** Each place gets its own position, so the map's markers and line can be told apart. */
 let nextPosition = 0
-const place = (name: string, name_en: string | null, category_code: string, is_active = true) => {
+const place = (
+  name: string,
+  name_en: string | null,
+  category_code: StoredRoute['places'][string]['category_code'],
+  is_active = true,
+) => {
   nextPosition += 1
   return {
     name,
@@ -18,6 +23,11 @@ const place = (name: string, name_en: string | null, category_code: string, is_a
 export const STORED: StoredRoute = {
   id: '6a8f3b2e-0000-4000-8000-000000000001',
   status: 'saved',
+  transport_try: '1000.00',
+  day_totals: [
+    { day_number: 1, transport_try: '500.00', cost_try: '4900.00' },
+    { day_number: 2, transport_try: '500.00', cost_try: '9050.00' },
+  ],
   title: 'Cultural Istanbul',
   version: 4,
   created_at: '2026-11-20T10:00:00Z',
@@ -112,7 +122,7 @@ export const STORED: StoredRoute = {
             departure_minute: 620,
             travel_minutes_from_previous: 25,
             travel_mode: 'driving',
-            cost_try: '900.00',
+            cost_try: '8550.00',
             explanation: 'A medieval tower with a view over the Golden Horn.',
           },
         ],
@@ -148,6 +158,11 @@ export const STRAINED: StoredRoute = {
   ...STORED,
   id: '6a8f3b2e-0000-4000-8000-000000000002',
   title: 'Long days',
+  transport_try: '0.00',
+  day_totals: [
+    { day_number: 1, transport_try: '0.00', cost_try: '6594.00' },
+    { day_number: 2, transport_try: '0.00', cost_try: '2206.00' },
+  ],
   trip: { ...STORED.trip, budget_try: '8600.00' },
   route: {
     days: [

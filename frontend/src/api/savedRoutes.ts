@@ -91,10 +91,42 @@ export async function openRoute(id: string, token: string | null): Promise<Route
   return response?.ok ? storedRouteOf(response) : failure(response)
 }
 
+/** Reject answers lacking the ordered days, markers or totals needed by UI-03 (FR-54, FR-56). */
+export function hasItinerary(route: StoredRoute | null): route is StoredRoute {
+  const days = route?.route?.days
+  return (
+    !!route &&
+    typeof route.id === 'string' &&
+    Number.isInteger(route.version) &&
+    Array.isArray(days) &&
+    days.length > 0 &&
+    route.trip?.day_count === days.length &&
+    Array.isArray(route.day_totals) &&
+    route.day_totals.length === days.length &&
+    typeof route.transport_try === 'string' &&
+    !!route.places &&
+    days.every((day, index) => {
+      const total = route.day_totals[index]
+      return (
+        day?.day_number === index + 1 &&
+        total?.day_number === day.day_number &&
+        typeof total.cost_try === 'string' &&
+        typeof total.transport_try === 'string' &&
+        Array.isArray(day.stops) &&
+        day.stops.every(
+          (stop) =>
+            stop?.kind === 'meal' ||
+            (stop?.kind === 'visit' && stop.place_id != null && !!route.places[stop.place_id]),
+        )
+      )
+    })
+  )
+}
+
 /** The route in a successful answer. */
 async function storedRouteOf(response: Response): Promise<RouteResult> {
   const route = (await readJson(response)) as StoredRoute | null
-  return route && typeof route.id === 'string' && Array.isArray(route.route?.days)
+  return hasItinerary(route)
     ? { ok: true, route }
     : { ok: false, fieldErrors: {}, message: SOMETHING_WENT_WRONG }
 }
@@ -134,7 +166,7 @@ export async function saveDraft(
   return response?.ok ? storedRouteOf(response) : failure(response)
 }
 
-/** Deletes a saved route, based on the version shown. Implements FR-62 and FR-63. */
+/** Deletes a saved route or a draft, based on the version shown. Implements FR-62 and FR-63. */
 export async function deleteRoute(
   route: RouteSummary,
   token: string | null,

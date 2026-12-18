@@ -43,6 +43,7 @@ function requestBody(request: TripRequest): TripRequestBody {
     pace: request.pace || undefined,
     visitor_type: request.visitor_type,
     interests: request.interests,
+    accommodation: request.accommodation,
   }
   // Leaving out the empty fields keeps the body a TripRequestBody.
   return Object.fromEntries(
@@ -52,10 +53,11 @@ function requestBody(request: TripRequest): TripRequestBody {
 
 /**
  * Sends the trip request and turns the answer into what the form shows: the API's message next
- * to each invalid field (422), the API's own message for other refusals, and a plain message when
- * the API cannot be reached or gives no readable answer. A 201 is a success even when its body
- * cannot be read: the draft is stored, and planning again would use up the daily limit (FR-29).
- * Implements FR-18 and FR-20.
+ * to each invalid field (422, also `too_few_places` on the interests), the API's own message for
+ * other refusals (the daily limit's 429 says when to plan again, 503 asks to try later), and a
+ * plain message when the API cannot be reached or gives no readable answer. A 201 is a success
+ * even when its body cannot be read: the draft is stored, and planning again would use up the
+ * daily limit (FR-29). Implements FR-18, FR-20, FR-22, FR-27, FR-29 and NFR-04.
  *
  * `token` is the access token of the session that sends the request, or null (FR-14).
  */

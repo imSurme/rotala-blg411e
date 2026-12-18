@@ -10,9 +10,10 @@
     "typeRoots": ["../../frontend/node_modules/@types"],
     "baseUrl": ".",
     "paths": {
+      "@/*": ["../../frontend/src/*"],
       "@playwright/test": ["../../frontend/node_modules/@playwright/test"],
       "@axe-core/playwright": ["../../frontend/node_modules/@axe-core/playwright"]
     }
   },
-  "include": ["*.ts"]
+  "include": ["*.ts", "../../frontend/src/vite-env.d.ts"]
 }
