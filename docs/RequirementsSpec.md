@@ -11,7 +11,7 @@
 | **Group members** | Deniz İnan Doğan — 150220115, İbrahim Mert Sürme — 150220052, Celil Aslan — 150210703, Mustafa Çağşak — 150220060, Hikmet Gültekin — 150220321 |
 | **Instructor** | Prof. Dr. Tolga Ovatman, Assoc. Prof. Dr. Ayşe Tosun |
 | **Submission date** | 2026-11-08 |
-| **Document version** | 1.8 |
+| **Document version** | 1.10 |
 
 ---
 
@@ -39,6 +39,7 @@
 | 1.7 | 2026-12-16 | Deniz İnan Doğan (with Gemini) | CR-10 (#192): FR-22, at most 20 candidates per district (district cap) |
 | 1.8 | 2026-12-17 | Deniz İnan Doğan (with Gemini) | CR-14 (#195): FR-03, FR-04: an open-air monument without a gate may be free (0 TL, default) without a source; gated places stay unknown or get an official fee. UC-09 step 7, UC-10 A3: worded as the code does it (#191) |
 | 1.9 | 2026-12-18 | İbrahim Mert Sürme | CR-05 (#202): NFR-31: the UI in English or Turkish, chosen by the traveler; FR-24, FR-49: explanations and text-edit questions in the chosen language (R15, #175); Q-29 answered. FR-42 lists the assumed-free fee warning (#36, Q-53). FR-03, FR-04: a tomb, church, külliye, caravanserai, historic passage, archaeopark or park pavilion that is free to enter and has no ticket office may be free too (CR-14, #195, #198) |
+| 1.10 | 2026-12-18 | İbrahim Mert Sürme (with Claude) | CR-15 (#216): BR-12: a route call (generation and a text edit's regeneration) times out after 15 s instead of 10 s, measured on #196; edit-parsing calls keep 10 s |
 
 **Changes to the Project Plan:**
 
@@ -193,7 +194,7 @@ Each requirement is linked to its Project Plan task (with the WBS activity) and 
   | Straight-line estimate | walking 5 km/h, driving 25 km/h, on the straight-line distance × 1.3 |
   | Daily limits per traveler | 5 route generations and 20 text edits (FR-29, Q-30) |
 
-- **BR-12 LLM call budget** (İbrahim, 6 Nov, Q-36; measurements 7 Nov, PR #21). One generation or text edit makes at most three attempts (FR-25); each attempt goes to the main provider and, after an error, a timeout or a rate limit, to the fallback provider, and then, for route generation if time is left, to a second model of the main provider as the last resort (route chain: Gemini 3.5 Flash Lite, Groq `openai/gpt-oss-120b`, Gemini 3.8 Flash; text edits use Flash Lite and Groq; EI-01, EI-02). Each call times out after 10 s, confirmed in WBS-4.3: with a 3-day request and 40 candidates, the main model answered in 1.7 s and the fallback model in 2.3 s, at the low reasoning level the client uses. The repair step makes at most two LLM calls (FR-39). After 25 s Rotala uses its own ordering, so that NFR-01 holds. Every call is recorded (FR-28).
+- **BR-12 LLM call budget** (İbrahim, 6 Nov, Q-36; measurements 7 Nov, PR #21; CR-15, 18 Dec, #216). One generation or text edit makes at most three attempts (FR-25); each attempt goes to the main provider and, after an error, a timeout or a rate limit, to the fallback provider, and then, for route generation if time is left, to a second model of the main provider as the last resort (route chain: Gemini 3.5 Flash Lite, Groq `openai/gpt-oss-120b`, Gemini 3.8 Flash; text edits use Flash Lite and Groq; EI-01, EI-02). A route call (route generation and a text edit's regeneration) times out after 15 s, an edit-parsing call after 10 s, for every trip length (CR-15): measured on #196 (18 Dec, 60 candidates, at the low reasoning level the client uses), Gemini 3.8 Flash, first on staging and the demo (NFR-26), answered 3-day requests in about 6 s and 7-day requests in 8.8–12.6 s, and Flash Lite 7-day requests in 2.1–3.3 s; the edit models answer in 1–3 s, so a 10 s call leaves the fallback model time within the parser's 15 s (Q-63). The repair step makes at most two LLM calls (FR-39). After 25 s Rotala uses its own ordering, so that NFR-01 holds. Every call is recorded (FR-28).
 - **BR-13 Edit cases** (İbrahim, 6 Nov, Q-35; 8 Nov, PR #18). The changes of one sentence are applied together or not at all (NFR-05). Contradictory changes about the same place or value get a clarification question. Removing a place that is not in the route, or adding one that is already in it, changes nothing and says so. A walking limit above 20 minutes per leg is ignored and the reply says so (BR-11). Fewer days drop the last days and reschedule their required places where possible (FR-41 otherwise). Giving no weight to every chosen interest gets a clarification question. The frontend sends a clarification question back together with the traveler's answer, so the server keeps nothing between the two requests.
 
 **Open questions.** A requirement marked TBD stays open until its owner answers; the answer is copied here and into `docs/QUESTIONS.md` with its date. Q-01 to Q-16 are the schema questions (DatabaseSchema §6, all answered) and Q-17 to Q-26 are kept in `docs/QUESTIONS.md` (on `main`, answered); the answers to Q-17 to Q-22, Q-27, Q-28, Q-30 to Q-32, Q-35, Q-36 and Q-38 are in BR-11 to BR-13 and in the requirements above.

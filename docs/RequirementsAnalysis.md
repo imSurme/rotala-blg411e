@@ -11,7 +11,7 @@
 | **Group members** | Deniz İnan Doğan (150220115), İbrahim Mert Sürme (150220052), Celil Aslan (150210703), Mustafa Çağşak (150220060), Hikmet Gültekin (150220321) |
 | **Instructor** | Prof. Dr. Tolga Ovatman, Assoc. Prof. Dr. Ayşe Tosun |
 | **Submission date** | 2026-11-29 |
-| **Document version** | 1.4 |
+| **Document version** | 1.5 |
 
 ---
 
@@ -38,6 +38,7 @@
 | 1.2 | 2026-12-13 | Celil Aslan | All | Updated | Full revision history (TA review); punctuation |
 | 1.3 | 2026-12-15 | İbrahim&nbsp;Mert&nbsp;Sürme | §2 | Updated | CR-13: small paid LLM tier (NFR-26, C-03) |
 | 1.4 | 2026-12-18 | İbrahim&nbsp;Mert&nbsp;Sürme | §2 | Updated | CR-05: English or Turkish (NFR-31, FR-24, FR-49); CR-14 in FR-04 |
+| 1.5 | 2026-12-18 | İbrahim&nbsp;Mert&nbsp;Sürme | §2 | Updated | CR-15: 15 s per route LLM call (BR-12) |
 
 ---
 
@@ -135,7 +136,7 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 - **BR-09 Text.** Max lengths: 200 characters (names, titles, labels, LLM explanations), 1,000 (descriptions, stored explanations), 254 (e-mail); required names, titles and explanations are non-empty; empty optional text becomes null.
 - **BR-10 Versions.** Each route change increments `version`; change requests carry base `version` (FR-63).
 - **BR-11 Day settings.** Configurable: day window, daily load per pace, meal and transport estimates per budget level, walking limit and the daily quotas (FR-29); values in `RequirementsSpec.md` BR-11.
-- **BR-12 LLM budget.** At most 3 attempts per generation or edit, each trying main (Gemini 3.5 Flash Lite), then fallback (Groq `openai/gpt-oss-120b`), then generation-only backup (Gemini 3.8 Flash). 10 s per-call timeout; at most 2 repair calls (FR-39); after 25 s Rotala orders itself, and edit parsing stops at 15 s (Q-63); all calls logged (FR-28).
+- **BR-12 LLM budget.** At most 3 attempts per generation or edit, each trying main (Gemini 3.5 Flash Lite), then fallback (Groq `openai/gpt-oss-120b`), then generation-only backup (Gemini 3.8 Flash). 15 s per route call, 10 s per parsing call (CR-15); at most 2 repair calls (FR-39); after 25 s Rotala orders itself, and edit parsing stops at 15 s (Q-63); all calls logged (FR-28).
 - **BR-13 Edit cases.** Changes apply atomically (NFR-05). Contradictions, ambiguity, missing values (Q-60), a day the trip lacks and all interests set to none get a question; unknown places and day counts outside 1–7 change nothing (Q-61). Walking limits above 20 min, adding a place already in the route or removing one not in it are skipped and reported. "Less" moves a preferred category to the default, otherwise asks (Q-64); fewer days drop trailing days, rescheduling their required places where possible; answers return with their question and original request (Q-62).
 
 <div style="break-before: page"></div>
