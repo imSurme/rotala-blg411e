@@ -1,7 +1,8 @@
 """One real route-generation call per model, to check the model IDs and measure latencies.
 
 WBS-4.3, PR #21 review: confirms that every model in `ROUTE_MODELS` exists for our keys, accepts
-`response_format={"type": "json_object"}` and answers in time for BR-12's provisional 10 s.
+`response_format={"type": "json_object"}` and answers in time for BR-12's 15 s per route call
+(CR-15, #216).
 This is not a test (tests never call a real LLM) and it is not run in CI; a team member runs it
 by hand with the keys from `.env`:
 
@@ -23,18 +24,19 @@ day's visit minutes, areas per day and areas repeated across days:
     uv run python backend/scripts/llm_smoke_check.py --hard --runs 5 --pause 10 \\
         --models gemini/gemini-3.8-flash gemini/gemini-3.5-flash-lite groq/openai/gpt-oss-120b
 
-Production-like (#194, Celil's review): `--timeout 10` is BR-12's limit per call; LiteLLM's
-`timeout` is not a hard total limit, so a late answer can still arrive and is counted in "calls
-over 10 s". Each answer prints its `finish_reason` (`stop` = ended normally, `length` = cut by
-the token limit). The budget is checked by code from our fees (FR-35): "kept" only when every
-chosen fee is known and their sum is within the entry budget, "not checkable" when the known
-fees fit but some are unknown, "over" when the known fees alone exceed it.
+Production-like (#194, Celil's review): `--timeout 15` is BR-12's limit per route call (CR-15,
+#216; edit parsing calls keep 10 s); LiteLLM's `timeout` is not a hard total limit, so a late
+answer can still arrive and is counted in "calls over 15 s". Each answer prints its
+`finish_reason` (`stop` = ended normally, `length` = cut by the token limit). The budget is
+checked by code from our fees (FR-35): "kept" only when every chosen fee is known and their sum
+is within the entry budget, "not checkable" when the known fees fit but some are unknown, "over"
+when the known fees alone exceed it.
 
 Trials for #194 (measurement only, never in production):
 
     # structured output: the LLMRoute JSON schema instead of JSON mode
     uv run python backend/scripts/llm_smoke_check.py --hard --json-schema --runs 10 \
-        --timeout 10 --models gemini/gemini-3.8-flash
+        --timeout 15 --models gemini/gemini-3.8-flash
 
 `--reasoning-effort` overrides the client's `ROUTE_REASONING_EFFORT` ("low"); LiteLLM maps it to
 the thinking level on Gemini 3 and to the reasoning effort on Groq's gpt-oss.
@@ -110,6 +112,7 @@ from app.llm.areas import area_of
 from app.llm.client import (
     EDIT_MODELS,
     EDIT_REASONING_EFFORT,
+    ROUTE_CALL_SECONDS,
     ROUTE_MODELS,
     ROUTE_REASONING_EFFORT,
     LLMCallRecord,
@@ -134,8 +137,8 @@ from app.schemas.trip import LANGUAGES, BudgetLevel, Pace
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 HARD_TRIP_FILE = Path(__file__).resolve().with_name("llm_smoke_hard_trip.json")
-# BR-12: one LLM call may take at most 10 s.
-CALL_LIMIT_MS = 10_000
+# BR-12, CR-15 (#216): one route call may take at most 15 s.
+CALL_LIMIT_MS = round(ROUTE_CALL_SECONDS * 1000)
 # The day plan amounts and loads of BR-11 (the settings' defaults, not the .env).
 _DEFAULTS = Settings(_env_file=None)
 
@@ -592,7 +595,7 @@ def print_route_summary(
         "| Known fees, median (TL) "
         "| Unknown fees, median | Interest match, median | Days over the visit minutes "
         "| Visit minutes per day, median | Areas repeated, median | Closed-day visits "
-        "| Latency median / max (ms) | Calls over 10 s | Completion tokens, median "
+        "| Latency median / max (ms) | Calls over 15 s | Completion tokens, median "
         "| JSON end closed | Explanations in Turkish | Naming a fee or time |"
     )
     print("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
@@ -818,7 +821,7 @@ def main() -> int:
         "--timeout",
         type=float,
         default=60.0,
-        help="seconds per call; higher than BR-12's 10 s so the real latency is measured",
+        help="seconds per call; higher than BR-12's 15 s so the real latency is measured",
     )
     parser.add_argument("--pause", type=float, default=5.0, help="seconds between calls")
     parser.add_argument(
