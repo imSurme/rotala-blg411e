@@ -16,34 +16,42 @@ config:
   themeCSS: ".messageText { transform: translateY(-10px); } .sectionTitle { font-size: 18px !important; } .sectionTitle, .loopText { transform: translateY(10px); } .sectionTitle, .messageText, .loopText, .loopText tspan { paint-order: stroke; stroke: white !important; stroke-width: 4px !important; stroke-linejoin: round; } .labelText, .loopText, .loopText tspan { font-size: 18px !important; }"
 ---
 sequenceDiagram
+    participant A as API
     participant G as CMP-04
     participant E as CMP-05
-    participant D as Places, Travel times
+    participant D as Database
     participant R as Routing service
     participant L as LLM provider
-    G->>E: load_place_data(session, candidates and visits, ors, accommodation)
-    E->>D: Hours, fees, visit times, cached legs
+    A->>G: generate_route or a regenerating text edit
+    G->>E: load_place_data(session, place_ids, ors, accommodation, straight_line)
+    E->>D: Hours, fees, visit times, stored legs
     E->>R: Missing pairs, legs from the accommodation
-    alt A1 routing service down or island leg
+    alt A1 service down or island leg
         E->>E: Straight-line estimates (FR-32)
     else
         R-->>E: Walking and driving times
     end
     E->>D: New travel times
-    opt A3 no usable answer (FR-26, Q-87)
-        G->>E: own_route(candidates, data, rules, day_count, required)
+    E-->>G: PlaceData
+    G->>G: repair_or_own_route(LLM visits, data, rules, deadline)
+    G->>E: repair_route(visits, data, rules, required, candidates, deadline)
+    E->>E: validate_route, reorder_day (FR-38)
+    loop Repair until the BR-12 deadline
+        E->>E: Move, replace or remove a visit (FR-39)
+        E->>E: validate_route, keep the best (FR-40)
     end
-    G->>E: repair_route(visits_by_day, data, rules, required, candidates, deadline)
-    E->>E: reorder_route (FR-38)
-    loop while violations remain and time is left (BR-12)
-        E->>E: validate_route: timeline, hours, costs, load (FR-30 to FR-37)
-        E->>E: move, replace or remove a visit (FR-39)
+    opt A7 planned under #35;52
+        E->>G: correct(visits, warnings, seconds left)
+        G->>L: Correction prompt
+        L-->>G: Corrected itinerary
+        G-->>E: Visits per day
     end
-    opt A4 LLM correction: planned #35;52
-        E->>L: Correction prompt
-        L-->>E: Corrected itinerary
+    E-->>G: Repair: best route and warnings
+    opt A6 no usable answer (FR-26, Q-87)
+        G->>E: own_route, then repair_route again
+        E-->>G: Repair
     end
-    break E1 own route still has a day past 48:00
-        E-->>G: DayDoesNotFit, the API answers 503
+    break E2 own route still past 48:00
+        G-->>A: DayDoesNotFit: 503, or 200 unchanged for a text edit
     end
-    E-->>G: Repair: best route by FR-40, warnings (FR-42)
+    G-->>A: RepairedRoute with totals and warnings (FR-42)

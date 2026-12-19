@@ -18,93 +18,66 @@ classDiagram
     direction TB
     class repair["route_engine. repair"] {
         <<utility>>
-        +repair_route(visits_by_day, data, rules, required, candidates, correct, deadline, clock) Repair
+        +repair_route(visits_by_day: Sequence[Sequence[int]], data: PlaceData, rules: TripRules, *, required: set[int], candidates: Sequence[int], correct: Correct | None, deadline: float, clock: Callable[[], float]) Repair
     }
     class fallback["route_engine. fallback"] {
         <<utility>>
-        +own_route(candidates, data, rules, day_count, required) list[list[int]]
+        +own_route(candidates: Sequence[int], data: PlaceData, rules: TripRules, day_count: int, *, required: set[int]) list[list[int]]
     }
     class reorder["route_engine. reorder"] {
         <<utility>>
-        +reorder_route(visits_by_day, data, rules, deadline, clock, cache) list[list[int]]
-        +day_travel_minutes(visits, travel, rules) int
+        +reorder_day(visits: Sequence[int], day: date, data: PlaceData, rules: TripRules, deadline: float | None, clock: Callable[[], float], cache: DayCache | None) list[int]
+        +reorder_route(visits_by_day: Sequence[Sequence[int]], data: PlaceData, rules: TripRules, deadline: float | None, clock: Callable[[], float], cache: DayCache | None) list[list[int]]
+        +day_travel_minutes(visits: Sequence[int], travel: TravelTimes, rules: TripRules) int
     }
     class validate["route_engine. validate"] {
         <<utility>>
-        +load_place_data(session, place_ids, ors, accommodation) PlaceData
-        +validate_route(visits_by_day, data, rules, cache) Validation
-        +revalidate_route(route, data, rules) Validation
+        +load_place_data(session: Session, place_ids: Sequence[int], *, ors: OrsClient | None, straight_line: StraightLine, accommodation: Coordinate | None) PlaceData
+        +validate_route(visits_by_day: Sequence[Sequence[int]], data: PlaceData, rules: TripRules, cache: DayCache | None) Validation
+        +revalidate_route(route: Route, data: PlaceData, rules: TripRules) Validation
     }
     class timeline["route_engine. timeline"] {
         <<utility>>
-        +build_timeline(visits_by_day, start_date, visit_minutes, travel, hours, plan, max_walking_minutes, times, cache) tuple[Route|None, list[RouteWarning]]
-        +choose_leg(walking, driving, limit) tuple[Mode, TravelEstimate]
+        +build_timeline(visits_by_day: Sequence[Sequence[int]], start_date: date, visit_minutes: Mapping[int, int], travel: TravelTimes, hours: Mapping[int, PlaceHours], plan: DayPlanCosts, max_walking_minutes: int | None, times: DayPlanTimes, cache: DayCache | None) tuple[Route | None, list[RouteWarning]]
+        +choose_leg(walking: TravelEstimate, driving: TravelEstimate, limit: int, car_ride_minutes: int) tuple[Mode, TravelEstimate]
     }
-    class checks["route_engine. hours, costs, load"] {
+    class hours["route_engine. hours"] {
         <<utility>>
-        +check_opening_hours(route, start_date, places) list[RouteWarning]
-        +check_costs(route, places, visitor_type, budget_try, plan, eur_try_rate) CostCheck
-        +check_day_load(route, limit, day_end) list[RouteWarning]
+        +check_opening_hours(route: Route, start_date: date, places: Mapping[int, PlaceHours]) list[RouteWarning]
+    }
+    class costs["route_engine. costs"] {
+        <<utility>>
+        +check_costs(route: Route, places: Mapping[int, PlaceFees], visitor_type: VisitorType, budget_try: Decimal, plan: DayPlanCosts, eur_try_rate: Decimal) CostCheck
+    }
+    class load["route_engine. load"] {
+        <<utility>>
+        +check_day_load(route: Route, limit: int, day_end: int) list[RouteWarning]
     }
     class distance["route_engine. distance"] {
         <<utility>>
-        +get_travel_matrix(session, place_ids, mode, client, straight_line) dict
-        +get_travel_from_point(session, origin, place_ids, mode, client, straight_line) dict
+        +get_travel_matrix(session: Session, place_ids: Sequence[int], mode: Mode, client: OrsClient | None, straight_line: StraightLine) dict[tuple[int, int], TravelEstimate]
+        +get_travel_from_point(session: Session, origin: Coordinate, place_ids: Sequence[int], mode: Mode, client: OrsClient | None, straight_line: StraightLine) dict[int, TravelEstimate]
     }
-    class PlaceData {
-        +hours, fees, visit_minutes
-        +travel: TravelTimes
+    class selection["candidates. selection (CMP-03)"] {
+        <<utility>>
+        +is_princes_island(lat: float, lon: float) bool
     }
-    class TripRules {
-        +start_date, visitor_type, budget_try
-        +plan, eur_try_rate, load_limit
-        +times, max_walking_minutes
-    }
-    class Validation {
-        +route: Route|None
-        +warnings: list[RouteWarning]
-        +total_try: Decimal|None
-        +complete: bool
-        +violations() int
-    }
-    class Repair {
-        +visits_by_day: list[list[int]]
-        +validation: Validation
-        +llm_calls: int
-    }
-    class Route["schemas.route. Route"] {
-        +days: list[RouteDay]
-        +total_cost_try: Decimal
-        +total_travel_minutes: int
-        +warnings: list[RouteWarning]
-    }
-    class RouteDay["schemas.route. RouteDay"] {
-        +day_number: int
-        +stops: list[RouteStop]
-    }
-    class RouteStop["schemas.route. RouteStop"] {
-        +position, kind, place_id, label
-        +arrival_minute, departure_minute
-        +travel_minutes_from_previous, travel_mode
-        +cost_try, explanation
-    }
-    class RouteWarning["schemas.route. RouteWarning"] {
-        +code: WarningCode
-        +day: int|None
-        +position: int|None
-    }
-    repair ..> reorder : uses
-    repair ..> validate : uses
-    fallback ..> reorder : uses
-    reorder ..> timeline : uses
-    validate ..> timeline : uses
-    validate ..> checks : uses
-    validate ..> distance : uses
-    validate ..> PlaceData : creates
-    validate ..> TripRules : reads
-    repair ..> Repair : returns
-    Repair "1" *-- "1" Validation
-    Validation "1" o-- "0..1" Route
-    Route "1" *-- "1..7" RouteDay
-    RouteDay "1" *-- "1..15" RouteStop
-    Route "1" *-- "0..*" RouteWarning
+    repair ..> reorder
+    repair ..> validate
+    repair ..> costs
+    repair ..> load
+    fallback ..> reorder
+    fallback ..> validate
+    reorder ..> validate
+    reorder ..> timeline
+    reorder ..> hours
+    validate ..> timeline
+    validate ..> distance
+    validate ..> hours
+    validate ..> costs
+    validate ..> load
+    timeline ..> distance
+    timeline ..> hours
+    timeline ..> costs
+    load ..> timeline
+    distance ..> selection
