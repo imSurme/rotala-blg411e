@@ -462,6 +462,9 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
         "_with_the_estimates_of_the_budget_level",
         "the timeline is built directly; generating the route is not tested",
     ),
+    ("validation.feature", "A car ride counts the extra minutes"): _one(
+        _V01 + "test_SC01_a_car_ride_counts_the_extra_minutes"
+    ),
     ("validation.feature", "Validating a route again does not add meal breaks"): _one(
         _V01 + "test_SC01_validating_a_route_again_does_not_add_meal_breaks"
     ),

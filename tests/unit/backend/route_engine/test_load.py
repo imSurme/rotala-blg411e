@@ -25,6 +25,7 @@ BR_11_SETTINGS = (
     "DINNER_LATEST_START",
     "MEAL_MINUTES",
     "WALKING_LIMIT_MINUTES",
+    "CAR_RIDE_EXTRA_MINUTES",  # CR-08
 )
 
 
@@ -112,6 +113,7 @@ def test_the_day_plan_times_have_the_br_11_defaults() -> None:
     assert (times.lunch.earliest_start, times.lunch.latest_start) == (12 * 60, 14 * 60)
     assert (times.dinner.earliest_start, times.dinner.latest_start) == (18 * 60, 20 * 60)
     assert (times.meal_minutes, times.walking_limit) == (60, 20)
+    assert times.car_ride_minutes == 0  # CR-08: merged with 0, set after the staging test
 
 
 def test_the_day_plan_times_come_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -124,6 +126,7 @@ def test_the_day_plan_times_come_from_the_environment(monkeypatch: pytest.Monkey
         "DINNER_LATEST_START": "19:45",
         "MEAL_MINUTES": "45",
         "WALKING_LIMIT_MINUTES": "15",
+        "CAR_RIDE_EXTRA_MINUTES": "10",
     }.items():
         monkeypatch.setenv(name, value)
     times = day_plan_times(Settings(_env_file=None))
@@ -131,6 +134,7 @@ def test_the_day_plan_times_come_from_the_environment(monkeypatch: pytest.Monkey
     assert (times.lunch.earliest_start, times.lunch.latest_start) == (690, 810)
     assert (times.dinner.earliest_start, times.dinner.latest_start) == (1110, 1185)
     assert (times.meal_minutes, times.walking_limit) == (45, 15)
+    assert times.car_ride_minutes == 10
 
 
 @pytest.mark.parametrize(
@@ -143,6 +147,7 @@ def test_the_day_plan_times_come_from_the_environment(monkeypatch: pytest.Monkey
         ("DINNER_LATEST_START", "22:00", "dinner"),  # dinner would end after the day window
         ("DAY_WINDOW_START", "09:00:30", "whole minute"),
         ("MEAL_MINUTES", "0", "meal_minutes"),
+        ("CAR_RIDE_EXTRA_MINUTES", "-1", "car_ride_extra_minutes"),  # CR-08: not below 0
         ("WALKING_LIMIT_MINUTES", "0", "walking_limit_minutes"),
         (
             "WALKING_LIMIT_MINUTES",

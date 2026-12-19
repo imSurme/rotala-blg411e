@@ -51,6 +51,13 @@ WEDNESDAY = date(2026, 12, 30)
 BUDGET_CODES = {BUDGET_INCOMPLETE, BUDGET_EXCEEDED, BUDGET_BELOW_ESTIMATES}
 
 
+@pytest.fixture(autouse=True)
+def _no_car_ride_minutes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CR-08's extra minutes stay at their default of 0 unless a scenario sets them, so a value in
+    the shell changes no expected time."""
+    monkeypatch.delenv("CAR_RIDE_EXTRA_MINUTES", raising=False)
+
+
 @pytest.fixture
 def mid_range(monkeypatch: pytest.MonkeyPatch) -> Settings:
     # Given the meal estimates for "mid-range" are 800 TL for lunch and 1200 TL for dinner
@@ -406,3 +413,44 @@ def test_SC01_no_day_is_planned_beyond_the_daily_load_of_the_pace(
 def _deadline() -> float:
     """The caller's deadline, as the generation endpoint gives it (BR-12, Q-77)."""
     return time.monotonic() + 25
+
+
+# --- CR-08 (#166): extra minutes for every car ride ------------------------------------------
+
+
+def test_SC01_a_car_ride_counts_the_extra_minutes(
+    db_session: Session,
+    make_place: Callable[..., int],
+    mid_range: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    open_all_day = [(weekday, 0, 1440, None) for weekday in range(7)]
+    first, second = (
+        make_place(f"Place {n}", "museum", hours_status="osm", hours=open_all_day, visit_minutes=60)
+        for n in range(2)
+    )
+    # Given a leg that is too long to walk and takes 12 minutes by car
+    for (a, b), (walking, driving) in {
+        (first, second): (25, 12),
+        (second, first): (25, 12),
+    }.items():
+        for mode, minutes in (("walking", walking), ("driving", driving)):
+            db_session.execute(
+                text(
+                    "INSERT INTO travel_times (origin_place_id, destination_place_id, mode,"
+                    " duration_seconds, distance_meters, source) VALUES (:a, :b, :m, :s, :d, 'ors')"
+                ),
+                {"a": a, "b": b, "m": mode, "s": minutes * 60, "d": minutes * 80},
+            )
+    # And the extra time per car ride is 10 minutes
+    monkeypatch.setenv("CAR_RIDE_EXTRA_MINUTES", "10")
+    settings = Settings(_env_file=None)
+
+    # When the route is validated
+    data = load_place_data(db_session, [first, second], ors=None, straight_line=BR_11_STRAIGHT_LINE)
+    result = validate_route([[first, second]], data, elenas_rules(settings))
+
+    # Then the leg takes 22 minutes
+    assert result.route is not None
+    leg = next(s for s in result.route.days[0].stops if s.place_id == second)
+    assert (leg.travel_mode, leg.travel_minutes_from_previous) == ("driving", 22)
