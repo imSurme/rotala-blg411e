@@ -9,13 +9,16 @@ answer has no ride or on a walking leg is not shorter than the planned walk (`wa
 or Google's limit or the account's daily number of requests is reached (`limit_reached`). The
 request itself never fails because of Google.
 
-Google is asked through one process-wide `TransitCalls` (#219 review): at most
-`MAX_CONCURRENT_CALLS` calls at once, one call for identical legs asked at the same time, no call
-started after its request's deadline and none given more time than the deadline leaves, and at
-most `PER_ACCOUNT_PER_DAY` calls per account and Istanbul day (legs answered from the cache are not
-counted). The project's Routes quota is 500 requests a day and a 3-day route has about 15 to 20
-legs, so no account can use up the day's quota. The count is kept in memory: the API runs as one
-process (Render), and a restart starts it again.
+Google is asked through one process-wide `TransitCalls` (#219 reviews): at most
+`MAX_CONCURRENT_CALLS` calls at once and at most `MAX_PENDING_CALLS` waiting or running (more legs
+are `unavailable` at once, nothing queues without bound); the cache and the calls in flight are
+looked up under one lock, so identical legs make one call; a call waiting at its request's
+deadline is cancelled and never starts, and none gets more time than the deadline leaves; at most
+`PER_ACCOUNT_PER_DAY` calls per account and Istanbul day, counted when a call starts (legs answered
+from the cache, joined to a running call or never started are not counted); and after Google
+answers 429, no call for `COOLDOWN_SECONDS`. The project's Routes quota is 500 requests a day and
+a 3-day route has about 15 to 20 legs, so no account can use up the day's quota. The counts are
+kept in memory: the API runs as one process (Render), and a restart starts them again.
 
 `available` is false only without a key, or when requests were needed and none got an answer.
 """
@@ -25,7 +28,7 @@ import threading
 import time
 from collections import OrderedDict
 from collections.abc import Callable, Hashable, Mapping, Sequence
-from concurrent.futures import Future, ThreadPoolExecutor, wait
+from concurrent.futures import CancelledError, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from functools import partial
@@ -54,7 +57,12 @@ logger = logging.getLogger(__name__)
 
 DEADLINE_SECONDS = 8.0
 MAX_CONCURRENT_CALLS = 4
+# Waiting or running in the whole process: the legs of one full route (7 days of 13 visits, 91
+# legs) fit; a call still waiting at its request's deadline is cancelled, so none is left behind.
+MAX_PENDING_CALLS = 96
 PER_ACCOUNT_PER_DAY = 100
+# After Google's 429, no call for a minute (its per-minute limit).
+COOLDOWN_SECONDS = 60.0
 # Google takes a departure time up to 100 days ahead; one in the next minutes may have passed
 # when Google reads it, so it moves on a week like a past one.
 MAX_DAYS_AHEAD = 100
@@ -66,19 +74,31 @@ MAX_PATH_POINTS = 100
 CACHE_TTL_SECONDS = 24 * 60 * 60
 CACHE_MAX_ENTRIES = 5000
 
-# Exactly what Google is asked: origin lat, lon, destination lat, lon (5 decimals, about 1 m) and
-# the departure in UTC to the minute.
+# Exactly what Google is asked: origin lat, lon, destination lat, lon (5 decimals, about 1 m, the
+# same coordinates the request carries, `_rounded`) and the departure in UTC to the minute.
 CacheKey = tuple[float, float, float, float, str]
+
+
+def _rounded(point: Coordinate) -> Coordinate:
+    return Coordinate(lat=round(point.lat, 5), lon=round(point.lon, 5))
 
 
 def _key(origin: Coordinate, destination: Coordinate, departure: datetime) -> CacheKey:
     return (
-        round(origin.lat, 5),
-        round(origin.lon, 5),
-        round(destination.lat, 5),
-        round(destination.lon, 5),
+        origin.lat,
+        origin.lon,
+        destination.lat,
+        destination.lon,
         departure.astimezone(UTC).strftime("%Y-%m-%dT%H:%MZ"),
     )
+
+
+class TransitBusyError(TransitUnavailableError):
+    """The process already has `MAX_PENDING_CALLS` calls waiting or running."""
+
+
+class AccountLimitError(TransitLimitError):
+    """The account has used its calls for the day, or Google's limit was hit a moment ago."""
 
 
 class TransitCache:
@@ -126,55 +146,115 @@ class TransitCache:
                 self._entries.popitem(last=False)
 
 
+Answer = TransitSuggestion | None
+
+
+def _settled(answer: Answer = None, error: Exception | None = None) -> "Future[Answer]":
+    future: Future[Answer] = Future()
+    if error is None:
+        future.set_result(answer)
+    else:
+        future.set_exception(error)
+    return future
+
+
 class TransitCalls:
-    """The process's calls to Google: one bounded pool, one call per identical request in flight,
-    and a daily number of calls per account (Istanbul day). Shared by the requests of one process.
+    """The process's calls to Google: one bounded pool and queue, one call per identical request
+    (the cache and the calls in flight looked up together), a daily number of calls per account
+    (Istanbul day) taken when a call starts, and a pause after Google's 429. Shared by the
+    requests of one process.
     """
 
     def __init__(
         self,
         max_concurrent: int = MAX_CONCURRENT_CALLS,
         per_account_per_day: int = PER_ACCOUNT_PER_DAY,
+        *,
+        max_pending: int = MAX_PENDING_CALLS,
+        cooldown_seconds: float = COOLDOWN_SECONDS,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self.per_account_per_day = per_account_per_day
+        self.max_pending = max_pending
+        self._cooldown = cooldown_seconds
+        self._clock = clock
         self._executor = ThreadPoolExecutor(max_concurrent, thread_name_prefix="transit")
         self._lock = threading.Lock()
-        self._in_flight: dict[CacheKey, Future[TransitSuggestion | None]] = {}
+        self._in_flight: dict[CacheKey, Future[Answer]] = {}
         self._day: date | None = None
         self._used: dict[Hashable, int] = {}
+        self._paused_until = float("-inf")
+
+    @property
+    def pending(self) -> int:
+        """Calls waiting or running."""
+        with self._lock:
+            return len(self._in_flight)
+
+    def used(self, account: Hashable, today: date) -> int:
+        with self._lock:
+            return self._used.get(account, 0) if self._day == today else 0
 
     def ask(
         self,
         key: CacheKey,
-        call: Callable[[], TransitSuggestion | None],
+        call: Callable[[], Answer],
         *,
+        cache: TransitCache,
         account: Hashable | None,
         today: date,
-    ) -> Future[TransitSuggestion | None] | None:
-        """The call already running for `key`, or a new one; None when `account` has no calls
-        left today (joining a running call costs nothing). Without an account (scripts), no
-        count."""
+        deadline: float,
+    ) -> tuple[bool, "Future[Answer]"]:
+        """(from the cache, the answer to come). The cache and the call already running for `key`
+        are looked up under one lock with the registration of a new call, so two requests never
+        both call Google for one key. A refused leg gets a settled future: `AccountLimitError`
+        (the account's day is used up, or Google's 429 a moment ago) or `TransitBusyError` (too
+        many calls waiting). Without an account (scripts), no count."""
         with self._lock:
+            hit, answer = cache.get(key)
+            if hit:
+                return True, _settled(answer)
             running = self._in_flight.get(key)
             if running is not None:
-                return running
-            if account is not None and not self._take(account, today):
-                return None
-            future = self._executor.submit(call)
+                return False, running
+            if self._clock() < self._paused_until:
+                return False, _settled(error=AccountLimitError("Google's limit, pausing"))
+            if account is not None and self._count(account, today) >= self.per_account_per_day:
+                return False, _settled(error=AccountLimitError("the account's day is used up"))
+            if len(self._in_flight) >= self.max_pending:
+                return False, _settled(error=TransitBusyError("too many calls waiting"))
+            future = self._executor.submit(self._start, call, account, today, deadline)
             self._in_flight[key] = future
         future.add_done_callback(partial(self._finished, key))
-        return future
+        return False, future
 
-    def _take(self, account: Hashable, today: date) -> bool:
+    def _count(self, account: Hashable, today: date) -> int:
         if self._day != today:
             self._day, self._used = today, {}
-        used = self._used.get(account, 0)
-        if used >= self.per_account_per_day:
-            return False
-        self._used[account] = used + 1
-        return True
+        return self._used.get(account, 0)
 
-    def _finished(self, key: CacheKey, future: Future[TransitSuggestion | None]) -> None:
+    def _start(
+        self, call: Callable[[], Answer], account: Hashable | None, today: date, deadline: float
+    ) -> Answer:
+        """Runs in the pool: counts the call only now that it really starts."""
+        if self._clock() >= deadline:
+            raise TransitUnavailableError("deadline passed before the call started")
+        with self._lock:
+            if self._clock() < self._paused_until:
+                raise AccountLimitError("Google's limit, pausing")
+            if account is not None:
+                used = self._count(account, today)
+                if used >= self.per_account_per_day:
+                    raise AccountLimitError("the account's day is used up")
+                self._used[account] = used + 1
+        try:
+            return call()
+        except TransitLimitError:
+            with self._lock:
+                self._paused_until = self._clock() + self._cooldown
+            raise
+
+    def _finished(self, key: CacheKey, future: Future[Answer]) -> None:
         with self._lock:
             if self._in_flight.get(key) is future:
                 del self._in_flight[key]
@@ -307,7 +387,7 @@ def _legs(
                         estimated=estimated,
                         ends=None
                         if origin is None or destination is None
-                        else (origin, destination),
+                        else (_rounded(origin), _rounded(destination)),
                         planned_walk=travel if stop.travel_mode == "walking" else None,
                     )
                 )
@@ -322,7 +402,9 @@ def _call(
     deadline: float,
     clock: Callable[[], float],
 ) -> TransitSuggestion | None:
-    """One Google call in the pool: never started after the deadline, never longer than it."""
+    """One Google call in the pool: never started after the deadline, never longer than it. The
+    answer is kept before the call ends, so a request that finds no call in flight finds it in
+    the cache."""
     left = deadline - clock()
     if left <= 0 or leg.ends is None or leg.key is None:
         raise TransitUnavailableError("deadline passed before the call started")
@@ -361,27 +443,38 @@ def suggest_transit(
     limited: set[CacheKey] = set()
     for leg in legs if client is not None else []:
         key = leg.key
-        if key is None or key in answers or key in pending or key in limited:
+        if key is None or key in answers or key in pending:
             continue
-        hit, answer = cache.get(key)
-        if hit:
-            answers[key] = answer
-            continue
-        future = calls.ask(
-            key, partial(_call, client, leg, cache, deadline, clock), account=account, today=today
+        hit, future = calls.ask(
+            key,
+            partial(_call, client, leg, cache, deadline, clock),
+            cache=cache,
+            account=account,
+            today=today,
+            deadline=deadline,
         )
-        if future is None:
-            limited.add(key)
+        if hit:
+            answers[key] = future.result()
         else:
             pending[key] = future
     if pending:
         wait(pending.values(), timeout=max(0.0, deadline - clock()))
     for key, future in pending.items():
-        if not future.done():
-            logger.warning("transit request still waiting at the deadline")
+        # A call still waiting in the queue never starts; one already running ends by itself
+        # within its own timeout (the transport's deadline).
+        if not future.done() and not future.cancel():
+            logger.warning("transit request still running at the deadline")
             continue
-        error = future.exception()
-        if isinstance(error, TransitLimitError):
+        if future.cancelled():
+            continue
+        try:
+            error = future.exception(timeout=0)
+        except (CancelledError, TimeoutError):  # cancelled or still running after all
+            continue
+        if isinstance(error, AccountLimitError):
+            logger.info("transit request not sent: %s", error)
+            limited.add(key)
+        elif isinstance(error, TransitLimitError):
             logger.warning("transit request refused: Google's limit is reached")
             limited.add(key)
         elif error is not None:

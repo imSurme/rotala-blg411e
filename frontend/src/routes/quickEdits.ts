@@ -14,7 +14,8 @@ type Category = StoredRoute['places'][string]['category_code']
  * walk, fewer of the interest with the most visits (or more of another category for a single
  * interest, Q-85), and a budget the route does not have yet: lower when the route fits, higher
  * when it goes over (FR-46). An edit that would change nothing is left out (PO decision 19 Dec,
- * #219 review): no walk longer than 5 minutes, a budget equal to the current one, or no visit of
+ * #219 review): no walk longer than 5 minutes, a budget equal to the current one or on the wrong
+ * side of it (a route that fits never gets a higher one), or no visit of
  * the interest to make fewer. "More" is offered only for a category outside the interests (a
  * category the traveler asked more of becomes an interest, Q-85); parks and viewpoints both have
  * many active places, so it always has candidates.
@@ -44,11 +45,14 @@ export function quickEdits(route: StoredRoute): QuickEdit[] {
   }
   const budget = Number(route.trip.budget_try)
   const total = Number(route.route.total_cost_try)
-  const amount =
-    total > budget
-      ? Math.ceil(total / 500) * 500
-      : Math.max(500, Math.floor((budget * 0.8) / 500) * 500)
-  if (amount !== budget)
+  const over = total > budget
+  const amount = over
+    ? Math.ceil(total / 500) * 500
+    : Math.max(500, Math.floor((budget * 0.8) / 500) * 500)
+  // Only in the edit's own direction: never a higher budget for a route that fits (a budget under
+  // 500 TL would get 500), never a lower one for a route over it (#219 re-review, Celil).
+  const rightWay = over ? amount > budget : amount < budget
+  if (Number.isFinite(budget) && Number.isFinite(total) && rightWay)
     edits.push({ id: 'budget', text: t.editor.quickEdits.budget(String(amount)) })
   return edits
 }

@@ -38,6 +38,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings, normalize_database_url
+from app.transit import client as transit_client
 
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "backend" / "alembic.ini"
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -58,11 +59,15 @@ os.environ["LITELLM_MODE"] = "PRODUCTION"
 for _name in [name for name in os.environ if name.upper() in LLM_VARIABLES]:
     del os.environ[_name]
 
-# Tests never reach Google Routes (FR-69, #219): a key exported in the shell is removed, and a
-# lookup of a Google API host raises and fails the test at teardown, even when it happened in a
-# worker thread whose error the code only logs. Tests use a fake client instead.
+# Tests never reach Google Routes (FR-69, #219): the key is set to empty, which beats a key in
+# `.env` (the environment wins over the dotenv file, and an empty key is no key), so the app's
+# effective setting is off; the client's transport is replaced with a guard, so even a client built
+# with a made-up key cannot open a connection (a proxy from the environment included); and a lookup
+# of a Google API host raises. A guard hit fails the test at teardown, even when it happened in a
+# worker thread whose error the code only logs. Provider tests pass a fake `post` or client.
 for _name in [name for name in os.environ if name.upper() == "GOOGLE_ROUTES_API_KEY"]:
     del os.environ[_name]
+os.environ["GOOGLE_ROUTES_API_KEY"] = ""
 _GOOGLE_API_LOOKUPS: list[str] = []
 _getaddrinfo = socket.getaddrinfo
 
@@ -75,7 +80,13 @@ def _no_google_api(host: Any, *args: Any, **kwargs: Any) -> Any:
     return _getaddrinfo(host, *args, **kwargs)
 
 
+def _no_transit_transport(url: str, *_: Any) -> bytes:
+    _GOOGLE_API_LOOKUPS.append(url)
+    raise RuntimeError(f"tests never call {url}; pass a fake post or client")
+
+
 socket.getaddrinfo = _no_google_api
+transit_client.TRANSPORT = _no_transit_transport
 
 
 @pytest.fixture(autouse=True)

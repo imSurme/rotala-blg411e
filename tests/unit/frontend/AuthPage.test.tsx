@@ -101,12 +101,16 @@ describe('AuthPage', () => {
     const routes = notice.getByText(/Google Routes/)
     expect(routes).toHaveTextContent(/including where you stay/)
     expect(routes).toHaveTextContent(/planned departure times/)
+    expect(routes).toHaveTextContent(/up to a day in the server's memory/)
+    expect(routes).toHaveTextContent(/never written to the database/)
     expect(routes).toHaveTextContent(/"Open in Google Maps" opens google\.com/)
 
     act(() => chooseLanguage('tr'))
     const turkish = notice.getByText(/Google Routes/)
     expect(turkish).toHaveTextContent(/konakladığın yer dâhil/)
     expect(turkish).toHaveTextContent(/planlanan çıkış saatleri/)
+    expect(turkish).toHaveTextContent(/sunucunun belleğinde en fazla bir gün/)
+    expect(turkish).toHaveTextContent(/veritabanına hiç yazılmaz/)
     expect(turkish).toHaveTextContent(/google\.com/)
   })
 

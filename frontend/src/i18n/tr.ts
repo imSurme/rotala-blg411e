@@ -159,7 +159,7 @@ export const tr: Texts = {
       'Veri sorumlusu Rotala proje ekibidir (İstanbul Teknik Üniversitesi, BLG 411E ders projesi). Sana bir hesap açmak ve rotalarını saklamak için e-posta adresini, konakladığın yer dâhil girdiğin rotaları, şifrenin özetini (hiçbir zaman şifrenin kendisini değil), rolünü ve son giriş zamanını saklarız.',
       'Hukuki sebep KVKK’nın 5. maddesinin 2. fıkrasının (c) bendidir: bu verilere, istediğin hesabı ve gezi planlamasını sunmak için ihtiyacımız var; bu yüzden ayrıca açık rıza istemiyoruz.',
       'Bu veriler Almanya’daki sunucularda (Render ve Neon) saklanır. E-posta adresin, hesabın ve konaklama yerin yapay zekâ sağlayıcılarına (Google Gemini, Groq) hiçbir zaman gönderilmez; düzenleme isteği olarak yazdığın metin ise e-posta adresleri ve telefon numaraları maskelenerek gönderilir.',
-      'Bir rotayı açtığında, toplu taşıma bilgisini bulmak için yollarının konumları (konakladığın yer dâhil) ve planlanan çıkış saatleri Google Routes’a gönderilir; gelen yanıtlar saklanmaz. “Google Haritalar’da aç” bağlantısı, bir yolun iki ucunu (konakladığın yer olabilir) google.com’da açar.',
+      'Bir rotayı açtığında, toplu taşıma bilgisini bulmak için yollarının konumları (konakladığın yer dâhil) ve planlanan çıkış saatleri Google Routes’a gönderilir. Google’ın yanıtları, rota yeniden açıldığında tekrar sorulmasın diye sunucunun belleğinde en fazla bir gün tutulur; veritabanına hiç yazılmaz. “Google Haritalar’da aç” bağlantısı, bir yolun iki ucunu (konakladığın yer olabilir) google.com’da açar.',
       'KVKK’nın 11. maddesine göre hakkında ne sakladığımızı sorabilir, bunların düzeltilmesini veya silinmesini isteyebilirsin. Hesabını ve tüm rotalarını istediğin zaman Hesap sayfasında şifrenle silebilirsin.',
     ],
   },

@@ -1,14 +1,17 @@
-"""No test ever reaches Google Routes (FR-69, R17 #177; #219 review, Celil 1).
+"""No test ever reaches Google Routes (FR-69, R17 #177; #219 reviews, Celil 1 and 3).
 
-`tests/conftest.py` removes a `GOOGLE_ROUTES_API_KEY` exported in the shell (as #210 does for the
-LLM variables) and fails any test that looks up a Google API host, even from a worker thread whose
-error the service only logs. The end-to-end API (`tests/e2e/api_with_scripted_llm.py`) turns the
-provider off too.
+`tests/conftest.py` sets `GOOGLE_ROUTES_API_KEY` to empty, which beats a key in `.env`, so the app's
+effective setting is off; it replaces the client's transport with a guard, so a client built with
+a made-up key opens no connection, not even to a proxy from the environment; and it fails any test
+that looks up a Google API host, even from a worker thread whose error the service only logs. The
+end-to-end API (`tests/e2e/api_with_scripted_llm.py`) turns the provider off too.
 """
 
+import contextlib
 import importlib.util
 import os
 import socket
+import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -16,13 +19,18 @@ import pytest
 
 from app.core.config import Settings
 from app.route_engine.distance import Coordinate
-from app.transit.client import GoogleRoutesClient
+from app.transit import client as transit_client
+from app.transit.client import ROUTES_URL, GoogleRoutesClient, https_post
 
 E2E_API = Path(__file__).resolve().parents[3] / "e2e" / "api_with_scripted_llm.py"
 
 
-def test_a_key_exported_in_the_shell_is_removed_before_the_tests() -> None:
-    assert "GOOGLE_ROUTES_API_KEY" not in {name.upper() for name in os.environ}
+def test_the_key_is_empty_in_the_tests_even_with_one_in_dotenv(tmp_path: Path) -> None:
+    dotenv = tmp_path / ".env"
+    dotenv.write_text("GOOGLE_ROUTES_API_KEY=a-key-in-a-developers-dotenv\n", encoding="utf-8")
+
+    assert os.environ["GOOGLE_ROUTES_API_KEY"] == ""
+    assert Settings(_env_file=dotenv).google_routes_api_key is None
     assert Settings(_env_file=None).google_routes_api_key is None
 
 
@@ -34,9 +42,10 @@ def test_looking_up_a_google_api_host_fails_the_test(google_api_lookups: list[st
     google_api_lookups.clear()  # expected here; any other test with one fails
 
 
-def test_the_real_client_with_a_made_up_key_never_reaches_google(
+def test_the_real_client_with_a_made_up_key_never_opens_a_connection(
     google_api_lookups: list[str],
 ) -> None:
+    assert transit_client.TRANSPORT is not https_post
     client = GoogleRoutesClient("not-a-real-key")
     with pytest.raises(RuntimeError, match="tests never call"):
         client.transit(
@@ -46,6 +55,37 @@ def test_the_real_client_with_a_made_up_key_never_reaches_google(
             timeout=1.0,
         )
 
+    assert google_api_lookups == [ROUTES_URL]
+    google_api_lookups.clear()
+
+
+def test_a_proxy_from_the_environment_is_never_used(
+    monkeypatch: pytest.MonkeyPatch, google_api_lookups: list[str]
+) -> None:
+    # Celil's probe: with HTTPS_PROXY on a local port, urllib connected to it without a lookup.
+    proxy = socket.socket()
+    proxy.bind(("127.0.0.1", 0))
+    proxy.listen()
+    proxy.settimeout(0.5)
+    connected: list[object] = []
+
+    def accept() -> None:
+        with contextlib.suppress(OSError):
+            connected.append(proxy.accept())
+
+    waiter = threading.Thread(target=accept)
+    waiter.start()
+    address = f"http://127.0.0.1:{proxy.getsockname()[1]}"
+    for name in ("HTTPS_PROXY", "https_proxy", "ALL_PROXY"):
+        monkeypatch.setenv(name, address)
+    try:
+        with pytest.raises(RuntimeError, match="tests never call"):
+            https_post(ROUTES_URL, {"X-Goog-Api-Key": "not-a-real-key"}, b"{}", 1.0)
+    finally:
+        waiter.join(2)
+        proxy.close()
+
+    assert connected == []
     assert google_api_lookups == ["routes.googleapis.com"]
     google_api_lookups.clear()
 

@@ -8,7 +8,7 @@ route itself never changes.
 import json
 import threading
 import time
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
@@ -188,6 +188,16 @@ def suggest(
         accommodation=accommodation,
         **extra,
     )
+
+
+@pytest.fixture(autouse=True)
+def fresh_calls(monkeypatch: pytest.MonkeyPatch) -> Iterator[TransitCalls]:
+    """Each test gets its own process-wide calls, so a pause after 429 or a daily count never
+    leaks into the next test."""
+    calls = TransitCalls()
+    monkeypatch.setattr("app.transit.service._CALLS", calls)
+    yield calls
+    calls.shutdown()
 
 
 def statuses(answer: RouteTransit) -> list[str]:
@@ -473,12 +483,9 @@ def test_no_transit_is_kept_too() -> None:
     assert statuses(answer) == ["no_transit"]
 
 
-@pytest.mark.parametrize(
-    "error", [TransitUnavailableError("timeout"), TransitLimitError("HTTP 429")]
-)
-def test_a_failure_is_not_kept(error: Exception) -> None:
+def test_a_failure_is_not_kept() -> None:
     cache = TransitCache()
-    suggest([one_leg()], FakeTransit(default=error), cache=cache)
+    suggest([one_leg()], FakeTransit(default=TransitUnavailableError("timeout")), cache=cache)
     working = FakeTransit()
     answer = suggest([one_leg()], working, cache=cache)
 
@@ -755,9 +762,11 @@ def test_an_account_asks_google_at_most_its_daily_number_of_legs() -> None:
         account="elena",
     )
 
+    # Counted when a call starts, and the legs start in parallel: which three get through varies.
     assert len(client.calls) == 3
-    assert statuses(answer) == ["suggested"] * 3 + ["limit_reached"] * 2
+    assert sorted(statuses(answer)) == ["limit_reached"] * 2 + ["suggested"] * 3
     assert answer.available is True
+    assert calls.used("elena", NOW.date()) == 3
 
 
 def test_legs_from_the_cache_do_not_count_and_another_account_has_its_own_count() -> None:
@@ -936,3 +945,127 @@ def test_a_leg_whose_date_was_moved_is_marked_estimated() -> None:
 
 def test_the_answer_carries_the_version_it_was_made_for() -> None:
     assert suggest([one_leg()], FakeTransit(), version=7).version == 7
+
+
+# --- Bounded work, counted when it starts, a pause after 429 (#219 re-review, Celil 1) -----------
+
+
+def _blocked_client(n_legs: int) -> tuple[FakeTransit, threading.Event]:
+    release = threading.Event()
+
+    # Google is asked with the coordinates rounded to 5 decimals.
+    def asked(n: int) -> Coordinate:
+        return Coordinate(lat=round(PLACES_10[n].lat, 5), lon=round(PLACES_10[n].lon, 5))
+
+    block = {(asked(n), asked(n + 1)): release for n in range(1, n_legs + 1)}
+    return FakeTransit(block=block), release
+
+
+def test_a_leg_never_started_is_not_counted_and_never_stays_queued() -> None:
+    # Celil's probe: 12 legs, one call at a time, all stuck: only the started one is counted, and
+    # the ones still queued at the deadline are cancelled, not left behind for later.
+    client, release = _blocked_client(12)
+    calls = TransitCalls(max_concurrent=1)
+    try:
+        answer = suggest_transit(
+            [_legs_from(1, 12)],
+            TRIP_START,
+            PLACES_10,
+            client=client,
+            cache=TransitCache(),
+            now=NOW,
+            calls=calls,
+            account="elena",
+            deadline_seconds=0.3,
+        )
+        queued_after = calls.pending
+    finally:
+        release.set()
+    calls.shutdown()
+
+    assert statuses(answer) == ["unavailable"] * 12
+    assert len(client.calls) == 1
+    assert calls.used("elena", NOW.date()) == 1
+    assert queued_after <= 1  # only the call already running
+    assert calls.pending == 0
+
+
+def test_no_more_than_the_bound_waits_and_the_rest_are_unavailable_at_once() -> None:
+    client, release = _blocked_client(6)
+    calls = TransitCalls(max_concurrent=1, max_pending=2)
+    started = time.monotonic()
+    try:
+        answer = suggest_transit(
+            [_legs_from(1, 6)],
+            TRIP_START,
+            PLACES_10,
+            client=client,
+            cache=TransitCache(),
+            now=NOW,
+            calls=calls,
+            account="elena",
+            deadline_seconds=0.3,
+        )
+    finally:
+        release.set()
+    calls.shutdown()
+
+    assert statuses(answer) == ["unavailable"] * 6
+    assert len(client.calls) == 1
+    assert calls.used("elena", NOW.date()) == 1
+    assert time.monotonic() - started < 2
+
+
+def test_after_googles_429_nothing_is_asked_for_a_while() -> None:
+    clock = FakeMonotonic()
+    calls = TransitCalls(cooldown_seconds=60, clock=clock)
+    refused = FakeTransit(default=TransitLimitError("HTTP 429"))
+    first = suggest([one_leg()], refused, calls=calls, account="elena")
+
+    working = FakeTransit()
+    clock.now += 59
+    paused = suggest([one_leg()], working, calls=calls, account="elena")
+    clock.now += 2
+    later = suggest([one_leg()], working, calls=calls, account="elena")
+
+    assert statuses(first) == ["limit_reached"]
+    assert statuses(paused) == ["limit_reached"]
+    assert statuses(later) == ["suggested"]
+    assert len(working.calls) == 1
+    # The pause costs the account nothing; the refused call did count, as it reached Google.
+    assert calls.used("elena", NOW.date()) == 2
+
+
+def test_a_cache_hit_found_while_the_call_ends_is_never_asked_again() -> None:
+    # The call keeps its answer before it leaves the in-flight table, and both are looked up under
+    # one lock, so a second request at any moment either joins the call or finds the answer.
+    calls = TransitCalls()
+    cache = TransitCache()
+    client = FakeTransit()
+    original = client._answer
+    ended = threading.Event()
+
+    def answer_then_wait(origin: Coordinate, destination: Coordinate) -> TransitSuggestion | None:
+        result = original(origin, destination)
+        ended.set()
+        return result
+
+    client._answer = answer_then_wait  # type: ignore[method-assign]
+    answers = [suggest([one_leg()], client, cache=cache, calls=calls) for _ in range(3)]
+
+    assert len(client.calls) == 1
+    assert [statuses(answer) for answer in answers] == [["suggested"]] * 3
+
+
+def test_the_request_and_the_cache_key_use_the_same_coordinates() -> None:
+    # Celil: the key was rounded, the request was not, so two places 0.4 m apart shared an answer
+    # asked for only one of them.
+    places = {
+        1: Coordinate(lat=41.008624, lon=28.978024),
+        2: Coordinate(lat=41.025674, lon=28.974124),
+    }
+    client = FakeTransit()
+    suggest_transit([one_leg()], TRIP_START, places, client=client, cache=TransitCache(), now=NOW)
+
+    [(origin, destination, _)] = client.calls
+    assert (origin, destination) == (PLACES[1], PLACES[2])

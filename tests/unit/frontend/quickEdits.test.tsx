@@ -62,6 +62,15 @@ describe('quick edits fitted to the route', () => {
     expect(quickEdits(tiny).map((edit) => edit.id)).not.toContain('budget')
   })
 
+  it('never offers a higher budget for a route that fits (#219 re-review, Celil)', () => {
+    // 300 TL is under the 500 TL floor of the lower budget: "make it 500" would raise it.
+    const small = structuredClone(STORED)
+    small.trip.budget_try = '300.00'
+    small.route.total_cost_try = '250.00'
+
+    expect(quickEdits(small).map((edit) => edit.id)).not.toContain('budget')
+  })
+
   it("leaves \"fewer\" out when no visit is of the trip's interests", () => {
     const route = {
       ...STORED,

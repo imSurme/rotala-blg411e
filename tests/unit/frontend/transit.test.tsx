@@ -808,7 +808,9 @@ describe('RouteView suggestions and the route version (#219 review, Celil 3, Hik
     expect(loadTransit.mock.calls[1][1]?.aborted).toBe(false)
   })
 
-  it('keeps the suggestions of unchanged legs while it asks again, and drops the others', async () => {
+  it('clears every suggestion in the render that shows the new version (#219 re-review)', async () => {
+    // Celil: a kept suggestion could be stale (another departure, end, walk or travel mode), and
+    // a replaced stop briefly got the old one. Even the unchanged leg from the accommodation goes.
     const loadTransit = vi
       .fn<TransitLoader>()
       .mockResolvedValueOnce({ ok: true, data: FROM_STAY })
@@ -818,11 +820,9 @@ describe('RouteView suggestions and the route version (#219 review, Celil 3, Hik
 
     await apply()
 
-    // The leg from the accommodation is the same: its suggestion stays, without a new
-    // "Looking up" announcement. The leg to the museum is new: the old notice must not move to it.
-    expect(way('Sultan Ahmed Mosque').getByText(/Public transport ~26 min/)).toBeInTheDocument()
-    expect(screen.queryByText('Looking up public transport…')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Public transport ~26 min/)).not.toBeInTheDocument()
     expect(screen.queryByText('No public transport connection for this leg')).toBeNull()
+    expect(screen.getAllByText('Looking up public transport…').length).toBeGreaterThan(0)
   })
 
   it('drops a reply that comes after the route has changed', async () => {

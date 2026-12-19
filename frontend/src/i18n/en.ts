@@ -172,7 +172,7 @@ export const en = {
       'The Rotala project team (BLG 411E course project, Istanbul Technical University) is the data controller. To give you an account and keep your routes, we store the e-mail address and the routes you enter, including where you stay, a hash of your password (never the password itself), your role and the time of your last login.',
       'The legal basis is KVKK Article 5(2)(c): we need this data to provide the account and the trip planning you ask for, so we do not ask for a separate consent.',
       'This data is stored on servers in Germany (Render and Neon). Your e-mail address, your account and your accommodation are never sent to the AI providers (Google Gemini, Groq); text you type as an edit request is, with e-mail addresses and phone numbers masked.',
-      'When you open a route, the positions of its legs, including where you stay, and the planned departure times are sent to Google Routes to look up public transport; the answers are not stored. "Open in Google Maps" opens google.com with the two ends of a leg, which can be where you stay.',
+      "When you open a route, the positions of its legs, including where you stay, and the planned departure times are sent to Google Routes to look up public transport. Google's answers are kept for up to a day in the server's memory, so reopening a route does not ask again, and never written to the database. \"Open in Google Maps\" opens google.com with the two ends of a leg, which can be where you stay.",
       'Under KVKK Article 11 you can ask what we store about you and have it corrected or deleted. You can delete your account and all your routes at any time under Account, with your password.',
     ],
   },

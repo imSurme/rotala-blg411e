@@ -3,13 +3,12 @@
 Every test passes a fake `post`, so no test ever calls Google; the key in these tests is made up.
 """
 
-import http.client
 import json
+import socket
 import threading
-import urllib.error
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime
-from email.message import Message
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -22,7 +21,7 @@ from app.transit.client import (
     GoogleRoutesClient,
     TransitLimitError,
     TransitUnavailableError,
-    urllib_post,
+    https_post,
 )
 
 FAKE_KEY = "test-key-not-real"
@@ -180,7 +179,7 @@ def test_missing_line_details_are_left_empty() -> None:
     assert line.path == []
 
 
-@pytest.mark.parametrize("color", ["red", "#12345", "#1f5faa;background:url(x)", 7])
+@pytest.mark.parametrize("color", ["red", "#12345", "#1f5faa;background:url(x)"])
 def test_a_color_that_is_not_hex_is_dropped(color: object) -> None:
     # The page puts the color into the map's style; only #rrggbb gets there.
     step = json.loads(json.dumps(T1_STEP))
@@ -239,90 +238,6 @@ def test_departure_needs_a_time_zone() -> None:
 def test_the_client_needs_a_key() -> None:
     with pytest.raises(ValueError, match="key"):
         GoogleRoutesClient("  ")
-
-
-class _Response:
-    def __init__(self, body: bytes) -> None:
-        self.body = body
-
-    def __enter__(self) -> "_Response":
-        return self
-
-    def __exit__(self, *_: object) -> None:
-        return None
-
-    def read(self, size: int = -1) -> bytes:
-        return self.body if size < 0 else self.body[:size]
-
-
-def _open_with(monkeypatch: pytest.MonkeyPatch, urlopen: Callable[..., Any]) -> None:
-    """The client's opener (it refuses redirects) answers with `urlopen`; nothing goes out."""
-
-    class Opener:
-        def open(self, request: Any, timeout: float) -> Any:
-            return urlopen(request, timeout)
-
-    monkeypatch.setattr("app.transit.client._OPENER", Opener())
-
-
-def test_urllib_post_sends_the_request_and_returns_the_body(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    seen: dict[str, Any] = {}
-
-    def urlopen(request: Any, timeout: float) -> _Response:
-        seen.update(
-            url=request.full_url, method=request.get_method(), data=request.data, timeout=timeout
-        )
-        return _Response(b'{"routes": []}')
-
-    _open_with(monkeypatch, urlopen)
-    body = urllib_post(ROUTES_URL, {"X-Goog-Api-Key": FAKE_KEY}, b"{}", 3.0)
-
-    assert body == b'{"routes": []}'
-    assert seen == {"url": ROUTES_URL, "method": "POST", "data": b"{}", "timeout": 3.0}
-
-
-@pytest.mark.parametrize(
-    ("error", "reason"),
-    [
-        (urllib.error.HTTPError(ROUTES_URL, 403, "Forbidden", Message(), None), "HTTP 403"),
-        (TimeoutError(), "timeout"),
-        (urllib.error.URLError("no route to host"), "network error"),
-        (http.client.IncompleteRead(b""), "network error"),
-    ],
-)
-def test_urllib_post_turns_failures_into_short_reasons(
-    monkeypatch: pytest.MonkeyPatch, error: Exception, reason: str
-) -> None:
-    def urlopen(request: Any, timeout: float) -> _Response:
-        raise error
-
-    _open_with(monkeypatch, urlopen)
-    with pytest.raises(TransitUnavailableError) as raised:
-        urllib_post(ROUTES_URL, {}, b"{}", 3.0)
-    # A short reason only: never the URL's answer, which could echo the key.
-    assert str(raised.value) == reason
-
-
-def test_googles_limit_is_its_own_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    # 429: the project's quota or rate limit; the leg says "limit reached" (R17, #177).
-    def urlopen(request: Any, timeout: float) -> _Response:
-        raise urllib.error.HTTPError(ROUTES_URL, 429, "Too Many Requests", Message(), None)
-
-    _open_with(monkeypatch, urlopen)
-    with pytest.raises(TransitLimitError, match="HTTP 429"):
-        urllib_post(ROUTES_URL, {}, b"{}", 3.0)
-
-
-def test_another_http_error_is_not_the_limit(monkeypatch: pytest.MonkeyPatch) -> None:
-    def urlopen(request: Any, timeout: float) -> _Response:
-        raise urllib.error.HTTPError(ROUTES_URL, 403, "Forbidden", Message(), None)
-
-    _open_with(monkeypatch, urlopen)
-    with pytest.raises(TransitUnavailableError) as raised:
-        urllib_post(ROUTES_URL, {}, b"{}", 3.0)
-    assert not isinstance(raised.value, TransitLimitError)
 
 
 # --- The walks to and from the stops (the map joins the places to the rides) ---------------------
@@ -432,10 +347,115 @@ def test_a_redirect_is_refused_and_the_key_never_goes_to_another_host(code: int)
             handler.end_headers()
 
         with _Server(redirect) as first, pytest.raises(TransitUnavailableError) as raised:
-            urllib_post(first.url, {"X-Goog-Api-Key": FAKE_KEY}, b"{}", 3.0)
+            https_post(first.url, {"X-Goog-Api-Key": FAKE_KEY}, b"{}", 3.0)
 
     assert str(raised.value) == f"HTTP {code}"
     assert elsewhere.requests == []
+
+
+def _reply(status: int, body: bytes = b"") -> Callable[[BaseHTTPRequestHandler], None]:
+    def reply(handler: BaseHTTPRequestHandler) -> None:
+        handler.send_response(status)
+        handler.send_header("Content-Length", str(len(body)))
+        handler.end_headers()
+        handler.wfile.write(body)
+
+    return reply
+
+
+def test_https_post_sends_the_request_and_returns_the_body() -> None:
+    with _Server(_ok) as server:
+        body = https_post(server.url + "v2?x=1", {"X-Goog-Api-Key": FAKE_KEY}, b"{}", 3.0)
+
+    assert body == b'{"routes": []}'
+    [(method, path, headers)] = server.requests
+    assert (method, path, headers["X-Goog-Api-Key"]) == ("POST", "/v2?x=1", FAKE_KEY)
+
+
+def test_googles_limit_is_its_own_error() -> None:
+    # 429: the project's quota or rate limit; the leg says "limit reached" (R17, #177).
+    with _Server(_reply(429)) as server, pytest.raises(TransitLimitError, match="HTTP 429"):
+        https_post(server.url, {}, b"{}", 3.0)
+
+
+def test_another_http_error_is_a_short_reason_not_the_limit() -> None:
+    reply = _reply(403, b"the answer could echo the key")
+    with _Server(reply) as server, pytest.raises(TransitUnavailableError) as raised:
+        https_post(server.url, {}, b"{}", 3.0)
+    # A short reason only: never the answer, which could echo the key.
+    assert str(raised.value) == "HTTP 403"
+    assert not isinstance(raised.value, TransitLimitError)
+
+
+def test_no_server_is_a_network_error() -> None:
+    with socket.socket() as unused:
+        unused.bind(("127.0.0.1", 0))
+        port = unused.getsockname()[1]
+    with pytest.raises(TransitUnavailableError) as raised:
+        https_post(f"http://127.0.0.1:{port}/", {}, b"{}", 3.0)
+    assert str(raised.value) == "network error"
+
+
+def test_an_answer_cut_short_is_a_network_error() -> None:
+    def cut(handler: BaseHTTPRequestHandler) -> None:
+        handler.send_response(200)
+        handler.send_header("Content-Length", "1000")
+        handler.end_headers()
+        handler.wfile.write(b'{"routes"')
+        handler.close_connection = True
+
+    with _Server(cut) as server, pytest.raises(TransitUnavailableError) as raised:
+        https_post(server.url, {}, b"{}", 3.0)
+    assert str(raised.value) == "network error"
+
+
+@pytest.mark.parametrize(
+    "url", ["http://routes.googleapis.com/x", "ftp://127.0.0.1/", "file:///etc/passwd"]
+)
+def test_only_https_goes_out(url: str) -> None:
+    # Plain HTTP only to this machine (the tests' servers); nothing is opened for the others.
+    with pytest.raises(TransitUnavailableError, match="not an HTTPS address"):
+        https_post(url, {}, b"{}", 3.0)
+
+
+def _trickle(handler: BaseHTTPRequestHandler) -> None:
+    # One byte every 0.2 s: each read is quick, so only a deadline on the whole call stops it.
+    handler.send_response(200)
+    handler.send_header("Content-Length", "100000")
+    handler.end_headers()
+    try:
+        for _ in range(100):
+            handler.wfile.write(b" ")
+            handler.wfile.flush()
+            time.sleep(0.2)
+    except OSError:
+        pass
+
+
+def _slow_headers(handler: BaseHTTPRequestHandler) -> None:
+    handler.wfile.write(b"HTTP/1.1 200 OK\r\n")
+    try:
+        for n in range(100):
+            handler.wfile.write(f"X-{n}: a\r\n".encode())
+            handler.wfile.flush()
+            time.sleep(0.2)
+    except OSError:
+        pass
+
+
+@pytest.mark.parametrize("reply", [_trickle, _slow_headers], ids=["slow body", "slow headers"])
+def test_a_slow_trickle_is_cut_off_at_the_timeout(
+    reply: Callable[[BaseHTTPRequestHandler], None],
+) -> None:
+    # Celil's slow-drip probe outlived the socket timeout (#219 re-review).
+    with _Server(reply) as server:
+        started = time.monotonic()
+        with pytest.raises(TransitUnavailableError) as raised:
+            https_post(server.url, {}, b"{}", 1.0)
+        elapsed = time.monotonic() - started
+
+    assert str(raised.value) == "timeout"
+    assert elapsed < 2.0
 
 
 def test_an_answer_larger_than_the_limit_is_not_read(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -449,7 +469,7 @@ def test_an_answer_larger_than_the_limit_is_not_read(monkeypatch: pytest.MonkeyP
         handler.wfile.write(body)
 
     with _Server(big) as server, pytest.raises(TransitUnavailableError) as raised:
-        urllib_post(server.url, {}, b"{}", 3.0)
+        https_post(server.url, {}, b"{}", 3.0)
 
     assert str(raised.value) == "answer too large"
 
@@ -493,18 +513,45 @@ def test_an_answer_it_cannot_trust_is_unavailable(body: bytes) -> None:
         client(FakePost(body)).transit(HAGIA_SOPHIA, GALATA_TOWER, DEPARTURE)
 
 
-def test_a_count_or_distance_that_is_not_a_number_is_left_out() -> None:
-    step = {**T1_STEP, "transitDetails": {**T1_STEP["transitDetails"], "stopCount": True}}
-    body = json.loads(answer(step))
-    body["routes"][0]["distanceMeters"] = True
+def _with(path: tuple[str, ...], value: Any) -> bytes:
+    """`answer(T1_STEP)` with the field at `path` (keys under the transit step) set to `value`."""
+    step = json.loads(json.dumps(T1_STEP))
+    target = step
+    for name in path[:-1]:
+        target = target[name]
+    target[path[-1]] = value
+    return answer(step)
 
-    suggestion = client(FakePost(json.dumps(body).encode())).transit(
-        HAGIA_SOPHIA, GALATA_TOWER, DEPARTURE
-    )
 
-    assert suggestion is not None
-    assert suggestion.lines[0].stop_count is None
-    assert suggestion.distance_meters is None
+@pytest.mark.parametrize(
+    "body",
+    [
+        # An error body with HTTP 200 is not "no transit" (#219 re-review, Celil).
+        pytest.param(b'{"error": {"code": 400, "message": "bad"}}', id="error body"),
+        pytest.param(b'{"routes": [], "error": {"code": 400}}', id="routes and an error"),
+        pytest.param(b'{"routes": null, "status": "x"}', id="another field"),
+        pytest.param(_with(("transitDetails", "stopCount"), True), id="count true"),
+        pytest.param(_with(("transitDetails", "stopCount"), "3"), id="count as text"),
+        pytest.param(_with(("transitDetails", "stopCount"), -1), id="negative count"),
+        pytest.param(_with(("transitDetails", "transitLine", "color"), 7), id="color a number"),
+        pytest.param(_with(("transitDetails", "transitLine", "nameShort"), ["T1"]), id="name list"),
+        pytest.param(_with(("transitDetails", "transitLine"), "T1"), id="line not an object"),
+        pytest.param(_with(("transitDetails", "transitLine", "vehicle"), "TRAM"), id="vehicle"),
+        pytest.param(_with(("transitDetails",), []), id="details not an object"),
+        pytest.param(_with(("transitDetails", "stopDetails", "departureStop"), "x"), id="stop"),
+        pytest.param(_with(("polyline",), "abc"), id="polyline not an object"),
+        pytest.param(_with(("polyline", "encodedPolyline"), 5), id="encoded not text"),
+        pytest.param(_with(("travelMode",), 1), id="mode not text"),
+        pytest.param(_route_with("not a list"), id="steps not a list"),
+        pytest.param(
+            json.dumps({"routes": [{"duration": "60s", "distanceMeters": True}]}).encode(),
+            id="distance true",
+        ),
+    ],
+)
+def test_an_answer_with_a_field_of_the_wrong_type_is_unavailable(body: bytes) -> None:
+    with pytest.raises(TransitUnavailableError):
+        client(FakePost(body)).transit(HAGIA_SOPHIA, GALATA_TOWER, DEPARTURE)
 
 
 def test_a_very_long_name_is_cut() -> None:
