@@ -1071,3 +1071,62 @@ def test_the_request_and_the_cache_key_use_the_same_coordinates() -> None:
 
     [(origin, destination, _)] = client.calls
     assert (origin, destination) == (PLACES[1], PLACES[2])
+
+
+# --- Day rollover and cache retention (#219 re-review, Celil 3 and 5) ----------------------------
+
+
+def test_a_request_with_yesterdays_date_never_resets_todays_count() -> None:
+    calls = TransitCalls(per_account_per_day=1)
+    client = FakeTransit()
+    today = datetime(2026, 12, 14, 21, 0, tzinfo=UTC)  # 00:00 in Istanbul, 15 Dec
+    yesterday = today - timedelta(minutes=1)
+
+    def ask(now: datetime, first: int) -> RouteTransit:
+        return suggest_transit(
+            [_legs_from(first, 1)],
+            TRIP_START,
+            PLACES_10,
+            client=client,
+            cache=TransitCache(),
+            now=now,
+            calls=calls,
+            account="elena",
+        )
+
+    assert statuses(ask(today, 1)) == ["suggested"]
+    # A request that started before midnight arrives late: it must not reset 15 Dec's count.
+    assert statuses(ask(yesterday, 3)) == ["limit_reached"]
+    assert statuses(ask(today, 5)) == ["limit_reached"]
+    assert len(client.calls) == 1
+
+
+def test_expired_answers_are_purged_without_any_new_request() -> None:
+    clock = FakeMonotonic()
+    cache = TransitCache(ttl_seconds=60, clock=clock)
+    suggest([one_leg()], FakeTransit(), cache=cache)
+    assert len(cache) == 1
+
+    clock.now += 61
+    cache.purge()
+
+    assert len(cache) == 0
+
+
+def test_no_answer_outlives_a_day_with_the_sweep() -> None:
+    from app.transit.service import CACHE_SWEEP_SECONDS, CACHE_TTL_SECONDS
+
+    assert CACHE_TTL_SECONDS + CACHE_SWEEP_SECONDS <= 24 * 60 * 60
+
+
+def test_the_sweep_runs_by_itself() -> None:
+    clock = FakeMonotonic()
+    cache = TransitCache(ttl_seconds=1, clock=clock)
+    cache.put(("x",) * 4 + ("t",), None)  # type: ignore[arg-type]
+    clock.now += 2
+    cache.sweep_every(0.05)
+    deadline = time.monotonic() + 2
+    while len(cache) and time.monotonic() < deadline:
+        time.sleep(0.02)
+
+    assert len(cache) == 0

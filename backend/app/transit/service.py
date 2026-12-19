@@ -71,7 +71,10 @@ DEPARTURE_MARGIN = timedelta(minutes=5)
 DAY_START_MINUTE = 9 * 60
 # Points kept per ride on the map: enough for a city map, small enough for a full route.
 MAX_PATH_POINTS = 100
-CACHE_TTL_SECONDS = 24 * 60 * 60
+# The privacy notice says "up to a day": an answer lives 23 h 50 min, and a sweep every 10 minutes
+# removes expired answers even when no request comes (#219 re-review, Celil 5).
+CACHE_SWEEP_SECONDS = 10 * 60
+CACHE_TTL_SECONDS = 24 * 60 * 60 - CACHE_SWEEP_SECONDS
 CACHE_MAX_ENTRIES = 5000
 
 # Exactly what Google is asked: origin lat, lon, destination lat, lon (5 decimals, about 1 m, the
@@ -135,11 +138,31 @@ class TransitCache:
                 return False, None
             return True, answer
 
+    def purge(self) -> None:
+        """Removes every expired answer."""
+        with self._lock:
+            self._purge(self._clock())
+
+    def _purge(self, now: float) -> None:
+        while self._entries and next(iter(self._entries.values()))[0] <= now:
+            self._entries.popitem(last=False)
+
+    def sweep_every(self, seconds: float = CACHE_SWEEP_SECONDS) -> threading.Thread:
+        """Purges in a daemon thread every `seconds`, independent of requests; for the process's
+        cache."""
+
+        def run() -> None:
+            while not threading.Event().wait(seconds):
+                self.purge()
+
+        thread = threading.Thread(target=run, name="transit-cache-sweep", daemon=True)
+        thread.start()
+        return thread
+
     def put(self, key: CacheKey, answer: TransitSuggestion | None) -> None:
         with self._lock:
             now = self._clock()
-            while self._entries and next(iter(self._entries.values()))[0] <= now:
-                self._entries.popitem(last=False)
+            self._purge(now)
             self._entries.pop(key, None)
             self._entries[key] = (now + self._ttl, answer)
             while len(self._entries) > self._max:
@@ -229,7 +252,9 @@ class TransitCalls:
         return False, future
 
     def _count(self, account: Hashable, today: date) -> int:
-        if self._day != today:
+        # The day only moves forward: a request still carrying yesterday's date counts against
+        # today's numbers and never resets them (#219 re-review, Celil 3).
+        if self._day is None or today > self._day:
             self._day, self._used = today, {}
         return self._used.get(account, 0)
 
@@ -265,6 +290,7 @@ class TransitCalls:
 
 
 _CACHE = TransitCache()
+_CACHE.sweep_every()
 _CALLS = TransitCalls()
 
 
