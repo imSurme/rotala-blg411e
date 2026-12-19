@@ -258,6 +258,10 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
     ("administration.feature", "A later data load keeps a deactivated place inactive"): _one(
         _D07 + "test_SC07_a_later_data_load_keeps_a_deactivated_place_inactive"
     ),
+    # optional_extensions.feature
+    ("optional_extensions.feature", "A museum card is chosen when it is cheaper"): _one(
+        "test_SC09_museum_card.py::test_SC09_a_museum_card_is_chosen_when_it_is_cheaper"
+    ),
     # manual_editing.feature
     ("manual_editing.feature", "Moving a visit up keeps the traveler's order"): _one(
         _M03 + "test_SC03_moving_a_visit_up_keeps_the_travelers_order"

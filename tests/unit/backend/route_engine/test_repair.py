@@ -8,6 +8,7 @@ FR-40's order of goals.
 
 import math
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from itertools import count
@@ -17,6 +18,13 @@ import pytest
 
 from app.route_engine import reorder as reorder_module
 from app.route_engine import repair as repair_module
+from app.route_engine.admission_catalog import (
+    SHARED_TICKETS,
+    AdmissionCatalog,
+    CardPolicy,
+    Coverage,
+    ValidityPolicy,
+)
 from app.route_engine.costs import DayPlanCosts, FeeRow, PlaceFees
 from app.route_engine.distance import TravelEstimate
 from app.route_engine.hours import OpeningInterval, PlaceHours
@@ -30,6 +38,7 @@ from app.route_engine.warning_codes import (
     DAY_WINDOW_EXCEEDED,
     PLACE_CLOSED,
 )
+from app.schemas.admission_pricing import SourceEvidence
 from app.schemas.route import RouteWarning
 
 SATURDAY = date(2026, 12, 26)  # day 1; day 2 is a Sunday
@@ -88,6 +97,114 @@ def codes(result: Repair) -> set[str]:
 
 def places(result: Repair) -> list[int]:
     return sorted(p for day in result.visits_by_day for p in day)
+
+
+def test_budget_repair_can_remove_a_zero_charge_mandatory_visit() -> None:
+    card = CardPolicy(
+        "test",
+        Decimal("300"),
+        "TRY",
+        SourceEvidence(source_url="https://example.test", checked_at=SATURDAY),
+        ValidityPolicy("calendar_days", 7),
+        {
+            ("node", 2): Coverage(
+                "mandatory",
+                source=SourceEvidence(source_url="https://example.test/venue", checked_at=SATURDAY),
+            )
+        },
+    )
+    d = data(
+        [1, 2],
+        fees={
+            1: fee("0"),
+            2: replace(fee("0"), identity=("node", 2)),
+        },
+    )
+    r = replace(rules("2500"), admission_catalog=AdmissionCatalog(cards={"foreign": card}))
+    repaired = repair_route([[1, 2]], d, r, required={1}, candidates=[])
+    assert repaired.visits_by_day == [[1]]
+    assert repaired.validation.total_try == Decimal("2500")
+
+
+def test_budget_repair_can_drop_a_purchase_after_equal_cost_removals() -> None:
+    source = SourceEvidence(source_url="https://example.test", checked_at=SATURDAY)
+    card = CardPolicy(
+        "test",
+        Decimal("300"),
+        "TRY",
+        source,
+        ValidityPolicy("calendar_days", 7),
+        {("node", n): Coverage("mandatory", source=source) for n in (2, 3)},
+    )
+    d = data([1, 2, 3], fees={p: replace(fee("0"), identity=("node", p)) for p in (2, 3)})
+    r = replace(rules("2500"), admission_catalog=AdmissionCatalog(cards={"foreign": card}))
+    repaired = repair_route([[1, 2, 3]], d, r, required={1}, candidates=[])
+    assert repaired.visits_by_day == [[1]]
+    assert repaired.validation.total_try == Decimal("2500")
+
+
+def test_budget_repair_can_replace_a_visit_with_a_higher_quote_when_a_card_wins() -> None:
+    source = SourceEvidence(source_url="https://example.test", checked_at=SATURDAY)
+    card = CardPolicy(
+        "test",
+        Decimal("120"),
+        "TRY",
+        source,
+        ValidityPolicy("calendar_days", 7),
+        {("node", n): Coverage(source=source) for n in (1, 3)},
+    )
+    d = data(
+        [1, 2, 3],
+        fees={
+            1: PlaceFees(
+                (FeeRow("standard", Decimal("200"), "TRY", source_url=source.source_url),),
+                None,
+                identity=("node", 1),
+            ),
+            2: fee("60"),
+            3: PlaceFees(
+                (FeeRow("standard", Decimal("200"), "TRY", source_url=source.source_url),),
+                None,
+                identity=("node", 3),
+            ),
+        },
+    )
+    r = replace(rules("2620"), admission_catalog=AdmissionCatalog(cards={"foreign": card}))
+    repaired = repair_route([[1, 2]], d, r, required={1}, candidates=[3])
+    assert places(repaired) == [1, 3]
+    assert repaired.validation.total_try == Decimal("2620")
+
+
+def test_budget_repair_can_move_hagia_irene_to_the_paid_topkapi_day() -> None:
+    shared = SHARED_TICKETS[0]
+    d = data(
+        [1, 2, 3],
+        fees={
+            1: replace(fee("800"), identity=shared.parent),
+            2: replace(fee("500"), identity=shared.dependent),
+        },
+    )
+    r = replace(rules("5800"), admission_catalog=AdmissionCatalog(shared_tickets=SHARED_TICKETS))
+    repaired = repair_route([[1], [2, 3]], d, r, required={1, 2, 3}, candidates=[])
+    assert set(repaired.visits_by_day[0]) == {1, 2}
+    assert repaired.visits_by_day[1] == [3]
+    assert repaired.validation.total_try == Decimal("5800")
+
+
+def test_budget_repair_accounts_for_restoring_the_dependent_ticket() -> None:
+    shared = SHARED_TICKETS[0]
+    d = data(
+        [1, 2, 3, 4],
+        fees={
+            1: replace(fee("800"), identity=shared.parent),
+            2: replace(fee("1000"), identity=shared.dependent),
+            3: fee("800"),
+        },
+    )
+    r = replace(rules("3400"), admission_catalog=AdmissionCatalog(shared_tickets=SHARED_TICKETS))
+    repaired = repair_route([[1, 2, 3, 4]], d, r, required={4}, candidates=[])
+    assert places(repaired) == [1, 2, 4]
+    assert repaired.validation.total_try == Decimal("3300")
 
 
 # --- no violation ------------------------------------------------------------------------------

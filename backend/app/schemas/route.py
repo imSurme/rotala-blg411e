@@ -9,7 +9,6 @@ Only rules that hold for every route are checked here. Opening hours, the budget
 load are checked by the validation layer (WBS-5.2), which reports them as warnings.
 """
 
-from decimal import Decimal
 from itertools import pairwise
 from typing import Annotated, Literal, Self
 
@@ -22,6 +21,8 @@ from pydantic import (
     model_validator,
 )
 
+from app.schemas.admission_pricing import AdmissionPricingV1
+from app.schemas.admission_pricing import Money as Money
 from app.schemas.llm_route import MAX_DAYS, PlaceId
 
 MAX_STOPS_PER_DAY = 15
@@ -30,8 +31,6 @@ MAX_MINUTE = 2880
 MAX_LABEL_LENGTH = 200
 MAX_EXPLANATION_LENGTH = 1000  # route_stops.explanation
 
-# Lira amounts as numeric(10,2) in the database: never a float, never negative.
-Money = Annotated[Decimal, Field(ge=0, max_digits=10, decimal_places=2)]
 Minute = Annotated[StrictInt, Field(ge=0, le=MAX_MINUTE)]
 Label = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_LABEL_LENGTH)
@@ -112,6 +111,9 @@ class Route(BaseModel):
     total_cost_try: Money
     total_travel_minutes: Annotated[StrictInt, Field(ge=0)]
     warnings: list[RouteWarning] = Field(default_factory=list)
+    admission_pricing: AdmissionPricingV1 | None = Field(
+        default=None, exclude_if=lambda snapshot: snapshot is None
+    )
 
     @model_validator(mode="after")
     def _check_route(self) -> Self:

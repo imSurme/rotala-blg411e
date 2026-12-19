@@ -132,6 +132,7 @@ def stored_route(db: Session, route: Route) -> StoredRoute:
         total_cost_try=route.total_cost_try,
         total_travel_minutes=route.total_travel_minutes,
         warnings=warnings,
+        admission_pricing=route.pricing_snapshot(),
     )
     totals = split_total(plan)
     return StoredRoute(
@@ -287,6 +288,9 @@ def replace_route_plan(
         raise ValueError(f"the plan has {len(plan.days)} days, the route {days}")
     if route_interests is not None and not route_interests:
         raise ValueError("a route needs at least one interest")
+    pricing = plan.admission_pricing
+    if route.admission_pricing is not None and pricing is None:
+        raise ValueError("an itinerary with admission pricing needs a recalculated snapshot")
     db.execute(delete(RouteStop).where(RouteStop.route_id == route.id))
     if route_interests is not None:
         db.execute(delete(RouteInterest).where(RouteInterest.route_id == route.id))
@@ -304,6 +308,7 @@ def replace_route_plan(
         for stop in day.stops
     )
     route.total_cost_try = plan.total_cost_try
+    route.admission_pricing = None if pricing is None else pricing.model_dump(mode="json")
     route.total_travel_minutes = plan.total_travel_minutes
     route.warnings = [warning.model_dump(exclude_none=True) for warning in plan.warnings]
     if constraints is not None:
@@ -350,6 +355,7 @@ def create_draft(
         if not any(stop.kind == "visit" for stop in day.stops):
             raise ValueError(f"day {day.day_number} of the route has no visit")
     delete_expired_drafts(db, now)
+    pricing = plan.admission_pricing
     route = Route(
         user_id=user.id,
         status="draft",
@@ -360,6 +366,7 @@ def create_draft(
         pace=trip.pace,
         visitor_type=trip.visitor_type,
         total_cost_try=plan.total_cost_try,
+        admission_pricing=None if pricing is None else pricing.model_dump(mode="json"),
         total_travel_minutes=plan.total_travel_minutes,
         warnings=[warning.model_dump(exclude_none=True) for warning in plan.warnings],
     )

@@ -61,6 +61,7 @@ from app.llm.client import route_client
 from app.llm.prompts import TripPreferences
 from app.llm.route_generation import GENERATION_SECONDS, REPAIR_SECONDS, generate_llm_route
 from app.models import LlmCall, User
+from app.route_engine.admission_catalog import admission_catalog
 from app.route_engine.costs import day_plan_costs
 from app.route_engine.distance import (
     Coordinate,
@@ -305,6 +306,7 @@ def _rules(trip: TripRequest, settings: Settings) -> TripRules:
         eur_try_rate=settings.eur_try_rate,
         load_limit=daily_load_limit(settings, trip.pace),
         times=day_plan_times(settings),
+        admission_catalog=admission_catalog(settings),
     )
 
 

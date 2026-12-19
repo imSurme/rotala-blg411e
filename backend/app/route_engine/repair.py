@@ -51,6 +51,7 @@ from datetime import timedelta
 from decimal import Decimal
 from typing import Literal
 
+from app.route_engine.admissions import ZERO
 from app.route_engine.costs import lookup_fee
 from app.route_engine.load import day_load_minutes
 from app.route_engine.reorder import day_travel_minutes, reorder_day
@@ -62,6 +63,7 @@ from app.route_engine.warning_codes import (
     DAY_WINDOW_EXCEEDED,
     PLACE_CLOSED,
 )
+from app.schemas.admission_pricing import AdmissionPricingV1
 from app.schemas.route import RouteWarning
 
 MAX_LLM_CORRECTIONS = 2  # BR-12
@@ -161,6 +163,16 @@ class _Search:
         self.fee = {
             c: lookup_fee(data.fees[c], rules.visitor_type, rules.eur_try_rate).amount_try
             for c in self.candidates
+        }
+        catalog = rules.admission_catalog
+        card = catalog.cards.get(rules.visitor_type) if catalog else None
+        self.card_places = {
+            p for p, fees in data.fees.items() if card and fees.identity in card.coverage
+        }
+        shared = catalog.shared_tickets if catalog else ()
+        linked = {identity for rule in shared for identity in (rule.parent, rule.dependent)}
+        self.linked_places = self.card_places | {
+            p for p, fees in data.fees.items() if fees.identity in linked
         }
         self.deadline = deadline
         self.clock = clock
@@ -311,7 +323,11 @@ class _Search:
                 (after, n.key, i, n)
                 for i, n in enumerate(checked)
                 if n.validation.route is not None
-                and ((after := _size(warning, n, self.rules)) is None or after < size)
+                and (
+                    (after := _size(warning, n, self.rules)) is None
+                    or after < size
+                    or (after == size and _card_plateau(warning, state, n))
+                )
                 and (n.key[:3] < state.key[:3] if after is None else n.key[:3] <= state.key[:3])
             ]
             if smaller:
@@ -344,6 +360,9 @@ class _Search:
             else:
                 yield from self._remove(state, place)
         elif warning.code == BUDGET_EXCEEDED and route is not None:
+            if route.admission_pricing is not None:
+                yield from self._admission_neighbors(state, kind, route.admission_pricing)
+                return
             cost = {
                 stop.place_id: stop.cost_try
                 for day in route.days
@@ -375,6 +394,44 @@ class _Search:
                 else:
                     yield from self._remove(state, place)
 
+    def _admission_neighbors(
+        self, state: _State, kind: Kind, pricing: AdmissionPricingV1
+    ) -> Iterator[Days]:
+        """Propose budget repairs for FR-39; validation prices the whole resulting route."""
+        costs = {
+            visit.place_id: (visit.effective_admission_try or ZERO)
+            + sum((extra.quote.amount_try or ZERO for extra in visit.additional_charges), ZERO)
+            for visit in pricing.visits
+        }
+        present = set(costs)
+        ranked = sorted(costs, key=lambda p: (p not in self.linked_places, -costs[p]))
+        has_card_places = bool(present & self.card_places)
+        if kind == "move":
+            for place in ranked:
+                if has_card_places:
+                    yield from self._move_within_day(state, place)
+                if place in self.linked_places:
+                    yield from self._move_to_other_days(state, place)
+            return
+
+        unused = self._unused(state) if kind == "replace" else []
+        linked_candidates = [p for p in unused if p in self.linked_places][:REPLACEMENTS_PER_VISIT]
+        for place in ranked:
+            may_change_admissions = has_card_places or place in self.linked_places
+            if kind == "remove":
+                if costs[place] > ZERO or may_change_admissions:
+                    yield from self._remove(state, place)
+                continue
+            cheaper = [
+                p
+                for p in unused
+                if (fee := self.fee[p]) is not None
+                and (fee < costs[place] or may_change_admissions)
+            ][:REPLACEMENTS_PER_VISIT]
+            yield from self._replace(
+                state, place, list(dict.fromkeys([*cheaper, *linked_candidates]))
+            )
+
     def _unused(self, state: _State) -> list[int]:
         used = {p for day in state.visits for p in day}
         return [c for c in self.candidates if c not in used]
@@ -398,6 +455,16 @@ class _Search:
                 moved[target].insert(index, place)
                 if moved != state.visits:
                     yield moved
+
+    def _move_within_day(self, state: _State, place: int) -> Iterator[Days]:
+        """Try the earliest and latest positions for a budget-changing arrival (FR-39)."""
+        found = self._without(state, place)
+        if found is None:
+            return
+        origin, days = found
+        for order in ([place, *days[origin]], [*days[origin], place]):
+            if order != state.visits[origin]:
+                yield [order if i == origin else day for i, day in enumerate(days)]
 
     def _move_to_other_days(self, state: _State, place: int) -> Iterator[Days]:
         """To each other day, where the visit adds the least travel (ties: the earliest)."""
@@ -424,6 +491,21 @@ class _Search:
         found = self._without(state, place)
         if found is not None:
             yield found[1]
+
+
+def _card_plateau(warning: RouteWarning, before: _State, after: _State) -> bool:
+    """FR-39: a step toward dropping a purchase can cost the same while the card remains."""
+    if warning.code != BUDGET_EXCEEDED:
+        return False
+    old, new = before.validation.route, after.validation.route
+    if old is None or new is None or old.admission_pricing is None or new.admission_pricing is None:
+        return False
+    bought, still_bought = old.admission_pricing.purchase, new.admission_pricing.purchase
+    return (
+        bought is not None
+        and still_bought is not None
+        and len(still_bought.covered_place_ids) < len(bought.covered_place_ids)
+    )
 
 
 def _size(warning: RouteWarning, state: _State, rules: TripRules) -> Decimal | None:
