@@ -1170,11 +1170,11 @@
             "description": "`{\"detail\": \"Place not found\"}`: place does not exist or is inactive"
           },
           "422": {
-            "description": "Validation Error",
+            "description": "Invalid `place_id`",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/FieldErrorResponse"
                 }
               }
             }
@@ -1290,11 +1290,11 @@
             "description": "`{\"detail\": \"Place not found\"}` or `{\"detail\": \"Review not found\"}`"
           },
           "422": {
-            "description": "Validation Error",
+            "description": "Invalid `place_id`",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/FieldErrorResponse"
                 }
               }
             }
@@ -1377,11 +1377,11 @@
             "description": "`{\"detail\": \"Place not found\"}`: place does not exist or is inactive"
           },
           "422": {
-            "description": "Validation Error",
+            "description": "Invalid `place_id`",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/FieldErrorResponse"
                 }
               }
             }
@@ -1429,11 +1429,11 @@
             "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
           },
           "422": {
-            "description": "Validation Error",
+            "description": "Invalid `place_id`",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/FieldErrorResponse"
                 }
               }
             }
@@ -2013,19 +2013,6 @@
         ],
         "title": "FieldErrorResponse",
         "description": "The JSON body of a 422 response. Implements NFR-23."
-      },
-      "HTTPValidationError": {
-        "properties": {
-          "detail": {
-            "items": {
-              "$ref": "#/components/schemas/ValidationError"
-            },
-            "type": "array",
-            "title": "Detail"
-          }
-        },
-        "type": "object",
-        "title": "HTTPValidationError"
       },
       "HoursInterval": {
         "properties": {
@@ -4015,46 +4002,6 @@
         ],
         "title": "TripRequest",
         "description": "A trip request. Implements FR-18, FR-19, FR-24 (the language of the explanations,\nCR-05), NFR-12 and NFR-28 (Q-80)."
-      },
-      "ValidationError": {
-        "properties": {
-          "loc": {
-            "items": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "integer"
-                }
-              ]
-            },
-            "type": "array",
-            "title": "Location"
-          },
-          "msg": {
-            "type": "string",
-            "title": "Message"
-          },
-          "type": {
-            "type": "string",
-            "title": "Error Type"
-          },
-          "input": {
-            "title": "Input"
-          },
-          "ctx": {
-            "type": "object",
-            "title": "Context"
-          }
-        },
-        "type": "object",
-        "required": [
-          "loc",
-          "msg",
-          "type"
-        ],
-        "title": "ValidationError"
       },
       "VisitAdd": {
         "properties": {

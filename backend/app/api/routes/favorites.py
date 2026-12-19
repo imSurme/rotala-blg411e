@@ -10,6 +10,7 @@ from typing import Annotated
 from fastapi import APIRouter, Path, status
 
 from app.api.deps import NOT_AUTHENTICATED, CurrentUser, DbSession
+from app.api.errors import field_error_response
 from app.community import PLACE_NOT_FOUND, add_favorite, list_favorites, remove_favorite
 from app.schemas.community import FavoriteListResponse, FavoriteStatusResponse
 
@@ -39,7 +40,8 @@ def get_favorites(user: CurrentUser, db: DbSession) -> FavoriteListResponse:
             "description": (
                 f'`{{"detail": "{PLACE_NOT_FOUND}"}}`: place does not exist or is inactive'
             )
-        }
+        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response("Invalid `place_id`"),
     },
 )
 def put_favorite(
@@ -54,6 +56,9 @@ def put_favorite(
 @router.delete(
     "/{place_id}",
     summary="Remove a place from the signed-in traveler's favorites",
+    responses={
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response("Invalid `place_id`"),
+    },
 )
 def delete_favorite(
     place_id: Annotated[int, Path(ge=1, description="Place identifier")],

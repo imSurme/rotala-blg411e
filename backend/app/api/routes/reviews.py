@@ -68,7 +68,11 @@ def read_place_reviews(
 @router.get(
     "/{place_id}/reviews/me",
     summary="Read the signed-in traveler's review for a place",
-    responses={**AUTH_REQUIRED_RESPONSE, **PLACE_NOT_FOUND_RESPONSE},
+    responses={
+        **AUTH_REQUIRED_RESPONSE,
+        **PLACE_NOT_FOUND_RESPONSE,
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response("Invalid `place_id`"),
+    },
 )
 def read_my_review(
     place_id: Annotated[int, Path(ge=1, description="Place identifier")],
@@ -109,6 +113,7 @@ def save_my_review(
             "description": f'`{{"detail": "{PLACE_NOT_FOUND}"}}` or '
             f'`{{"detail": "{REVIEW_NOT_FOUND}"}}`'
         },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response("Invalid `place_id`"),
     },
 )
 def remove_my_review(
