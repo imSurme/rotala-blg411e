@@ -396,15 +396,15 @@ def planned_fee(visit: PlannedVisit, current: PlaceFees | None = None) -> PlaceF
             identity=identity,
             retained_quote=visit.admission.original_fee,
             retained_additional=visit.admission.additional_charges,
+            legacy_fee=visit.admission.legacy_fee,
         )
+    retained = {"identity": identity, "retained_additional": (), "legacy_fee": True}
     if visit.cost_try is None:
-        return PlaceFees(rows=(), default_fee_try=None, fee_status="unknown", identity=identity)
+        return PlaceFees(rows=(), default_fee_try=None, fee_status="unknown", **retained)
     if visit.assumed_free:
-        return PlaceFees(
-            rows=(), default_fee_try=visit.cost_try, fee_status="default", identity=identity
-        )
+        return PlaceFees(rows=(), default_fee_try=visit.cost_try, fee_status="default", **retained)
     row = FeeRow("standard", visit.cost_try, "TRY", visit.synthetic)
-    return PlaceFees(rows=(row,), default_fee_try=None, fee_status="osm", identity=identity)
+    return PlaceFees(rows=(row,), default_fee_try=None, fee_status="osm", **retained)
 
 
 def _travel_times(

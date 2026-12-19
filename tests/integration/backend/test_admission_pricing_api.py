@@ -27,7 +27,7 @@ from app.route_engine.admission_catalog import (
     Coverage,
     ValidityPolicy,
 )
-from app.schemas.admission_pricing import SourceEvidence
+from app.schemas.admission_pricing import AdditionalCharge, FeeQuote, SourceEvidence
 
 pytestmark = pytest.mark.integration
 ROUTES = "/api/v1/routes"
@@ -277,7 +277,7 @@ def test_direct_regenerated_unchanged_and_rejected_text_edits(api_app, setup):
         )
         assert response.status_code == 200, response.text
         assert response.json()["status"] == status
-        assert response.json()["admission_pricing"] == snapshot
+        assert "admission_pricing" not in response.json()
     assert client.get(f"{ROUTES}/{draft['id']}", headers=headers).json() == current
 
 
@@ -302,3 +302,129 @@ def test_snapshot_stays_atomic_and_protected(
         client.delete(url, headers=headers, params=params)
     db_session.rollback()  # the test overrides get_db; production closes and rolls back here
     assert client.get(route_url, headers=headers).json() == draft
+
+
+def test_legacy_planned_boat_fee_does_not_gain_or_lose_a_charge_on_edit(
+    setup, db_session, monkeypatch
+):
+    client, user, headers, places, tariff = setup
+    first, second, *_ = places
+    identity = tuple(
+        db_session.execute(select(Place.osm_type, Place.osm_id).where(Place.id == first)).one()
+    )
+    extra = AdditionalCharge(
+        code="boat",
+        quote=FeeQuote(amount_try=D("110"), status="verified", source=SOURCE),
+        included_in_original_fee=True,
+    )
+    card = tariff.cards["foreign"]
+    monkeypatch.setattr(
+        catalogs,
+        "PRODUCTION_CATALOG",
+        replace(
+            tariff,
+            cards={
+                "foreign": replace(
+                    card,
+                    coverage=card.coverage
+                    | {
+                        identity: Coverage("mandatory", source=SOURCE),
+                    },
+                )
+            },
+            additional_charges={"foreign": {identity: (extra,)}},
+        ),
+    )
+    legacy = store_route(db_session, user, [[visit(first, "110"), visit(second, "0")]])
+    url = f"{ROUTES}/{legacy.id}/visits/{first}/move"
+    for version, direction in [(legacy.version, "down"), (legacy.version + 1, "up")]:
+        response = client.post(
+            url, json={"version": version, "direction": direction}, headers=headers
+        )
+        assert response.status_code == 200, response.text
+        snapshot = pricing(response.json())
+        kept = next(v for v in snapshot["visits"] if v["place_id"] == first)
+        assert kept["effective_admission_try"] == "110.00"
+        assert kept["additional_charges"] == []
+        assert snapshot["purchase"] is None
+
+
+@pytest.mark.parametrize("invalid", ["visit", "day", "total"])
+def test_reopen_detects_pricing_snapshot_out_of_sync_with_stops(
+    api_app, setup, db_session, invalid
+):
+    client, _, headers, _, _ = setup
+    draft = generate(api_app, setup)
+    snapshot = pricing(draft)
+    if invalid == "visit":
+        snapshot["visits"][0]["position"] += 1
+    elif invalid == "day":
+        snapshot["days"][0]["total"]["known_try"] = "1.00"
+    else:
+        snapshot["total"]["known_try"] = "1.00"
+    db_session.execute(
+        update(Route).where(Route.id == draft["id"]).values(admission_pricing=snapshot)
+    )
+    db_session.flush()
+    with pytest.raises(ValueError, match="admission pricing"):
+        client.get(f"{ROUTES}/{draft['id']}", headers=headers)
+
+
+def test_kept_quotes_keep_their_ferry_classification_while_new_visits_use_current_catalog(
+    api_app, setup, db_session, monkeypatch
+):
+    client, _, headers, places, tariff = setup
+    first, _, third, *_ = places
+    identities = {
+        p: (osm_type, osm_id)
+        for p, osm_type, osm_id in db_session.execute(
+            select(Place.id, Place.osm_type, Place.osm_id).where(Place.id.in_([first, third]))
+        )
+    }
+    initial = AdditionalCharge(
+        code="boat",
+        quote=FeeQuote(amount_try=D("110"), status="verified", source=SOURCE),
+        included_in_original_fee=True,
+    )
+    changed = AdditionalCharge(
+        code="boat", quote=FeeQuote(amount_try=D("160"), status="verified", source=SOURCE)
+    )
+    monkeypatch.setattr(
+        catalogs,
+        "PRODUCTION_CATALOG",
+        replace(tariff, additional_charges={"foreign": {identities[first]: (initial,)}}),
+    )
+    draft = generate(api_app, setup)
+    earlier = next(v for v in pricing(draft)["visits"] if v["place_id"] == first)
+    monkeypatch.setattr(
+        catalogs,
+        "PRODUCTION_CATALOG",
+        replace(
+            tariff,
+            additional_charges={
+                "foreign": {
+                    identities[first]: (changed,),
+                    identities[third]: (changed,),
+                }
+            },
+        ),
+    )
+    db_session.execute(
+        update(PlaceFee)
+        .where(PlaceFee.place_id == first, PlaceFee.visitor_type == "foreign")
+        .values(amount=D("300"))
+    )
+    response = client.post(
+        f"{ROUTES}/{draft['id']}/visits",
+        headers=headers,
+        json={
+            "version": draft["version"],
+            "place_id": third,
+            "day": 1,
+        },
+    )
+    assert response.status_code == 200, response.text
+    visits = {v["place_id"]: v for v in pricing(response.json())["visits"]}
+    assert visits[first]["additional_charges"] == earlier["additional_charges"]
+    assert visits[first]["original_fee"] == earlier["original_fee"]
+    assert visits[third]["additional_charges"][0]["quote"]["amount_try"] == "160"

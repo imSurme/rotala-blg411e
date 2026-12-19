@@ -24,6 +24,7 @@ from sqlalchemy import CursorResult, cast, delete, func, select, text
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
+from app.meals.suggestions import suggest_dishes
 from app.models import Category, Place, Route, RouteInterest, RouteStop, User
 from app.route_engine.costs import load_place_fees, lookup_fee, split_total
 from app.route_engine.hours import classify_visit, load_place_hours
@@ -127,6 +128,12 @@ def stored_route(db: Session, route: Route) -> StoredRoute:
     warnings += [
         warning for warning in inactive_place_warnings(days, places) if warning not in warnings
     ]
+    # A local dish for each meal break, chosen now, never stored (FR-37, CR-06).
+    days = suggest_dishes(
+        days,
+        {place_id: (place.lat, place.lon) for place_id, place in places.items()},
+        route.budget_level,
+    )
     plan = route_format.Route(
         days=days,
         total_cost_try=route.total_cost_try,
@@ -134,6 +141,7 @@ def stored_route(db: Session, route: Route) -> StoredRoute:
         warnings=warnings,
         admission_pricing=route.pricing_snapshot(),
     )
+    plan.check_admission_pricing(route.visitor_type)
     totals = split_total(plan)
     return StoredRoute(
         id=route.id,
@@ -291,6 +299,7 @@ def replace_route_plan(
     pricing = plan.admission_pricing
     if route.admission_pricing is not None and pricing is None:
         raise ValueError("an itinerary with admission pricing needs a recalculated snapshot")
+    plan.check_admission_pricing(route.visitor_type)
     db.execute(delete(RouteStop).where(RouteStop.route_id == route.id))
     if route_interests is not None:
         db.execute(delete(RouteInterest).where(RouteInterest.route_id == route.id))
@@ -303,7 +312,9 @@ def replace_route_plan(
     if day_count is not None:
         route.day_count = day_count
     db.add_all(
-        RouteStop(route_id=route.id, day_number=day.day_number, **stop.model_dump())
+        RouteStop(
+            route_id=route.id, day_number=day.day_number, **stop.model_dump(exclude={"suggestion"})
+        )
         for day in plan.days
         for stop in day.stops
     )
@@ -355,6 +366,7 @@ def create_draft(
         if not any(stop.kind == "visit" for stop in day.stops):
             raise ValueError(f"day {day.day_number} of the route has no visit")
     delete_expired_drafts(db, now)
+    plan.check_admission_pricing(trip.visitor_type)
     pricing = plan.admission_pricing
     route = Route(
         user_id=user.id,
@@ -379,7 +391,9 @@ def create_draft(
     db.flush()
     db.add_all(RouteInterest(route_id=route.id, category_code=code) for code in trip.interests)
     db.add_all(
-        RouteStop(route_id=route.id, day_number=day.day_number, **stop.model_dump())
+        RouteStop(
+            route_id=route.id, day_number=day.day_number, **stop.model_dump(exclude={"suggestion"})
+        )
         for day in plan.days
         for stop in day.stops
     )

@@ -99,6 +99,24 @@ def places(result: Repair) -> list[int]:
     return sorted(p for day in result.visits_by_day for p in day)
 
 
+def test_budget_repair_does_not_turn_a_known_card_cost_into_an_unpriced_visit():
+    source = SourceEvidence(source_url="https://example.test", checked_at=SATURDAY)
+    card = CardPolicy(
+        "test",
+        Decimal("300"),
+        "TRY",
+        source,
+        ValidityPolicy("calendar_days", 5),
+        {("node", 1): Coverage("mandatory", latest_entry_minute=540, source=source)},
+    )
+    d = data([1, 2], fees={1: replace(fee("100"), identity=("node", 1))})
+    r = replace(rules("2500"), admission_catalog=AdmissionCatalog(cards={"foreign": card}))
+    repaired = repair_route([[1, 2]], d, r, required={1, 2}, candidates=[])
+    assert repaired.visits_by_day == [[1, 2]]
+    assert repaired.validation.complete
+    assert repaired.validation.total_try == Decimal("2800")
+
+
 def test_budget_repair_can_remove_a_zero_charge_mandatory_visit() -> None:
     card = CardPolicy(
         "test",

@@ -128,3 +128,13 @@ def test_0006_preserves_legacy_routes_and_refuses_to_drop_snapshots(
         command.upgrade(alembic_cfg, "head")
         with engine.begin() as connection:
             connection.execute(text("DELETE FROM users WHERE email = :e"), {"e": email})
+
+
+@pytest.mark.parametrize("value", ["null", "42", "[]", '"snapshot"'])
+def test_0006_admission_pricing_requires_a_json_object(db_session, make_user, make_route, value):
+    route = make_route(make_user("admission-object@example.test"))
+    with pytest.raises(DBAPIError, match="admission_pricing_object"), db_session.begin_nested():
+        db_session.execute(
+            text("UPDATE routes SET admission_pricing = CAST(:value AS jsonb) WHERE id = :id"),
+            {"value": value, "id": route.id},
+        )

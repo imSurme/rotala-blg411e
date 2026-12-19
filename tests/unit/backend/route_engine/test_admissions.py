@@ -1,9 +1,11 @@
-from datetime import date, datetime, timedelta
+from dataclasses import replace
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
 
 from app.route_engine.admission_catalog import (
+    MUSEUMPASS_VALIDITY,
     SHARED_TICKETS,
     AdmissionCatalog,
     CardPolicy,
@@ -42,9 +44,11 @@ def visit(number, amount, *, identity=None, day=1, minutes=0, status="verified",
     )
 
 
-def catalog(coverage=None, *, price="2000", currency="TRY", policy=None, visitor="foreign"):
+def catalog(
+    coverage=None, *, price="2000", currency="TRY", policy=None, visitor="foreign", code="fixture"
+):
     card = CardPolicy(
-        code="fixture",
+        code=code,
         amount=None if price is None else D(price),
         currency=currency,
         source=SOURCE,
@@ -220,3 +224,95 @@ def test_retained_card_price_and_exchange_rate_and_repurchase():
     reselected = price(visits, tariff=current, previous=dropped.purchase, rate="41")
     assert reselected.purchase.quote.price_try == D("2091")
     assert reselected.purchase.quote.eur_try_rate == D("41")
+
+
+@pytest.mark.parametrize("parent_first", [False, True])
+def test_painting_museum_and_dolmabahce_both_enter_with_the_card(parent_first):
+    painting = visit(1, "150", identity=PAINTING, day=2 if parent_first else 1)
+    palace = visit(2, "950", identity=DOLMABAHCE, day=1 if parent_first else 2)
+    museum = visit(3, "200", day=2, minutes=90)
+    coverage = {p.identity: Coverage(source=SOURCE) for p in (painting, palace, museum)}
+    result = price([painting, palace, museum], tariff=catalog(coverage, price="300"))
+    assert result.purchase.covered_place_ids == ((2, 1, 3) if parent_first else (1, 2, 3))
+    assert result.purchase.charge_day == 1
+    assert result.comparison.verified_single_tickets_try == D("1150")
+    assert result.comparison.verified_saving_try == D("850")
+    assert result.total.known_try == D("475")
+
+
+def test_painting_museum_does_not_start_card_if_the_paid_parent_is_outside_the_window():
+    painting = visit(1, "150", identity=PAINTING)
+    palace = visit(2, "950", identity=DOLMABAHCE, day=7)
+    museums = [visit(3, "1200", day=2), visit(4, "1200", day=3)]
+    coverage = {p.identity: Coverage(source=SOURCE) for p in (painting, palace, *museums)}
+    result = price([painting, palace, *museums], tariff=catalog(coverage))
+    assert result.purchase.charge_day == 2
+    assert result.purchase.covered_place_ids == (3, 4)
+    assert result.visits[0].admission == "shared_ticket"
+
+
+def test_museumpass_expires_at_istanbul_midnight_after_the_fifth_calendar_day():
+    visits = [
+        replace(visit(1, "1400"), arrival=datetime(2026, 12, 19, 21, tzinfo=UTC)),
+        replace(visit(2, "1200", day=5), arrival=datetime(2026, 12, 24, 14, tzinfo=UTC)),
+        replace(visit(3, "1000", day=6), arrival=datetime(2026, 12, 24, 21, tzinfo=UTC)),
+    ]
+    result = price(visits, tariff=catalog(code="museum_pass_istanbul", policy=MUSEUMPASS_VALIDITY))
+    assert result.purchase.covered_place_ids == (1, 2)
+    assert result.purchase.valid_until == visits[2].arrival
+    assert not result.purchase.inclusive_end
+
+
+def test_museumpass_product_policy_rejects_an_elapsed_window():
+    with pytest.raises(ValueError, match="five Istanbul calendar days"):
+        catalog(code="museum_pass_istanbul", policy=ValidityPolicy("elapsed_minutes", 7200))
+
+
+def test_night_and_venue_cutoff_preserve_tickets_and_leave_mandatory_admission_unknown():
+    visits = [
+        visit(1, "1200", minutes=494),
+        visit(2, "1000", minutes=495),
+        visit(3, "900", minutes=540),
+        visit(4, "100", minutes=540),
+        visit(5, "900", minutes=539),
+    ]
+    coverage = {
+        ("node", 1): Coverage(source=SOURCE, latest_entry_minute=1094),
+        ("node", 2): Coverage(source=SOURCE, latest_entry_minute=1094),
+        ("node", 3): Coverage(source=SOURCE),
+        ("node", 4): Coverage("mandatory", source=SOURCE),
+        ("node", 5): Coverage(source=SOURCE),
+    }
+    result = price(visits, tariff=catalog(coverage, price="300"))
+    assert result.purchase is None
+    assert result.mandatory
+    assert result.comparison is None
+    assert not result.total.complete
+    assert [v.effective_admission_try for v in result.visits] == [1200, 1000, 900, None, 900]
+    optional = price(visits[:3] + visits[4:], tariff=catalog(coverage, price="300"))
+    assert optional.purchase.covered_place_ids == (1, 5)
+    assert optional.comparison.verified_saving_try == D("1800")
+
+
+@pytest.mark.parametrize("card_price", ["300", "3000"])
+def test_boat_already_in_planned_fee_is_paid_once_and_never_counts_as_savings(card_price):
+    boat = AdditionalCharge(code="boat", quote=fee("110"), included_in_original_fee=True)
+    visits = [visit(1, "110", charges=(boat,)), visit(2, "900"), visit(3, "800")]
+    result = price(visits, tariff=catalog(price=card_price))
+    assert result.visits[0].original_fee.amount_try == D("110")
+    assert result.visits[0].effective_admission_try == 0
+    assert result.visits[0].additional_charges == (boat,)
+    assert result.comparison.verified_single_tickets_try == D("1700")
+    assert result.total.known_try == (D("585") if card_price == "300" else D("1985"))
+
+
+def test_explanation_has_a_code_card_id_and_amounts_without_persisted_sentences():
+    result = price([visit(1, "1100"), visit(2, "1200")])
+    assert result.explanation.model_dump(exclude_none=True) == {
+        "code": "card_cheaper",
+        "card_code": "fixture",
+        "card_price_try": D("2000"),
+        "verified_single_tickets_try": D("2300"),
+        "verified_card_option_try": D("2000"),
+        "verified_saving_try": D("300"),
+    }

@@ -9,6 +9,7 @@ Only rules that hold for every route are checked here. Opening hours, the budget
 load are checked by the validation layer (WBS-5.2), which reports them as warnings.
 """
 
+from decimal import Decimal
 from itertools import pairwise
 from typing import Annotated, Literal, Self
 
@@ -42,6 +43,15 @@ Explanation = Annotated[
 WarningCode = Annotated[str, StringConstraints(pattern=r"^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$")]
 
 
+class MealSuggestion(BaseModel):
+    """A local dish for a meal break (CR-06, issue #178): never a restaurant, never a price. The
+    names are the Turkish one and the English one, like a place's `name` and `name_en`."""
+
+    code: str
+    name: str
+    name_en: str
+
+
 class RouteStop(BaseModel):
     position: Annotated[StrictInt, Field(ge=1)]
     kind: Literal["visit", "meal"]
@@ -53,6 +63,12 @@ class RouteStop(BaseModel):
     travel_mode: Literal["walking", "driving"] | None = None
     cost_try: Money | None = None  # None = unknown, 0 = free
     explanation: Explanation | None = None
+    suggestion: MealSuggestion | None = Field(
+        default=None,
+        description="On a lunch or dinner break of a stored route: a local dish that fits the "
+        "area and the budget level, never a restaurant or a price; computed when the route is "
+        "read, never stored (FR-37, CR-06)",
+    )
 
     @model_validator(mode="after")
     def _check_stop(self) -> Self:
@@ -60,6 +76,8 @@ class RouteStop(BaseModel):
             raise ValueError("a visit needs a place_id")
         if self.kind == "meal" and self.place_id is not None:
             raise ValueError("a meal has no place_id")
+        if self.kind == "visit" and self.suggestion is not None:
+            raise ValueError("only a meal has a suggestion")
         if self.arrival_minute > self.departure_minute:
             raise ValueError(
                 f"arrival_minute {self.arrival_minute} is after "
@@ -114,6 +132,88 @@ class Route(BaseModel):
     admission_pricing: AdmissionPricingV1 | None = Field(
         default=None, exclude_if=lambda snapshot: snapshot is None
     )
+
+    def check_admission_pricing(self, visitor_type: str) -> None:
+        """Verify the snapshot against the itinerary before reading or storing it (FR-43, FR-54)."""
+        pricing = self.admission_pricing
+        if pricing is None:
+            return
+        expected = [
+            (day.day_number, stop.position, stop.place_id, stop.cost_try)
+            for day in self.days
+            for stop in day.stops
+            if stop.kind == "visit"
+        ]
+        actual = [
+            (visit.day_number, visit.position, visit.place_id, visit.original_fee.amount_try)
+            for visit in pricing.visits
+        ]
+        if pricing.visitor_type != visitor_type or actual != expected:
+            raise ValueError("admission pricing visits or visitor type do not match the route")
+        if [day.day_number for day in pricing.days] != [day.day_number for day in self.days]:
+            raise ValueError("admission pricing days do not match the route")
+
+        visit_ids = {visit.place_id for visit in pricing.visits}
+        if any(
+            visit.shared_ticket_parent_place_id not in visit_ids - {visit.place_id}
+            for visit in pricing.visits
+            if visit.shared_ticket_parent_place_id is not None
+        ):
+            raise ValueError("admission pricing includes a missing shared-ticket parent")
+        purchase = pricing.purchase
+        covered = {v.place_id for v in pricing.visits if v.admission in {"card", "partial_card"}}
+        if (
+            bool(purchase) != (pricing.selected_option == "card")
+            or (purchase is None and covered)
+            or (
+                purchase
+                and (
+                    purchase.quote.visitor_type != visitor_type
+                    or not covered
+                    or set(purchase.covered_place_ids) != covered
+                    or len(purchase.covered_place_ids) != len(covered)
+                    or purchase.charge_day
+                    != next(
+                        v.day_number
+                        for v in pricing.visits
+                        if v.place_id == purchase.covered_place_ids[0]
+                    )
+                )
+            )
+        ):
+            raise ValueError("admission pricing purchase does not match the covered visits")
+        if pricing.comparison and not set(pricing.comparison.window.covered_place_ids) <= visit_ids:
+            raise ValueError("admission pricing comparison refers to an absent visit")
+
+        for itinerary_day, priced_day in zip(self.days, pricing.days, strict=True):
+            charges = [stop.cost_try for stop in itinerary_day.stops if stop.kind == "meal"]
+            meal_cost = sum((amount for amount in charges if amount is not None), Decimal(0))
+            for visit in pricing.visits:
+                if visit.day_number == priced_day.day_number:
+                    charges.append(visit.effective_admission_try)
+                    charges.extend(extra.quote.amount_try for extra in visit.additional_charges)
+            card_cost = (
+                purchase.quote.price_try
+                if purchase and purchase.charge_day == priced_day.day_number
+                else Decimal(0)
+            )
+            known_cost = sum(
+                (amount for amount in charges if amount is not None),
+                priced_day.transport_try + card_cost,
+            )
+            if (
+                priced_day.meal_try != meal_cost
+                or priced_day.card_charge_try != card_cost
+                or priced_day.total.known_try != known_cost
+                or priced_day.total.complete != (None not in charges)
+            ):
+                raise ValueError("admission pricing day total does not match its charges")
+        if (
+            pricing.total.known_try != self.total_cost_try
+            or pricing.total.known_try != sum(day.total.known_try for day in pricing.days)
+            or pricing.total.complete != all(day.total.complete for day in pricing.days)
+        ):
+            raise ValueError("admission pricing route total does not match its days")
 
     @model_validator(mode="after")
     def _check_route(self) -> Self:

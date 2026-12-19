@@ -424,6 +424,11 @@ export interface components {
             /** Code */
             code: string;
             quote: components["schemas"]["FeeQuote"];
+            /**
+             * Included In Original Fee
+             * @default false
+             */
+            included_in_original_fee: boolean;
         };
         /**
          * AdminPlace
@@ -780,6 +785,19 @@ export interface components {
             password: string;
         };
         /**
+         * MealSuggestion
+         * @description A local dish for a meal break (CR-06, issue #178): never a restaurant, never a price. The
+         *     names are the Turkish one and the English one, like a place's `name` and `name_en`.
+         */
+        MealSuggestion: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Name En */
+            name_en: string;
+        };
+        /**
          * MyRoutes
          * @description The traveler's saved routes and drafts, each most recently changed first (FR-60).
          */
@@ -836,10 +854,16 @@ export interface components {
              * @enum {string}
              */
             code: "card_cheaper" | "single_tickets" | "mandatory_card" | "mandatory_card_unpriced";
-            /** En */
-            en: string;
-            /** Tr */
-            tr: string;
+            /** Card Code */
+            card_code: string;
+            /** Card Price Try */
+            card_price_try?: string | null;
+            /** Verified Single Tickets Try */
+            verified_single_tickets_try?: string | null;
+            /** Verified Card Option Try */
+            verified_card_option_try?: string | null;
+            /** Verified Saving Try */
+            verified_saving_try?: string | null;
         };
         /** PricingTotal */
         PricingTotal: {
@@ -908,6 +932,8 @@ export interface components {
             cost_try?: string | null;
             /** Explanation */
             explanation?: string | null;
+            /** @description On a lunch or dinner break of a stored route: a local dish that fits the area and the budget level, never a restaurant or a price; computed when the route is read, never stored (FR-37, CR-06) */
+            suggestion?: components["schemas"]["MealSuggestion"] | null;
         };
         /**
          * RouteSummary
@@ -1179,7 +1205,6 @@ export interface components {
             place_name?: string | null;
             /** Supported Changes */
             supported_changes: ("set_budget" | "set_category_weight" | "set_max_walking" | "set_day_count" | "add_place" | "remove_place")[];
-            admission_pricing?: components["schemas"]["AdmissionPricingV1"] | null;
         };
         /**
          * TextEditRequest
@@ -1211,7 +1236,6 @@ export interface components {
             status: "unchanged";
             /** Notices */
             notices: components["schemas"]["TextEditNotice"][];
-            admission_pricing?: components["schemas"]["AdmissionPricingV1"] | null;
         };
         /**
          * TitleChange
@@ -1339,6 +1363,16 @@ export interface components {
              * @default []
              */
             additional_charges: components["schemas"]["AdditionalCharge"][];
+            /**
+             * Legacy Fee
+             * @default false
+             */
+            legacy_fee: boolean;
+            /**
+             * Requires Card
+             * @default false
+             */
+            requires_card: boolean;
         };
         /**
          * VisitDetails

@@ -50,6 +50,9 @@ class ValidityPolicy:
         return datetime.combine(start.date() + timedelta(days=self.length), time(), start.tzinfo)
 
 
+MUSEUMPASS_VALIDITY = ValidityPolicy("calendar_days", 5)
+
+
 @dataclass(frozen=True)
 class Coverage:
     mode: Literal["full", "mandatory", "partial", "excluded", "unresolved"] = "full"
@@ -71,6 +74,10 @@ class CardPolicy:
     validity: ValidityPolicy
     coverage: Mapping[OsmIdentity, Coverage]
     latest_entry_minute: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.code == "museum_pass_istanbul" and self.validity != MUSEUMPASS_VALIDITY:
+            raise ValueError("MuseumPass İstanbul requires five Istanbul calendar days")
 
 
 @dataclass(frozen=True)

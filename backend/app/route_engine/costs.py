@@ -74,6 +74,7 @@ class PlaceFees:
     identity: OsmIdentity | None = None
     retained_quote: FeeQuote | None = None
     retained_additional: tuple[AdditionalCharge, ...] | None = None
+    legacy_fee: bool = False
 
 
 @dataclass(frozen=True)
@@ -249,6 +250,7 @@ def check_costs(
                         place.retained_quote or fee.quote(eur_try_rate),
                         stop.position,
                         extras,
+                        legacy_fee=place.legacy_fee,
                     )
                 )
             stops.append(stop.model_copy(update={"cost_try": fee.amount_try}))

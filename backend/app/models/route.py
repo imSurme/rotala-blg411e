@@ -94,6 +94,9 @@ class Route(Base):
         CheckConstraint("total_cost_try >= 0", name="total_cost_not_negative"),
         CheckConstraint("total_travel_minutes >= 0", name="total_travel_not_negative"),
         CheckConstraint("jsonb_typeof(warnings) = 'array'", name="warnings_array"),
+        CheckConstraint(
+            "jsonb_typeof(admission_pricing) = 'object'", name="admission_pricing_object"
+        ),
         CheckConstraint("version >= 1", name="version_positive"),
         CheckConstraint("status <> 'saved' OR title IS NOT NULL", name="saved_has_title"),
         CheckConstraint(

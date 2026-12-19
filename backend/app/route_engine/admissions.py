@@ -1,11 +1,18 @@
 """Deterministic route-wide admission pricing after the itinerary timeline (FR-35, FR-70)."""
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 
-from app.route_engine.admission_catalog import AdmissionCatalog, CardPolicy, Coverage, OsmIdentity
+from app.core.clock import ISTANBUL
+from app.route_engine.admission_catalog import (
+    AdmissionCatalog,
+    CardPolicy,
+    Coverage,
+    OsmIdentity,
+    SharedTicket,
+)
 from app.schemas.admission_pricing import (
     AdditionalCharge,
     AdmissionPricingV1,
@@ -23,6 +30,7 @@ from app.schemas.admission_pricing import (
 
 CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
+NIGHT_ENTRY_MINUTE = 19 * 60
 
 
 def to_lira(amount: Decimal) -> Decimal:
@@ -38,6 +46,7 @@ class AdmissionVisit:
     original_fee: FeeQuote
     position: int = 1
     additional_charges: tuple[AdditionalCharge, ...] = ()
+    legacy_fee: bool = False
 
 
 def _quote(
@@ -65,65 +74,112 @@ def _quote(
     )
 
 
-def _eligibility(visit: AdmissionVisit, policy: CardPolicy) -> Coverage | None:
-    rule = policy.coverage.get(visit.identity) if visit.identity else None
+def _admission_amount(visit: AdmissionVisit) -> Decimal | None:
+    amount = visit.original_fee.amount_try
+    if not visit.additional_charges:
+        return amount
+    if len({extra.code for extra in visit.additional_charges}) != len(visit.additional_charges):
+        raise ValueError("duplicate additional charge code on a visit")
+    included = [e.quote.amount_try for e in visit.additional_charges if e.included_in_original_fee]
+    if not included:
+        return amount
+    if amount is None or any(part is None for part in included):
+        raise ValueError("a charge included in a planned fee needs known amounts")
+    remaining = amount - sum((part for part in included if part is not None), ZERO)
+    if remaining < ZERO:
+        raise ValueError("included charges exceed the original planned fee")
+    return remaining
+
+
+def _coverage(
+    visit: AdmissionVisit,
+    policy: CardPolicy,
+    current_extras: Mapping[OsmIdentity, tuple[AdditionalCharge, ...]],
+) -> Coverage | None:
+    if visit.identity is None:
+        return None
+    rule = policy.coverage.get(visit.identity)
     if rule is None or rule.mode in {"excluded", "unresolved"} or not rule.verified:
         return None
-    if rule.mode == "partial" and (
-        rule.remaining_admission is None or not rule.remaining_admission.verified
-    ):
-        return None
-    minute = visit.arrival.hour * 60 + visit.arrival.minute
-    for cutoff in (policy.latest_entry_minute, rule.latest_entry_minute):
-        if cutoff is not None and minute > cutoff:
-            return None
-    if visit.original_fee.amount_try == ZERO and rule.mode != "mandatory":
-        return None
+    current = current_extras.get(visit.identity, ())
+    if not current:
+        return rule
+    if visit.legacy_fee:
+        return None  # a legacy quote cannot establish what part of its amount pays for the extra
+    kept_codes = {extra.code for extra in visit.additional_charges}
+    if any(extra.included_in_original_fee and extra.code not in kept_codes for extra in current):
+        return None  # newly classified component of a retained quote may not be waived
     return rule
 
 
-def _admissions(
+def _eligible(
+    visit: AdmissionVisit, amount: Decimal | None, rule: Coverage, policy: CardPolicy
+) -> bool:
+    if rule.mode == "partial" and (
+        rule.remaining_admission is None or not rule.remaining_admission.verified
+    ):
+        return False
+    minute = visit.arrival.hour * 60 + visit.arrival.minute
+    return (
+        minute < NIGHT_ENTRY_MINUTE
+        and all(
+            cutoff is None or minute <= cutoff
+            for cutoff in (policy.latest_entry_minute, rule.latest_entry_minute)
+        )
+        and (amount != ZERO or rule.mode == "mandatory")
+    )
+
+
+def _shared_parents(
     visits: Sequence[AdmissionVisit],
-    catalog: AdmissionCatalog,
+    rules: Sequence[SharedTicket],
+    amounts: Mapping[int, Decimal | None],
     mandatory: set[int],
-    coverage: Mapping[int, Coverage],
-) -> tuple[VisitAdmissionPricing, ...]:
-    """Resolve the paid parent first in each option, so a card cannot grant a bundle (#167)."""
+) -> dict[int, int]:
     paid = {
         visit.identity: visit
         for visit in visits
         if visit.identity is not None
-        and visit.place_id not in coverage
         and visit.place_id not in mandatory
-        and (visit.original_fee.amount_try or ZERO) > ZERO
+        and (amounts[visit.place_id] or ZERO) > ZERO
     }
-    shared = {rule.dependent: rule for rule in catalog.shared_tickets}
+    shared = {rule.dependent: rule for rule in rules}
+    return {
+        visit.place_id: parent.place_id
+        for visit in visits
+        if visit.identity is not None
+        and (rule := shared.get(visit.identity)) is not None
+        and (parent := paid.get(rule.parent)) is not None
+        and (not rule.same_day or parent.arrival.date() == visit.arrival.date())
+    }
+
+
+def _admissions(
+    visits: Sequence[AdmissionVisit],
+    amounts: Mapping[int, Decimal | None],
+    shared_parents: Mapping[int, int],
+    mandatory: set[int],
+    coverage: Mapping[int, Coverage],
+) -> tuple[VisitAdmissionPricing, ...]:
+    """Apply only paid parents' entitlements to each ticket option (#167)."""
     priced = []
     for visit in visits:
-        fee = visit.original_fee
-        rule = coverage.get(visit.place_id)
-        shared_rule = shared.get(visit.identity) if visit.identity else None
-        parent = paid.get(shared_rule.parent) if shared_rule else None
-        if (
-            shared_rule
-            and shared_rule.same_day
-            and parent
-            and parent.arrival.date() != visit.arrival.date()
-        ):
-            parent = None
-        amount = fee.amount_try
+        place_id = visit.place_id
+        rule = coverage.get(place_id)
+        parent = shared_parents.get(place_id)
+        amount = amounts[place_id]
         residual = None
-        if rule and rule.mode == "mandatory":
-            admission, amount = "card", ZERO
-        elif parent:
+        if place_id in mandatory:
+            admission, amount = ("card", ZERO) if rule else ("unknown", None)
+        elif parent is not None and parent not in coverage:
             admission, amount = "shared_ticket", ZERO
         elif rule:
             residual = rule.remaining_admission if rule.mode == "partial" else None
             admission, amount = (
                 ("partial_card", residual.amount_try) if residual else ("card", ZERO)
             )
-        elif visit.place_id in mandatory or amount is None:
-            admission, amount = "unknown", None
+        elif amount is None:
+            admission = "unknown"
         else:
             admission = "single_ticket"
         priced.append(
@@ -131,17 +187,17 @@ def _admissions(
                 place_id=visit.place_id,
                 day_number=visit.day_number,
                 position=visit.position,
-                original_fee=fee,
+                original_fee=visit.original_fee,
                 admission=admission,
                 effective_admission_try=amount,
-                shared_ticket_parent_place_id=parent.place_id
-                if admission == "shared_ticket"
-                else None,
+                shared_ticket_parent_place_id=parent if admission == "shared_ticket" else None,
                 coverage_source=rule.source
                 if rule and admission in {"card", "partial_card"}
                 else None,
                 remaining_admission_quote=residual,
                 additional_charges=visit.additional_charges,
+                legacy_fee=visit.legacy_fee,
+                requires_card=place_id in mandatory,
             )
         )
     return tuple(priced)
@@ -149,57 +205,43 @@ def _admissions(
 
 def _window(
     visits: Sequence[AdmissionVisit],
-    single: Sequence[VisitAdmissionPricing],
+    eligible: Mapping[int, Coverage],
+    shared_parents: Mapping[int, int],
     policy: CardPolicy,
     mandatory: set[int],
 ) -> tuple[CardWindow | None, dict[int, Coverage]]:
-    eligible = {
-        visit.place_id: coverage
-        for visit in visits
-        if (coverage := _eligibility(visit, policy)) is not None
-    }
-    shared = {visit.place_id for visit in single if visit.admission == "shared_ticket"}
-    ordered = sorted(visits, key=lambda visit: (visit.arrival, visit.day_number, visit.position))
-    first = next((v for v in ordered if v.place_id in eligible and v.place_id not in shared), None)
-    if first is None:
+    """Start at the card option's first actual scan, including formerly shared visits."""
+    if mandatory and mandatory.isdisjoint(eligible):
         return None, {}
-    begin = first.arrival
-    end = policy.validity.end(begin)
-    inclusive = policy.validity.inclusive_end
-    coverage = {
-        visit.place_id: eligible[visit.place_id]
-        for visit in ordered
-        if visit.place_id in eligible
-        and begin <= visit.arrival
-        and (visit.arrival < end or (inclusive and visit.arrival == end))
-    }
-    if mandatory and not mandatory.intersection(coverage):
-        # An optional visit must not start the only purchase so early that it cannot help
-        # any mandatory visit. Apply the same policy starting at the first eligible mandatory.
-        first = next(
-            (v for v in ordered if v.place_id in mandatory and v.place_id in eligible), None
-        )
-        if first is None:
-            return None, {}
-        begin = first.arrival
-        end = policy.validity.end(begin)
-        coverage = {
+    ordered = sorted(
+        (v for v in visits if v.place_id in eligible),
+        key=lambda visit: (visit.arrival, visit.day_number, visit.position),
+    )
+    for index, first in enumerate(ordered):
+        end = policy.validity.end(first.arrival)
+        inclusive = policy.validity.inclusive_end
+        in_window = {
             visit.place_id: eligible[visit.place_id]
-            for visit in ordered
-            if visit.place_id in eligible
-            and begin <= visit.arrival
-            and (visit.arrival < end or (inclusive and visit.arrival == end))
+            for visit in ordered[index:]
+            if visit.arrival < end or (inclusive and visit.arrival == end)
         }
-    return (
-        CardWindow(
-            valid_from=begin,
+        coverage = {
+            place_id: rule
+            for place_id, rule in in_window.items()
+            if place_id in mandatory
+            or place_id not in shared_parents
+            or shared_parents[place_id] in in_window
+        }
+        if first.place_id not in coverage or (mandatory and mandatory.isdisjoint(coverage)):
+            continue
+        return CardWindow(
+            valid_from=first.arrival,
             valid_until=end,
             inclusive_end=inclusive,
             charge_day=first.day_number,
             covered_place_ids=tuple(coverage),
-        ),
-        coverage,
-    )
+        ), coverage
+    return None, {}
 
 
 def _comparison(
@@ -210,7 +252,7 @@ def _comparison(
 ) -> CardComparison | None:
     """Compare only eligible visits and any charges restored when a bundle is no longer paid."""
     covered = {v.place_id for v in card if v.admission in {"card", "partial_card"}}
-    if sum(v.place_id in covered and v.admission != "shared_ticket" for v in single) < 2:
+    if len(covered) < 2:
         return None
     single_try = ZERO
     option_try = quote.price_try
@@ -239,41 +281,28 @@ def _comparison(
 
 
 def _explanation(
-    mandatory: bool, purchase: CardPurchase | None, comparison: CardComparison | None
+    card_code: str | None,
+    mandatory: bool,
+    purchase: CardPurchase | None,
+    comparison: CardComparison | None,
 ) -> PricingExplanation | None:
-    if mandatory and purchase:
-        return PricingExplanation(
-            code="mandatory_card",
-            en=f"Some visits require the museum card ({purchase.quote.price_try:.2f} TRY).",
-            tr=f"Bazı ziyaretler için müze kartı gerekli ({purchase.quote.price_try:.2f} TL).",
-        )
+    if card_code is None:
+        return None
     if mandatory:
         return PricingExplanation(
-            code="mandatory_card_unpriced",
-            en="Some visits require the museum card. Its cost is unknown for this plan.",
-            tr="Bazı ziyaretler için müze kartı gerekli. Bu planda kartın maliyeti bilinmiyor.",
+            code="mandatory_card" if purchase else "mandatory_card_unpriced",
+            card_code=card_code,
+            card_price_try=purchase.quote.price_try if purchase else None,
         )
     if comparison is None:
         return None
-    single = f"{comparison.verified_single_tickets_try:.2f}"
-    card = f"{comparison.verified_card_option_try:.2f}"
-    if purchase:
-        saving = f"{comparison.verified_saving_try:.2f}"
-        return PricingExplanation(
-            code="card_cheaper",
-            en=(
-                f"Museum card option: {card} TRY. Published single tickets: {single} TRY. "
-                f"Saves {saving} TRY."
-            ),
-            tr=(
-                f"Müze kartı seçeneği: {card} TL. Yayımlanan tekil biletler: {single} TL. "
-                f"Tasarruf: {saving} TL."
-            ),
-        )
     return PricingExplanation(
-        code="single_tickets",
-        en=f"Published single tickets: {single} TRY. Museum card option: {card} TRY.",
-        tr=f"Yayımlanan tekil biletler: {single} TL. Müze kartı seçeneği: {card} TL.",
+        code="card_cheaper" if purchase else "single_tickets",
+        card_code=card_code,
+        card_price_try=comparison.card_quote.price_try,
+        verified_single_tickets_try=comparison.verified_single_tickets_try,
+        verified_card_option_try=comparison.verified_card_option_try,
+        verified_saving_try=comparison.verified_saving_try,
     )
 
 
@@ -322,28 +351,35 @@ def price_admissions(
     """Price every option from the planned quotes. Implements FR-35, FR-43, FR-70 and #167."""
     if not isinstance(eur_try_rate, Decimal):
         raise TypeError("eur_try_rate must be a Decimal, never a float (NFR-28)")
-    policy = catalog.cards.get(visitor_type)
-    mandatory = {
-        visit.place_id
+    visits = [
+        replace(visit, arrival=visit.arrival.astimezone(ISTANBUL))
+        if visit.arrival.tzinfo is not None and visit.arrival.tzinfo != ISTANBUL
+        else visit
         for visit in visits
-        if policy
-        and visit.identity in policy.coverage
-        and policy.coverage[visit.identity].mode == "mandatory"
-        and policy.coverage[visit.identity].verified
+    ]
+    amounts = {visit.place_id: _admission_amount(visit) for visit in visits}
+    policy = catalog.cards.get(visitor_type)
+    extras = catalog.additional_charges.get(visitor_type, {})
+    rules = {
+        visit.place_id: rule
+        for visit in visits
+        if policy and (rule := _coverage(visit, policy, extras)) is not None
     }
-    selected = _admissions(visits, catalog, mandatory, {})
+    mandatory = {place_id for place_id, rule in rules.items() if rule.mode == "mandatory"}
+    parents = _shared_parents(visits, catalog.shared_tickets, amounts, mandatory)
+    selected = _admissions(visits, amounts, parents, mandatory, {})
     comparison = None
     purchase = None
     if policy and (quote := _quote(policy, visitor_type, previous_purchase, eur_try_rate)):
-        window, coverage = _window(visits, selected, policy, mandatory)
+        eligible = {
+            visit.place_id: rule
+            for visit in visits
+            if (rule := rules.get(visit.place_id))
+            and _eligible(visit, amounts[visit.place_id], rule, policy)
+        }
+        window, coverage = _window(visits, eligible, parents, policy, mandatory)
         if window:
-            card = _admissions(visits, catalog, mandatory, coverage)
-            covered = {v.place_id for v in card if v.admission in {"card", "partial_card"}}
-            window = window.model_copy(
-                update={
-                    "covered_place_ids": tuple(i for i in window.covered_place_ids if i in covered)
-                }
-            )
+            card = _admissions(visits, amounts, parents, mandatory, coverage)
             if not mandatory:
                 comparison = _comparison(selected, card, quote, window)
             if mandatory or (comparison and comparison.verified_saving_try is not None):
@@ -359,5 +395,7 @@ def price_admissions(
         purchase=purchase,
         days=days,
         total=total,
-        explanation=_explanation(bool(mandatory), purchase, comparison),
+        explanation=_explanation(
+            policy.code if policy else None, bool(mandatory), purchase, comparison
+        ),
     )

@@ -18,6 +18,11 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     op.add_column("routes", sa.Column("admission_pricing", JSONB(none_as_null=True), nullable=True))
+    op.create_check_constraint(
+        op.f("ck_routes_admission_pricing_object"),
+        "routes",
+        "jsonb_typeof(admission_pricing) = 'object'",
+    )
 
 
 def downgrade() -> None:

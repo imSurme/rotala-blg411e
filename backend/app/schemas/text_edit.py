@@ -24,7 +24,6 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
 from app.llm.edit_prompts import Clarification, RequestText
-from app.schemas.admission_pricing import AdmissionPricingV1
 from app.schemas.candidate import CategoryWeight
 from app.schemas.llm_edit import ChangeType
 from app.schemas.stored_route import StoredRoute
@@ -125,9 +124,6 @@ class TextEditApplied(BaseModel):
 class TextEditUnchanged(BaseModel):
     status: Literal["unchanged"] = "unchanged"
     notices: list[TextEditNotice]
-    admission_pricing: AdmissionPricingV1 | None = Field(
-        default=None, exclude_if=lambda v: v is None
-    )
 
 
 class TextEditClarification(BaseModel):
@@ -147,9 +143,6 @@ class TextEditRejected(BaseModel):
     reason: RejectionReason
     place_name: str | None = None
     supported_changes: list[ChangeType]
-    admission_pricing: AdmissionPricingV1 | None = Field(
-        default=None, exclude_if=lambda v: v is None
-    )
 
 
 TextEditResult = Annotated[

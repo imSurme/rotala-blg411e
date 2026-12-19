@@ -230,7 +230,15 @@ class _Search:
         if not self.time_left():
             return plain
         reordered = self.state(order)
-        return reordered if reordered.key <= plain.key else plain
+        return (
+            reordered
+            if reordered.key <= plain.key
+            and (
+                plain.validation.route is None
+                or _unpriced_card_visits(reordered) <= _unpriced_card_visits(plain)
+            )
+            else plain
+        )
 
     # --- the repair loop ----------------------------------------------------------------------
 
@@ -279,7 +287,7 @@ class _Search:
             if warning.code in VIOLATIONS
             for days in self._neighbors(state, warning, kind)
         )
-        checked = list(self._states(visits))
+        checked = list(self._states(visits, state))
         if kind != "remove":  # a move or replacement may be kept for its travel alone (FR-40)
             self._keep(checked)
         better = [
@@ -314,7 +322,7 @@ class _Search:
         """The step that makes the violation smallest. The best route checked is kept as the spare
         when no visit can have been removed on the way (only replacements)."""
         for kind in kinds:
-            checked = list(self._states(self._neighbors(state, warning, kind)))
+            checked = list(self._states(self._neighbors(state, warning, kind), state))
             if "remove" not in kinds:
                 self._keep(checked)
             # no other violation may come in: while the violation is there, no more violations
@@ -335,15 +343,21 @@ class _Search:
                 return min(smaller, key=lambda s: (s[0] is not None, s[0] or 0, s[1], s[2]))[3]
         return None
 
-    def _states(self, visits: Iterator[Days]) -> Iterator[_State]:
+    def _states(self, visits: Iterator[Days], original: _State) -> Iterator[_State]:
         seen: set[tuple[tuple[int, ...], ...]] = set()
+        unpriced = _unpriced_card_visits(original)
         for days in visits:
             if not self.time_left():
                 return
             frozen = tuple(tuple(day) for day in days)
             if frozen not in seen:
                 seen.add(frozen)
-                yield self.state(days)
+                candidate = self.state(days)
+                if (
+                    original.validation.route is None
+                    or _unpriced_card_visits(candidate) <= unpriced
+                ):
+                    yield candidate
 
     # --- the steps that can help a violation (FR-39, BR-04) -----------------------------------
 
@@ -416,7 +430,10 @@ class _Search:
 
         unused = self._unused(state) if kind == "replace" else []
         linked_candidates = [p for p in unused if p in self.linked_places][:REPLACEMENTS_PER_VISIT]
+        unpriced = _unpriced_card_visits(state)
         for place in ranked:
+            if place in unpriced:
+                continue
             may_change_admissions = has_card_places or place in self.linked_places
             if kind == "remove":
                 if costs[place] > ZERO or may_change_admissions:
@@ -491,6 +508,17 @@ class _Search:
         found = self._without(state, place)
         if found is not None:
             yield found[1]
+
+
+def _unpriced_card_visits(state: _State) -> set[int]:
+    """Do not resolve a violation by turning a known payment into an unknown (FR-35, FR-39)."""
+    route = state.validation.route
+    pricing = route.admission_pricing if route else None
+    if pricing is None or not pricing.mandatory:
+        return set()
+    return {
+        v.place_id for v in pricing.visits if v.requires_card and v.effective_admission_try is None
+    }
 
 
 def _card_plateau(warning: RouteWarning, before: _State, after: _State) -> bool:

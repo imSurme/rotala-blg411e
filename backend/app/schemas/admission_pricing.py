@@ -42,6 +42,7 @@ class AdditionalCharge(PricingModel):
 
     code: str
     quote: FeeQuote
+    included_in_original_fee: bool = False
 
 
 class VisitAdmissionPricing(PricingModel):
@@ -55,6 +56,8 @@ class VisitAdmissionPricing(PricingModel):
     coverage_source: SourceEvidence | None = None
     remaining_admission_quote: FeeQuote | None = None
     additional_charges: tuple[AdditionalCharge, ...] = ()
+    legacy_fee: bool = False
+    requires_card: bool = False
 
 
 class CardQuote(PricingModel):
@@ -102,8 +105,11 @@ class DayAdmissionPricing(PricingModel):
 
 class PricingExplanation(PricingModel):
     code: Literal["card_cheaper", "single_tickets", "mandatory_card", "mandatory_card_unpriced"]
-    en: str
-    tr: str
+    card_code: str
+    card_price_try: Money | None = None
+    verified_single_tickets_try: Money | None = None
+    verified_card_option_try: Money | None = None
+    verified_saving_try: Money | None = None
 
 
 class AdmissionPricingV1(PricingModel):

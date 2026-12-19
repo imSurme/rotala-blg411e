@@ -182,7 +182,6 @@ def _edit(
             reason=parsed.reason,
             place_name=parsed.place_name,
             supported_changes=list(parsed.supported_changes),
-            admission_pricing=route.pricing_snapshot(),
         )
     elif isinstance(parsed, EditAccepted):
         result = _apply(
@@ -263,7 +262,7 @@ def _apply(
     ]
     if not isinstance(outcome, Applied):
         notices = parser_notices + _notices(db, outcome.notices)
-        return TextEditUnchanged(notices=notices, admission_pricing=route.pricing_snapshot())
+        return TextEditUnchanged(notices=notices)
 
     store_edit(db, route, outcome)
     changes = _changes(db, edit, before, outcome)

@@ -89,6 +89,7 @@ def stop_json(position: int, kind: str, **fields: Any) -> dict[str, Any]:
         "travel_mode": None,
         "cost_try": None,
         "explanation": None,
+        "suggestion": None,
         **fields,
     }
 
@@ -361,7 +362,18 @@ def test_opening_a_route_returns_it_as_it_was_stored(
                             cost_try="1500.00",
                             explanation=TOPKAPI_TEXT,
                         ),
-                        stop_json(2, "meal", label="Lunch", cost_try="450.00"),
+                        stop_json(
+                            2,
+                            "meal",
+                            label="Lunch",
+                            cost_try="450.00",
+                            # After Topkapı, in the Historic Peninsula, at mid-range (CR-06).
+                            suggestion={
+                                "code": "balik_ekmek",
+                                "name": "balık ekmek",
+                                "name_en": "fish sandwich",
+                            },
+                        ),
                         stop_json(
                             3,
                             "visit",
