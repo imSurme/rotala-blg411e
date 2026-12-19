@@ -11,7 +11,7 @@ are integrated. [PO review](https://github.com/imSurme/rotala-blg411e/pull/221#p
 ## Calculation and storage
 
 1. Pricing reads the completed timetable and the BR-01 fee quote for the traveler. The
-   single-ticket option applies a paid Topkapı ticket to Hagia Irene on the same Istanbul date
+   single-ticket option applies a paid Topkapı ticket to Hagia Irene on the same trip day
    and a paid Dolmabahçe ticket to the Painting Museum anywhere in the route. The card option
    starts at its own first card entry. The Painting Museum can start the card when it comes
    before Dolmabahçe and the card covers both. A combined ticket purchased in the card option
@@ -20,9 +20,12 @@ are integrated. [PO review](https://github.com/imSurme/rotala-blg411e/pull/221#p
    MüzeKart's one-year validity spans the supported trip length. Charge the purchase on the
    itinerary day of its first card entry. The venue's verified latest entry minute is
    inclusive. Night Museology arrivals from 19:00 onward and visits after the entry cutoff
-   retain their single ticket and contribute no saving. A confirmed card-only visit without
+   retain their single ticket and contribute no saving. An arrival after midnight belongs to the
+   trip day that it ends, so it counts as a night arrival. A confirmed card-only visit without
    eligible admission or a priced card stays in the itinerary with an unknown admission.
-   Budget repair cannot count losing known mandatory admission as a saving.
+   Budget repair cannot count losing known mandatory admission as a saving. A step for the
+   budget also never adds a visit or a charge with an unknown price, because the total would
+   only look smaller. Repair of a closed visit or a long day may still choose such a place.
 3. Optional comparison requires two covered visits and a positive verified ticket subtotal.
    Equal prices choose single tickets. The engine compares the relevant verified amounts,
    including the cost of any lost shared ticket. A genuinely card-only visit can require one
@@ -44,6 +47,13 @@ are integrated. [PO review](https://github.com/imSurme/rotala-blg411e/pull/221#p
    with stops and totals in the same transaction. Save, rename and reopen retain the stored
    numbers. An edit retains a still-used card's price and FX rate. Later reselection takes the
    current verified quote.
+
+## Repair time
+
+Repair checks many routes before its deadline (BR-12). It quotes each place once per repair, and
+proposes extra changes only for visits that the card or a shared ticket can affect. A check with
+pricing still takes about two to three times as long as one without it, so a long route can keep
+more violations at the deadline. Time a 7-day repair on the deployment before enabling pricing.
 
 ## Frontend contract
 

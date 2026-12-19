@@ -25,12 +25,12 @@ from app.route_engine.admission_catalog import (
     Coverage,
     ValidityPolicy,
 )
-from app.route_engine.costs import DayPlanCosts, FeeRow, PlaceFees
+from app.route_engine.costs import DayPlanCosts, Fee, FeeRow, PlaceFees
 from app.route_engine.distance import TravelEstimate
 from app.route_engine.hours import OpeningInterval, PlaceHours
 from app.route_engine.repair import Repair
 from app.route_engine.timeline import TravelTimes
-from app.route_engine.validate import PlaceData, TripRules
+from app.route_engine.validate import PlaceData, TripRules, validate_route
 from app.route_engine.warning_codes import (
     BUDGET_BELOW_ESTIMATES,
     BUDGET_EXCEEDED,
@@ -223,6 +223,147 @@ def test_budget_repair_accounts_for_restoring_the_dependent_ticket() -> None:
     repaired = repair_route([[1, 2, 3, 4]], d, r, required={4}, candidates=[])
     assert places(repaired) == [1, 2, 4]
     assert repaired.validation.total_try == Decimal("3300")
+
+
+def card_catalog(price: str, covered: Sequence[int], **coverage: Any) -> AdmissionCatalog:
+    source = SourceEvidence(source_url="https://example.test", checked_at=SATURDAY)
+    card = CardPolicy(
+        "test",
+        Decimal(price),
+        "TRY",
+        source,
+        ValidityPolicy("calendar_days", 5),
+        {("node", n): Coverage(source=source, **coverage) for n in covered},
+    )
+    return AdmissionCatalog(shared_tickets=SHARED_TICKETS, cards={"foreign": card})
+
+
+def covered_fee(place_id: int, amount: str | None) -> PlaceFees:
+    """A verified fee, or an unknown one, of a place a card may cover."""
+    if amount is None:
+        return PlaceFees((), None, "unknown", identity=("node", place_id))
+    row = FeeRow("standard", Decimal(amount), "TRY", source_url="https://example.test")
+    return PlaceFees((row,), None, identity=("node", place_id))
+
+
+def test_budget_repair_does_not_replace_a_known_fee_by_an_unknown_one() -> None:
+    d = data([1, 2, 3], fees={2: covered_fee(2, "1000"), 3: covered_fee(3, None)})
+    r = replace(rules("2600"), admission_catalog=card_catalog("5000", [3]))
+    repaired = repair_route([[1, 2]], d, r, required={1}, candidates=[3])
+    assert repaired.visits_by_day == [[1]]
+    assert repaired.validation.complete
+
+
+def test_budget_repair_does_not_uncover_an_unknown_fee() -> None:
+    """Without place 2 the card loses, and place 4's unknown fee would hide the real total."""
+    fees = {2: covered_fee(2, "900"), 3: covered_fee(3, "900"), 4: covered_fee(4, None)}
+    d = data([1, 2, 3, 4], fees=fees)
+    r = replace(rules("3450"), admission_catalog=card_catalog("1000", [2, 3, 4]))
+    repaired = repair_route([[1, 2, 3, 4]], d, r, required={1, 3, 4}, candidates=[])
+    assert places(repaired) == [1, 2, 3, 4]
+    assert repaired.validation.complete
+    assert BUDGET_EXCEEDED in codes(repaired)
+
+
+def test_a_closed_visit_may_still_be_replaced_by_one_with_an_unknown_fee() -> None:
+    """FR-39: the budget rule above does not limit the repair of a closed visit."""
+    d = data([1, 2, 3], hours={2: MONDAY_ONLY}, fees={3: covered_fee(3, None)})
+    r = replace(rules(), admission_catalog=card_catalog("5000", [3]))
+    repaired = repair_route([[1, 2]], d, r, required={1}, candidates=[3])
+    assert places(repaired) == [1, 3]
+
+
+def repair_work(
+    monkeypatch: pytest.MonkeyPatch, catalog: AdmissionCatalog | None, fees: dict[int, PlaceFees]
+) -> tuple[list[list[list[int]]], int, Repair]:
+    """The routes a budget repair checks, the fee quotes it builds, and its result."""
+    checked: list[list[list[int]]] = []
+    quotes = 0
+    validate, quote = repair_module.validate_route, Fee.quote
+
+    def counted_validate(visits: Any, *args: Any, **kwargs: Any) -> Any:
+        checked.append([list(day) for day in visits])
+        return validate(visits, *args, **kwargs)
+
+    def counted_quote(self: Fee, rate: Decimal) -> Any:
+        nonlocal quotes
+        quotes += 1
+        return quote(self, rate)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(repair_module, "validate_route", counted_validate)
+        patch.setattr(Fee, "quote", counted_quote)
+        ids = list(range(1, 13))
+        result = repair_route(
+            [[1, 2, 3], [4, 5, 6]],
+            data(ids, fees=fees),
+            replace(rules("5100"), admission_catalog=catalog),
+            required=set(),
+            candidates=ids,
+        )
+    return checked, quotes, result
+
+
+def test_shared_tickets_cost_no_extra_checks_when_no_pair_is_in_the_route(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """BR-12: the repair has seconds, so pricing must not add routes that cannot cost less."""
+    fees = {n: fee("300") for n in (2, 3, 4, 5)}
+    fees[2] = replace(fees[2], identity=SHARED_TICKETS[0].parent)
+    fees[12] = replace(fee("500"), identity=SHARED_TICKETS[1].parent)
+    plain, _, without = repair_work(monkeypatch, None, fees)
+    shared, quotes, result = repair_work(
+        monkeypatch, AdmissionCatalog(shared_tickets=SHARED_TICKETS), fees
+    )
+    assert shared == plain
+    assert result.visits_by_day == without.visits_by_day
+    assert quotes <= 12  # each place is priced once, not once per checked route
+
+
+def test_free_visits_are_left_alone_when_no_card_visit_is_late(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The card covers 2 and 3, and 4 is paid: changing 1, 5 or 6 cannot lower the total."""
+    fees = {2: covered_fee(2, "900"), 3: covered_fee(3, "900"), 4: fee("300")}
+    checked, _, _ = repair_work(monkeypatch, card_catalog("400", [2, 3]), fees)
+    assert len(checked) > 1
+    assert all({1, 5, 6} <= {p for day in days for p in day} for days in checked)
+
+
+def test_budget_repair_moves_a_late_card_visit_before_its_cutoff() -> None:
+    """Place 3 comes after the last entry, so the card covers one visit only and is not bought."""
+    fees = {2: covered_fee(2, "900"), 3: covered_fee(3, "900")}
+    d = data([1, 2, 3], fees=fees, minutes={1: 120})
+    r = replace(
+        rules("3100"), admission_catalog=card_catalog("500", [2, 3], latest_entry_minute=690)
+    )
+    start = validate_route([[2, 1, 3]], d, r)
+    assert start.route is not None
+    assert start.route.admission_pricing is not None
+    assert start.route.admission_pricing.purchase is None
+    repaired = repair_route([[2, 1, 3]], d, r, required={1, 2, 3}, candidates=[])
+    route = repaired.validation.route
+    assert route is not None
+    assert route.admission_pricing is not None
+    assert route.admission_pricing.purchase is not None
+    assert places(repaired) == [1, 2, 3]
+    assert repaired.validation.violations == 0
+
+
+def test_budget_repair_moves_a_covered_visit_into_the_cards_days() -> None:
+    """The card's 5 days start at place 2; place 7 on day 6 is outside them."""
+    ids = list(range(1, 9))
+    fees = {2: covered_fee(2, "900"), 7: covered_fee(7, "900")}
+    d = data(ids, fees=fees)
+    days = [[1, 2], [3], [4], [5], [6], [7, 8]]
+    plain = validate_route(days, d, rules("100000"))
+    estimates = plain.total_try - Decimal("1800")
+    r = replace(
+        rules(str(estimates + Decimal("600"))), admission_catalog=card_catalog("500", [2, 7])
+    )
+    repaired = repair_route(days, d, r, required=set(ids), candidates=[])
+    assert places(repaired) == ids
+    assert repaired.validation.violations == 0
 
 
 # --- no violation ------------------------------------------------------------------------------

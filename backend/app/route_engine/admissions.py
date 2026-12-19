@@ -47,6 +47,16 @@ class AdmissionVisit:
     position: int = 1
     additional_charges: tuple[AdditionalCharge, ...] = ()
     legacy_fee: bool = False
+    # Minutes since the trip day began: past 1440 after midnight. None = `arrival`'s clock time.
+    arrival_minute: int | None = None
+
+
+def entry_in_time(policy: CardPolicy, rule: Coverage, arrival_minute: int) -> bool:
+    """Whether the card still opens the place: no night entry, no entry after a cutoff (#176)."""
+    return arrival_minute < NIGHT_ENTRY_MINUTE and all(
+        cutoff is None or arrival_minute <= cutoff
+        for cutoff in (policy.latest_entry_minute, rule.latest_entry_minute)
+    )
 
 
 def _quote(
@@ -99,7 +109,7 @@ def _coverage(
     if visit.identity is None:
         return None
     rule = policy.coverage.get(visit.identity)
-    if rule is None or rule.mode in {"excluded", "unresolved"} or not rule.verified:
+    if rule is None or not rule.confirmed:
         return None
     current = current_extras.get(visit.identity, ())
     if not current:
@@ -119,15 +129,10 @@ def _eligible(
         rule.remaining_admission is None or not rule.remaining_admission.verified
     ):
         return False
-    minute = visit.arrival.hour * 60 + visit.arrival.minute
-    return (
-        minute < NIGHT_ENTRY_MINUTE
-        and all(
-            cutoff is None or minute <= cutoff
-            for cutoff in (policy.latest_entry_minute, rule.latest_entry_minute)
-        )
-        and (amount != ZERO or rule.mode == "mandatory")
-    )
+    minute = visit.arrival_minute
+    if minute is None:
+        minute = visit.arrival.hour * 60 + visit.arrival.minute
+    return entry_in_time(policy, rule, minute) and (amount != ZERO or rule.mode == "mandatory")
 
 
 def _shared_parents(
@@ -150,7 +155,7 @@ def _shared_parents(
         if visit.identity is not None
         and (rule := shared.get(visit.identity)) is not None
         and (parent := paid.get(rule.parent)) is not None
-        and (not rule.same_day or parent.arrival.date() == visit.arrival.date())
+        and (not rule.same_day or parent.day_number == visit.day_number)
     }
 
 

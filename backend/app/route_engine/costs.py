@@ -251,6 +251,7 @@ def check_costs(
                         stop.position,
                         extras,
                         legacy_fee=place.legacy_fee,
+                        arrival_minute=stop.arrival_minute,
                     )
                 )
             stops.append(stop.model_copy(update={"cost_try": fee.amount_try}))

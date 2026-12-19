@@ -25,6 +25,9 @@ repaired (FR-53); the caller does not call this module for them.
   keeps the violations and shortens the travel is taken (FR-40's last goal); a visit is never
   removed only to save travel. Every step ends a violation or shortens the travel, so the search
   ends.
+- **Admission pricing (#176, #167):** a card or a shared ticket can make other steps help the
+  budget, see `_admission_neighbors`. A step for the budget never adds an unknown fee, because the
+  total would only look smaller.
 - **BR-04:** a day keeps at least one visit and gets at most 13; a place appears once.
 - **LLM corrections (BR-12):** when violations remain, `correct` may be asked, at most twice, for
   new visits per day; it gets the seconds left. An answer that comes back after the deadline, or
@@ -46,12 +49,14 @@ format has a place reference in warnings (Q-37).
 
 import time
 from collections.abc import Callable, Iterator, Sequence
-from dataclasses import dataclass
-from datetime import timedelta
+from dataclasses import dataclass, replace
+from datetime import datetime, timedelta
+from datetime import time as clock_time
 from decimal import Decimal
 from typing import Literal
 
-from app.route_engine.admissions import ZERO
+from app.core.clock import ISTANBUL
+from app.route_engine.admissions import ZERO, entry_in_time
 from app.route_engine.costs import lookup_fee
 from app.route_engine.load import day_load_minutes
 from app.route_engine.reorder import day_travel_minutes, reorder_day
@@ -64,7 +69,7 @@ from app.route_engine.warning_codes import (
     PLACE_CLOSED,
 )
 from app.schemas.admission_pricing import AdmissionPricingV1
-from app.schemas.route import RouteWarning
+from app.schemas.route import Route, RouteWarning
 
 MAX_LLM_CORRECTIONS = 2  # BR-12
 MAX_VISITS_PER_DAY = 13  # BR-04
@@ -165,15 +170,34 @@ class _Search:
             for c in self.candidates
         }
         catalog = rules.admission_catalog
-        card = catalog.cards.get(rules.visitor_type) if catalog else None
+        if catalog is not None:
+            # Quote each place once, not once per checked route: the repair has seconds (BR-12).
+            quoted = {
+                p: fees
+                if fees.retained_quote is not None
+                else replace(
+                    fees,
+                    retained_quote=lookup_fee(fees, rules.visitor_type, rules.eur_try_rate).quote(
+                        rules.eur_try_rate
+                    ),
+                )
+                for p, fees in data.fees.items()
+            }
+            self.data = replace(data, fees=quoted)
+        self.card = catalog.cards.get(rules.visitor_type) if catalog else None
+        coverage = self.card.coverage if self.card else {}
         self.card_places = {
-            p for p, fees in data.fees.items() if card and fees.identity in card.coverage
+            p: rule
+            for p, fees in data.fees.items()
+            if fees.identity and (rule := coverage.get(fees.identity)) and rule.confirmed
         }
-        shared = catalog.shared_tickets if catalog else ()
-        linked = {identity for rule in shared for identity in (rule.parent, rule.dependent)}
-        self.linked_places = self.card_places | {
-            p for p, fees in data.fees.items() if fees.identity in linked
-        }
+        place_of = {fees.identity: p for p, fees in data.fees.items() if fees.identity}
+        self.partners: dict[int, set[int]] = {}  # the two places of a shared ticket (#167)
+        for rule in catalog.shared_tickets if catalog else ():
+            if rule.parent in place_of and rule.dependent in place_of:
+                parent, dependent = place_of[rule.parent], place_of[rule.dependent]
+                self.partners.setdefault(parent, set()).add(dependent)
+                self.partners.setdefault(dependent, set()).add(parent)
         self.deadline = deadline
         self.clock = clock
         self.cache: DayCache = {}
@@ -235,7 +259,10 @@ class _Search:
             if reordered.key <= plain.key
             and (
                 plain.validation.route is None
-                or _unpriced_card_visits(reordered) <= _unpriced_card_visits(plain)
+                or (
+                    _unpriced_card_visits(reordered) <= _unpriced_card_visits(plain)
+                    and not _hides_excess(plain, reordered)
+                )
             )
             else plain
         )
@@ -282,7 +309,7 @@ class _Search:
         a replacement is kept as the spare, also when this returns None.
         """
         visits = (
-            days
+            (warning, days)
             for warning in state.validation.warnings
             if warning.code in VIOLATIONS
             for days in self._neighbors(state, warning, kind)
@@ -322,7 +349,8 @@ class _Search:
         """The step that makes the violation smallest. The best route checked is kept as the spare
         when no visit can have been removed on the way (only replacements)."""
         for kind in kinds:
-            checked = list(self._states(self._neighbors(state, warning, kind), state))
+            neighbors = ((warning, days) for days in self._neighbors(state, warning, kind))
+            checked = list(self._states(neighbors, state))
             if "remove" not in kinds:
                 self._keep(checked)
             # no other violation may come in: while the violation is there, no more violations
@@ -343,21 +371,29 @@ class _Search:
                 return min(smaller, key=lambda s: (s[0] is not None, s[0] or 0, s[1], s[2]))[3]
         return None
 
-    def _states(self, visits: Iterator[Days], original: _State) -> Iterator[_State]:
+    def _states(
+        self, visits: Iterator[tuple[RouteWarning, Days]], original: _State
+    ) -> Iterator[_State]:
+        """Check each proposed route once. A step for the budget may not add an unknown fee: the
+        total would only look smaller (FR-35, FR-39)."""
         seen: set[tuple[tuple[int, ...], ...]] = set()
-        unpriced = _unpriced_card_visits(original)
-        for days in visits:
+        unpriced, unknown = _unpriced_card_visits(original), _unknown_admissions(original)
+        for warning, days in visits:
             if not self.time_left():
                 return
             frozen = tuple(tuple(day) for day in days)
-            if frozen not in seen:
-                seen.add(frozen)
-                candidate = self.state(days)
-                if (
-                    original.validation.route is None
-                    or _unpriced_card_visits(candidate) <= unpriced
+            if frozen in seen:
+                continue
+            candidate = self.state(days)
+            if original.validation.route is not None:
+                if warning.code == BUDGET_EXCEEDED and not (
+                    _unknown_admissions(candidate) <= unknown
                 ):
-                    yield candidate
+                    continue  # another violation may still propose this route
+                if not _unpriced_card_visits(candidate) <= unpriced:
+                    continue
+            seen.add(frozen)
+            yield candidate
 
     # --- the steps that can help a violation (FR-39, BR-04) -----------------------------------
 
@@ -375,7 +411,7 @@ class _Search:
                 yield from self._remove(state, place)
         elif warning.code == BUDGET_EXCEEDED and route is not None:
             if route.admission_pricing is not None:
-                yield from self._admission_neighbors(state, kind, route.admission_pricing)
+                yield from self._admission_neighbors(state, kind, route, route.admission_pricing)
                 return
             cost = {
                 stop.place_id: stop.cost_try
@@ -409,45 +445,81 @@ class _Search:
                     yield from self._remove(state, place)
 
     def _admission_neighbors(
-        self, state: _State, kind: Kind, pricing: AdmissionPricingV1
+        self, state: _State, kind: Kind, route: Route, pricing: AdmissionPricingV1
     ) -> Iterator[Days]:
-        """Propose budget repairs for FR-39; validation prices the whole resulting route."""
+        """Propose budget repairs for FR-39; validation prices the whole resulting route.
+
+        A visit that no card or shared ticket can change is treated as without admission pricing.
+        Only these proposals are added, because each check takes time (BR-12): a move that brings
+        a late card visit before its cutoff, a covered visit into the card's days or a shared pair
+        together, and a covered or paired place in either direction of a replacement.
+        """
         costs = {
             visit.place_id: (visit.effective_admission_try or ZERO)
             + sum((extra.quote.amount_try or ZERO for extra in visit.additional_charges), ZERO)
             for visit in pricing.visits
         }
         present = set(costs)
-        ranked = sorted(costs, key=lambda p: (p not in self.linked_places, -costs[p]))
-        has_card_places = bool(present & self.card_places)
+        covered = present & self.card_places.keys()
+        paired = {p for p in present if self.partners.get(p, set()) & present}
+        ranked = sorted(costs, key=lambda p: (p not in covered | paired, -costs[p]))
+        late = {
+            stop.place_id
+            for day in route.days
+            for stop in day.stops
+            if stop.place_id in covered and not self._in_time(stop.place_id, stop.arrival_minute)
+        }
+        late_days = {p for day in state.visits if late & set(day) for p in day}
         if kind == "move":
+            waived = {
+                p
+                for v in pricing.visits
+                if v.admission == "shared_ticket"
+                for p in (v.place_id, v.shared_ticket_parent_place_id)
+            }
+            expires = self._card_can_expire(len(state.visits))
             for place in ranked:
-                if has_card_places:
+                if place in late_days:
                     yield from self._move_within_day(state, place)
-                if place in self.linked_places:
+                if place in late | (paired - waived) or (expires and place in covered):
                     yield from self._move_to_other_days(state, place)
             return
 
         unused = self._unused(state) if kind == "replace" else []
-        linked_candidates = [p for p in unused if p in self.linked_places][:REPLACEMENTS_PER_VISIT]
+        linked = [
+            p
+            for p in unused
+            if (covered and p in self.card_places) or self.partners.get(p, set()) & present
+        ][:REPLACEMENTS_PER_VISIT]
         unpriced = _unpriced_card_visits(state)
         for place in ranked:
             if place in unpriced:
                 continue
-            may_change_admissions = has_card_places or place in self.linked_places
+            can_change = place in covered | paired
             if kind == "remove":
-                if costs[place] > ZERO or may_change_admissions:
+                if costs[place] > ZERO or can_change or place in late_days:
                     yield from self._remove(state, place)
                 continue
+            if costs[place] == ZERO and not can_change and pricing.purchase is not None:
+                continue  # the card is bought and the visit is free: nothing to gain
             cheaper = [
                 p
                 for p in unused
-                if (fee := self.fee[p]) is not None
-                and (fee < costs[place] or may_change_admissions)
+                if (fee := self.fee[p]) is not None and (fee < costs[place] or can_change)
             ][:REPLACEMENTS_PER_VISIT]
-            yield from self._replace(
-                state, place, list(dict.fromkeys([*cheaper, *linked_candidates]))
-            )
+            yield from self._replace(state, place, list(dict.fromkeys([*cheaper, *linked])))
+
+    def _in_time(self, place: int, arrival_minute: int) -> bool:
+        return self.card is None or entry_in_time(
+            self.card, self.card_places[place], arrival_minute
+        )
+
+    def _card_can_expire(self, days: int) -> bool:
+        """Whether a card that starts on day 1 ends before the trip does."""
+        if self.card is None:
+            return False
+        start = datetime.combine(self.rules.start_date, clock_time(), ISTANBUL)
+        return self.card.validity.end(start) < start + timedelta(days=days)
 
     def _unused(self, state: _State) -> list[int]:
         used = {p for day in state.visits for p in day}
@@ -519,6 +591,33 @@ def _unpriced_card_visits(state: _State) -> set[int]:
     return {
         v.place_id for v in pricing.visits if v.requires_card and v.effective_admission_try is None
     }
+
+
+def _unknown_admissions(state: _State) -> set[int]:
+    """The visits whose admission or extra charge is unknown; their cost is not in the total."""
+    route = state.validation.route
+    pricing = route.admission_pricing if route else None
+    if pricing is None:
+        return set()
+    return {
+        v.place_id
+        for v in pricing.visits
+        if v.effective_admission_try is None
+        or any(extra.quote.amount_try is None for extra in v.additional_charges)
+    }
+
+
+def _hides_excess(before: _State, after: _State) -> bool:
+    """Whether the budget is met only because a known payment became unknown (FR-35)."""
+    return (
+        _over_budget(before)
+        and not _over_budget(after)
+        and not _unknown_admissions(after) <= _unknown_admissions(before)
+    )
+
+
+def _over_budget(state: _State) -> bool:
+    return any(warning.code == BUDGET_EXCEEDED for warning in state.validation.warnings)
 
 
 def _card_plateau(warning: RouteWarning, before: _State, after: _State) -> bool:

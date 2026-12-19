@@ -64,6 +64,11 @@ class Coverage:
     def verified(self) -> bool:
         return self.source is not None and self.source.checked_at is not None
 
+    @property
+    def confirmed(self) -> bool:
+        """Verified card admission; an excluded or unresolved place keeps its own fee (#176)."""
+        return self.verified and self.mode not in {"excluded", "unresolved"}
+
 
 @dataclass(frozen=True)
 class CardPolicy:

@@ -13,7 +13,9 @@ from app.route_engine.admission_catalog import (
     ValidityPolicy,
 )
 from app.route_engine.admissions import AdmissionVisit, price_admissions
+from app.route_engine.costs import DayPlanCosts, FeeRow, PlaceFees, check_costs
 from app.schemas.admission_pricing import AdditionalCharge, FeeQuote, SourceEvidence
+from app.schemas.route import Route, RouteDay, RouteStop
 
 D = Decimal
 START = datetime(2026, 12, 20, 10)
@@ -316,3 +318,70 @@ def test_explanation_has_a_code_card_id_and_amounts_without_persisted_sentences(
         "verified_card_option_try": D("2000"),
         "verified_saving_try": D("300"),
     }
+
+
+def day_route(*stops):
+    """One day of visits: (place id, arrival minute)."""
+    return Route(
+        days=[
+            RouteDay(
+                day_number=1,
+                stops=[
+                    RouteStop(
+                        position=i,
+                        kind="visit",
+                        place_id=place_id,
+                        arrival_minute=minute,
+                        departure_minute=minute + 30,
+                    )
+                    for i, (place_id, minute) in enumerate(stops, 1)
+                ],
+            )
+        ],
+        total_cost_try=D(0),
+        total_travel_minutes=0,
+    )
+
+
+def day_pricing(route, fees, tariff):
+    """Price a one-day route through the cost check; `fees` maps a place to (identity, amount)."""
+    places = {
+        place_id: PlaceFees(
+            (FeeRow("foreign", D(amount), "TRY", False, SOURCE.source_url, SOURCE.checked_at),),
+            None,
+            identity=identity,
+        )
+        for place_id, (identity, amount) in fees.items()
+    }
+    return check_costs(
+        route,
+        places=places,
+        visitor_type="foreign",
+        budget_try=D(100000),
+        plan=DayPlanCosts(D(0), D(0), D(0)),
+        eur_try_rate=D(40),
+        start_date=START.date(),
+        catalog=tariff,
+    ).route.admission_pricing
+
+
+@pytest.mark.parametrize("cutoff", [None, 1094])
+def test_an_arrival_after_midnight_is_still_after_the_days_cutoff(cutoff):
+    """Minute 1500 is 01:00 of the next date, but the trip day began at minute 0."""
+    coverage = {
+        ("node", 1): Coverage(source=SOURCE),
+        ("node", 2): Coverage(source=SOURCE, latest_entry_minute=cutoff),
+    }
+    fees = {1: (("node", 1), "1200"), 2: (("node", 2), "900")}
+    result = day_pricing(day_route((1, 600), (2, 1500)), fees, catalog(coverage, price="300"))
+    assert result.purchase is None
+    assert [v.admission for v in result.visits] == ["single_ticket", "single_ticket"]
+    assert result.total.known_try == D("2100")
+
+
+def test_hagia_irene_after_midnight_is_still_on_topkapis_day():
+    tariff = AdmissionCatalog(shared_tickets=SHARED_TICKETS)
+    fees = {1: (TOPKAPI, "2750"), 2: (IRENE, "1050")}
+    result = day_pricing(day_route((1, 600), (2, 1460)), fees, tariff)
+    assert [v.admission for v in result.visits] == ["single_ticket", "shared_ticket"]
+    assert result.total.known_try == D("2750")
