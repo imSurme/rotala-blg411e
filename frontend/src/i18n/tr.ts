@@ -129,7 +129,11 @@ export const tr: Texts = {
     cityAndCountry: 'İstanbul, Türkiye',
   },
 
-  action: { planning: 'Planlanıyor…', wait: 'Bir saniye…', ready: 'Rota hazır' },
+  action: {
+    planning: 'Planlanıyor…',
+    wait: 'Bir saniye…',
+    ready: 'Rota hazır',
+  },
 
   auth: {
     login: {
@@ -155,6 +159,7 @@ export const tr: Texts = {
       'Veri sorumlusu Rotala proje ekibidir (İstanbul Teknik Üniversitesi, BLG 411E ders projesi). Sana bir hesap açmak ve rotalarını saklamak için e-posta adresini, konakladığın yer dâhil girdiğin rotaları, şifrenin özetini (hiçbir zaman şifrenin kendisini değil), rolünü ve son giriş zamanını saklarız.',
       'Hukuki sebep KVKK’nın 5. maddesinin 2. fıkrasının (c) bendidir: bu verilere, istediğin hesabı ve gezi planlamasını sunmak için ihtiyacımız var; bu yüzden ayrıca açık rıza istemiyoruz.',
       'Bu veriler Almanya’daki sunucularda (Render ve Neon) saklanır. E-posta adresin, hesabın ve konaklama yerin yapay zekâ sağlayıcılarına (Google Gemini, Groq) hiçbir zaman gönderilmez; düzenleme isteği olarak yazdığın metin ise e-posta adresleri ve telefon numaraları maskelenerek gönderilir.',
+      'Bir rotayı açtığında, toplu taşıma bilgisini bulmak için yollarının konumları (konakladığın yer dâhil) ve planlanan çıkış saatleri Google Routes’a gönderilir. Google’ın yanıtları, rota yeniden açıldığında tekrar sorulmasın diye sunucunun belleğinde en fazla bir gün tutulur; veritabanına hiç yazılmaz. “Google Haritalar’da aç” bağlantısı, bir yolun iki ucunu (konakladığın yer olabilir) google.com’da açar.',
       'KVKK’nın 11. maddesine göre hakkında ne sakladığımızı sorabilir, bunların düzeltilmesini veya silinmesini isteyebilirsin. Hesabını ve tüm rotalarını istediğin zaman Hesap sayfasında şifrenle silebilirsin.',
     ],
   },
@@ -280,8 +285,9 @@ export const tr: Texts = {
     remove: (name) => `${name}: kaldır`,
     titleExample: 'ör. Kültür turu',
     saveRoute: 'Rotayı kaydet',
+    wayTo: (name) => `${name} için yol`,
     walk: (time) => `Yürüyerek ${time}`,
-    drive: (time) => `Arabayla ${time}`,
+    drive: (time) => `Taksi/araçla ${time}`,
     fromStay: (move) => `Konaklama yerinden · ${move.toLocaleLowerCase('tr-TR')}`,
     estimated: (move) => `${move} · tahminî`,
     categories: {
@@ -312,6 +318,42 @@ export const tr: Texts = {
     approximate: 'Yaklaşık yol · ',
     stay: 'Konaklama yerin',
     select: (number, name) => `${number}. ${name}: seç`,
+  },
+
+  transit: {
+    loading: 'Toplu taşıma aranıyor…',
+    unavailable: 'Toplu taşıma bilgisi şu anda alınamıyor.',
+    via: 'Toplu taşıma · Kaynak: Google',
+    suggestion: (minutes, rides) => `Toplu taşıma ${minutes}: ${rides}`,
+    then: '; sonra ',
+    title: 'Toplu taşıma',
+    openInMaps: "Google Haritalar'da aç",
+    openWayInMaps: (name) => `${name} için yolu Google Haritalar'da aç (yeni sekme)`,
+    estimated: 'Gezi tarihin değil, yakın bir tarihte aynı gün ve saat esas alındı',
+    walkingInAll: (time) => `Toplam ${time} yürüyüş`,
+    stops: (n) => `${n} durak`,
+    line: 'Hat',
+    vehicles: {
+      BUS: 'Otobüs',
+      TROLLEYBUS: 'Troleybüs',
+      TRAM: 'Tramvay',
+      LIGHT_RAIL: 'Hafif raylı',
+      SUBWAY: 'Metro',
+      METRO_RAIL: 'Metro',
+      RAIL: 'Tren',
+      COMMUTER_TRAIN: 'Tren',
+      HEAVY_RAIL: 'Tren',
+      FERRY: 'Vapur',
+      FUNICULAR: 'Füniküler',
+      CABLE_CAR: 'Teleferik',
+      GONDOLA_LIFT: 'Teleferik',
+    },
+    notices: {
+      walking_shorter: 'Burada yürümek toplu taşıma kadar hızlı',
+      no_transit: 'Bu yol için toplu taşıma bağlantısı yok',
+      limit_reached: 'Bugünkü toplu taşıma sorgu hakkı doldu',
+      unavailable: 'Bu yol için toplu taşıma yanıt vermedi',
+    },
   },
 
   visit: {
@@ -356,9 +398,10 @@ export const tr: Texts = {
 
   editor: {
     quickEdits: {
-      walking: 'En fazla 10 dakika yürüyeyim',
-      museums: 'Müze olmasın',
-      budget: 'Bütçeyi 8000 TL yap',
+      walking: (minutes) => `En fazla ${minutes} dakika yürüyeyim`,
+      fewer: ({ one }) => `${one} olmasın`,
+      more: ({ one }) => `Daha çok ${one.toLocaleLowerCase('tr')}`,
+      budget: (amount) => `Bütçeyi ${amount} TL yap`,
     },
     quickEditsLabel: 'Hızlı düzenlemeler',
     heading: 'Neyi değiştirelim?',

@@ -11,7 +11,7 @@
 | **Group members** | Deniz İnan Doğan (150220115), İbrahim Mert Sürme (150220052), Celil Aslan (150210703), Mustafa Çağşak (150220060), Hikmet Gültekin (150220321) |
 | **Instructor** | Prof. Dr. Tolga Ovatman, Assoc. Prof. Dr. Ayşe Tosun |
 | **Submission date** | 2026-11-29 |
-| **Document version** | 1.5 |
+| **Document version** | 1.6 |
 
 ---
 
@@ -39,6 +39,7 @@
 | 1.3 | 2026-12-15 | İbrahim&nbsp;Mert&nbsp;Sürme | §2 | Updated | CR-13: small paid LLM tier (NFR-26, C-03) |
 | 1.4 | 2026-12-18 | İbrahim&nbsp;Mert&nbsp;Sürme | §2 | Updated | CR-05: English or Turkish (NFR-31, FR-24, FR-49); CR-14 in FR-04 |
 | 1.5 | 2026-12-18 | İbrahim&nbsp;Mert&nbsp;Sürme | §2 | Updated | CR-15: 15 s per route LLM call (BR-12) |
+| 1.6 | 2026-12-18 | İbrahim&nbsp;Mert&nbsp;Sürme | §2–§3, §5.2 | Updated | CR-11: transit suggestions (FR-69, EI-09) |
 
 ---
 
@@ -178,7 +179,7 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 | NFR-31 | Localization | UI **shall** use English or Turkish (traveler's choice), TL and 24-hour times. | UI | E2E |
 | NFR-32 | Operability | Backend **should** log requests without personal data. | Backend | Log check |
 
-**Notes.** NFR-01–NFR-03 measured post-warm-up (EI-08). *Interfaces:* **EI-01–EI-07**: §3.1 UT-05–UT-09; **EI-08**: Render and Neon. *Constraints:* **C-01** Charter stack; **C-02** LLM only selects, orders, explains and parses; **C-03** free tiers, except the staging and demo LLM; **C-04** Istanbul web app; **C-05** PR reviews, `v1.0.0` 25 Dec; **C-06** ODbL, CC0, no Google content. *Assumptions:* **A-01** online browser; **A-02** single traveler per route; **A-03** free tiers hold; **A-04** top-100 rechecked pre-demo; **A-05** closures deactivated; **A-06** manual EUR rate; **A-07** KVKK-minded prototype.
+**Notes.** NFR-01–NFR-03 measured post-warm-up (EI-08). *Interfaces:* **EI-01–EI-07**: §3.1 UT-05–UT-09; **EI-08**: Render and Neon; **EI-09**: Google Routes (CR-11). *Constraints:* **C-01** Charter stack; **C-02** LLM only selects, orders, explains and parses; **C-03** free tiers, except the staging and demo LLM; **C-04** Istanbul web app; **C-05** PR reviews, `v1.0.0` 25 Dec; **C-06** ODbL, CC0, no stored Google content. *Assumptions:* **A-01** online browser; **A-02** single traveler per route; **A-03** free tiers hold; **A-04** top-100 rechecked pre-demo; **A-05** closures deactivated; **A-06** manual EUR rate; **A-07** KVKK-minded prototype.
 
 ---
 
@@ -337,7 +338,8 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
 | T-08 | FR-54–FR-58 | UC-04 | SC-01, SC-03 |
 | T-09 | FR-59–FR-64 | UC-07 | SC-04, SC-07 |
 | T-10, T-11 | Process tasks (NFR-01–NFR-26; FR-28, FR-66 support T-11) | – | – |
-| T-12–T-14 | Optional (Could), outside baseline | – | – |
+| T-12, T-14 | Optional (Could), outside baseline | – | – |
+| T-13 | FR-69: transit suggestions, information only (CR-11) | – | SC-11 |
 
 #### 3.4.2 UC-01: Register an account
 
@@ -662,6 +664,7 @@ Each place has one main category (0..N places per category); extra categories an
 | API↔ORS (EI-03) | Matrix API v2; cached in `travel_times` | 500 free req/day | Reused per pair, direction and mode (except accommodation legs); estimates retried (FR-31); failures give marked straight-line estimates (FR-32, NFR-04) |
 | Place data (EI-04, EI-05) | Overpass/Wikidata JSON, `verified_places.json`; idempotent loader | Repeatable loads from versioned files | Coverage report, Istanbul boundary, Wikidata IDs unique among active places, sourced verified data (FR-01, FR-03, FR-06) |
 | Google Places (EI-06) | Live maintainer check (FR-07) | Project rule stricter than Google's terms | Never stored or shown to travelers (NFR-30) |
+| Google Routes (EI-09) | Transit `computeRoutes`, field mask | Information only (FR-69); TA allowed | Route unchanged; one-day memory cache, never in the database; "via Google"; daily cap (NFR-26) |
 | Map tiles (EI-07) | OSM tiles via Leaflet | Open data | Attribution, no prefetch, configurable URL (FR-57, NFR-29) |
 | Data types | PostGIS `geography(Point, 4326)`, JSON `lat`,`lon`; GeoJSON; decimal strings (`"12.50"`); `YYYY-MM-DD` | Exact end-to-end values | 2-decimal TL, Istanbul time (NFR-28) |
 

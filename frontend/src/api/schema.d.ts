@@ -227,6 +227,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/routes/{route_id}/transit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Public transport suggestions for the route's legs
+         * @description A Google Routes transit suggestion, or the reason there is none, for every leg between two
+         *     visits of one of the caller's routes. Implements FR-69 (R17, #177), NFR-04 and FR-15.
+         *
+         *     Information only: the route keeps its order, times, legs and costs, and nothing is stored.
+         *     The page asks after the route is shown, with the version it shows: another version than the
+         *     stored one gets 409 before Google is asked, and the answer carries its version (#219 review).
+         *     A day's first leg leaves the accommodation, whose position goes to Google (PO decision,
+         *     18 Dec). Google failing, its limit, the account's daily number of requests or no key set is
+         *     still 200, with the leg's status as a notice and `available` false when no leg got an answer.
+         *     No browser or proxy keeps the answer. Reading changes neither the route's `version` nor
+         *     `updated_at`.
+         */
+        get: operations["transit_suggestions_api_v1_routes__route_id__transit_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routes/{route_id}/visits/{place_id}": {
         parameters: {
             query?: never;
@@ -962,6 +992,21 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** RouteTransit */
+        RouteTransit: {
+            /**
+             * Version
+             * @description The route's version the suggestions are for; the page drops an answer for another version than the one it shows
+             */
+            version: number;
+            /**
+             * Available
+             * @description False when no key is set, or requests were needed and none got an answer; the page then says "Transit information is not available", unless a leg is `limit_reached`, whose notice it shows instead
+             */
+            available: boolean;
+            /** Legs */
+            legs: components["schemas"]["TransitLeg"][];
+        };
         /**
          * RouteWarning
          * @description A validation finding, e.g. {"code": "HOURS_UNKNOWN", "day": 1, "position": 3}.
@@ -1266,6 +1311,109 @@ export interface components {
              * @example 3600
              */
             expires_in: number;
+        };
+        /**
+         * TransitLeg
+         * @description The leg from one visit to the next visit of the same day; meals are skipped.
+         */
+        TransitLeg: {
+            /** Day Number */
+            day_number: number;
+            /**
+             * From Place Id
+             * @description The visit the leg leaves; null for a day's first leg from the accommodation
+             */
+            from_place_id: number | null;
+            /** To Place Id */
+            to_place_id: number;
+            /**
+             * To Position
+             * @description The `position` of the visit the leg arrives at
+             */
+            to_position: number;
+            /**
+             * Status
+             * @description `suggested`: see `suggestion`. Every other status is a short notice under the leg: `walking_shorter`: Google's answer has no ride, or on a walking leg is not shorter than the planned walk; `no_transit`: Google found no transit connection; `limit_reached`: Google's quota or rate limit is reached; `unavailable`: Google did not answer in time, failed, or no key is set
+             * @enum {string}
+             */
+            status: "suggested" | "walking_shorter" | "no_transit" | "limit_reached" | "unavailable";
+            suggestion: components["schemas"]["TransitSuggestion"] | null;
+            /**
+             * Estimated
+             * @description True when Google could not be asked for the trip's date (it has passed, is within minutes, or is more than 100 days ahead): the suggestion is for the same weekday and time in the coming week, and the page says so
+             */
+            estimated: boolean;
+        };
+        /**
+         * TransitLine
+         * @description One ride of a suggestion, e.g. T1 from Gülhane to Karaköy.
+         */
+        TransitLine: {
+            /**
+             * Name
+             * @description The short name ("T1", "66") or else the full name
+             */
+            name: string | null;
+            /**
+             * Vehicle
+             * @description Google's vehicle type, e.g. "TRAM", "BUS", "FERRY"
+             */
+            vehicle: string | null;
+            /**
+             * Color
+             * @description The line's color as #rrggbb, if Google has one
+             */
+            color: string | null;
+            /**
+             * From Stop
+             * @description Where to board, as on the signs
+             */
+            from_stop: string | null;
+            /**
+             * To Stop
+             * @description Where to get off
+             */
+            to_stop: string | null;
+            /**
+             * Stop Count
+             * @description Stops ridden
+             */
+            stop_count: number | null;
+            /** Minutes */
+            minutes: number;
+            /**
+             * Path
+             * @description The ride's path on the map as [lat, lon] points
+             */
+            path: [
+                number,
+                number
+            ][];
+        };
+        /** TransitSuggestion */
+        TransitSuggestion: {
+            /**
+             * Minutes
+             * @description The whole trip, walking to and from the stops included
+             */
+            minutes: number;
+            /** Walking Minutes */
+            walking_minutes: number;
+            /** Distance Meters */
+            distance_meters: number | null;
+            /**
+             * Lines
+             * @description The rides in order; empty means only walking
+             */
+            lines: components["schemas"]["TransitLine"][];
+            /**
+             * Walks
+             * @description The walks in order (to the first stop, between rides, from the last stop) as [lat, lon] points, so the map joins the places to the rides
+             */
+            walks?: [
+                number,
+                number
+            ][][];
         };
         /**
          * TripRequest
@@ -1960,6 +2108,61 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    transit_suggestions_api_v1_routes__route_id__transit_get: {
+        parameters: {
+            query: {
+                /** @description The version of the route on the page */
+                version: number;
+            };
+            header?: never;
+            path: {
+                route_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteTransit"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Route not found"}`: no route with this id is yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "This route was changed elsewhere. Reload to see the latest version."}`: `version` is not the stored version; nothing is changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `route_id` is not a UUID, or `version` is missing or not a positive integer */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
             };
         };
     };

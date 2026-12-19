@@ -118,3 +118,10 @@ Feature: Validation, optimization and repair
     Then "Museum B" is not in the timeline
     And it is still one of her required places
     And she is told that "Museum B" is currently not available
+
+  @SC-01 @US-13 @FR-33 @FR-36
+  Scenario: A car ride counts the extra minutes
+    Given a leg that is too long to walk and takes 12 minutes by car
+    And the extra time per car ride is 10 minutes
+    When the route is validated
+    Then the leg takes 22 minutes

@@ -18,12 +18,17 @@ export function apiUrl(path: string): string {
 
 /**
  * Sends a request to the API, with a JSON body when one is given and the access token when there
- * is one. Returns null when the API cannot be reached, so callers never handle a thrown error.
+ * is one. Returns null when the API cannot be reached or `signal` aborted the request, so callers
+ * never handle a thrown error.
  */
 export async function request(
   method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
   url: string,
-  { body, token = null }: { body?: unknown; token?: string | null } = {},
+  {
+    body,
+    token = null,
+    signal,
+  }: { body?: unknown; token?: string | null; signal?: AbortSignal } = {},
 ): Promise<Response | null> {
   const headers = new Headers()
   if (body !== undefined) headers.set('Content-Type', 'application/json')
@@ -33,6 +38,7 @@ export async function request(
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
     })
     return response instanceof Response ? response : null
   } catch {

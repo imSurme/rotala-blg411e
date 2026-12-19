@@ -16,7 +16,7 @@ from app.route_engine.costs import DayPlanCosts, FeeRow, PlaceFees
 from app.route_engine.distance import TravelEstimate
 from app.route_engine.hours import OpeningInterval, PlaceHours
 from app.route_engine.reorder import day_travel_minutes, reorder_day, reorder_route
-from app.route_engine.timeline import TravelTimes
+from app.route_engine.timeline import DayPlanTimes, TravelTimes
 from app.route_engine.validate import PlaceData, TripRules, validate_route
 from app.route_engine.warning_codes import PLACE_CLOSED
 
@@ -413,3 +413,13 @@ def test_a_shorter_order_that_does_not_fit_the_day_is_refused() -> None:
     assert minutes([1, 2], d) < minutes([2, 1], d)
 
     assert reorder_day([2, 1], SATURDAY, d, RULES) == [2, 1]
+
+
+def test_day_travel_counts_the_extra_minutes_of_a_car_ride() -> None:
+    """CR-08: ordering compares the same times the timeline uses."""
+    walking = {(1, 2): leg(25), (2, 1): leg(25), (1, 1): leg(0), (2, 2): leg(0)}
+    driving = {(1, 2): leg(6), (2, 1): leg(6), (1, 1): leg(0), (2, 2): leg(0)}
+    d = data(TravelTimes(walking, driving))
+    rules = replace(RULES, times=DayPlanTimes(car_ride_minutes=10))
+
+    assert day_travel_minutes([1, 2], d.travel, rules) == 16

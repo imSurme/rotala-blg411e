@@ -55,13 +55,13 @@
   left: 50%;
   top: 50%;
   translate: -50% -50%;
-  width: 34px;
-  height: 34px;
-  border: 3px solid white;
+  width: 28px;
+  height: 28px;
+  border: 2.5px solid white;
   border-radius: 50%;
   background: #365dca;
   font:
-    760 16px/1 'Figtree Variable',
+    760 14px/1 'Figtree Variable',
     sans-serif;
   box-shadow: 0 2px 7px #12366b36;
 }
@@ -72,6 +72,27 @@
 }
 .center-pin {
   pointer-events: none;
+}
+/* The paths come back once the zoom ends, drawn at their real width (RouteMap.tsx). */
+.route-map .leaflet-overlay-pane {
+  transition: opacity 0.15s;
+}
+.route-map .map-zooming .leaflet-overlay-pane {
+  opacity: 0;
+  transition: none;
+}
+/* Zoomed out (the whole day): smaller pins, so close places overlap less. */
+.zoomed-out .map-pin:not(.map-pin-home) {
+  width: 20px;
+  height: 20px;
+  font-size: 11px;
+  border-width: 2px;
+}
+.zoomed-out .map-pin-home {
+  width: 22px;
+  height: 22px;
+  font-size: 11px;
+  border-radius: 8px;
 }
 .chosen .map-pin {
   transform: scale(1.2);
@@ -172,9 +193,10 @@
   }
   .floating-stop b,
   .map-pin {
-    width: 28px;
-    height: 28px;
-    font-size: 14px;
+    width: 24px;
+    height: 24px;
+    font-size: 12px;
+    border-width: 2px;
   }
   .map-credit {
     font-size: 10px;

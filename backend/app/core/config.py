@@ -68,6 +68,9 @@ class Settings(BaseSettings):
     ors_matrix_max_elements: int = Field(default=3500, gt=0)
     # Seconds ORS may stay silent (connect or each read) before we give up (NFR-01, #25).
     ors_timeout_seconds: float = Field(default=5.0, gt=0)
+    # Google Routes (FR-69, R17 #177): information-only transit suggestions per leg.
+    # Without a key the feature is off and the page says transit information is not available.
+    google_routes_api_key: SecretStr | None = None
     # EUR/TRY exchange rate for converting EUR entry fees into TRY (BR-01, NFR-28,
     # DatabaseSchema.md §3.1).
     eur_try_rate: Decimal = Field(default=Decimal("38.00"), gt=0)
@@ -99,6 +102,9 @@ class Settings(BaseSettings):
     meal_minutes: int = Field(default=60, gt=0)
     # Longest walk of a leg in minutes; a traveler can only lower it (FR-33, BR-13).
     walking_limit_minutes: int = Field(default=20, gt=0, le=20)
+    # Extra minutes counted for every car ride, for getting in and out (CR-08, #166). 0 until the
+    # staging test decides the value; then the PO confirms it and BR-11 gets it.
+    car_ride_extra_minutes: int = Field(default=0, ge=0)
     # Straight-line fallback (BR-11, Q-22; FR-32): the straight-line distance times the detour
     # factor, at these speeds in km/h. Infinite values are refused: they overflow or give legs of
     # 0 minutes (review of #94).
@@ -115,7 +121,7 @@ class Settings(BaseSettings):
     def _use_psycopg_driver(cls, value: str) -> str:
         return normalize_database_url(value)
 
-    @field_validator("ors_api_key", mode="before")
+    @field_validator("ors_api_key", "google_routes_api_key", mode="before")
     @classmethod
     def _empty_key_is_no_key(cls, value: object) -> object:
         return None if isinstance(value, str) and not value.strip() else value

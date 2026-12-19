@@ -636,6 +636,76 @@
         }
       }
     },
+    "/api/v1/routes/{route_id}/transit": {
+      "get": {
+        "tags": [
+          "routes"
+        ],
+        "summary": "Public transport suggestions for the route's legs",
+        "description": "A Google Routes transit suggestion, or the reason there is none, for every leg between two\nvisits of one of the caller's routes. Implements FR-69 (R17, #177), NFR-04 and FR-15.\n\nInformation only: the route keeps its order, times, legs and costs, and nothing is stored.\nThe page asks after the route is shown, with the version it shows: another version than the\nstored one gets 409 before Google is asked, and the answer carries its version (#219 review).\nA day's first leg leaves the accommodation, whose position goes to Google (PO decision,\n18 Dec). Google failing, its limit, the account's daily number of requests or no key set is\nstill 200, with the leg's status as a notice and `available` false when no leg got an answer.\nNo browser or proxy keeps the answer. Reading changes neither the route's `version` nor\n`updated_at`.",
+        "operationId": "transit_suggestions_api_v1_routes__route_id__transit_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "route_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Route Id"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The version of the route on the page",
+              "title": "Version"
+            },
+            "description": "The version of the route on the page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteTransit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          },
+          "404": {
+            "description": "`{\"detail\": \"Route not found\"}`: no route with this id is yours"
+          },
+          "409": {
+            "description": "`{\"detail\": \"This route was changed elsewhere. Reload to see the latest version.\"}`: `version` is not the stored version; nothing is changed"
+          },
+          "422": {
+            "description": "`route_id` is not a UUID, or `version` is missing or not a positive integer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/routes/{route_id}/visits/{place_id}": {
       "delete": {
         "tags": [
@@ -2597,6 +2667,34 @@
         "title": "RouteSummary",
         "description": "One row of \"My routes\", with the version a rename or deletion from the list sends."
       },
+      "RouteTransit": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version",
+            "description": "The route's version the suggestions are for; the page drops an answer for another version than the one it shows"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available",
+            "description": "False when no key is set, or requests were needed and none got an answer; the page then says \"Transit information is not available\", unless a leg is `limit_reached`, whose notice it shows instead"
+          },
+          "legs": {
+            "items": {
+              "$ref": "#/components/schemas/TransitLeg"
+            },
+            "type": "array",
+            "title": "Legs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "available",
+          "legs"
+        ],
+        "title": "RouteTransit"
+      },
       "RouteWarning": {
         "properties": {
           "code": {
@@ -3382,6 +3480,251 @@
           "expires_in"
         ],
         "title": "TokenResponse"
+      },
+      "TransitLeg": {
+        "properties": {
+          "day_number": {
+            "type": "integer",
+            "title": "Day Number"
+          },
+          "from_place_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Place Id",
+            "description": "The visit the leg leaves; null for a day's first leg from the accommodation"
+          },
+          "to_place_id": {
+            "type": "integer",
+            "title": "To Place Id"
+          },
+          "to_position": {
+            "type": "integer",
+            "title": "To Position",
+            "description": "The `position` of the visit the leg arrives at"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "suggested",
+              "walking_shorter",
+              "no_transit",
+              "limit_reached",
+              "unavailable"
+            ],
+            "title": "Status",
+            "description": "`suggested`: see `suggestion`. Every other status is a short notice under the leg: `walking_shorter`: Google's answer has no ride, or on a walking leg is not shorter than the planned walk; `no_transit`: Google found no transit connection; `limit_reached`: Google's quota or rate limit is reached; `unavailable`: Google did not answer in time, failed, or no key is set"
+          },
+          "suggestion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TransitSuggestion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estimated": {
+            "type": "boolean",
+            "title": "Estimated",
+            "description": "True when Google could not be asked for the trip's date (it has passed, is within minutes, or is more than 100 days ahead): the suggestion is for the same weekday and time in the coming week, and the page says so"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day_number",
+          "from_place_id",
+          "to_place_id",
+          "to_position",
+          "status",
+          "suggestion",
+          "estimated"
+        ],
+        "title": "TransitLeg",
+        "description": "The leg from one visit to the next visit of the same day; meals are skipped."
+      },
+      "TransitLine": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "The short name (\"T1\", \"66\") or else the full name"
+          },
+          "vehicle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle",
+            "description": "Google's vehicle type, e.g. \"TRAM\", \"BUS\", \"FERRY\""
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color",
+            "description": "The line's color as #rrggbb, if Google has one"
+          },
+          "from_stop": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Stop",
+            "description": "Where to board, as on the signs"
+          },
+          "to_stop": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Stop",
+            "description": "Where to get off"
+          },
+          "stop_count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Count",
+            "description": "Stops ridden"
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Minutes"
+          },
+          "path": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "array",
+            "title": "Path",
+            "description": "The ride's path on the map as [lat, lon] points"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "vehicle",
+          "color",
+          "from_stop",
+          "to_stop",
+          "stop_count",
+          "minutes",
+          "path"
+        ],
+        "title": "TransitLine",
+        "description": "One ride of a suggestion, e.g. T1 from Gülhane to Karaköy."
+      },
+      "TransitSuggestion": {
+        "properties": {
+          "minutes": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Minutes",
+            "description": "The whole trip, walking to and from the stops included"
+          },
+          "walking_minutes": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Walking Minutes"
+          },
+          "distance_meters": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance Meters"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/TransitLine"
+            },
+            "type": "array",
+            "title": "Lines",
+            "description": "The rides in order; empty means only walking"
+          },
+          "walks": {
+            "items": {
+              "items": {
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array",
+                "maxItems": 2,
+                "minItems": 2
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Walks",
+            "description": "The walks in order (to the first stop, between rides, from the last stop) as [lat, lon] points, so the map joins the places to the rides"
+          }
+        },
+        "type": "object",
+        "required": [
+          "minutes",
+          "walking_minutes",
+          "distance_meters",
+          "lines"
+        ],
+        "title": "TransitSuggestion"
       },
       "TripRequest": {
         "properties": {

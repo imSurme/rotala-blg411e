@@ -9,6 +9,10 @@ import { saveSession } from '@/auth/session'
 import { fakeToken } from './fakeToken'
 import { STORED } from './storedRoute'
 
+// Public transport suggestions (FR-69) are tested in transit.test.tsx; here they never answer, so
+// the page asks the API for nothing else than these tests expect.
+vi.mock('@/api/transit', () => ({ getTransit: () => new Promise(() => {}) }))
+
 afterEach(() => {
   vi.unstubAllGlobals()
   localStorage.clear()
@@ -129,7 +133,7 @@ it('shows a pending operation, then the actual changed positions on confirmation
   fetcher.mockReturnValueOnce(new Promise<Response>((resolve) => { confirm = resolve }))
   await user.click(await screen.findByRole('button', { name: 'Move Sultan Ahmed Mosque down' }))
   expect(screen.getByRole('status')).toHaveTextContent('Moving visit')
-  expect(screen.getAllByRole('listitem', { name: /Sultan|Topkapı/ })[0]).toHaveAccessibleName('Sultan Ahmed Mosque')
+  expect(screen.getAllByRole('listitem', { name: /^(Sultan|Topkapı)/ })[0]).toHaveAccessibleName('Sultan Ahmed Mosque')
   expect(screen.queryByText('Updated')).toBeNull()
   const next = structuredClone(draft)
   next.version++
@@ -140,7 +144,7 @@ it('shows a pending operation, then the actual changed positions on confirmation
   expect(await screen.findByText('Stop 1 → 2')).toBeVisible()
   expect(screen.getByText('Stop 2 → 1')).toBeVisible()
   expect(screen.queryByText(/Moving visit/)).toBeNull()
-  expect(screen.getAllByRole('listitem', { name: /Sultan|Topkapı/ })[0]).toHaveAccessibleName('Topkapı Palace')
+  expect(screen.getAllByRole('listitem', { name: /^(Sultan|Topkapı)/ })[0]).toHaveAccessibleName('Topkapı Palace')
 })
 it('moves a visit with its current version, then handles a conflict on removal (FR-50–53, FR-63)', async () => {
   const { user, fetcher } = setup()
@@ -219,7 +223,7 @@ it('marks changed visits and highlights the changed day after a text edit (FR-48
     />,
   )
   await user.click(await screen.findByLabelText('Describe a change'))
-  await user.click(await screen.findByRole('button', { name: 'Walk at most 10 minutes' }))
+  await user.click(await screen.findByRole('button', { name: /^Walk at most \d+ minutes$/ }))
   await user.click(screen.getByRole('button', { name: 'Apply change' }))
   expect(await screen.findByText('Walks of at most 10 minutes.')).toBeVisible()
   expect(screen.getByText('09:20 → 09:35')).toBeVisible()

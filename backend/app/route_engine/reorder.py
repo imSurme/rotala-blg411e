@@ -52,7 +52,7 @@ def day_travel_minutes(visits: Sequence[int], travel: TravelTimes, rules: TripRu
             walking = travel.walking[(previous, place_id)]
             driving = travel.driving[(previous, place_id)]
         if walking is not None and driving is not None:
-            total += choose_leg(walking, driving, limit)[1].minutes
+            total += choose_leg(walking, driving, limit, rules.times.car_ride_minutes)[1].minutes
         previous = place_id
     return total
 
