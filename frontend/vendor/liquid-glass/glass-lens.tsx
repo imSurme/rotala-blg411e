@@ -30,7 +30,7 @@
 //   data-glass-traveling  — paint the selected label as unselected, so it reads under clear glass
 // Without WebGL2 or with reduced motion the highlight simply jumps. COPY VERBATIM. MIT.
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 
 import { drawAround } from './dom-snapshot'
 import { GlassStyles } from './glass-layer'
@@ -272,7 +272,50 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
       }
       return best
     }
+    // Rotala (README): a newly selected option's resting highlight was painted before the lens
+    // had drawn its first frame, and the lens then started from the old option: the highlight
+    // blinked. Until that first frame, a copy of the highlight stays where it was and the new
+    // one is hidden. After 500 ms without a frame the new one shows anyway.
+    let held: { ghost: HTMLElement; hl: HTMLElement; timer: number } | null = null
+    const release = () => {
+      if (!held) return
+      clearTimeout(held.timer)
+      held.ghost.remove()
+      held.hl.style.removeProperty('visibility')
+      held = null
+    }
+    const hold = (from: Box) => {
+      const hl = root.querySelector<HTMLElement>('[data-glass-highlight]')
+      if (!hl) return
+      if (held) {
+        if (held.hl !== hl) {
+          held.hl.style.removeProperty('visibility')
+          hl.style.visibility = 'hidden'
+          held.hl = hl
+        }
+        return
+      }
+      const st = getComputedStyle(hl)
+      const ghost = document.createElement('span')
+      ghost.setAttribute('aria-hidden', 'true')
+      ghost.dataset.glassHeld = ''
+      Object.assign(ghost.style, {
+        position: 'absolute',
+        left: `${from.x - from.w / 2 - root.clientLeft}px`,
+        top: `${from.y - from.h / 2 - root.clientTop}px`,
+        width: `${from.w}px`,
+        height: `${from.h}px`,
+        borderRadius: from.r === null ? '9999px' : `${from.r}px`,
+        background: st.backgroundColor,
+        boxShadow: st.boxShadow,
+        pointerEvents: 'none',
+      })
+      root.insertBefore(ghost, root.firstChild)
+      hl.style.visibility = 'hidden'
+      held = { ghost, hl, timer: window.setTimeout(release, 500) }
+    }
     const stop = () => {
+      release()
       active = false
       press.x = press.v = 0
       apart = leaving = false
@@ -430,6 +473,7 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
         if (!active || 'glassMoving' in root.dataset) return
         root.dataset.glassMoving = ''
         root.dataset.glassTraveling = ''
+        release()
       },
       lost: () => {
         clearTimeout(holdTimer)
@@ -490,6 +534,7 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
       }
       selectedColor = keepColor
       start()
+      if (active && !('glassMoving' in root.dataset)) hold(old)
       target = next
       engine.wake()
     }
@@ -624,6 +669,7 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
     engine.add(view)
 
     return () => {
+      release()
       engine.remove(view)
       ctx.clearRect(0, 0, canvas.width, canvas.height)
       io.disconnect()
@@ -645,7 +691,9 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
     }
   }, [disabled, orientation])
 
-  useEffect(() => {
+  // Rotala: before the paint, so the first frame with the new value already holds the old
+  // highlight (README).
+  useLayoutEffect(() => {
     syncRef.current?.(true)
   }, [value])
 
