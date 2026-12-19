@@ -1,0 +1,83 @@
+---
+config:
+  layout: elk
+  elk:
+    nodePlacementStrategy: SIMPLE
+    layeringStrategy: COFFMAN_GRAHAM
+    layeringLayerBound: 4
+  htmlLabels: false
+  fontSize: 11
+  class:
+    diagramPadding: 3
+    padding: 6
+    nodeSpacing: 14
+    rankSpacing: 26
+  themeCSS: ".edge-pattern-dashed { stroke-dasharray: 3 3 !important; } .methods-group { letter-spacing: -0.9px; word-spacing: -2px; } .members-group { letter-spacing: -0.3px; } .edgeTerminals, .edgeTerminals * { font-size: 18px !important; }"
+---
+classDiagram
+    direction TB
+    class repair["route_engine. repair"] {
+        <<utility>>
+        +repair_route(visits_by_day: Sequence[Sequence[int]], data: PlaceData, rules: TripRules, *, required: set[int], candidates: Sequence[int], correct: Correct | None, deadline: float, clock: Callable[[], float]) Repair
+    }
+    class fallback["route_engine. fallback"] {
+        <<utility>>
+        +own_route(candidates: Sequence[int], data: PlaceData, rules: TripRules, day_count: int, *, required: set[int]) list[list[int]]
+    }
+    class reorder["route_engine. reorder"] {
+        <<utility>>
+        +reorder_day(visits: Sequence[int], day: date, data: PlaceData, rules: TripRules, deadline: float | None, clock: Callable[[], float], cache: DayCache | None) list[int]
+        +reorder_route(visits_by_day: Sequence[Sequence[int]], data: PlaceData, rules: TripRules, deadline: float | None, clock: Callable[[], float], cache: DayCache | None) list[list[int]]
+        +day_travel_minutes(visits: Sequence[int], travel: TravelTimes, rules: TripRules) int
+    }
+    class validate["route_engine. validate"] {
+        <<utility>>
+        +load_place_data(session: Session, place_ids: Sequence[int], *, ors: OrsClient | None, straight_line: StraightLine, accommodation: Coordinate | None) PlaceData
+        +validate_route(visits_by_day: Sequence[Sequence[int]], data: PlaceData, rules: TripRules, cache: DayCache | None) Validation
+        +revalidate_route(route: Route, data: PlaceData, rules: TripRules) Validation
+    }
+    class timeline["route_engine. timeline"] {
+        <<utility>>
+        +build_timeline(visits_by_day: Sequence[Sequence[int]], start_date: date, visit_minutes: Mapping[int, int], travel: TravelTimes, hours: Mapping[int, PlaceHours], plan: DayPlanCosts, max_walking_minutes: int | None, times: DayPlanTimes, cache: DayCache | None) tuple[Route | None, list[RouteWarning]]
+        +choose_leg(walking: TravelEstimate, driving: TravelEstimate, limit: int, car_ride_minutes: int) tuple[Mode, TravelEstimate]
+    }
+    class hours["route_engine. hours"] {
+        <<utility>>
+        +check_opening_hours(route: Route, start_date: date, places: Mapping[int, PlaceHours]) list[RouteWarning]
+    }
+    class costs["route_engine. costs"] {
+        <<utility>>
+        +check_costs(route: Route, places: Mapping[int, PlaceFees], visitor_type: VisitorType, budget_try: Decimal, plan: DayPlanCosts, eur_try_rate: Decimal) CostCheck
+    }
+    class load["route_engine. load"] {
+        <<utility>>
+        +check_day_load(route: Route, limit: int, day_end: int) list[RouteWarning]
+    }
+    class distance["route_engine. distance"] {
+        <<utility>>
+        +get_travel_matrix(session: Session, place_ids: Sequence[int], mode: Mode, client: OrsClient | None, straight_line: StraightLine) dict[tuple[int, int], TravelEstimate]
+        +get_travel_from_point(session: Session, origin: Coordinate, place_ids: Sequence[int], mode: Mode, client: OrsClient | None, straight_line: StraightLine) dict[int, TravelEstimate]
+    }
+    class selection["candidates. selection (CMP-03)"] {
+        <<utility>>
+        +is_princes_island(lat: float, lon: float) bool
+    }
+    repair ..> reorder
+    repair ..> validate
+    repair ..> costs
+    repair ..> load
+    fallback ..> reorder
+    fallback ..> validate
+    reorder ..> validate
+    reorder ..> timeline
+    reorder ..> hours
+    validate ..> timeline
+    validate ..> distance
+    validate ..> hours
+    validate ..> costs
+    validate ..> load
+    timeline ..> distance
+    timeline ..> hours
+    timeline ..> costs
+    load ..> timeline
+    distance ..> selection

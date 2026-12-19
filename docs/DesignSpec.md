@@ -29,6 +29,7 @@
 | 0.4 | 2026-12-17 | Celil Aslan | §2, §3.1, §3.2 | Added | Integrated the 15 Dec draft of the architecture, CMP-02, CMP-06, CMP-08 and account flows |
 | 0.5 | 2026-12-17 | Celil Aslan | §2, CMP-06, UC-01 | Revised | Text edit status, dependencies, quota risk and CR-13, draft cleanup and registration retry |
 | 0.6 | 2026-12-19 | Celil Aslan (with Claude) | §2, CMP-02, CMP-06, CMP-08, UC-01, UC-02 | Revised | Seven diagrams redrawn, text updated to `c5fa52d` and Requirements Specification v1.12 |
+| 0.7 | 2026-12-19 | Mustafa Çağşak (with Claude) | §3.1.5, §3.2.7, §3.2.9, §3.3.1, §3.3.2, §3.3.5, DFD Updates | Added | CMP-05 operations and data types, UC-06 and UC-08 with sequences, DFD Level 0 and Level 1 notes and table, Level 2 table of 4.0 (repaired itinerary into 4.2), Level 1 flow D1 → 1.0 updated |
 
 ---
 
@@ -191,9 +192,17 @@ CMP-04 also holds `text_edits/`. The first figure shows its operations, the seco
 
 #### 3.1.5 CMP-05 — Route engine
 
-> **Owner:** Mustafa · **Cap:** 120 words · **Reviewer:** Celil
+> **Owner:** Mustafa · **Cap:** 115 words · **Reviewer:** Celil
 
-`docs/images/design/cmp-05-class.mmd` · `docs/images/design/cmp-05-class.png`
+Dashed arrows point to imported modules. `validate_route` builds each day (`build_timeline`; FR-30, FR-33, FR-37) and runs the hours, cost and load checks (FR-34 to FR-36); the `violations` property counts failures. `load_place_data` reads hours, fees, visit times and legs; `get_travel_matrix` reuses stored ORS times and estimates the rest (FR-31, FR-32). `repair_route` reorders each day (`reorder_day`, FR-38), then moves, replaces or removes visits until no violation remains or the deadline passes, keeping the best route by FR-40 (FR-39, BR-12). `own_route` orders the candidates without a usable LLM answer (FR-26). Manual edits get legs, timeline and checks, never reordering or repair (FR-53).
+
+<img src="images/design/cmp-05-class.png" alt="CMP-05 operations" width="600">
+
+<div style="break-before: page"></div>
+
+<img src="images/design/cmp-05-class-types.png" alt="CMP-05 data types" width="560">
+
+<div style="break-before: page"></div>
 
 #### 3.1.6 CMP-06 — Saved routes and manual edits
 
@@ -472,7 +481,7 @@ The Specification has no flow for 429 (FR-29) or `unchanged`, also 200 (Q-84 to 
 
 #### 3.2.7 UC-06 — Edit route manually
 
-> **Owner:** Mustafa · **Cap:** 190 words · **Reviewer:** Celil
+> **Owner:** Mustafa · **Cap:** 270 words · **Reviewer:** Celil
 
 | Field | Description |
 | --- | --- |
@@ -482,18 +491,39 @@ The Specification has no flow for 429 (FR-29) or `unchanged`, also 200 (Q-84 to 
 | **Related functional requirement(s)** | FR-43, FR-50, FR-51, FR-52, FR-53, FR-63 |
 | **Actor(s)** | UT-02 — Traveler (primary)<br>UT-06 — Routing service (through UC-08) |
 | **Participating components** | CMP-01 — Web app, CMP-02 — Accounts and administration, CMP-03 — Candidate selection and place search, CMP-05 — Route engine, CMP-06 — Saved routes and manual edits, CMP-08 — Data model |
-| **Pre-condition(s)** |  |
-| **Post-condition(s)** |  |
-
-**Sequence diagram**
-
-`docs/images/design/uc-06-sequence.mmd` · `docs/images/design/uc-06-sequence.png`
-
-The manual edit screen is planned under #148. The API is on main.
+| **Pre-condition(s)** | The traveler's route is open at version v. |
+| **Post-condition(s)** | Version v + 1 in the traveler's order (FR-53, BR-10); additions required, removals excluded (BR-06). |
 
 **Main success flow**
 
+1. The traveler removes, moves or adds a visit (FR-50 to FR-52).
+2. For an addition, `GET /api/v1/places/search` (CMP-03) lists active places not in the route; the traveler picks one and a day.
+3. The Web app sends `DELETE …/visits/{place_id}?version=`, `POST …/move` or `POST …/visits` with `version`; the API's `lock_route_for_change` locks the owner's route.
+4. CMP-06 applies the change, keeping planned costs and explanations (FR-43).
+5. `recalculate` rebuilds the days through CMP-05, without reordering or repair (UC-08 A2).
+6. `replace_route_plan`, `stored_route`, one commit: 200 (NFR-05).
+
 **Alternative / exception flows**
+
+**A1.** Closed visit or full day: a warning; the change stays.
+
+**A2.** No search result: the Web app says so.
+
+**A3.** First visit up or last down: disabled; 422 `cannot_move`.
+
+**A4.** A day's only visit: disabled; 422 `last_visit_of_day`.
+
+**E1.** Not the owner's route: 404; old version: 409 (FR-63).
+
+**E2.** Routing down: marked estimates (FR-32).
+
+**E3.** A day past 48:00: `DayDoesNotFitError`, 422 (Q-69).
+
+<div style="break-before: page"></div>
+
+**Sequence diagram**
+
+<img src="images/design/uc-06-sequence.png" alt="UC-06 manual edit sequence" width="680">
 
 <div style="break-before: page"></div>
 
@@ -524,11 +554,13 @@ Draft deletion in My routes is planned under #128. The API already accepts it.
 
 **Alternative / exception flows**
 
+<div style="break-before: page"></div>
+
 <a id="uc-08"></a>
 
 #### 3.2.9 UC-08 — Validate and repair route
 
-> **Owner:** Mustafa · **Cap:** 300 words · **Reviewer:** Celil
+> **Owner:** Mustafa · **Cap:** 325 words · **Reviewer:** Celil
 
 | Field | Description |
 | --- | --- |
@@ -537,19 +569,43 @@ Draft deletion in My routes is planned under #128. The API already accepts it.
 | **Related Project Plan task(s)** | T-05 (WBS-5.1 to WBS-5.3) |
 | **Related functional requirement(s)** | FR-30, FR-31, FR-32, FR-33, FR-34, FR-35, FR-36, FR-37, FR-38, FR-39, FR-40, FR-41, FR-42, FR-43 |
 | **Actor(s)** | No primary actor (included by UC-03, UC-05 and UC-06)<br>UT-06 — Routing service and UT-05 — LLM provider (secondary) |
-| **Participating components** | CMP-03 — Candidate selection and place search, CMP-04 — Route generation and text edits (LLM), CMP-05 — Route engine, CMP-08 — Data model |
-| **Pre-condition(s)** |  |
-| **Post-condition(s)** |  |
-
-**Sequence diagram**
-
-`docs/images/design/uc-08-sequence.mmd` · `docs/images/design/uc-08-sequence.png`
-
-LLM correction and a reason for each unscheduled required place are planned under #52 (A4, FR-41).
+| **Participating components** | CMP-03 — Candidate selection and place search, CMP-04 — Route generation and text edits (LLM), CMP-05 — Route engine, CMP-06 — Saved routes and manual edits, CMP-08 — Data model |
+| **Pre-condition(s)** | Visits per day or none, candidates, required places, rules and a deadline. |
+| **Post-condition(s)** | Timeline, meals, totals and warnings agree on the best route by FR-40. |
 
 **Main success flow**
 
+1. `load_place_data` reads hours, fees, visit times and legs, stored or from the routing service (FR-31).
+2. CMP-04's `repair_or_own_route` calls `repair_route` with its deadline (BR-12).
+3. `validate_route` builds days, legs and meals (FR-30, FR-33, FR-37) and checks hours, costs, load and day window (FR-34 to FR-36).
+4. `reorder_day` shortens travel (FR-38); while violations remain and time is left, the repair moves, replaces or removes an optional visit, keeping the best route by FR-40 (FR-39).
+5. The best route returns with totals and warnings (FR-42).
+
 **Alternative / exception flows**
+
+**A1.** Routing down, unroutable or island leg: marked estimates (FR-32, Q-79).
+
+**A2.** Manual edit: steps 1 and 3 only (FR-53).
+
+**A3.** Unrepairable: the best route with warnings (FR-40).
+
+**A4.** Unschedulable required place: reason planned (#52, FR-41).
+
+**A5.** Unknown hours or fee: a warning, never closed or free (FR-34).
+
+**A6.** No usable LLM answer, or a day past 48:00 after repair: `own_route`, then step 4 (FR-26, Q-87).
+
+**A7.** Planned (#52): CMP-04's `correct` callback, at most twice; CMP-05 never calls the LLM.
+
+**E1.** Database down: nothing stored (NFR-05).
+
+**E2.** Own route past 48:00: `DayDoesNotFit`; generation 503, text edit 200 unchanged.
+
+<div style="break-before: page"></div>
+
+**Sequence diagram**
+
+<img src="images/design/uc-08-sequence.png" alt="UC-08 validate and repair sequence" width="620">
 
 <div style="break-before: page"></div>
 
@@ -671,31 +727,37 @@ The search at step 1 needs the caller's route and excludes its visits.
 
 #### 3.3.1 Level 0 — Context Diagram
 
-> **Owner:** Mustafa · **Cap:** 100 words · **Reviewer:** Celil
+> **Owner:** Mustafa · **Cap:** 85 words · **Reviewer:** Celil
 
-`docs/images/design/dfd-level-0.drawio` · `docs/images/design/dfd-level-0.png`
+![DFD Level 0](images/design/dfd-level-0.png)
 
 **Diagram notes**
 
+Rotala exchanges data with the nine external entities of the Requirements Analysis §3.1: guests, travelers and administrators send requests and get replies; the data maintainer runs collection and verification; the LLM provider, the routing service, the map tile server, the place data sources and Google Places answer Rotala's requests. The correction prompt and corrected itinerary with UT-05 are drawn but not used yet (planned under #52, §3.3.5).
+
 #### 3.3.2 Level 1 — Main System Processes
 
-> **Owner:** Mustafa · **Cap:** 450 words · **Reviewer:** Celil
+> **Owner:** Mustafa · **Cap:** 370 words · **Reviewer:** Celil
 
-`docs/images/design/dfd-level-1.drawio` · `docs/images/design/dfd-level-1.png`
+<img src="images/design/dfd-level-1.png" alt="DFD Level 1" width="560">
+
+<div style="break-before: page"></div>
 
 | Process ID | Process name | Input data flows | Output data flows | Related data store(s) | Related FR / UC ID(s) |
 | --- | --- | --- | --- | --- | --- |
-| 1.0 | Manage place data |  |  |  |  |
-| 2.0 | Plan route |  |  |  |  |
-| 3.0 | Edit route |  |  |  |  |
-| 4.0 | Validate and repair route |  |  |  |  |
-| 5.0 | Show and manage routes |  |  |  |  |
-| 6.0 | Manage accounts |  |  |  |  |
-| 7.0 | Administer places and LLM usage |  |  |  |  |
+| 1.0 | Manage place data | Collection command, verified top-100 hours & fees, verification request (UT-04); raw places (UT-07); live hours (UT-08); category defaults & admin-deactivation flags | Load & coverage summary, hours discrepancy list (UT-04); place data query (UT-07); place lookup query (UT-08); upserted places | D1 | FR-01 to FR-07, FR-65; UC-09, UC-10 |
+| 2.0 | Plan route | Trip request (UT-02); proposed itinerary (UT-05); active places; daily usage; checked route (4.0) | Planning notice (UT-02); route prompt (UT-05); draft itinerary, candidates (4.0); draft route, expired-draft deletion; LLM call record | D1, D2, D3, D5 | FR-18 to FR-29, FR-64; UC-03 |
+| 3.0 | Edit route | Edit request (UT-02); parsed changes, proposed itinerary (UT-05); stored route; active places; daily usage; checked route (4.0) | Edit reply (UT-02); edit and route prompts (UT-05); edited itinerary, candidates (4.0); edited route; LLM call record | D1, D2, D3, D5 | FR-23, FR-29, FR-43 to FR-53, FR-63; UC-05, UC-06 |
+| 4.0 | Validate and repair route | Itinerary, candidates (2.0, 3.0); hours, fees & visit times; cached travel times; walking and driving times (UT-06); corrected itinerary (UT-05) | Checked route (2.0, 3.0); travel time request (UT-06); new travel times; correction prompt (UT-05); LLM call record | D1, D4, D5 | FR-30 to FR-43; UC-08 |
+| 5.0 | Show and manage routes | Route request (UT-02); stored routes; place details; map tiles (UT-09) | Route view (UT-02); title and status, route deletion; tile request (UT-09) | D1, D2 | FR-54 to FR-62, FR-64; UC-04, UC-07 |
+| 6.0 | Manage accounts | Credentials (UT-01); account deletion request (UT-02); stored account | Access token or error (UT-01); deletion result (UT-02); new or deleted account; route deletion | D2, D3 | FR-08 to FR-14, FR-17; UC-01, UC-02 |
+| 7.0 | Administer places and LLM usage | Admin request (UT-03); places by name or status; LLM call records | Admin reply (UT-03); place status change | D1, D5 | FR-16, FR-60, FR-65, FR-66; UC-11 |
 
 **Diagram notes**
 
 Process 2.0 in the Requirements Analysis shows a planning notice. A successful `POST /api/v1/routes` also returns the full stored route.
+
+Stores: D1 Places (five tables), D2 Routes (three tables), D3 Users, D4 Travel times, D5 LLM calls. 4.0's correction flows are planned (#52).
 
 <div style="break-before: page"></div>
 
@@ -753,26 +815,28 @@ Planning notice is a refusal (422, 429, 503) or, from 2.4, the stored route of t
 
 #### 3.3.5 Level 2 — 4.0 Validate and repair route
 
-> **Owner:** Mustafa · **Cap:** 230 words · **Reviewer:** Celil
+> **Owner:** Mustafa · **Cap:** 225 words · **Reviewer:** Celil
 
 | Field | Description |
 | --- | --- |
 | **Parent process ID and name** | 4.0 Validate and repair route |
-| **Related Project Plan subtask** |  |
-| **Related use case(s)** |  |
-| **Related functional requirement(s)** |  |
-| **Reason for decomposition** |  |
+| **Related Project Plan subtask** | T-05 (WBS-5.1 to WBS-5.3) |
+| **Related use case(s)** | UC-08 |
+| **Related functional requirement(s)** | FR-30 to FR-43 |
+| **Reason for decomposition** | Separates travel times, loaded once, from the timeline, checks and repair loop. |
 
-`docs/images/design/dfd-level-2-validate-route.drawio` · `docs/images/design/dfd-level-2-validate-route.png`
+![DFD Level 2 of 4.0 Validate and repair route](images/design/dfd-level-2-validate-route.png)
 
 | Subprocess ID | Subprocess name | Input data | Output data | Purpose |
 | --- | --- | --- | --- | --- |
-| 4.1 | Get travel times |  |  |  |
-| 4.2 | Build timeline |  |  |  |
-| 4.3 | Check route |  |  |  |
-| 4.4 | Repair route |  |  |  |
+| 4.1 | Get travel times | Draft or edited itinerary, candidates; cached travel times; walking and driving times | Itinerary with leg times; travel time request; new travel times | Reuse D4, ask UT-06 for missing pairs, estimate the rest (FR-31, FR-32). |
+| 4.2 | Build timeline | Itinerary with leg times; repaired itinerary; hours, fees & visit times | Timed route | Choose walking or driving, place meals (FR-30, FR-33, FR-37). |
+| 4.3 | Check route | Timed route; hours, fees & visit times | Checked route; violations, candidates | Check hours, costs, load and day window (FR-34 to FR-36). |
+| 4.4 | Repair route | Violations, candidates; corrected itinerary | Repaired itinerary; correction prompt; LLM call record | Reorder, move, replace or remove visits; keep the best route (FR-38 to FR-40). |
 
 **Diagram notes**
+
+4.1 loads legs for visits and candidates once; 4.4 sends repaired itineraries to 4.2 without new travel times. Without a usable itinerary, 4.4 starts from `own_route` (FR-26). Corrections are planned (#52). Manual edits stop at 4.3 (FR-53).
 
 #### DFD Updates from Requirements Analysis
 
@@ -780,8 +844,8 @@ Planning notice is a refusal (422, 429, 503) or, from 2.4, the stored route of t
 
 | Diagram / process affected | Change from Requirements Analysis | Reason for change | Related requirement or design component |
 | --- | --- | --- | --- |
-| Level 0 |  |  |  |
-| Level 1 |  |  |  |
+| Level 0 | None |  |  |
+| Level 1 | Dropped *stored top-place hours* | Balances §3.3.3 | FR-07 |
 | Level 2 · 1.0 | Replaced `D1 → 1.4` with `1.2 → 1.4` (`Cleaned place hours`) | `check_google_places.py` reads `cleaned_places.json` from 1.2; drop flow on Level 1 | FR-07, NFR-30, CMP-07 |
 | Level 2 · 2.0 | Added `2.4 → D5` and `2.4 → Traveler` | The code links the LLM calls to the stored draft and returns it with 201 | FR-27, FR-28, CMP-04, CMP-06 |
-| Level 2 · 4.0 |  |  |  |
+| Level 2 · 4.0 | *Repaired itinerary* into 4.2 | Reuses loaded legs | FR-39 |
