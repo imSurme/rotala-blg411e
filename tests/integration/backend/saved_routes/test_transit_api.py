@@ -482,8 +482,9 @@ def test_each_account_has_its_own_daily_number_of_google_requests(
     places: dict[str, int],
     fake: FakeTransit,
 ) -> None:
-    # One cache and one count for the process, as in the app.
-    calls, cache = TransitCalls(per_account_per_day=1), TransitCache()
+    # One cache and one count for the process, as in the app. One call at a time, so the legs
+    # start in order and the first one takes the account's only call.
+    calls, cache = TransitCalls(max_concurrent=1, per_account_per_day=1), TransitCache()
     transit_app.dependency_overrides[get_transit_calls] = lambda: calls
     transit_app.dependency_overrides[get_transit_cache] = lambda: cache
     days = [[visit(places["hagia_sophia"]), driving(places["galata"]), driving(places["pera"])]]

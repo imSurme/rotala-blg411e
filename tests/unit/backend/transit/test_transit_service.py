@@ -1017,16 +1017,18 @@ def test_no_more_than_the_bound_waits_and_the_rest_are_unavailable_at_once() -> 
 
 
 def test_after_googles_429_nothing_is_asked_for_a_while() -> None:
+    # One clock for the pause and the deadline: a deadline on the real clock can lie before the
+    # fake one on a freshly started machine.
     clock = FakeMonotonic()
     calls = TransitCalls(cooldown_seconds=60, clock=clock)
     refused = FakeTransit(default=TransitLimitError("HTTP 429"))
-    first = suggest([one_leg()], refused, calls=calls, account="elena")
+    first = suggest([one_leg()], refused, calls=calls, account="elena", clock=clock)
 
     working = FakeTransit()
     clock.now += 59
-    paused = suggest([one_leg()], working, calls=calls, account="elena")
+    paused = suggest([one_leg()], working, calls=calls, account="elena", clock=clock)
     clock.now += 2
-    later = suggest([one_leg()], working, calls=calls, account="elena")
+    later = suggest([one_leg()], working, calls=calls, account="elena", clock=clock)
 
     assert statuses(first) == ["limit_reached"]
     assert statuses(paused) == ["limit_reached"]
