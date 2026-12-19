@@ -209,6 +209,7 @@ _G01 = "test_SC01_route_generation.py::"
 _G08 = "test_SC08_route_generation.py::"
 _M03 = "test_SC03_manual_editing.py::"
 _N02 = "test_SC02_natural_language_editing.py::"
+_R01 = "test_SC01_meal_dishes.py::"
 
 
 def _one(test: str, partial: str | None = None) -> tuple[Link, ...]:
@@ -359,6 +360,31 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
     ("route_generation.feature", "A route is still produced when both providers fail"): _one(
         _G08 + "test_SC08_a_route_is_still_produced_when_both_providers_fail",
         "the API's answer; seeing the notice's text is a page step",
+    ),
+    # route_view.feature (CR-06's dishes). The page's part of these scenarios ("Dish to try: …")
+    # and the whole of "The dish is shown in the chosen language" are frontend tests,
+    # tests/unit/frontend/mealDishes.test.tsx, which this map does not read; that scenario stays
+    # missing here.
+    ("route_view.feature", "Every meal break suggests a local dish of the budget level"): _one(
+        _R01 + "test_SC01_every_meal_break_suggests_a_local_dish_of_the_budget_level",
+        "the API's dish for each break; the line on the page is a frontend test",
+    ),
+    (
+        "route_view.feature",
+        "A suggestion names a dish of the area, never a restaurant or a price",
+    ): _one(
+        _R01 + "test_SC01_a_suggestion_names_a_dish_of_the_area_never_a_restaurant_or_a_price",
+        "the API's names and cost; the text 'Dish to try: fish sandwich' is a frontend test",
+    ),
+    ("route_view.feature", "No dish is suggested on two days in a row"): _one(
+        _R01 + "test_SC01_no_dish_is_suggested_on_two_days_in_a_row"
+    ),
+    (
+        "route_view.feature",
+        "After an edit every day still has one lunch and one dinner, each with a dish",
+    ): _one(
+        _R01
+        + "test_SC01_after_an_edit_every_day_still_has_one_lunch_and_one_dinner_each_with_a_dish"
     ),
     # saved_routes.feature
     ("saved_routes.feature", "Elena saves her route and opens it on her phone"): _one(

@@ -280,6 +280,8 @@ export const en = {
     pending: { add: 'Adding visit…', remove: 'Removing visit…', move: 'Moving visit…' },
     meal: 'Meal',
     meals: { Lunch: 'Lunch', Dinner: 'Dinner' } as Record<string, string>,
+    /** The dish of a meal break (CR-06): never a restaurant or a price. */
+    dish: (name: string) => `Dish to try: ${name}`,
     place: 'Place',
     updated: 'Updated',
     details: 'Details',
