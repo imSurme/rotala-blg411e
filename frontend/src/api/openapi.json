@@ -1756,6 +1756,30 @@
         ],
         "title": "LoginRequest"
       },
+      "MealSuggestion": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "name_en": {
+            "type": "string",
+            "title": "Name En"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "name_en"
+        ],
+        "title": "MealSuggestion",
+        "description": "A local dish for a meal break (CR-06, issue #178): never a restaurant, never a price. The\nnames are the Turkish one and the English one, like a place's `name` and `name_en`."
+      },
       "MyRoutes": {
         "properties": {
           "saved": {
@@ -2057,6 +2081,17 @@
               }
             ],
             "title": "Explanation"
+          },
+          "suggestion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MealSuggestion"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "On a lunch or dinner break of a stored route: a local dish that fits the area and the budget level, never a restaurant or a price; computed when the route is read, never stored (FR-37, CR-06)"
           }
         },
         "type": "object",

@@ -840,6 +840,12 @@ function DayView({
                     <span className="stop-cost">{cost(stop.cost_try ?? null)}</span>
                   </div>
                   <p className="hint">{category ? `${category} · ${times}` : times}</p>
+                  {stop.suggestion && (
+                    <p className="hint meal-dish">
+                      {/* A dish has a Turkish and an English name, like a place. */}
+                      {t.route.dish(placeName(stop.suggestion))}
+                    </p>
+                  )}
                   {id != null && number != null && (
                     <div className="stop-actions">
                       <button

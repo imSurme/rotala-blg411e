@@ -663,6 +663,19 @@ export interface components {
             password: string;
         };
         /**
+         * MealSuggestion
+         * @description A local dish for a meal break (CR-06, issue #178): never a restaurant, never a price. The
+         *     names are the Turkish one and the English one, like a place's `name` and `name_en`.
+         */
+        MealSuggestion: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Name En */
+            name_en: string;
+        };
+        /**
          * MyRoutes
          * @description The traveler's saved routes and drafts, each most recently changed first (FR-60).
          */
@@ -771,6 +784,8 @@ export interface components {
             cost_try?: string | null;
             /** Explanation */
             explanation?: string | null;
+            /** @description On a lunch or dinner break of a stored route: a local dish that fits the area and the budget level, never a restaurant or a price; computed when the route is read, never stored (FR-37, CR-06) */
+            suggestion?: components["schemas"]["MealSuggestion"] | null;
         };
         /**
          * RouteSummary
