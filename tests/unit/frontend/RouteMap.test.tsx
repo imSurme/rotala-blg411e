@@ -40,6 +40,29 @@ describe('dayPoints', () => {
 })
 
 describe('RouteMap', () => {
+  it('preserves map tiles, zoom and pins on a timing edit, and redraws the line on reorder (FR-48, FR-56)', () => {
+    const maps = vi.spyOn(L, 'map')
+    const tiles = vi.spyOn(L, 'tileLayer')
+    const lines = vi.spyOn(L, 'polyline')
+    const first = dayPoints(STORED, 1)
+    const { rerender } = render(<RouteMap points={first} label="Day 1" />)
+    const marker = document.querySelector('.map-pin:not(.map-pin-home)')
+    const fit = vi.spyOn(maps.mock.results[0].value, 'fitBounds')
+    rerender(<RouteMap points={structuredClone(first)} label="Day 1" />)
+    expect(document.querySelector('.map-pin:not(.map-pin-home)')).toBe(marker)
+    expect(lines).toHaveBeenCalledOnce()
+    const next = structuredClone(STORED)
+    const stops = next.route.days[0].stops
+    const start = stops.shift()!
+    stops.splice(1, 0, start)
+    const moved = dayPoints(next, 1)
+    rerender(<RouteMap points={moved} label="Day 1" />)
+    expect(lines).toHaveBeenLastCalledWith(moved.line, expect.anything())
+    expect(maps).toHaveBeenCalledOnce()
+    expect(tiles).toHaveBeenCalledOnce()
+    expect(fit).not.toHaveBeenCalled()
+  })
+
   it('shows the OpenStreetMap credit, linked to its copyright page (FR-57)', () => {
     render(<RouteMap points={dayPoints(STORED, 1)} label="Map of day 1" />)
 

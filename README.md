@@ -69,23 +69,52 @@ checks at `/health` and `/health/ready`. Open the [staging trip planner](https:/
 
 ## Demo fallback
 
-If staging does not answer on demo day (R-01, NFR-06), run the same build on one laptop with
-Docker (Compose 2.24 or newer) and uv, from the commit you demo (on demo day the `v1.0.0`
-release). Go through all steps once before demo day on that laptop: the first build downloads
-the base images and packages, so it needs internet and takes several minutes. On the day,
-step 2 starts everything again with the data and the account kept.
+If staging does not answer on demo day (R-01, NFR-06), run Docker Compose 2.24 or newer and
+uv on the demo laptop, from the same commit as staging (the `v1.0.0` release on demo day).
+Rehearse all steps on that laptop while online. The first build downloads images and packages.
 
-1. Copy `.env.example` to `.env` in the repository root and fill in the demo's `GEMINI_API_KEY`,
-   `GROQ_API_KEY` and `ORS_API_KEY` (İbrahim keeps them, #47). The API container reads this file;
-   Compose sets its `DATABASE_URL`. Set `JWT_SECRET_KEY` too (at least 32 characters, or the API
-   does not start; `.env.example` has the command that makes one), or a restart of the API logs
-   everybody out. Without the ORS key every leg is a straight-line estimate.
-2. `docker compose up --build --detach --wait` starts PostGIS, the API (it runs the migrations
-   first) and the trip planner, and returns when all three are healthy.
-3. Run `uv sync`, then load the places into the local database. Name it in the command (with
-   your `DB_PORT` instead of 5432 if you set one): a `DATABASE_URL` set in the shell (for example
-   Neon's) wins over `.env`. The PowerShell line removes the variable again, so it does not stay
-   set for later commands in that terminal.
+1. Copy [`.env.example`](.env.example) to `.env` in the repository root. The demo and its
+   Compose fallback use the staging provider keys. Get `GEMINI_API_KEY`, `GROQ_API_KEY`,
+   and `ORS_API_KEY` from Celil and keep them in the ignored local `.env` file.
+   See the [18 December PO decision in #47](https://github.com/imSurme/rotala-blg411e/issues/47#issuecomment-7841623779).
+
+   Use the same effective non-secret values as staging for the settings below.
+
+   - `EUR_TRY_RATE` for euro entry fees.
+   - `LLM_ROUTE_MODELS` for the ordered generation and repair model chain. The text-edit model
+     chain is fixed by the release.
+   - `ROUTE_GENERATIONS_PER_DAY` and `TEXT_EDITS_PER_DAY` for the per-traveler limits.
+   - BR-11 day and meal windows (`DAY_WINDOW_*`, `LUNCH_*_START`, `DINNER_*_START`),
+     `MEAL_MINUTES`, `WALKING_LIMIT_MINUTES`, and pace limits (`DAILY_LOAD_MINUTES_*`).
+     Also match the per-person meal and transport estimates (`LUNCH_TRY_*`, `DINNER_TRY_*`,
+     `TRANSPORT_TRY_*`).
+
+   Straight-line estimates use the built-in defaults until the fix for
+   [#153](https://github.com/imSurme/rotala-blg411e/issues/153) in
+   [#209](https://github.com/imSurme/rotala-blg411e/pull/209) is merged and included in the
+   demo release. Once it ships, also match staging's `STRAIGHT_LINE_DETOUR`,
+   `STRAIGHT_LINE_WALKING_KMH`, and `STRAIGHT_LINE_DRIVING_KMH`.
+
+   Keep `ENVIRONMENT=local`. Compose sets the API's `DATABASE_URL` to its own PostGIS service.
+   Generate a separate local `JWT_SECRET_KEY` of at least 32 characters using the command in
+   `.env.example` so logins survive API restarts. The bundled nginx serves the site and proxies
+   `/api/` on the same origin. Leave `CLIENT_IP_HEADER` empty and use the local defaults for
+   `CORS_ORIGINS` and `VITE_API_BASE_URL`.
+
+   **Pending [#208](https://github.com/imSurme/rotala-blg411e/pull/208).**
+   Match `CAR_RIDE_EXTRA_MINUTES` only once the demo release includes that change.
+2. Run `docker compose up --build --detach --wait` to start PostGIS, the API and the trip
+   planner. The API applies migrations at startup. After the rehearsal, run
+   `docker compose stop`. Start again on demo day with `docker compose up --detach --wait` to
+   reuse the built images and keep the data and account. **Do not run `docker compose down -v`
+   before the demo.** It deletes the local database volume, including the loaded places,
+   accounts, and saved routes.
+   Use `up` after changes to `.env` too, since `docker compose restart` keeps the original
+   environment.
+3. Run `uv sync`, then load the places from `data/processed/cleaned_places.json` into local
+   PostGIS. Set the local `DATABASE_URL` explicitly in the command since a shell value takes
+   precedence over `.env`. Replace 5432 with your `DB_PORT` if you changed it. The PowerShell
+   command clears the variable after loading.
 
    ```bash
    DATABASE_URL=postgresql+psycopg://rotala:rotala@localhost:5432/rotala uv run python -m data.scripts.load_places
@@ -95,15 +124,18 @@ step 2 starts everything again with the data and the account kept.
    $env:DATABASE_URL = "postgresql+psycopg://rotala:rotala@localhost:5432/rotala"; uv run python -m data.scripts.load_places; Remove-Item Env:DATABASE_URL
    ```
 
-   The loader reports how many places it upserted; the missing coverage report warning is
-   expected.
+   The loader reports how many places it upserted. The missing coverage report notice is expected.
 4. Open <http://localhost:8080> and register a demo account with a made-up e-mail address.
-5. Plan a short trip and check that a route comes back. Healthy containers and a login do not
-   show that the demo works. Each plan counts against the account's daily limit (FR-29, 5 by
-   default) and the demo key's quota, a failed one too once the AI has been asked, so do this
-   step the day before. To rehearse on demo day, use another account; the demo key's quota is
-   still shared. Make the demo's routes in the trip planner, never by hand in the database: the
-   API does not open a stored route that fails its checks (for example a day without stops).
+   The trip planner is bound to this laptop. Use your `WEB_PORT` if you changed it.
+5. The day before the demo, plan a short trip and open the returned route. A failed generation
+   still counts against the traveler's daily allowance once the LLM has been called (FR-29).
+   Use a separate traveler account for rehearsals on demo day to save the demo account's
+   allowance. Provider quotas are shared with staging. Create demo routes in the trip planner.
+   The API refuses to open invalid stored routes, such as a route with a day that has no visits
+   or other stops.
 
-The trip planner answers only on this laptop (`127.0.0.1`), so show it from here. The local
-database keeps its data until `docker compose down -v`.
+If the generation providers return no usable answer, Rotala plans a deterministic route
+from its local place data and shows that explanations are unavailable (FR-26). When the
+text-edit providers are unavailable, the API returns 503 for text edits and still accepts
+manual edits (UC-05 E2). When OpenRouteService is unavailable, uncached legs use straight-line
+estimates (FR-32). Offline, OpenStreetMap tiles may be missing and the itinerary list stays usable.

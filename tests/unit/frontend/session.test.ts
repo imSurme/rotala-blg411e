@@ -5,6 +5,7 @@ import {
   clearSession,
   currentSession,
   endSessionOf,
+  logOutOf,
   saveSession,
   subscribe,
   userIdFromToken,
@@ -87,6 +88,20 @@ describe('session', () => {
     expect(currentSession()?.userId).toBe('caner-id')
     endSessionOf(currentSession()!)
     expect(currentSession()).toBeNull()
+  })
+
+  it('logs out only the session it is given, and tells the other tabs only then (FR-13)', () => {
+    const old = saveSession(ELENA, 3600, 'someone@example.com')!
+    saveSession(CANER, 3600, 'someone@example.com')
+    const broadcast = vi.spyOn(Storage.prototype, 'setItem')
+
+    expect(logOutOf(old)).toBe(false)
+    expect(currentSession()?.userId).toBe('caner-id')
+    expect(broadcast).not.toHaveBeenCalled()
+
+    expect(logOutOf(currentSession()!)).toBe(true)
+    expect(currentSession()).toBeNull()
+    expect(broadcast).toHaveBeenCalledWith('rotala.logout', 'caner-id')
   })
 
   it('reads a damaged entry as no session', () => {

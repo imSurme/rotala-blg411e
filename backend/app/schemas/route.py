@@ -43,6 +43,15 @@ Explanation = Annotated[
 WarningCode = Annotated[str, StringConstraints(pattern=r"^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$")]
 
 
+class MealSuggestion(BaseModel):
+    """A local dish for a meal break (CR-06, issue #178): never a restaurant, never a price. The
+    names are the Turkish one and the English one, like a place's `name` and `name_en`."""
+
+    code: str
+    name: str
+    name_en: str
+
+
 class RouteStop(BaseModel):
     position: Annotated[StrictInt, Field(ge=1)]
     kind: Literal["visit", "meal"]
@@ -54,6 +63,12 @@ class RouteStop(BaseModel):
     travel_mode: Literal["walking", "driving"] | None = None
     cost_try: Money | None = None  # None = unknown, 0 = free
     explanation: Explanation | None = None
+    suggestion: MealSuggestion | None = Field(
+        default=None,
+        description="On a lunch or dinner break of a stored route: a local dish that fits the "
+        "area and the budget level, never a restaurant or a price; computed when the route is "
+        "read, never stored (FR-37, CR-06)",
+    )
 
     @model_validator(mode="after")
     def _check_stop(self) -> Self:
@@ -61,6 +76,8 @@ class RouteStop(BaseModel):
             raise ValueError("a visit needs a place_id")
         if self.kind == "meal" and self.place_id is not None:
             raise ValueError("a meal has no place_id")
+        if self.kind == "visit" and self.suggestion is not None:
+            raise ValueError("only a meal has a suggestion")
         if self.arrival_minute > self.departure_minute:
             raise ValueError(
                 f"arrival_minute {self.arrival_minute} is after "

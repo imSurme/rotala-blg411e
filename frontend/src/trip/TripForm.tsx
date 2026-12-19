@@ -1,17 +1,32 @@
+import { GlassCard, GlassTabs } from '@/components/ui/glass'
+import { submitAction } from '@/components/ui/formSubmit'
+import { Action } from '@/components/ui/Action'
+import { Destination } from '@/components/layout/Destination'
 import {
+  CheckIcon,
+  MapPinIcon,
+  CompassIcon,
   CalendarBlankIcon,
   CoinsIcon,
   MinusIcon,
   PlusIcon,
   WarningCircleIcon,
 } from '@phosphor-icons/react'
-import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { SOMETHING_WENT_WRONG } from '@/api/trips'
 
+import { messageText, useTexts } from '@/i18n'
+
 import { BUDGET_FORMAT_MESSAGE, normalizeBudget } from './budget'
 import { InterestIcon } from './icons'
-import { dateRange, formatLira, parseBudget } from './summary'
+import {
+  dateRange,
+  formatLira,
+  parseBudget,
+  todayInIstanbul,
+  untilIstanbulMidnight,
+} from './summary'
 import {
   BUDGET_LEVELS,
   INTERESTS,
@@ -23,14 +38,9 @@ import {
   type TripRequest,
 } from './types'
 
+const StayPicker = lazy(() => import('./StayPicker'))
 const MIN_DAYS = 1
 const MAX_DAYS = 7
-
-const PACE_HINTS: Record<Exclude<TripRequest['pace'], ''>, string> = {
-  relaxed: 'Fewer stops, more time at each',
-  normal: 'A balanced day',
-  intensive: 'As many stops as fit',
-}
 
 const EMPTY_REQUEST: TripRequest = {
   start_date: '',
@@ -43,20 +53,45 @@ const EMPTY_REQUEST: TripRequest = {
 }
 
 interface TripFormProps {
-  onSubmit: (request: TripRequest) => Promise<SubmitResult>
+  onSubmit: (request: TripRequest) => Promise<SubmitResult & { open?: () => void }>
 }
 
 /**
  * One form for the whole trip request, with a live summary of the trip next to the button. The
- * API checks the values (FR-19); the form shows each message next to its field and keeps what
+ * API checks the values (FR-19); the calendar only leaves out past dates (#179), and the form shows each message next to its field and keeps what
  * the traveler entered.
- * Implements FR-18 (without the accommodation, which is picked on the map), FR-20 and FR-21.
+ * Implements FR-18, FR-20 and FR-21.
  */
 export function TripForm({ onSubmit }: TripFormProps) {
+  const t = useTexts()
   const [request, setRequest] = useState<TripRequest>(EMPTY_REQUEST)
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [message, setMessage] = useState<string>()
   const [submitting, setSubmitting] = useState(false)
+  const [picking, setPicking] = useState(false)
+  const [today, setToday] = useState(todayInIstanbul)
+  const root = useRef<HTMLFormElement>(null)
+  // A page left open, or a field left focused, past midnight offers no longer yesterday (FR-19).
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>
+    const atMidnight = () => {
+      setToday(todayInIstanbul())
+      timer = setTimeout(atMidnight, untilIstanbulMidnight() + 1000)
+    }
+    timer = setTimeout(atMidnight, untilIstanbulMidnight() + 1000)
+    return () => clearTimeout(timer)
+  }, [])
+  useEffect(() => {
+    if (submitting || !root.current || root.current.closest('[hidden]')) return
+    const invalid = root.current.querySelector<HTMLElement>(
+      '[aria-invalid=true],fieldset[aria-describedby] [role=radio],fieldset[aria-describedby] input',
+    )
+    if (invalid) {
+      invalid.scrollIntoView?.({ block: 'center' })
+      invalid.focus({ preventScroll: true })
+    }
+  }, [fieldErrors, submitting])
+
   // State updates are not visible to a second click in the same tick; the ref is (FR-21).
   const inFlight = useRef(false)
 
@@ -75,34 +110,39 @@ export function TripForm({ onSubmit }: TripFormProps) {
     setRequest((current) => ({
       ...current,
       interests: checked
-        ? INTERESTS.map((i) => i.value).filter((i) => i === interest || current.interests.includes(i))
+        ? INTERESTS.filter((i) => i === interest || current.interests.includes(i))
         : current.interests.filter((i) => i !== interest),
     }))
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (inFlight.current) return
+  async function handleSubmit() {
+    if (inFlight.current) return false
     setMessage(undefined)
+    setFieldErrors({})
     if (request.budget_try.trim() !== '' && normalizeBudget(request.budget_try) === null) {
       setFieldErrors({ budget_try: BUDGET_FORMAT_MESSAGE })
       // The button may be far from the field (summary card, bottom bar on phones).
       const input = document.getElementById('budget_try')
       input?.scrollIntoView?.({ block: 'center' })
       input?.focus({ preventScroll: true })
-      return
+      return false
     }
     inFlight.current = true
     setSubmitting(true)
     try {
-      const result = await onSubmit(request)
+      const stay = request.accommodation
+      const payload = { ...request }
+      if (stay) payload.accommodation = { ...stay, name: stay.name?.trim() || null }
+      const result = await onSubmit(payload)
       // After a 401 the app shows the login page; the form keeps its values and messages.
-      if (!result.ok && result.loginNeeded) return
+      if (!result.ok && result.loginNeeded) return false
       setFieldErrors(result.ok ? {} : result.fieldErrors)
       if (!result.ok) setMessage(formMessage(result))
+      return result.ok ? (result.open ?? true) : false
     } catch {
       setFieldErrors({})
       setMessage(SOMETHING_WENT_WRONG)
+      return false
     } finally {
       inFlight.current = false
       setSubmitting(false)
@@ -117,30 +157,70 @@ export function TripForm({ onSubmit }: TripFormProps) {
   const days = request.day_count
 
   return (
-    <form className="trip" onSubmit={handleSubmit} noValidate>
+    <form ref={root} className="trip" onSubmit={submitAction} noValidate>
+      <Destination>
+        <p className="city-title">{t.app.city}</p>
+        <GlassCard
+          role="complementary"
+          className="summary rounded-[23px]"
+          aria-label={t.form.summary}
+          tint={0.65}
+          blur={12}
+          optics={{ borderColor: '#ffffff', borderAlpha: 0.45, borderWidth: 1 }}
+        >
+          <div>
+            <CalendarBlankIcon aria-hidden="true" />
+            <p>
+              {t.form.travelDates}
+              <strong>{dates ?? t.form.chooseDates}</strong>
+            </p>
+          </div>
+          <div>
+            <CoinsIcon aria-hidden="true" />
+            <p>
+              {t.form.budget}
+              <strong>{budget ? formatLira(budget) : t.form.setBudget}</strong>
+              {budget && days && days >= 1 && days <= 7 ? (
+                <small>{t.form.aDay(formatLira(Math.round(budget / days)))}</small>
+              ) : null}
+            </p>
+          </div>
+          <div>
+            <CompassIcon aria-hidden="true" />
+            <p>
+              {t.form.interests}
+              <strong>{t.form.selected(request.interests.length)}</strong>
+            </p>
+          </div>
+        </GlassCard>
+      </Destination>
       <div className="trip-sections">
-        <Section title="When" hint="Trips last 1 to 7 days.">
+        <h1>{t.form.heading}</h1>
+        <Section id="When" title={t.form.when} hint={t.form.whenHint}>
           <div className="row">
             <div className="field">
-              <label htmlFor="start_date">Start date</label>
+              <label htmlFor="start_date">{t.form.startDate}</label>
               <input
                 id="start_date"
                 className="input"
                 type="date"
+                min={today}
                 value={request.start_date}
                 aria-invalid={!!fieldErrors.start_date}
                 aria-describedby={errorId('start_date')}
+                // A sleeping computer may have missed the midnight timer.
+                onFocus={() => setToday(todayInIstanbul())}
                 onChange={(e) => update('start_date', e.target.value)}
               />
               <FieldError field="start_date" errors={fieldErrors} />
             </div>
             <div className="field">
-              <label htmlFor="day_count">Number of days</label>
+              <label htmlFor="day_count">{t.form.dayCount}</label>
               <div className="stepper">
                 <button
                   type="button"
                   className="step"
-                  aria-label="Fewer days"
+                  aria-label={t.form.fewerDays}
                   disabled={days !== null && days <= MIN_DAYS}
                   onClick={() => stepDays(-1)}
                 >
@@ -163,7 +243,7 @@ export function TripForm({ onSubmit }: TripFormProps) {
                 <button
                   type="button"
                   className="step"
-                  aria-label="More days"
+                  aria-label={t.form.moreDays}
                   disabled={days !== null && days >= MAX_DAYS}
                   onClick={() => stepDays(1)}
                 >
@@ -175,9 +255,9 @@ export function TripForm({ onSubmit }: TripFormProps) {
           </div>
         </Section>
 
-        <Section title="Budget" hint="What one traveler plans to spend in total.">
+        <Section id="Budget" title={t.form.budget} hint={t.form.budgetHint}>
           <div className="field">
-            <label htmlFor="budget_try">Budget (TL)</label>
+            <label htmlFor="budget_try">{t.form.budgetTl}</label>
             <div className="money">
               <span aria-hidden="true">₺</span>
               <input
@@ -194,28 +274,29 @@ export function TripForm({ onSubmit }: TripFormProps) {
               />
             </div>
             <p id="budget-note" className="hint">
-              For one traveler: entry fees, meals and local transport. Accommodation and shopping
-              are not included.
+              {t.form.budgetNote}
             </p>
             <FieldError field="budget_try" errors={fieldErrors} />
           </div>
 
           <Choices
-            legend="Budget level"
+            legend={t.form.budgetLevel}
             name="budget_level"
             options={BUDGET_LEVELS}
+            labels={t.form.budgetLevels}
             value={request.budget_level}
             errors={fieldErrors}
             onChange={(value) => update('budget_level', value)}
           />
         </Section>
 
-        <Section title="Pace" hint="How full each day should be.">
+        <Section id="Pace" title={t.form.pace} hint={t.form.paceHint}>
           <Choices
-            legend="Pace"
+            legend={t.form.pace}
             name="pace"
             options={PACES}
-            hints={PACE_HINTS}
+            labels={t.form.paces}
+            hints={t.form.paceHints}
             hideLegend
             value={request.pace}
             errors={fieldErrors}
@@ -223,11 +304,12 @@ export function TripForm({ onSubmit }: TripFormProps) {
           />
         </Section>
 
-        <Section title="Visitor type" hint="Some museums charge foreign visitors and citizens different prices.">
+        <Section id="Visitor type" title={t.form.visitorType} hint={t.form.visitorHint}>
           <Choices
-            legend="Visitor type"
+            legend={t.form.visitorType}
             name="visitor_type"
             options={VISITOR_TYPES}
+            labels={t.form.visitorTypes}
             hideLegend
             value={request.visitor_type}
             errors={fieldErrors}
@@ -235,11 +317,11 @@ export function TripForm({ onSubmit }: TripFormProps) {
           />
         </Section>
 
-        <Section title="What do you like?" hint="Pick at least one. Rotala plans around these.">
+        <Section id="Interests" title={t.form.interests} hint={t.form.interestsHint}>
           <fieldset className="field" aria-describedby={errorId('interests')}>
-            <legend className="visually-hidden">Interests</legend>
+            <legend className="visually-hidden">{t.form.interests}</legend>
             <div className="pills">
-              {INTERESTS.map(({ value, label }) => (
+              {INTERESTS.map((value) => (
                 <label key={value} className="pill">
                   <input
                     type="checkbox"
@@ -248,71 +330,104 @@ export function TripForm({ onSubmit }: TripFormProps) {
                     onChange={(e) => toggleInterest(value, e.target.checked)}
                   />
                   <InterestIcon interest={value} />
-                  {label}
+                  {t.categories[value]}
+                  {request.interests.includes(value) && (
+                    <CheckIcon size={14} weight="bold" aria-hidden="true" />
+                  )}
                 </label>
               ))}
             </div>
             <FieldError field="interests" errors={fieldErrors} />
           </fieldset>
         </Section>
-      </div>
-
-      <aside className="summary" aria-labelledby="summary-title">
-        <div className="summary-card">
-          <h2 id="summary-title" className="summary-title">
-            Your trip
-          </h2>
-          <div className="summary-lines">
-            <div className="summary-line">
-              <CalendarBlankIcon className="summary-icon" size={20} weight="light" aria-hidden="true" />
-              <p className="summary-main">{dates ?? 'Istanbul'}</p>
+        <section className="stay">
+          <button
+            type="button"
+            aria-expanded={picking}
+            aria-invalid={!!fieldErrors.accommodation}
+            aria-describedby={errorId('accommodation')}
+            className="stay-trigger"
+            onClick={() => setPicking(!picking)}
+          >
+            <MapPinIcon size={21} aria-hidden="true" />
+            <span>{request.accommodation ? t.form.changeStay : t.form.chooseOnMap}</span>
+          </button>
+          <span className="hint">{t.form.stayOptional}</span>
+          {picking && (
+            <Suspense fallback={<p>{t.form.loadingMap}</p>}>
+              <StayPicker
+                value={request.accommodation}
+                choose={(point) => {
+                  update('accommodation', point)
+                  setPicking(false)
+                  setFieldErrors((e) => ({ ...e, accommodation: undefined }))
+                }}
+              />
+            </Suspense>
+          )}
+          {request.accommodation && (
+            <div className="stay-selected">
+              <label className="field">
+                {t.form.stayName}
+                <input
+                  className="input"
+                  maxLength={200}
+                  value={request.accommodation.name ?? ''}
+                  onChange={(e) =>
+                    update('accommodation', { ...request.accommodation!, name: e.target.value })
+                  }
+                />
+              </label>
+              <button
+                type="button"
+                className="inline-link"
+                onClick={() => {
+                  update('accommodation', undefined)
+                  setPicking(false)
+                  setFieldErrors((e) => ({ ...e, accommodation: undefined }))
+                }}
+              >
+                {t.form.removeStay}
+              </button>
             </div>
-            <div className="summary-line">
-              <CoinsIcon className="summary-icon" size={20} weight="light" aria-hidden="true" />
-              <div>
-                <p className="summary-sub">{budget ? formatLira(budget) : 'Add your dates and budget'}</p>
-                {budget && days && days >= MIN_DAYS && days <= MAX_DAYS && (
-                  <p className="summary-sub">About {formatLira(Math.round(budget / days))} a day</p>
-                )}
-              </div>
-            </div>
-          </div>
-          {request.interests.length > 0 && (
-            <p className="summary-interests">
-              {request.interests.length === 1
-                ? '1 interest'
-                : `${request.interests.length} interests`}
+          )}
+          {fieldErrors.accommodation && (
+            <p role="alert" className="field-error" id="accommodation-error">
+              {messageText(fieldErrors.accommodation)}
             </p>
           )}
-
+        </section>
+        <div className="submit-row">
           {message && (
             <p role="alert" className="form-error">
-              {message}
+              {messageText(message)}
             </p>
           )}
-
-          <button type="submit" className="primary" disabled={submitting}>
-            {submitting && <span className="spinner" aria-hidden="true" />}
-            Plan my trip
-          </button>
+          <strong>
+            {days && days >= 1 && days <= 7 ? t.common.days(days) : t.form.anyDays}{' '}
+            {budget && ' · ' + formatLira(budget)}
+          </strong>
+          <Action plan run={handleSubmit} label={t.form.plan} busy={submitting} />
           <p role="status" className="progress">
-            {submitting ? 'Planning your route… This can take up to 30 seconds.' : ''}
+            {submitting ? t.form.planning : ''}
           </p>
         </div>
-      </aside>
+      </div>
     </form>
   )
 }
 
 interface SectionProps {
+  /** The name the styles use, whatever the language. */
+  id: string
   title: string
   hint?: string
   children: ReactNode
 }
 
-function Section({ title, hint, children }: SectionProps) {
+function Section({ id, title, hint, children }: SectionProps) {
   return (
-    <section className="section">
+    <section className="section" data-section={id}>
       <div className="section-head">
         <h2>{title}</h2>
         {hint && <p className="hint">{hint}</p>}
@@ -323,11 +438,11 @@ function Section({ title, hint, children }: SectionProps) {
 }
 
 /** Fields with a control on the form; their messages are shown next to them. */
-const FORM_FIELDS = new Set(Object.keys(EMPTY_REQUEST))
+const FORM_FIELDS = new Set([...Object.keys(EMPTY_REQUEST), 'accommodation'])
 
 /**
  * The message above the button for a refused request: the answer's own message, else the
- * message of a field the form has no control for (such as the accommodation until WBS-8.2), else
+ * message of a field the form has no control for, else
  * a plain message when no field message can be shown, so a refusal never shows nothing (FR-19).
  */
 function formMessage(result: Extract<SubmitResult, { ok: false }>): string | undefined {
@@ -343,7 +458,7 @@ function FieldError({ field, errors }: { field: string; errors: FieldErrors }) {
   return (
     <p id={`${field}-error`} className="field-error">
       <WarningCircleIcon size={18} weight="fill" aria-hidden="true" />
-      {errors[field]}
+      {messageText(errors[field])}
     </p>
   )
 }
@@ -351,8 +466,9 @@ function FieldError({ field, errors }: { field: string; errors: FieldErrors }) {
 interface ChoicesProps<V extends string> {
   legend: string
   name: string
-  options: readonly { value: V; label: string }[]
-  hints?: Partial<Record<V, string>>
+  options: readonly V[]
+  labels: Record<V, string>
+  hints?: Record<V, string>
   value: V | ''
   errors: FieldErrors
   onChange: (value: V) => void
@@ -365,43 +481,34 @@ function Choices<V extends string>({
   legend,
   name,
   options,
+  labels,
   hints,
   value,
   errors,
   onChange,
   hideLegend = false,
 }: ChoicesProps<V>) {
-  const id = useId()
   return (
     <fieldset className="field" aria-describedby={errors[name] ? `${name}-error` : undefined}>
       <legend className={hideLegend ? 'visually-hidden' : undefined}>{legend}</legend>
-      <div className={hints ? 'choices' : 'choices choices-compact'}>
-        {options.map((option) => {
-          const labelId = `${id}-${option.value}`
-          const hint = hints?.[option.value]
-          return (
-            <label key={option.value} className="choice">
-              <input
-                type="radio"
-                name={name}
-                value={option.value}
-                checked={value === option.value}
-                aria-labelledby={labelId}
-                aria-describedby={hint ? `${labelId}-hint` : undefined}
-                onChange={() => onChange(option.value)}
-              />
-              <span id={labelId} className="choice-label">
-                {option.label}
-              </span>
-              {hint && (
-                <span id={`${labelId}-hint`} className="choice-hint">
-                  {hint}
-                </span>
-              )}
-            </label>
-          )
-        })}
-      </div>
+      <GlassTabs<V>
+        aria-label={legend}
+        size="lg"
+        value={value || null}
+        onValueChange={onChange}
+        className={hints ? 'choices pace-track' : 'choices choices-compact'}
+        highlightClassName="bg-white"
+        options={options.map((option) => ({
+          value: option,
+          'aria-label': labels[option],
+          label: (
+            <>
+              {labels[option]}
+              {hints && <span className="choice-hint">{hints[option]}</span>}
+            </>
+          ),
+        }))}
+      />
       <FieldError field={name} errors={errors} />
     </fieldset>
   )

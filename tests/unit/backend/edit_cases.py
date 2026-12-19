@@ -437,6 +437,13 @@ _TURKISH_WORDS = frozenset({
     "ne", "hangi", "hangisi", "hangisini", "nasil", "kac", "mi", "mu", "misiniz", "musunuz",
     "ister", "istersiniz", "istiyorsunuz", "olsun", "olmali", "butce", "butceyi", "gun",
     "gune", "yer", "yeri", "kadar", "icin",
+    # CR-05 (#202): the informal "sen" the Turkish edit prompt asks for
+    "istiyorsun", "kastediyorsun", "olmasin", "eklensin", "cikarilsin", "misin", "musun",
+})  # fmt: skip
+# English words that never occur in a Turkish question (place names aside).
+_ENGLISH_ONLY_WORDS = frozenset({
+    "what", "which", "how", "should", "would", "do", "does", "you", "your", "the", "please",
+    "want",
 })  # fmt: skip
 
 
@@ -446,26 +453,39 @@ def is_english(question: str) -> bool:
     return bool(words & _ENGLISH_WORDS) and not words & _TURKISH_WORDS
 
 
+def is_turkish(question: str) -> bool:
+    """Whether a clarification question is written in Turkish (CR-05; a word list too)."""
+    words = set(re.findall(r"\w+", fold(question)))
+    return bool(words & _TURKISH_WORDS) and not words & _ENGLISH_ONLY_WORDS
+
+
+def in_language(question: str, language: str) -> bool:
+    return is_turkish(question) if language == "tr" else is_english(question)
+
+
 def result_code(result: EditParseResult) -> str:
     """Status and reason of a result: no question or place name, so it can be printed."""
     reason = getattr(result, "reason", None)
     return f"{result.status}:{reason}" if reason else result.status
 
 
-def matches(expected: EditParseResult, actual: EditParseResult) -> bool:
-    """An accepted edit must be equal; any clarification question in English counts for an
-    expected one (the LLM or the parser may ask it); a rejection must give the same reason.
+def matches(expected: EditParseResult, actual: EditParseResult, language: str = "en") -> bool:
+    """An accepted edit must be equal; any clarification question in the traveler's language
+    (English unless `language` is "tr", CR-05) counts for an expected one (the LLM or the parser
+    may ask it); a rejection must give the same reason.
     """
     if isinstance(expected, EditAccepted):
         return actual == expected
     if isinstance(expected, EditClarification):
-        return isinstance(actual, EditClarification) and is_english(actual.question)
+        return isinstance(actual, EditClarification) and in_language(actual.question, language)
     if isinstance(expected, EditRejected):
         return isinstance(actual, EditRejected) and actual.reason == expected.reason
     return actual.status == expected.status
 
 
-def differences(expected: EditParseResult, actual: EditParseResult) -> list[str]:
+def differences(
+    expected: EditParseResult, actual: EditParseResult, language: str = "en"
+) -> list[str]:
     """Names of the fields in which two results differ (no values, which can quote the answer)."""
     if expected.status != actual.status:
         return ["status"]
@@ -477,8 +497,8 @@ def differences(expected: EditParseResult, actual: EditParseResult) -> list[str]
         ]
         return fields + (["notices"] if expected.notices != actual.notices else [])
     if isinstance(expected, EditClarification) and isinstance(actual, EditClarification):
-        return [] if matches(expected, actual) else ["question"]
-    return [] if matches(expected, actual) else ["reason"]
+        return [] if matches(expected, actual, language) else ["question"]
+    return [] if matches(expected, actual, language) else ["reason"]
 
 
 def _names_place(option: str, place: RoutePlace) -> bool:
@@ -502,15 +522,15 @@ def _options_as_expected(case: EditCase, actual: EditParseResult) -> bool:
     return not case.option_places or _options_name_the_places(case, actual.options)
 
 
-def case_matches(case: EditCase, actual: EditParseResult) -> bool:
+def case_matches(case: EditCase, actual: EditParseResult, language: str = "en") -> bool:
     """`matches`, and for a question the options as the case expects them (#83)."""
-    return matches(case.expected, actual) and _options_as_expected(case, actual)
+    return matches(case.expected, actual, language) and _options_as_expected(case, actual)
 
 
-def case_differences(case: EditCase, actual: EditParseResult) -> list[str]:
+def case_differences(case: EditCase, actual: EditParseResult, language: str = "en") -> list[str]:
     """`differences`, plus "options" when they are not as the case expects (#83)."""
     options = [] if _options_as_expected(case, actual) else ["options"]
-    return differences(case.expected, actual) + options
+    return differences(case.expected, actual, language) + options
 
 
 # --- Replaying recorded answers ------------------------------------------------------------------

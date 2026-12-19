@@ -633,6 +633,19 @@ export interface components {
             password: string;
         };
         /**
+         * MealSuggestion
+         * @description A local dish for a meal break (CR-06, issue #178): never a restaurant, never a price. The
+         *     names are the Turkish one and the English one, like a place's `name` and `name_en`.
+         */
+        MealSuggestion: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Name En */
+            name_en: string;
+        };
+        /**
          * MyRoutes
          * @description The traveler's saved routes and drafts, each most recently changed first (FR-60).
          */
@@ -741,6 +754,8 @@ export interface components {
             cost_try?: string | null;
             /** Explanation */
             explanation?: string | null;
+            /** @description On a lunch or dinner break of a stored route: a local dish that fits the area and the budget level, never a restaurant or a price; computed when the route is read, never stored (FR-37, CR-06) */
+            suggestion?: components["schemas"]["MealSuggestion"] | null;
         };
         /**
          * RouteSummary
@@ -1008,7 +1023,8 @@ export interface components {
         };
         /**
          * TextEditRequest
-         * @description A traveler's edit request for one of their routes. Implements FR-44, FR-63, NFR-12.
+         * @description A traveler's edit request for one of their routes. Implements FR-44, FR-49 (CR-05),
+         *     FR-63, NFR-12.
          */
         TextEditRequest: {
             /**
@@ -1019,6 +1035,12 @@ export interface components {
             /** Text */
             text: string;
             clarification?: components["schemas"]["Clarification"] | null;
+            /**
+             * Language
+             * @description The language of the questions and of new explanations (CR-05); English if left out
+             * @enum {string}
+             */
+            language?: "en" | "tr";
         };
         /** TextEditUnchanged */
         TextEditUnchanged: {
@@ -1062,7 +1084,8 @@ export interface components {
         };
         /**
          * TripRequest
-         * @description A trip request. Implements FR-18, FR-19, NFR-12 and NFR-28 (Q-80).
+         * @description A trip request. Implements FR-18, FR-19, FR-24 (the language of the explanations,
+         *     CR-05), NFR-12 and NFR-28 (Q-80).
          */
         TripRequest: {
             /**
@@ -1105,6 +1128,12 @@ export interface components {
              */
             interests: ("museum" | "palace" | "historic" | "place_of_worship" | "viewpoint" | "park" | "market" | "attraction")[];
             accommodation?: components["schemas"]["Accommodation"] | null;
+            /**
+             * Language
+             * @description The language of the route's explanations (CR-05); English if left out
+             * @enum {string}
+             */
+            language?: "en" | "tr";
         };
         /**
          * VisitAdd

@@ -210,6 +210,112 @@ _PAID_FEE_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
     }
 )
 
+# Open-air monuments without a gate or ticket office (CR-14, #195, FR-03, FR-04).
+# `categories.default_fee_try` stays NULL for `historic` and `attraction` so gated cisterns,
+# fortresses, and towers remain `unknown` unless verified; these pure OSM `historic=*` tags and
+# the audited explicit overrides below are stored with `fee_status = 'default'` (0.00 TRY,
+# `FEE_ASSUMED_FREE`) without a source URL.
+_GATELESS_HISTORIC_TAGS: frozenset[str] = frozenset(
+    {"aqueduct", "city_gate", "fountain", "column", "square"}
+)
+
+_GATELESS_MONUMENT_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
+    {
+        # Attraction (5)
+        ("relation", 4473230),
+        ("relation", 151874),
+        ("way", 319029239),
+        ("node", 5244803053),
+        ("node", 5108843098),
+        # Historic monument (32)
+        ("way", 1120852417),
+        ("way", 1153684927),
+        ("way", 1120852418),
+        ("node", 1908677124),
+        ("node", 4695996389),
+        ("node", 5184094322),
+        ("way", 936748766),
+        ("way", 936365265),
+        ("node", 8680809215),
+        ("node", 4580125160),
+        ("node", 10029601210),
+        ("node", 10931260134),
+        ("node", 5001163522),
+        ("node", 4549090632),
+        ("node", 14321353489),
+        ("node", 2852238747),
+        ("node", 2852239163),
+        ("node", 2832656982),
+        ("node", 1426032250),
+        ("node", 4303108295),
+        ("node", 4330819713),
+        ("node", 10690434505),
+        ("node", 9437906781),
+        ("node", 14007467626),
+        ("node", 7107675458),
+        ("node", 6502395905),
+        ("way", 252473066),
+        ("node", 6502392074),
+        ("node", 6171043314),
+        ("node", 9166929212),
+        ("node", 7651602485),
+        ("node", 7651620473),
+        # Archaeological site (2)
+        ("way", 403116670),
+        ("way", 1415337774),
+        # Ruins (9)
+        ("node", 12382547352),
+        ("node", 2201717708),
+        ("way", 1108097141),
+        ("node", 10139098103),
+        ("node", 10139098094),
+        ("node", 10139098105),
+        ("node", 13094040818),
+        ("node", 6822252690),
+        ("way", 1558498240),
+        # Free public archaeoparks, tombs, churches, külliyes, passages, pavilions & open ruins (39)
+        ("node", 4977947521),  # Ayios Polieuktos Kilisesi (İBB Saraçhane Archaeopark)
+        ("way", 201822204),  # Saraçhane Arkeopark ve Ziyaretçi Alanı
+        ("node", 14007018311),  # Sarayburnu Arkeopark
+        ("way", 1550310353),  # Arkeopark
+        ("way", 103953125),  # Sultan Ahmet Türbesi
+        ("node", 1620494633),  # Hatice Turhan Sultan Türbesi
+        ("way", 534108299),  # Muhammed El-Ensari Türbesi
+        ("way", 936868781),  # Haşım Baba açık türbesi
+        ("way", 1245464080),  # St. George's Anglikan Kilisesi
+        ("way", 1015679704),  # Georgios Kilisesi
+        ("way", 709297499),  # Khalkedon Kilisesi
+        ("node", 3374678648),  # Kara Mustafa Paşa Külliyesi
+        ("node", 3383039241),  # Bayram Paşa Külliyesi
+        ("way", 112659195),  # Tahtakale Hamamı (free commercial bazaar)
+        ("node", 11757911880),  # Hazzopulo Pasajı (free historic passage)
+        ("way", 498879789),  # Malta Köşkü (İBB Beltur pavilion in public park)
+        ("way", 48968788),  # Çadır Köşkü (İBB Beltur pavilion in public park)
+        ("node", 2282062752),  # Büyükçekmece Kervansaray (Kurşunlu Han)
+        ("way", 421469048),  # Viaport Outlet (open-air mall, free entry)
+        ("way", 582310548),  # Riva Kalesi (open coastal castle)
+        ("way", 643467902),  # Şile Kalesi (exterior harbor view)
+        ("way", 31619713),  # Rumeli Feneri Kalesi (open coastal fortress)
+        ("way", 487484996),  # İnceğiz Mağaraları (open-air rock-cut caves)
+        ("way", 1184851395),  # Bukoleon Sarayı Kalıntıları (exterior along Kennedy Cd.)
+        ("node", 13615790287),  # Lausos Sarayı'nın Kalıntıları (open-air park ruins)
+        ("way", 1075801479),  # Antiochos Sarayı'nın Kalıntıları (exterior beside square)
+        ("way", 23261483),  # Mermer Kule Burcu (exterior Byzantine wall tower)
+        ("way", 23272340),  # Porta Aurea (exterior Golden Gate)
+        ("way", 23272351),  # Tower of Cannon (exterior wall tower)
+        ("node", 6373152085),  # Prison of Anemas (exterior land-wall view)
+        ("way", 1564829862),  # Selymbria (coastal park wall traces)
+        ("way", 882200685),  # Khalkenon Limanı (open Kadıköy waterfront)
+        ("way", 237615662),  # Khalkedon Antik Şehri (open urban Kadıköy streets)
+        ("node", 12001618898),  # Balıklı Havuz (free outdoor pool)
+        ("node", 6861167471),  # Tarihi Sütun (open-air stone column)
+        ("node", 9482768518),  # Jet Uçağı Anıtı (open-air monument)
+        ("node", 4481332089),  # Alibeyköy Mısır Heykeli (open-air monument)
+        ("node", 10285668491),  # İçerenköy Kavşağı Heykeli (open-air monument)
+        ("way", 1080728907),  # İstanbul Kuş Cenneti (open-air lagoon shoreline)
+    }
+)
+
 # Non-public terraces, closed restoration venues, non-place nodes, unlinked duplicate/spam pins,
 # palace sub-parts visited on the parent palace ticket, and palace gates that are not visits of
 # their own (Issues #40, #44, #55, #154; Q-54, FR-02, FR-22). Parent palaces, separately listed
@@ -276,6 +382,30 @@ _DEACTIVATED_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
         # Archaeology Museums sub-units on the same 15 EUR / MüzeKart ticket (Q-54, #167)
         ("way", 103339339),  # Çinili Köşk (unit of way/335374188 İstanbul Arkeoloji Müzeleri)
         ("way", 103339340),  # Eski Şark Eserleri Müzesi (unit of way/335374188)
+        # Non-sightseeing commercial spa, spam, closed, relocated, military & private (#195)
+        ("way", 151790453),  # Haseki Hürrem Hamamı (reservation-only luxury spa, no sightseeing)
+        ("node", 14303821801),  # شغل (OSM spam node)
+        ("node", 14255273701),  # girgir (OSM spam/test node)
+        ("node", 13849430102),  # ev2 (OSM test node)
+        ("node", 9708710318),  # tab ilaç (private pharma building mistagged historic)
+        ("node", 7389731686),  # şişecam paşabahçe tuzla (private industrial glass factory)
+        ("node", 13939188489),  # Vitasand Akvaryum Kumu (industrial sand/mineral supplier)
+        ("node", 9833781318),  # Çözüm Noktasi (İBB municipal kiosk mistagged historic)
+        ("node", 13828461502),  # Ekstrem akvaryum (retail pet shop)
+        ("node", 6176125982),  # Albino Akvaryum (retail pet shop)
+        ("node", 5257521054),  # Atılım Aquarium (retail pet shop)
+        ("relation", 4297528),  # TCG Uluçalireis (relocated outside Istanbul to Çanakkale)
+        ("way", 172372887),  # Endem TV Kulesi (abandoned unfinished construction site)
+        ("node", 4763681623),  # Alfred Heilbronn Botanik Bahçesi (closed to public)
+        ("way", 881000985),  # Trotsky House (private fenced collapse hazard)
+        ("relation", 13864528),  # Kilyos Kalesi (inside active military compound)
+        ("way", 1070946690),  # Sait Halim Paşa Yalısı (private event venue)
+        ("way", 347505178),  # Palais Yeniköy (private gated diplomatic/event mansion)
+        ("way", 1532879912),  # Otto Doğa Okulu (private children's forest school)
+        ("way", 444944498),  # Eski Tekel Fabrikası (private gated development parcel)
+        ("node", 4651286997),  # Kuzguncuk Gazhanesi (closed/fenced parcel)
+        ("node", 14061510581),  # Wapiyon Parti Evi (children's birthday party house)
+        ("node", 2517658756),  # St. George's Anglikan Kilisesi (duplicate of way/1245464080)
     }
 )
 
@@ -736,12 +866,22 @@ def clean_places_dataset(raw_places: list[dict[str, Any]]) -> list[dict[str, Any
             p["hours_status"] = "unknown"
             p["opening_hours_intervals"] = []
 
-        # 5. Fees and fee_status (DatabaseSchema.md §3.1, Issue #40)
+        # 5. Fees and fee_status (DatabaseSchema.md §3.1, Issue #40, CR-14 #195)
         osm_key = (str(p.get("osm_type", "")), int(p.get("osm_id", 0)))
+        raw_tags = p.get("raw_tags") or {}
         if not p.get("fee_raw") and osm_key in _PAID_FEE_OVERRIDES:
             fee_status, fees = "unknown", []
         else:
             fee_status, fees = parse_fee_raw(p.get("fee_raw"), cat)
+            if (
+                fee_status == "unknown"
+                and not p.get("fee_raw")
+                and (
+                    raw_tags.get("historic") in _GATELESS_HISTORIC_TAGS
+                    or osm_key in _GATELESS_MONUMENT_OVERRIDES
+                )
+            ):
+                fee_status = "default"
         p["fee_status"] = fee_status
         p["fees"] = fees
 

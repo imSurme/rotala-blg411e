@@ -49,8 +49,10 @@ from app.route_engine.costs import (
 from app.route_engine.distance import (
     Coordinate,
     OrsClient,
+    StraightLine,
     get_travel_from_point,
     get_travel_matrix,
+    straight_line_from_settings,
 )
 from app.route_engine.hours import check_opening_hours, load_place_hours
 from app.route_engine.load import check_day_load, daily_load_limit
@@ -275,7 +277,9 @@ def recalculate(
         [[visit.place_id for visit in visits] for visits in days],
         start_date=route.start_date,
         visit_minutes=load_visit_minutes(db, place_ids),
-        travel=_travel_times(db, route, days, client),
+        travel=_travel_times(
+            db, route, days, client, straight_line=straight_line_from_settings(settings)
+        ),
         hours=hours,
         plan=plan,
         max_walking_minutes=(
@@ -362,15 +366,22 @@ def planned_fee(visit: PlannedVisit) -> PlaceFees:
     return PlaceFees(rows=(row,), default_fee_try=None, fee_status="osm")
 
 
-def _travel_times(db: Session, route: Route, days: Days, client: OrsClient | None) -> TravelTimes:
+def _travel_times(
+    db: Session,
+    route: Route,
+    days: Days,
+    client: OrsClient | None,
+    *,
+    straight_line: StraightLine,
+) -> TravelTimes:
     """Both modes between the places and, with an accommodation, from it (FR-31, FR-33).
 
     A day starts at the accommodation, so only each day's first visit needs a leg from it. Those
     legs are never cached (DatabaseSchema §3.4), so asking for no more keeps the request small.
     """
     place_ids = [visit.place_id for visits in days for visit in visits]
-    walking = get_travel_matrix(db, place_ids, "walking", client)
-    driving = get_travel_matrix(db, place_ids, "driving", client)
+    walking = get_travel_matrix(db, place_ids, "walking", client, straight_line=straight_line)
+    driving = get_travel_matrix(db, place_ids, "driving", client, straight_line=straight_line)
     start = _accommodation(db, route)
     if start is None:
         return TravelTimes(walking, driving)
@@ -378,8 +389,8 @@ def _travel_times(db: Session, route: Route, days: Days, client: OrsClient | Non
     return TravelTimes(
         walking,
         driving,
-        get_travel_from_point(db, start, firsts, "walking", client),
-        get_travel_from_point(db, start, firsts, "driving", client),
+        get_travel_from_point(db, start, firsts, "walking", client, straight_line=straight_line),
+        get_travel_from_point(db, start, firsts, "driving", client, straight_line=straight_line),
     )
 
 

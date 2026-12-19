@@ -20,9 +20,22 @@ export default tseslint.config(
     },
     rules: {
       ...reactHooks.configs.recommended.rules,
+      'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
+    },
+  },
+  // Third-party MIT sources keep their upstream destructuring, catch and export conventions.
+  {
+    files: ['vendor/liquid-glass/**/*.{ts,tsx}'],
+    rules: {
+      'prefer-const': ['error', { destructuring: 'all' }],
+      'no-empty': ['error', { allowEmptyCatch: true }],
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
       'react-refresh/only-export-components': [
         'warn',
-        { allowConstantExport: true },
+        {
+          allowConstantExport: true,
+          allowExportNames: ['lightGlass', 'whenSettled', 'useGlassTempo', 'followGlass'],
+        },
       ],
     },
   },
