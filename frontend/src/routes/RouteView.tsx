@@ -12,8 +12,13 @@ import {
   TrashIcon,
   PlusIcon,
   CaretRightIcon,
+  CarIcon,
+  PersonSimpleWalkIcon,
+  InfoIcon,
+  ArrowSquareOutIcon,
 } from '@phosphor-icons/react'
 import { editByText } from '@/api/textEdits'
+import { getTransit, type RouteTransit, type TransitLoader } from '@/api/transit'
 import { changeVisit, type Change, type Problem } from '@/api/visits'
 import { placePhoto } from '@/assets/placePhoto'
 import { Cover } from '@/components/layout/Destination'
@@ -21,7 +26,16 @@ import { InterestIcon } from '@/trip/icons'
 import { TextEditor, type TextEditClient } from './TextEditor'
 import { VisitDialog, AddVisit, Refusal } from './VisitDialogs'
 import { clock, cost } from './visitFormat'
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react'
 
 import { SOMETHING_WENT_WRONG } from '@/api/http'
 import type { RouteResult, RouteStop, RouteWarning, StoredRoute } from '@/api/savedRoutes'
@@ -36,7 +50,16 @@ import {
 } from '@/trip/summary'
 
 import { dayPoints } from './mapPoints'
-import { RouteMap } from './RouteMap'
+import { RouteMap, type MapLeg } from './RouteMap'
+import {
+  badgeName,
+  legNotice,
+  legPaths,
+  lineColors,
+  mapsUrl,
+  suggestionParts,
+  suggestionText,
+} from './transitFormat'
 import { warningText } from './warnings'
 
 interface RouteViewProps {
@@ -45,8 +68,19 @@ interface RouteViewProps {
   save: (route: StoredRoute, title: string) => Promise<RouteResult>
   /** Edits the route with a sentence; tests replace it. */
   editText?: TextEditClient
+  /** Asks for the public transport suggestions after the route is shown; tests replace it. */
+  loadTransit?: TransitLoader
   onBack: () => void
 }
+
+/** The suggestions of the route on the page; `off` when the source gave none (FR-69). */
+type TransitState =
+  | { status: 'loading' }
+  | { status: 'off' }
+  | { status: 'ready'; data: RouteTransit }
+
+/** The suggestions to show. */
+const shownTransit = (state: TransitState) => (state.status === 'ready' ? state.data : undefined)
 
 type ViewState =
   | { status: 'loading' }
@@ -60,9 +94,16 @@ type ViewState =
  * trip show their costs and travel time, and the trip its remaining budget. While a fee is
  * unknown, costs are lower bounds and the budget is never shown as kept (FR-35). A draft can be
  * saved under a title; each day has its map (WBS-8.2). Implements FR-35, FR-54, FR-58, FR-59,
- * FR-60 and UC-04.
+ * FR-60 and UC-04. After the route is shown, each leg between two visits gets a public transport
+ * suggestion or a short notice; the route never waits for them and does not change (FR-69).
  */
-export function RouteView({ load, save, onBack, editText = editByText }: RouteViewProps) {
+export function RouteView({
+  load,
+  save,
+  onBack,
+  editText = editByText,
+  loadTransit = getTransit,
+}: RouteViewProps) {
   const t = useTexts()
   const takeOff = useCoverFlight()
   const [view, setView] = useState<ViewState>({ status: 'loading' })
@@ -126,6 +167,7 @@ export function RouteView({ load, save, onBack, editText = editByText }: RouteVi
           key={view.route.id}
           apply={(route) => setView({ status: 'ready', route })}
           editText={editText}
+          loadTransit={loadTransit}
           route={view.route}
           onReload={reload}
           save={async (title) => {
@@ -146,12 +188,14 @@ function LoadedRoute({
   onReload,
   apply,
   editText,
+  loadTransit,
 }: {
   route: StoredRoute
   save: (title: string) => Promise<RouteResult>
   onReload: () => void
   apply: (route: StoredRoute) => void
   editText: TextEditClient
+  loadTransit: TransitLoader
 }) {
   const t = useTexts()
   const { trip, route: plan } = route
@@ -182,6 +226,12 @@ function LoadedRoute({
   const total = kurus(plan.total_cost_try)
   const left = kurus(trip.budget_try) - total
   const [chosen, pick] = useState<number>()
+  // Counts the traveler's choices, so choosing the chosen visit again frames its leg again.
+  const [focus, refocus] = useState(0)
+  const choose = useCallback((id: number) => {
+    pick(id)
+    refocus((n) => n + 1)
+  }, [])
   const active =
     day.stops.find((s) => s.kind === 'visit' && s.place_id === chosen) ??
     day.stops.find((s) => s.kind === 'visit')
@@ -260,6 +310,7 @@ function LoadedRoute({
   useEffect(() => {
     if (saved) title.current?.focus()
   }, [saved])
+  const transit = useTransit(route, loadTransit)
   const date = tripDay(trip.start_date, day.day_number)
   return (
     <div className="route-layout" data-sheet={sheet} data-changing={busy}>
@@ -346,9 +397,11 @@ function LoadedRoute({
           route={route}
           dayNumber={day.day_number}
           active={active}
-          pick={pick}
+          pick={choose}
+          focus={focus}
           details={show}
           busy={busy}
+          transit={shownTransit(transit)}
         />
         <div ref={list} className="day-list">
           <div className="sheet-controls">
@@ -391,6 +444,7 @@ function LoadedRoute({
               <PlusIcon aria-hidden="true" /> {t.common.addPlace}
             </button>
           </div>
+          <TransitStatus state={transit} dayNumber={day.day_number} />
           {problem && !adding && <Refusal error={problem} reload={onReload} />}
           <DayView
             key={day.day_number}
@@ -399,10 +453,11 @@ function LoadedRoute({
             dayNumber={day.day_number}
             stops={day.stops}
             active={active?.place_id}
-            select={pick}
+            select={choose}
             details={show}
             busy={busy}
             change={change}
+            transit={shownTransit(transit)}
           />
         </div>
       </section>
@@ -487,6 +542,8 @@ function DayMap({
   pick,
   details,
   busy,
+  transit,
+  focus,
 }: {
   busy: boolean
   route: StoredRoute
@@ -495,13 +552,37 @@ function DayMap({
   active?: RouteStop
   pick: (id: number) => void
   details: (id: number) => void
+  transit?: RouteTransit
+  focus: number
 }) {
   const t = useTexts()
   const language = useLanguage()
   // The names on the pins follow the language.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const points = useMemo(() => dayPoints(route, dayNumber), [route, dayNumber, language])
+  // Every leg in its own style, with its suggestion as soon as it has one (FR-69).
+  // The windows' texts follow the language, like the pins' names.
+  const legs = useMemo(
+    () => mapLegs(route, dayNumber, transit),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [route, dayNumber, transit, language],
+  )
   const index = points.visits.findIndex((v) => v.id === active?.place_id)
+  // Stable, so the map does not draw its pins again on every render.
+  const pickPin = useCallback(
+    (id: number) => {
+      pick(id)
+      reveal(`.stop[data-visit="${id}"]`)
+    },
+    [pick],
+  )
+  const pickLeg = useCallback(
+    (id: number) => {
+      pick(id)
+      reveal(`.stop-connector[data-leg-to="${id}"]`)
+    },
+    [pick],
+  )
   const visit = points.visits[index]
   return (
     <RouteMap
@@ -510,7 +591,10 @@ function DayMap({
       updates={updates}
       label={t.route.mapOfDay(dayNumber)}
       selected={index}
-      onSelect={pick}
+      onSelect={pickPin}
+      legs={legs}
+      onPickLeg={pickLeg}
+      focus={focus}
     >
       {visit && active && (
         <button
@@ -535,6 +619,53 @@ function DayMap({
     </RouteMap>
   )
 }
+/**
+ * Scrolls the list to an element chosen on the map, only where the list is beside the map
+ * (routes.css, 961px and wider): on a phone the list is below it, and the traveler stays on the map.
+ */
+function reveal(selector: string) {
+  if (window.matchMedia && !window.matchMedia('(min-width: 961px)').matches) return
+  document.querySelector(selector)?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
+}
+
+/** The day's legs for the map: from the accommodation or the last visit to each visit. */
+function mapLegs(route: StoredRoute, dayNumber: number, transit?: RouteTransit): MapLeg[] {
+  const day = route.route.days.find((d) => d.day_number === dayNumber)
+  const stay = route.trip.accommodation
+  let from: [number, number] | undefined = stay ? [stay.lat, stay.lon] : undefined
+  const legs: MapLeg[] = []
+  for (const stop of day?.stops ?? []) {
+    const place = stop.place_id == null ? undefined : route.places[String(stop.place_id)]
+    if (stop.kind !== 'visit' || stop.place_id == null || !place) continue
+    const to: [number, number] = [place.lat, place.lon]
+    if (from && stop.travel_mode) {
+      const paths = legPaths(transit, dayNumber, stop.position)
+      const found = transit?.legs.find(
+        (l) => l.day_number === dayNumber && l.to_position === stop.position,
+      )
+      const suggestion = found?.suggestion
+      // Marked as in the list when the route's own travel time is a straight-line estimate.
+      const estimated = (route.route.warnings ?? []).some(
+        (w) => w.code === 'TRAVEL_ESTIMATED' && w.day === dayNumber && w.position === stop.position,
+      )
+      legs.push({
+        visit: stop.place_id,
+        label: suggestion
+          ? suggestionText(suggestion)
+          : leg(stop, legs.length === 0 && !!stay, estimated),
+        mode: stop.travel_mode,
+        from,
+        to,
+        transit: paths,
+        suggestion: suggestion ?? undefined,
+        otherDate: !!suggestion && !!found?.estimated,
+      })
+    }
+    from = to
+  }
+  return legs
+}
+
 /** "Day 2 · Sun 27 Dec". */
 function dayName(startDate: string, dayNumber: number): string {
   const date = tripDay(startDate, dayNumber)
@@ -554,7 +685,9 @@ function DayView({
   busy,
   change,
   updates,
+  transit,
 }: {
+  transit?: RouteTransit
   updates: ReadonlyMap<number, ChangeLabel>
   active?: number | null
   select: (id: number) => void
@@ -582,6 +715,8 @@ function DayView({
   const travel = stops.reduce((sum, stop) => sum + (stop.travel_minutes_from_previous ?? 0), 0)
   // The day starts at the accommodation; a meal there has no leg, so the first leg leaves from it.
   const firstLeg = stops.findIndex((stop) => stop.kind === 'visit')
+  // Each visit's leg with its two ends, for the Google Maps link of a suggestion.
+  const legTo = new Map(mapLegs(route, dayNumber, transit).map((l) => [l.visit, l]))
   let visitNumber = 0
 
   return (
@@ -617,107 +752,151 @@ function DayView({
           const photo = place && (placePhoto(name) ?? placePhoto(place.name))
           const category = place && t.route.categories[place.category_code]
           return (
-            <li
-              key={id ?? 'meal-' + stop.position}
-              className="stop"
-              data-visit={id ?? undefined}
-              data-active={id != null && active === id}
-              aria-label={name}
-            >
-              <span className={number ? 'stop-number' : 'stop-number meal'} aria-hidden={!number}>
-                {number ?? <ForkKnifeIcon size={14} weight="bold" />}
-              </span>
-              <div className="stop-body">
-                {stop.travel_minutes_from_previous != null && stop.travel_mode && (
-                  <p className="stop-leg">
-                    {leg(stop, index === firstLeg && !!trip.accommodation, estimated)}
-                  </p>
-                )}
-                {id != null && updates.has(id) && (
-                  <span key={route.version} className="updated">
-                    {t.route.updated}
-                    <span>{updates.get(id)?.()}</span>
-                  </span>
-                )}
-                <div className="stop-title">
-                  <h3>
-                    {id != null && place ? (
-                      <button
-                        className="stop-name"
-                        aria-pressed={active === id}
-                        onClick={() => select(id)}
-                        type="button"
-                      >
-                        {photo ? (
-                          <img src={photo} alt="" loading="lazy" />
-                        ) : (
-                          <InterestIcon interest={place.category_code} />
-                        )}
-                        {name}
-                      </button>
+            <Fragment key={id ?? 'meal-' + stop.position}>
+              {stop.travel_minutes_from_previous != null && stop.travel_mode && (
+                // The leg sits between the two cards it joins, as on a transit map (FR-54, FR-69).
+                // A list item of its own: an <ol> may hold only list items (axe "list").
+                <li
+                  className="stop-connector"
+                  aria-label={t.route.wayTo(name)}
+                  data-leg-to={id ?? undefined}
+                  data-active={id != null && active === id}
+                >
+                  {/* Choosing the leg frames it on the map, as a click on its path does. */}
+                  <button
+                    type="button"
+                    className="connector-choose"
+                    disabled={id == null}
+                    aria-pressed={id != null && active === id}
+                    onClick={() => id != null && select(id)}
+                  >
+                    {stop.travel_mode === 'driving' ? (
+                      <CarIcon size={16} aria-hidden="true" />
                     ) : (
-                      name
+                      <PersonSimpleWalkIcon size={16} aria-hidden="true" />
                     )}
-                  </h3>
-                  <span className="stop-cost">{cost(stop.cost_try ?? null)}</span>
-                </div>
-                <p className="hint">{category ? `${category} · ${times}` : times}</p>
-                {stop.suggestion && (
-                  <p className="hint meal-dish">
-                    {/* A dish has a Turkish and an English name, like a place. */}
-                    {t.route.dish(placeName(stop.suggestion))}
-                  </p>
-                )}
-                {id != null && number != null && (
-                  <div className="stop-actions">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      className="inline-link"
-                      aria-label={t.route.detailsFor(name)}
-                      onClick={() => {
-                        select(id)
-                        details(id)
-                      }}
+                    <span className="connector-text">
+                      <span className="stop-leg">
+                        {leg(stop, index === firstLeg && !!trip.accommodation, estimated)}
+                      </span>
+                      <LegTransit
+                        transit={transit}
+                        dayNumber={dayNumber}
+                        position={stop.position}
+                      />
+                    </span>
+                  </button>
+                  {id != null && legTo.get(id)?.suggestion && (
+                    // Step-by-step directions, live times and transfers on the day (FR-69).
+                    <a
+                      className="connector-maps"
+                      href={mapsUrl(legTo.get(id)!.from, legTo.get(id)!.to)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={t.transit.openWayInMaps(name)}
                     >
-                      {t.route.details}
-                    </button>
-                    <button
-                      type="button"
-                      className="round"
-                      disabled={busy || number === 1}
-                      aria-label={t.route.moveUp(name)}
-                      onClick={() => change({ type: 'move', direction: 'up', place: id })}
-                    >
-                      <ArrowUpIcon />
-                    </button>
-                    <button
-                      type="button"
-                      className="round"
-                      disabled={busy || number === count}
-                      aria-label={t.route.moveDown(name)}
-                      onClick={() => change({ type: 'move', direction: 'down', place: id })}
-                    >
-                      <ArrowDownIcon />
-                    </button>
-                    <button
-                      type="button"
-                      className="round remove"
-                      disabled={busy || count === 1}
-                      aria-label={t.route.remove(name)}
-                      onClick={() => change({ type: 'remove', place: id })}
-                    >
-                      <TrashIcon />
-                    </button>
+                      {t.transit.openInMaps}
+                      <ArrowSquareOutIcon size={12} aria-hidden="true" />
+                    </a>
+                  )}
+                </li>
+              )}
+              <li
+                className="stop"
+                data-visit={id ?? undefined}
+                data-active={id != null && active === id}
+                aria-label={name}
+              >
+                <span className={number ? 'stop-number' : 'stop-number meal'} aria-hidden={!number}>
+                  {number ?? <ForkKnifeIcon size={14} weight="bold" />}
+                </span>
+                <div className="stop-body">
+                  {id != null && updates.has(id) && (
+                    <span key={route.version} className="updated">
+                      {t.route.updated}
+                      <span>{updates.get(id)?.()}</span>
+                    </span>
+                  )}
+                  <div className="stop-title">
+                    <h3>
+                      {id != null && place ? (
+                        <button
+                          className="stop-name"
+                          aria-pressed={active === id}
+                          onClick={() => select(id)}
+                          type="button"
+                        >
+                          {photo ? (
+                            <img src={photo} alt="" loading="lazy" />
+                          ) : (
+                            <InterestIcon interest={place.category_code} />
+                          )}
+                          {name}
+                        </button>
+                      ) : (
+                        name
+                      )}
+                    </h3>
+                    <span className="stop-cost">{cost(stop.cost_try ?? null)}</span>
                   </div>
-                )}
-                {stop.explanation && <p className="stop-why">{stop.explanation}</p>}
-                <Warnings
-                  warnings={stopWarnings.filter((w) => w.code !== 'TRAVEL_ESTIMATED')}
-                  placeName={name}
-                />
-              </div>
-            </li>
+                  <p className="hint">{category ? `${category} · ${times}` : times}</p>
+                  {stop.suggestion && (
+                    <p className="hint meal-dish">
+                      {/* A dish has a Turkish and an English name, like a place. */}
+                      {t.route.dish(placeName(stop.suggestion))}
+                    </p>
+                  )}
+                  {id != null && number != null && (
+                    <div className="stop-actions">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className="inline-link"
+                        aria-label={t.route.detailsFor(name)}
+                        onClick={() => {
+                          select(id)
+                          details(id)
+                        }}
+                      >
+                        {t.route.details}
+                      </button>
+                      <button
+                        type="button"
+                        className="round"
+                        disabled={busy || number === 1}
+                        aria-label={t.route.moveUp(name)}
+                        onClick={() => change({ type: 'move', direction: 'up', place: id })}
+                      >
+                        <ArrowUpIcon />
+                      </button>
+                      <button
+                        type="button"
+                        className="round"
+                        disabled={busy || number === count}
+                        aria-label={t.route.moveDown(name)}
+                        onClick={() => change({ type: 'move', direction: 'down', place: id })}
+                      >
+                        <ArrowDownIcon />
+                      </button>
+                      <button
+                        type="button"
+                        className="round remove"
+                        disabled={busy || count === 1}
+                        aria-label={t.route.remove(name)}
+                        onClick={() => change({ type: 'remove', place: id })}
+                      >
+                        <TrashIcon />
+                      </button>
+                    </div>
+                  )}
+                  {stop.explanation && <p className="stop-why">{stop.explanation}</p>}
+                  <Warnings
+                    warnings={stopWarnings.filter((w) => w.code !== 'TRAVEL_ESTIMATED')}
+                    placeName={name}
+                  />
+                </div>
+              </li>
+            </Fragment>
           )
         })}
       </ol>
@@ -840,6 +1019,110 @@ function SaveDraft({
   )
 }
 
+/**
+ * Asks for the route's suggestions once it is shown, and again after each change, for the
+ * version on the page (FR-69). Suggestions belong to one route ID and version: as soon as the
+ * page shows another one, in the same render, they are gone, because a change can move a leg's
+ * departure, ends, walk or travel mode (#219 re-review, Celil 2); asking again is quick, as the
+ * API keeps Google's answers. A change aborts the request still running; an answer for another
+ * version, or one that comes after a change, is dropped (#219 review: Celil 3, Hikmet 3, 4).
+ */
+function useTransit(route: StoredRoute, loadTransit: TransitLoader): TransitState {
+  const shownKey = `${route.id}:${route.version}`
+  const [answer, setAnswer] = useState<{ key: string; state: TransitState }>()
+  const current = useRef(route)
+  current.current = route
+  useEffect(() => {
+    const shown = current.current
+    const key = `${shown.id}:${shown.version}`
+    const controller = new AbortController()
+    loadTransit(shown, controller.signal).then(
+      (result) => {
+        if (controller.signal.aborted) return
+        const data = result.ok && result.data.version === shown.version ? result.data : undefined
+        // Without an answer for any leg the page says once that there is none, unless Google's
+        // limit refused them: then each leg says so (SC-11).
+        const usable = data?.available || data?.legs.some((l) => l.status === 'limit_reached')
+        setAnswer({ key, state: data && usable ? { status: 'ready', data } : { status: 'off' } })
+      },
+      () => !controller.signal.aborted && setAnswer({ key, state: { status: 'off' } }),
+    )
+    return () => controller.abort()
+  }, [route.id, route.version, loadTransit])
+  return answer?.key === shownKey ? answer.state : { status: 'loading' }
+}
+
+/** "Looking up public transport…", the source's absence, or the Google credit for the list. */
+function TransitStatus({ state, dayNumber }: { state: TransitState; dayNumber: number }) {
+  const t = useTexts().transit
+  const data = shownTransit(state)
+  if (data) {
+    // While asking again, the kept suggestions stay without a new announcement.
+    const suggested = data.legs.some((l) => l.day_number === dayNumber && l.suggestion)
+    return suggested ? <p className="hint transit-status">{t.via}</p> : null
+  }
+  return (
+    // A live region, not a status: the map's own status stays the page's only one.
+    <p aria-live="polite" className="hint transit-status">
+      {state.status === 'loading' ? t.loading : t.unavailable}
+    </p>
+  )
+}
+
+/** The suggestion under a leg, or the short notice that says why there is none (FR-69). */
+function LegTransit({
+  transit,
+  dayNumber,
+  position,
+}: {
+  transit?: RouteTransit
+  dayNumber: number
+  position: number
+}) {
+  useTexts()
+  const leg = transit?.legs.find((l) => l.day_number === dayNumber && l.to_position === position)
+  if (!leg) return null
+  if (leg.status !== 'suggested' || !leg.suggestion)
+    return (
+      <span className="stop-transit stop-transit-none">
+        <InfoIcon size={13} aria-hidden="true" />
+        {legNotice(leg.status === 'suggested' ? 'unavailable' : leg.status)}
+      </span>
+    )
+  const { stops, meta } = suggestionParts(leg.suggestion)
+  // The same layout as the map's window: line badges, where to get on and off, time and stops.
+  return (
+    <span className="stop-transit">
+      <span className="visually-hidden">{suggestionText(leg.suggestion)}</span>
+      <span className="leg-badges" aria-hidden="true">
+        {leg.suggestion.lines.map((line, i) => (
+          <Fragment key={i}>
+            {i > 0 && <span className="leg-then">›</span>}
+            <span
+              className="leg-badge"
+              style={{
+                background: lineColors(line.color).badge,
+                color: lineColors(line.color).text,
+              }}
+            >
+              {badgeName(line)}
+            </span>
+          </Fragment>
+        ))}
+      </span>
+      {stops && (
+        <span className="transit-stops" aria-hidden="true">
+          {stops}
+        </span>
+      )}
+      <span className="transit-meta" aria-hidden="true">
+        {meta}
+      </span>
+      {leg.estimated && <span className="transit-estimated">{texts().transit.estimated}</span>}
+    </span>
+  )
+}
+
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="stat">
@@ -883,7 +1166,7 @@ function duration(minutes: number): string {
   return rest ? `${hours} ${t.minutes(rest)}` : hours
 }
 
-/** "Walk 8 min", "From your accommodation · drive 25 min · estimated". */
+/** "Walk 8 min", "From your accommodation · by taxi or car 25 min · estimated". */
 function leg(stop: RouteStop, fromAccommodation: boolean, estimated: boolean): string {
   const t = texts().route
   const time = duration(stop.travel_minutes_from_previous ?? 0)

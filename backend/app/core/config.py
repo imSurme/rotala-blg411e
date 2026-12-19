@@ -68,6 +68,9 @@ class Settings(BaseSettings):
     ors_matrix_max_elements: int = Field(default=3500, gt=0)
     # Seconds ORS may stay silent (connect or each read) before we give up (NFR-01, #25).
     ors_timeout_seconds: float = Field(default=5.0, gt=0)
+    # Google Routes (FR-69, R17 #177): information-only transit suggestions per leg.
+    # Without a key the feature is off and the page says transit information is not available.
+    google_routes_api_key: SecretStr | None = None
     # EUR/TRY exchange rate for converting EUR entry fees into TRY (BR-01, NFR-28,
     # DatabaseSchema.md §3.1).
     eur_try_rate: Decimal = Field(default=Decimal("38.00"), gt=0)
@@ -114,7 +117,7 @@ class Settings(BaseSettings):
     def _use_psycopg_driver(cls, value: str) -> str:
         return normalize_database_url(value)
 
-    @field_validator("ors_api_key", mode="before")
+    @field_validator("ors_api_key", "google_routes_api_key", mode="before")
     @classmethod
     def _empty_key_is_no_key(cls, value: object) -> object:
         return None if isinstance(value, str) and not value.strip() else value

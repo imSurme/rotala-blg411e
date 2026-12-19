@@ -128,3 +128,25 @@ def test_eur_try_rate_is_decimal_and_positive(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setenv("EUR_TRY_RATE", "0")
     with pytest.raises(ValueError, match="eur_try_rate"):
         Settings(_env_file=None)
+
+
+@pytest.mark.parametrize("value", ["", "   "])
+def test_an_empty_google_routes_key_turns_transit_off(
+    monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    # As in a copied .env.example (`GOOGLE_ROUTES_API_KEY=`): no key, no transit suggestions.
+    monkeypatch.setenv("GOOGLE_ROUTES_API_KEY", value)
+
+    assert Settings(_env_file=None).google_routes_api_key is None
+
+
+def test_the_google_routes_key_stays_out_of_the_settings_repr(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("GOOGLE_ROUTES_API_KEY", "not-a-real-key")
+
+    settings = Settings(_env_file=None)
+
+    assert settings.google_routes_api_key is not None
+    assert settings.google_routes_api_key.get_secret_value() == "not-a-real-key"
+    assert "not-a-real-key" not in repr(settings)

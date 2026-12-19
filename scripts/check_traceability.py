@@ -209,6 +209,8 @@ _G01 = "test_SC01_route_generation.py::"
 _G08 = "test_SC08_route_generation.py::"
 _M03 = "test_SC03_manual_editing.py::"
 _N02 = "test_SC02_natural_language_editing.py::"
+_X11 = "test_SC11_public_transport.py::"
+_X11_PAGE = "the API's answer; the page's texts and map are tested in transit.test.tsx (Vitest)"
 _R01 = "test_SC01_meal_dishes.py::"
 
 
@@ -306,6 +308,26 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
         "natural_language_editing.feature",
         "An e-mail address in an edit request does not reach an LLM provider",
     ): _one(_N02 + "test_SC02_an_email_address_in_an_edit_request_does_not_reach_an_llm_provider"),
+    # optional_extensions.feature (CR-11, R17 #177)
+    (
+        "optional_extensions.feature",
+        "A leg gets a public transport suggestion where one exists",
+    ): _one(
+        _X11 + "test_SC11_a_leg_gets_a_public_transport_suggestion_where_one_exists", _X11_PAGE
+    ),
+    ("optional_extensions.feature", "Suggestions do not change the route"): _one(
+        _X11 + "test_SC11_suggestions_do_not_change_the_route"
+    ),
+    ("optional_extensions.feature", "A leg without a suggestion says why"): _one(
+        _X11 + "test_SC11_a_leg_without_a_suggestion_says_why", _X11_PAGE
+    ),
+    ("optional_extensions.feature", "Public transport information is not available"): _one(
+        _X11 + "test_SC11_public_transport_information_is_not_available", _X11_PAGE
+    ),
+    (
+        "optional_extensions.feature",
+        "A leg asked for a short time before comes from the cache",
+    ): _one(_X11 + "test_SC11_a_leg_asked_for_a_short_time_before_comes_from_the_cache"),
     # place_data.feature
     (
         "place_data.feature",

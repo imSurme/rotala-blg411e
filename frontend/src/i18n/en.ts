@@ -5,6 +5,9 @@
 const count = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`
 const lower = (text: string) => text[0].toLowerCase() + text.slice(1)
 
+/** An interest's name ("Museums") and a single place's ("Museum"), for the quick edits. */
+type CategoryNames = { plural: string; one: string }
+
 const categories = {
   museum: 'Museums',
   palace: 'Palaces',
@@ -169,6 +172,7 @@ export const en = {
       'The Rotala project team (BLG 411E course project, Istanbul Technical University) is the data controller. To give you an account and keep your routes, we store the e-mail address and the routes you enter, including where you stay, a hash of your password (never the password itself), your role and the time of your last login.',
       'The legal basis is KVKK Article 5(2)(c): we need this data to provide the account and the trip planning you ask for, so we do not ask for a separate consent.',
       'This data is stored on servers in Germany (Render and Neon). Your e-mail address, your account and your accommodation are never sent to the AI providers (Google Gemini, Groq); text you type as an edit request is, with e-mail addresses and phone numbers masked.',
+      "When you open a route, the positions of its legs, including where you stay, and the planned departure times are sent to Google Routes to look up public transport. Google's answers are kept for up to a day in the server's memory, so reopening a route does not ask again, and never written to the database. \"Open in Google Maps\" opens google.com with the two ends of a leg, which can be where you stay.",
       'Under KVKK Article 11 you can ask what we store about you and have it corrected or deleted. You can delete your account and all your routes at any time under Account, with your password.',
     ],
   },
@@ -277,7 +281,11 @@ export const en = {
       move: 'Visit moved.',
       saved: 'Route saved.',
     },
-    pending: { add: 'Adding visit…', remove: 'Removing visit…', move: 'Moving visit…' },
+    pending: {
+      add: 'Adding visit…',
+      remove: 'Removing visit…',
+      move: 'Moving visit…',
+    },
     meal: 'Meal',
     meals: { Lunch: 'Lunch', Dinner: 'Dinner' } as Record<string, string>,
     /** The dish of a meal break (CR-06): never a restaurant or a price. */
@@ -291,8 +299,11 @@ export const en = {
     remove: (name: string) => `Remove ${name}`,
     titleExample: 'e.g. Cultural Istanbul',
     saveRoute: 'Save route',
+    /** The leg before a stop, between its card and the previous one. */
+    wayTo: (name: string) => `Way to ${name}`,
     walk: (time: string) => `Walk ${time}`,
-    drive: (time: string) => `Drive ${time}`,
+    /** A driving leg: a taxi for most travelers, who have no car in Istanbul. */
+    drive: (time: string) => `By taxi or car ${time}`,
     fromStay: (move: string) => `From your accommodation · ${lower(move)}`,
     estimated: (move: string) => `${move} · estimated`,
     /** A stop's category in the singular ("Place of worship · 09:06–09:51"). */
@@ -324,6 +335,46 @@ export const en = {
     approximate: 'Approximate path · ',
     stay: 'Your accommodation',
     select: (number: number, name: string) => `${number}. Select ${name}`,
+  },
+
+  /** Public transport suggestions next to the legs (FR-69, R17 #177); information only. */
+  transit: {
+    loading: 'Looking up public transport…',
+    unavailable: 'Public transport information is not available right now.',
+    via: 'Public transport via Google',
+    suggestion: (minutes: string, rides: string) => `Public transport ${minutes}: ${rides}`,
+    then: '; then ',
+    /** The small window over a leg on the map. */
+    title: 'Public transport',
+    openInMaps: 'Open in Google Maps',
+    /** The link's accessible name: which leg, and that it opens a new tab. */
+    openWayInMaps: (name: string) => `Open the way to ${name} in Google Maps (new tab)`,
+    /** A suggestion asked for another date: the trip's date has passed or is too far ahead. */
+    estimated: 'Times of the same weekday and hour soon, not of your trip date',
+    walkingInAll: (time: string) => `${time} walking in all`,
+    stops: (n: number) => count(n, 'stop'),
+    line: 'Line',
+    vehicles: {
+      BUS: 'Bus',
+      TROLLEYBUS: 'Trolleybus',
+      TRAM: 'Tram',
+      LIGHT_RAIL: 'Light rail',
+      SUBWAY: 'Metro',
+      METRO_RAIL: 'Metro',
+      RAIL: 'Train',
+      COMMUTER_TRAIN: 'Train',
+      HEAVY_RAIL: 'Train',
+      FERRY: 'Ferry',
+      FUNICULAR: 'Funicular',
+      CABLE_CAR: 'Cable car',
+      GONDOLA_LIFT: 'Cable car',
+    } as Record<string, string>,
+    notices: {
+      walking_shorter: 'Walking is as fast as public transport here',
+      no_transit: 'No public transport connection for this leg',
+      limit_reached: "Today's public transport lookups are used up",
+      unavailable: 'Public transport did not answer for this leg',
+    },
   },
 
   visit: {
@@ -367,10 +418,12 @@ export const en = {
   },
 
   editor: {
+    /** Written for the route on the screen (quickEdits.ts). */
     quickEdits: {
-      walking: 'Walk at most 10 minutes',
-      museums: 'No museums',
-      budget: 'Make the budget 8000 TL',
+      walking: (minutes: number) => `Walk at most ${minutes} minutes`,
+      fewer: ({ plural }: CategoryNames) => `No ${plural.toLowerCase()}`,
+      more: ({ plural }: CategoryNames) => `More ${plural.toLowerCase()}`,
+      budget: (amount: string) => `Make the budget ${amount} TL`,
     },
     quickEditsLabel: 'Quick edits',
     heading: 'What would you change?',
