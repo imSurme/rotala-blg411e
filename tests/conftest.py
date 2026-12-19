@@ -202,10 +202,14 @@ def db_session(engine: Engine) -> Iterator[Session]:
 
 @pytest.fixture
 def api_settings() -> Any:
-    """Settings with a known token secret; a developer's `.env` is ignored."""
+    """Settings with a known token secret; a developer's `.env` is ignored.
+
+    The extra minutes of a car ride (CR-08) are fixed at 0, so neither a value in the shell nor
+    another default changes the travel times the tests expect; a test that needs them sets them.
+    """
     from app.core.config import Settings
 
-    return Settings(_env_file=None, jwt_secret_key=TEST_JWT_SECRET)
+    return Settings(_env_file=None, jwt_secret_key=TEST_JWT_SECRET, car_ride_extra_minutes=0)
 
 
 @pytest.fixture
