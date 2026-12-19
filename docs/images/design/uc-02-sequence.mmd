@@ -1,0 +1,89 @@
+---
+config:
+  fontSize: 11
+  sequence:
+    useMaxWidth: false
+    mirrorActors: false
+    width: 124
+    height: 52
+    actorMargin: 136
+    boxMargin: 7
+    boxTextMargin: 4
+    labelBoxHeight: 18
+    activationWidth: 12
+    diagramMarginX: 8
+    diagramMarginY: 4
+  themeCSS: ".messageText, .loopText, .loopText tspan, .labelText, .sectionTitle, .sectionTitle tspan, text.actor, text.actor tspan { font-size: 18px !important; } .messageText { transform: translateY(-11.5px); } text.actor-box { transform: translateY(-5px); } text.actor-box + text.actor-box { transform: translateY(5px); } .loopText, .sectionTitle { transform: translateY(4px); } .messageText, .loopText, .loopText tspan, .sectionTitle, .sectionTitle tspan { paint-order: stroke; stroke: white !important; stroke-width: 5px !important; stroke-linejoin: round; }"
+---
+sequenceDiagram
+    actor U as User
+    participant W as CMP-01<br/>Web app
+    participant A as API<br/>entry point
+    participant S as CMP-02<br/>Accounts
+    participant D as CMP-08<br/>PostgreSQL
+    U->>W: E-mail, password
+    W->>A: POST /api/v1/auth/login
+    activate A
+    A->>S: begin_attempt(email, ip)
+    activate S
+    S-->>A: None or seconds to wait
+    deactivate S
+    break A2 too many attempts
+        A-->>W: 429 with Retry-After
+        W-->>U: Show the waiting time
+    end
+    A->>S: authenticate(db, email, password)
+    activate S
+    S->>D: Look up e-mail
+    break E1 database unavailable
+        D-->>S: Error
+        S-->>A: Error
+        A-->>W: 5xx or no reply
+        W-->>U: Try again later
+    end
+    D-->>S: Account or none
+    S->>S: verify_password(…) or verify_dummy(…)
+    break A1 wrong credentials
+        S-->>A: None
+        A-->>W: 401
+        W-->>U: E-mail or password is incorrect
+    end
+    S->>D: Store login time, commit
+    S-->>A: User
+    deactivate S
+    A->>S: record_success(email, ip)
+    A->>S: create_access_token(user.id, secret)
+    activate S
+    S-->>A: Signed token
+    deactivate S
+    A-->>W: 200 TokenResponse
+    deactivate A
+    W-->>U: My routes
+    alt Log out
+        U->>W: Log out
+    else A3 token expired
+        W->>A: GET /api/v1/routes
+        activate A
+        A-->>W: 401
+        deactivate A
+    else A4 delete account
+        U->>W: Delete account, password
+        W->>A: POST /api/v1/account/delete
+        activate A
+        A->>S: decode_access_token(token, secret)
+        A->>D: Read user and role
+        A->>S: begin_attempt(email, ip)
+        A->>S: verify_password(…)
+        break A4 refused
+            A-->>W: 403, 429 or 422
+            W-->>U: Message, still logged in
+        end
+        A->>S: delete_account(db, user)
+        activate S
+        S->>D: Delete account, commit
+        deactivate S
+        A->>S: record_success(email, ip)
+        A-->>W: 204
+        deactivate A
+    end
+    W-->>U: Clear session, show Log in
