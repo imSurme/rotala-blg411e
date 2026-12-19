@@ -1,87 +1,128 @@
 ---
 config:
-  htmlLabels: false
-  layout: dagre
-  flowchart:
-    nodeSpacing: 8
-    rankSpacing: 24
+  layout: elk
+  fontSize: 40
+  state:
+    useMaxWidth: false
   class:
-    diagramPadding: 3
-    padding: 7
-    nodeSpacing: 8
-    rankSpacing: 25
-  themeCSS: ".edgeTerminals:last-child { translate: -13px -8px; } .edgeTerminals:not(:last-child) { translate: 8px 2px; } .label-group { letter-spacing: -0.55px; } .methods-group { letter-spacing: -0.9px; word-spacing: -1.2px; } .edgeTerminals, .edgeTerminals * { font-size: 18px !important; }"
+    padding: 6
+  themeVariables:
+    fontSize: 26px
+  themeCSS: ".members-group div, .methods-group div { white-space: pre !important; text-align: left !important; } .text div { line-height: 1.2 !important; } .text foreignObject { transform-box: fill-box; } .members-group foreignObject, .methods-group foreignObject { transform: translateY(calc(50% - 11.6px)); } .label-group foreignObject, .annotation-group foreignObject { transform: translateY(7px); } .members-group, .methods-group { transform-box: fill-box; } .annotation-group:first-child ~ .members-group, .annotation-group:first-child ~ .methods-group { translate: -50% 0; } .edgeTerminals, .edgeTerminals * { font-size: 26px !important; } .relation { stroke-width: 2px !important; } .edge-pattern-dashed { stroke-dasharray: 8 6 !important; }"
 ---
 classDiagram
     direction LR
-    class service["auth.service"] {
-        <<utility>>
-        +register_user(db:Session, email:str, password:str) User
-        +authenticate(db:Session, email:str, password:str) User?
-        +delete_account(db:Session, user:User) None
+    class rauth["api.routes.auth"] {
+        <<router>>
+    }
+    class raccount["api.routes.account"] {
+        <<router>>
+    }
+    class radmin["api.routes.admin"] {
+        <<router>>
+    }
+    class RegisterRequest {
+        +email: NewEmail
+        +password: NewPassword
+    }
+    class LoginRequest {
+        +email: str
+        +password: str
+    }
+    class TokenResponse {
+        +access_token: str
+        +token_type: Literal['bearer']
+        +expires_in: int
+    }
+    class AccountDeletionRequest {
+        +password: str
     }
     class tokens["auth.tokens"] {
         <<utility>>
-        +create_access_token(user_id:UUID, secret:str, now:datetime?) str
-        +decode_access_token(token:str, secret:str) UUID
+        +create_access_token(user_id: UUID,#10;    secret: str, now: datetime?) str
+        +decode_access_token(token: str,#10;    secret: str) UUID
+    }
+    class service["auth.service"] {
+        <<utility>>
+        +register_user(db: Session,#10;    email: str, password: str) User
+        +authenticate(db: Session,#10;    email: str, password: str) User?
+        +delete_account(db: Session,#10;    user: User) None
+    }
+    class LoginThrottle {
+        -_max_keys: int
+        +begin_attempt(email: str,#10;    ip: str) int?
+        +record_success(email: str,#10;    ip: str) None
     }
     class passwords["auth.passwords"] {
         <<utility>>
-        +hash_password(password:str) str
-        +verify_password(password_hash:str, password:str) bool
-        +verify_dummy(password:str) None
-    }
-    class LoginThrottle {
-        -int _max_keys
-        +begin_attempt(email:str, ip:str) int?
-        +record_success(email:str, ip:str) None
-    }
-    class RegisterRequest {
-        +NewEmail email
-        +NewPassword password
-    }
-    class LoginRequest {
-        +str email
-        +str password
+        +hash_password(password: str) str
+        +verify_password(password_hash: str,#10;    password: str) bool
+        +verify_dummy(password: str) None
+        +needs_rehash(#10;    password_hash: str) bool
+        +password_problem(#10;    password: str) str?
     }
     class places["admin.places"] {
         <<utility>>
-        +set_place_active(db:Session, place_id:int, is_active:bool) Place
-        +admin_deactivated_places(db:Session) Sequence~Row~
+        +set_place_active(db: Session,#10;    place_id: int, is_active: bool) Place
+        +admin_deactivated_places(#10;    db: Session) Sequence[Row]
     }
     class usage["admin.llm_usage"] {
         <<utility>>
-        +llm_usage(db:Session, start:date, end:date) LlmUsageReport
+        +llm_usage(db: Session, start: date,#10;    end: date) LlmUsageReport
+    }
+    class PlaceActiveChange {
+        +is_active: StrictBool
+    }
+    class AdminPlace {
+        +id: int
+        +name: str
+        +is_active: bool
+        +deactivated_by_admin_at:#10;    datetime?
+    }
+    class DeactivatedPlace {
+        +id: int
+        +name: str
+        +category_code: str
+        +deactivated_by_admin_at:#10;    datetime
     }
     class LlmUsageReport {
-        +date from_
-        +date to
+        +from_: date
+        +to: date
+        +days: list[LlmUsageDay]
     }
     class LlmUsageDay {
-        +date date
-        +int requests
+        +date: date
+        +requests: int
+        +prompt_tokens: int
+        +completion_tokens: int
     }
-    class TokenResponse {
-        +str access_token
-        +int expires_in
+    class LlmUsageByProvider {
+        +provider: str
+        +outcome: str
+        +requests: int
+        +prompt_tokens: int
+        +completion_tokens: int
     }
-    class AccountDeletionRequest {
-        +str password
-    }
-    class api["API entry point"] {
-        <<utility>>
-    }
-    style api fill:#fff,stroke:#6A5ACD
-    api ..> RegisterRequest
-    api ..> LoginRequest
-    api ..> AccountDeletionRequest
-    api ..> service
-    api ..> LoginThrottle
-    passwords <.. service
-    api ..> passwords
-    api ..> tokens
-    api ..> TokenResponse
-    api ..> places
-    api ..> usage
+    style rauth fill:#fff
+    style raccount fill:#fff
+    style radmin fill:#fff
+    LoginRequest <.. rauth
+    TokenResponse <.. rauth
+    rauth ..> RegisterRequest
+    rauth ..> tokens
+    rauth ..> LoginThrottle
+    rauth ..> service
+    raccount ..> LoginThrottle
+    raccount ..> service
+    raccount ..> passwords
+    AccountDeletionRequest <.. raccount
+    RegisterRequest ..> passwords
+    service ..> passwords
+    PlaceActiveChange <.. radmin
+    AdminPlace <.. radmin
+    DeactivatedPlace <.. radmin
+    radmin ..> places
+    radmin ..> usage
     usage ..> LlmUsageReport
     LlmUsageDay "1..31" --* "1" LlmUsageReport
+    LlmUsageByProvider "0..*" --* "1" LlmUsageDay

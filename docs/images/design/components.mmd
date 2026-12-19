@@ -1,41 +1,38 @@
 ---
 config:
+  layout: elk
   flowchart:
-    padding: 8
-    nodeSpacing: 14
-    rankSpacing: 32
+    useMaxWidth: false
+    padding: 9
+    nodeSpacing: 34
+    rankSpacing: 30
+  themeCSS: ".edge-pattern-solid { stroke-dasharray: 7 4 !important; } .edge-pattern-dotted { stroke-dasharray: 2 3 !important; stroke: #6A5ACD !important; stroke-width: 1.6px !important; } .edge-thickness-thick { stroke-dasharray: none !important; stroke-width: 2.4px !important; }"
 ---
 flowchart TB
-    C1["CMP-01<br/>Web app"] -.->|HTTPS| A["API entry point"]
-    C2["CMP-02<br/>Accounts and<br/>administration"]
-    C3["CMP-03<br/>Candidate selection<br/>and place search"]
-    C4["CMP-04<br/>Route generation<br/>and text edits (LLM)"]
-    C5["CMP-05<br/>Route engine"]
-    C6["CMP-06<br/>Saved routes and<br/>manual edits"]
+    C1["CMP-01<br/>Web app"]
     C7["CMP-07<br/>Place data pipeline"]
-    C8["CMP-08<br/>Data model"]
+    subgraph backend["Backend application"]
+        A["API entry point"]
+        subgraph parts["Backend components"]
+            C4["CMP-04 Route generation<br/>and text edits (LLM)"]
+            C6["CMP-06 Saved routes<br/>and manual edits"]
+            C5["CMP-05<br/>Route engine"]
+            C3["CMP-03 Candidate selection<br/>and place search"]
+            C2["CMP-02 Accounts<br/>and administration"]
+            C8["CMP-08<br/>Data model"]
+        end
+    end
     S["Shared support"]
-    A --> C2
-    A --> C3
-    A <--> C4
-    A --> C5
-    A --> C6
-    A --> C8
+    C1 ==>|HTTPS · JSON| A
+    A --> parts
+    backend --> S
+    C4 --> C6 & C5 & C3 & C8
+    C6 --> C5 & C3 & C8
+    C5 --> C3 & C8
     C2 --> C8
-    C4 <--> C3
-    C4 <--> C5
-    C4 <--> C6
-    C4 --> C8
-    C6 --> C3
-    C6 --> C5
-    C6 --> C8
-    C5 <--> C3
-    C5 --> C8
     C7 --> C8
-    A --> S
-    C2 --> S
-    C3 --> S
-    C4 <--> S
-    C5 --> S
-    C6 --> S
-    C8 --> S
+    C3 -.-> C5 & C4
+    C5 -.-> C4
+    C6 -.-> C4
+    C4 -.-> A
+    S -.-> C4

@@ -1,82 +1,125 @@
 ---
 config:
-  htmlLabels: false
+  layout: elk
+  fontSize: 40
+  state:
+    useMaxWidth: false
   class:
     padding: 6
-    nodeSpacing: 24
-    rankSpacing: 42
-  themeCSS: ".edgeTerminals, .edgeTerminals * { font-size: 18px !important; }"
+  themeVariables:
+    fontSize: 26px
+  themeCSS: ".members-group div, .methods-group div { white-space: pre !important; text-align: left !important; } .text div { line-height: 1.2 !important; } .text foreignObject { transform-box: fill-box; } .members-group foreignObject, .methods-group foreignObject { transform: translateY(calc(50% - 11.6px)); } .label-group foreignObject, .annotation-group foreignObject { transform: translateY(7px); } .members-group, .methods-group { transform-box: fill-box; } .annotation-group:first-child ~ .members-group, .annotation-group:first-child ~ .methods-group { translate: -50% 0; } .edgeTerminals, .edgeTerminals * { font-size: 26px !important; } .relation { stroke-width: 2px !important; } .edge-pattern-dashed { stroke-dasharray: 8 6 !important; }"
 ---
 classDiagram
     direction TB
-    class User {
-        +UUID id
-        +str email
-        +str role
+    class session["db.session"] {
+        <<utility>>
+        +get_engine() Engine
+        +get_sessionmaker() sessionmaker[Session]
+        +get_db() Iterator[Session]
     }
     class Route {
-        +UUID id
-        +UUID user_id
-        +str status
-        +int version
+        +id: UUID
+        +user_id: UUID
+        +status: str
+        +title: str?
+        +start_date: date
+        +day_count: int
+        +constraints: dict[str, Any]
+        +warnings: list[dict[str, Any]]
+        +version: int
+        +updated_at: datetime
+    }
+    class User {
+        +id: UUID
+        +email: str
+        +password_hash: str
+        +role: str
+        +is_active: bool
+        +last_login_at: datetime?
+        +usage_day: date?
+        +generations: int
+        +text_edits: int
     }
     class RouteInterest {
-        +UUID route_id
-        +str category_code
+        +route_id: UUID
+        +category_code: str
     }
     class RouteStop {
-        +UUID route_id
-        +int position
-        +str kind
-        +int? place_id
+        +id: int
+        +route_id: UUID
+        +day_number: int
+        +position: int
+        +kind: str
+        +place_id: int?
+        +cost_try: Decimal?
+        +explanation: str?
     }
     class LlmCall {
-        +UUID? route_id
-        +str provider
-        +str outcome
+        +id: int
+        +route_id: UUID?
+        +purpose: str
+        +provider: str
+        +model: str
+        +prompt_tokens: int?
+        +completion_tokens: int?
+        +outcome: str
     }
     class Category {
-        +str code
-        +str name_en
+        +code: str
+        +name_en: str
+        +name_tr: str
+        +default_visit_minutes: int
+        +default_fee_try: Decimal?
     }
     class Place {
-        +int id
-        +str name
-        +str category_code
-        +bool is_active
+        +id: int
+        +name: str
+        +category_code: str
+        +location: WKBElement
+        +hours_status: str
+        +fee_status: str
+        +is_active: bool
+        +deactivated_by_admin_at: datetime?
     }
     class PlaceExtraCategory {
-        +int place_id
-        +str category_code
+        +place_id: int
+        +category_code: str
     }
     class PlaceOpeningHours {
-        +int place_id
-        +int weekday
-        +int opens_minute
-        +int closes_minute
+        +id: int
+        +place_id: int
+        +weekday: int
+        +opens_minute: int
+        +closes_minute: int
+        +valid_from: date?
+        +valid_to: date?
     }
     class PlaceFee {
-        +int place_id
-        +str visitor_type
-        +Decimal amount
-        +str currency
+        +id: int
+        +place_id: int
+        +visitor_type: str
+        +amount: Decimal
+        +currency: str
+        +is_synthetic: bool
     }
     class TravelTime {
-        +int origin_place_id
-        +int destination_place_id
-        +str mode
-        +int duration_seconds
+        +origin_place_id: int
+        +destination_place_id: int
+        +mode: str
+        +duration_seconds: int
+        +distance_meters: int
     }
     User "1" *-- "0..*" Route
-    Route "1" *-- "0..*" RouteInterest
+    RouteInterest "0..*" --* "1" Route
     Route "1" *-- "0..*" RouteStop
-    Route "0..1" -- "0..*" LlmCall
-    RouteInterest "0..*" -- "1" Category
-    RouteStop "0..*" -- "0..1" Place
-    Category "1" -- "0..*" Place : main
-    Category "1" -- "0..*" PlaceExtraCategory
-    Place "1" *-- "0..*" PlaceExtraCategory
+    LlmCall "0..*" --> "0..1" Route
+    RouteStop "0..*" --> "0..1" Place
+    RouteInterest "0..*" --> "1" Category
     Place "1" *-- "0..*" PlaceOpeningHours
     Place "1" *-- "0..3" PlaceFee
-    TravelTime "0..*" -- "1" Place : origin
-    TravelTime "0..*" -- "1" Place : destination
+    Place "1" <-- "0..*" TravelTime
+    Place "1" <-- "0..*" TravelTime
+    Place "1" *-- "0..*" PlaceExtraCategory
+    Category "1" <-- "0..*" Place
+    Category "1" <-- "0..*" PlaceExtraCategory

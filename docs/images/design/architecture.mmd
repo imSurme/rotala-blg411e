@@ -1,35 +1,58 @@
 ---
 config:
-  themeCSS: ".cluster-label { translate: -110px 3px; }"
+  layout: elk
   flowchart:
+    useMaxWidth: false
     padding: 8
-    minNodeWidth: 75
-    nodeSpacing: 12
-    rankSpacing: 26
+    nodeSpacing: 14
+    rankSpacing: 24
+  themeVariables:
+    fontSize: 22px
+  themeCSS: ".flowchart-link { stroke-width: 1.6px !important; }"
 ---
-flowchart TB
-    Visitor(["Traveler or guest"])
-    Admin(["Administrator"])
-    Maint(["Data maintainer"])
-    subgraph sys["Rotala"]
-        Browser["CMP-01 Web app<br/>React + Leaflet<br/>User’s browser"]
-        Web["Static files<br/>Render CDN"]
-        Docs["Interactive API docs<br/>Administrator’s browser"]
-        API["API entry point,<br/>CMP-02 to 06 and CMP-08<br/>FastAPI · Render, Frankfurt"]
-        DB[("PostgreSQL + PostGIS<br/>Neon · Frankfurt")]
-        Pipe["CMP-07 Place data pipeline<br/>Maintainer’s computer"]
-        Browser -->|HTTPS · assets| Web
-        Browser -->|HTTPS · REST| API
-        Docs -->|HTTPS · REST| API
-        API -->|PostgreSQL · SQL| DB
-        Pipe -->|PostgreSQL · load| DB
+flowchart LR
+    subgraph browser["Browser"]
+        Web["CMP-01<br/>Web app"]
+        Docs["API docs<br/>(administrator)"]
     end
-    Visitor -->|Uses| Browser
-    Admin -->|Uses| Docs
-    Maint -->|Runs| Pipe
-    Browser -->|HTTPS| OSM["OpenStreetMap<br/>tiles"]
-    API -->|HTTPS| LLM["Gemini and Groq<br/>LLM providers"]
-    API -->|HTTPS| ORS["OpenRouteService<br/>Matrix"]
-    Pipe -->|HTTPS| O["Overpass<br/>OSM"]
-    Pipe -->|HTTPS| W["Wikidata<br/>SPARQL"]
-    Pipe -->|HTTPS| G["Google Places<br/>Text Search"]
+    subgraph pc["Maintainer’s computer"]
+        Pipe["CMP-07<br/>Data pipeline"]
+    end
+    subgraph render["Render"]
+        Files["Static site,<br/>CDN"]
+        subgraph service["Web service, Frankfurt"]
+            API["API<br/>entry point"]
+            subgraph svc["Services"]
+                C4["CMP-04<br/>Generation"]
+                C5["CMP-05<br/>Route engine"]
+                C6["CMP-06<br/>Saved routes"]
+                C2["CMP-02<br/>Accounts"]
+                C3["CMP-03<br/>Places"]
+            end
+            Data["CMP-08<br/>Data model"]
+        end
+    end
+    subgraph neon["Neon, Frankfurt"]
+        DB[("PostgreSQL,<br/>PostGIS")]
+    end
+    OSM["OpenStreet-<br/>Map tiles"]
+    LLM["Gemini,<br/>Groq"]
+    ORS["OpenRoute-<br/>Service"]
+    GR["Google<br/>Routes"]
+    OV["Overpass,<br/>Wikidata"]
+    GP["Google<br/>Places"]
+    Web --> OSM
+    Web --> Files
+    Web --> API
+    Docs --> API
+    API --> svc
+    svc --> Data
+    Pipe --> OV
+    Pipe --> GP
+    C4 --> LLM
+    C5 --> ORS
+    C6 --> GR
+    Data --> DB
+    Pipe --> DB
+    classDef ext fill:#fff,stroke:#666,stroke-dasharray:5 3
+    class OSM,LLM,ORS,GR,OV,GP ext

@@ -1,85 +1,153 @@
 ---
 config:
-  layout: dagre
-  htmlLabels: false
+  layout: elk
+  fontSize: 40
+  state:
+    useMaxWidth: false
   class:
-    padding: 7
-    nodeSpacing: 12
-    rankSpacing: 42
-  themeCSS: ".edgeTerminals:nth-last-child(-n+2) { translate: 6px 0; } .methods-group { letter-spacing: -0.6px; word-spacing: -1px; } .edgeTerminals, .edgeTerminals * { font-size: 18px !important; }"
+    padding: 6
+  themeVariables:
+    fontSize: 26px
+  themeCSS: ".members-group div, .methods-group div { white-space: pre !important; text-align: left !important; } .text div { line-height: 1.2 !important; } .text foreignObject { transform-box: fill-box; } .members-group foreignObject, .methods-group foreignObject { transform: translateY(calc(50% - 11.6px)); } .label-group foreignObject, .annotation-group foreignObject { transform: translateY(7px); } .members-group, .methods-group { transform-box: fill-box; } .annotation-group:first-child ~ .members-group, .annotation-group:first-child ~ .methods-group { translate: -50% 0; } .edgeTerminals, .edgeTerminals * { font-size: 26px !important; } .relation { stroke-width: 2px !important; } .edge-pattern-dashed { stroke-dasharray: 8 6 !important; }"
 ---
 classDiagram
-    direction TB
+    direction LR
+    class rroutes["api.routes.routes"] {
+        <<router>>
+    }
+    class rvisits["api.routes.visits"] {
+        <<router>>
+    }
     class saved["saved_routes.service"] {
         <<utility>>
-        +create_draft(db:Session, user:User, trip:TripRequest, plan:schemas.Route, now:datetime) StoredRoute
-        +list_routes(db:Session, user:User) MyRoutes
-        +stored_route(db:Session, route:models.Route) StoredRoute
-        +visit_details(db:Session, route:models.Route, place_id:int, eur_try_rate:Decimal) VisitDetails
-        +set_title(db:Session, route:models.Route, title:str) None
-        +delete_route(db:Session, route:models.Route) None
-        +replace_route_plan(db:Session, route:models.Route, plan:schemas.Route, constraints:Mapping?) None
+        +create_draft(db: Session, user: User, trip: TripRequest,#10;    plan: schemas.Route, *, now: datetime) StoredRoute
+        +list_routes(db: Session, user: User) MyRoutes
+        +stored_route(db: Session,#10;    route: models.Route) StoredRoute
+        +visit_details(db: Session, route: models.Route,#10;    place_id: int, eur_try_rate: Decimal) VisitDetails
+        +set_title(db: Session, route: models.Route, title: str) None
+        +replace_route_plan(db: Session, route: models.Route,#10;    plan: schemas.Route, constraints: Mapping[str, Any]?, *,#10;    budget_try: Decimal?, day_count: int?,#10;    route_interests: Sequence[str]?) None
+        +delete_route(db: Session, route: models.Route) None
+        +delete_expired_drafts(db: Session, now: datetime) int
     }
     class edits["manual_edits.service"] {
         <<utility>>
-        +planned_visits(db:Session, route:models.Route) Days
-        +add_visit(db:Session, days:Days, place_id:int, day:int) Days
-        +move_visit(days:Days, place_id:int, direction:Direction) Days
-        +remove_visit(days:Days, place_id:int) Days
-        +recalculate(db:Session, route:models.Route, days:Days, settings:Settings, client:OrsClient?) schemas.Route
+        +planned_visits(db: Session, route: models.Route) Days
+        +add_visit(db: Session, days: Days, place_id: int,#10;    day: int) Days
+        +move_visit(days: Days, place_id: int,#10;    direction: Direction) Days
+        +remove_visit(days: Days, place_id: int) Days
+        +recalculate(db: Session, route: models.Route,#10;    days: Days, *, settings: Settings, client: OrsClient?,#10;    budget_try: Decimal?, max_walking_minutes: int?)#10;    schemas.Route
+    }
+    class meals["meals.suggestions"] {
+        <<utility>>
+        +suggest_dishes(#10;    days: Sequence[RouteDay],#10;    places: Mapping[int,#10;        tuple[float, float]],#10;    budget_level: BudgetLevel)#10;    list[RouteDay]
+    }
+    class transit["transit.service"] {
+        <<utility>>
+        +suggest_transit(days: Sequence[RouteDay],#10;    start_date: date, places: Mapping[int, Coordinate], *,#10;    client: TransitClient?, cache: TransitCache,#10;    now: datetime, version: int, accommodation: Coordinate?,#10;    calls: TransitCalls?, account: Hashable?, …) RouteTransit
+    }
+    class TransitClient {
+        <<interface>>
+        +transit(origin: Coordinate,#10;    destination: Coordinate,#10;    departure: datetime, *,#10;    timeout: float) TransitSuggestion?
+    }
+    class GoogleRoutesClient {
+        +timeout: float
+    }
+    class TransitCache
+    class TransitCalls
+    class TitleChange {
+        +version: int
+        +title: Title
     }
     class VisitAdd {
-        +Version version
-        +PlaceId place_id
-        +StrictInt day
+        +version: Version
+        +place_id: PlaceId
+        +day: StrictInt
     }
     class VisitMove {
-        +Version version
-        +Literal~up,down~ direction
+        +version: Version
+        +direction: Direction
     }
     class PlannedVisit {
-        +int place_id
-        +Decimal? cost_try
-        +bool added
+        +place_id: int
+        +cost_try: Decimal?
+        +explanation: str?
+        +added: bool
     }
     class StoredRoute {
-        +UUID id
-        +RouteStatus status
-        +int version
-        +schemas.Route route
+        +id: UUID
+        +status: RouteStatus
+        +title: str?
+        +version: int
+        +route: schemas.Route
+        +transport_try: Money
     }
-    class MyRoutes {
-        +list~RouteSummary~ drafts
-        +list~RouteSummary~ saved
+    class StoredTrip {
+        +start_date: date
+        +day_count: int
+        +budget_try: Money
     }
-    class RouteSummary {
-        +UUID id
-        +str? title
-        +int version
+    class StoredPlace {
+        +name: str
+        +is_active: bool
     }
     class DayTotal {
-        +int day_number
-        +Money cost_try
+        +day_number: int
+        +transport_try: Money
+        +cost_try: Money
+    }
+    class MyRoutes {
+        +saved: list[RouteSummary]
+        +drafts: list[RouteSummary]
+    }
+    class RouteSummary {
+        +id: UUID
+        +title: str?
+        +start_date: date
+        +version: int
     }
     class VisitDetails {
-        +int place_id
-        +date date
-        +int arrival_minute
-        +Money? planned_cost_try
-        +HoursOnDate hours
-        +CurrentFee current_fee
+        +place_id: int
+        +date: date
+        +planned_cost_try: Money?
+        +hours: HoursOnDate
+        +current_fee: CurrentFee
     }
-    class api["API entry point"] {
-        <<utility>>
+    class RouteTransit {
+        +version: int
+        +available: bool
     }
-    style api fill:#fff,stroke:#6A5ACD
-    edits <.. api
+    class TransitLeg {
+        +to_place_id: int
+        +status: LegStatus
+        +estimated: bool
+    }
+    class TransitSuggestion {
+        +minutes: int
+        +walking_minutes: int
+        +lines: list[TransitLine]
+    }
+    style rroutes fill:#fff
+    style rvisits fill:#fff
+    rroutes ..> transit
+    rroutes ..> TitleChange
+    rroutes ..> saved
+    rvisits ..> saved
+    rvisits ..> edits
+    rvisits ..> VisitAdd
+    rvisits ..> VisitMove
     edits ..> PlannedVisit
-    api ..> VisitAdd
-    VisitMove <.. api
-    api ..> saved
-    saved ..> VisitDetails
-    saved ..> StoredRoute
+    saved ..> meals
     saved ..> MyRoutes
+    saved ..> StoredRoute
+    saved ..> VisitDetails
     MyRoutes "1" *-- "0..*" RouteSummary
+    StoredRoute "1" *-- "1" StoredTrip
+    StoredRoute "1" *-- "1..*" StoredPlace
     StoredRoute "1" *-- "1..7" DayTotal
+    transit ..> TransitClient
+    transit ..> TransitCache
+    transit ..> TransitCalls
+    transit ..> RouteTransit
+    RouteTransit "1" *-- "0..*" TransitLeg
+    TransitSuggestion "0..1" --* "1" TransitLeg
+    TransitClient <|.. GoogleRoutesClient
