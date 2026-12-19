@@ -872,3 +872,24 @@ def test_the_timeline_uses_the_extra_minutes_of_a_car_ride() -> None:
     assert (second.travel_mode, second.travel_minutes_from_previous) == ("driving", 22)
     assert extra.total_travel_minutes == plain.total_travel_minutes + 10
     assert day_load_minutes(extra.days[0]) == day_load_minutes(plain.days[0]) + 10
+
+
+def test_an_estimated_car_ride_from_the_accommodation_keeps_travel_estimated() -> None:
+    """CR-08 (review of #208): the extra minutes do not hide that the leg is an estimate."""
+    travel = TravelTimes(
+        walking={},
+        driving={},
+        walking_from_start={4: walk(30, estimated=True)},
+        driving_from_start={4: drive(12, estimated=True)},
+    )
+    route, warnings = build_timeline(
+        [[4]],
+        start_date=SATURDAY,
+        visit_minutes={4: 60},
+        travel=travel,
+        hours={4: ALWAYS_OPEN},
+        plan=PLAN,
+        times=DayPlanTimes(car_ride_minutes=10),
+    )
+    assert stops_of(route)[0] == ("visit", 4, 562, 622, 22, "driving")  # 09:00 + 12 + 10
+    assert codes(warnings) == [(TRAVEL_ESTIMATED, 1, 1)]

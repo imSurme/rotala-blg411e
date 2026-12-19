@@ -51,6 +51,13 @@ WEDNESDAY = date(2026, 12, 30)
 BUDGET_CODES = {BUDGET_INCOMPLETE, BUDGET_EXCEEDED, BUDGET_BELOW_ESTIMATES}
 
 
+@pytest.fixture(autouse=True)
+def _no_car_ride_minutes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CR-08's extra minutes stay at their default of 0 unless a scenario sets them, so a value in
+    the shell changes no expected time."""
+    monkeypatch.delenv("CAR_RIDE_EXTRA_MINUTES", raising=False)
+
+
 @pytest.fixture
 def mid_range(monkeypatch: pytest.MonkeyPatch) -> Settings:
     # Given the meal estimates for "mid-range" are 800 TL for lunch and 1200 TL for dinner
@@ -440,7 +447,7 @@ def test_SC01_a_car_ride_counts_the_extra_minutes(
     settings = Settings(_env_file=None)
 
     # When the route is validated
-    data = load_place_data(db_session, [first, second], ors=None)
+    data = load_place_data(db_session, [first, second], ors=None, straight_line=BR_11_STRAIGHT_LINE)
     result = validate_route([[first, second]], data, elenas_rules(settings))
 
     # Then the leg takes 22 minutes
