@@ -28,6 +28,7 @@ from app.route_engine.warning_codes import (
     BUDGET_EXCEEDED,
     DAY_OVERLOADED,
     DAY_WINDOW_EXCEEDED,
+    MEAL_OUTSIDE_WINDOW,
     PLACE_CLOSED,
 )
 from app.schemas.route import RouteWarning
@@ -909,3 +910,106 @@ def test_a_kept_route_is_not_reordered_again_after_a_correction(
     assert again
     assert all(set(visits) == {1, 4} for visits in again)
     assert result.visits_by_day == [[3, 1]]
+
+
+# --- CR-12 (#185): meal breaks outside their windows ------------------------------------------
+
+# Sunday (day 2): place 3 is open 09:00-14:40 only and takes 180 minutes. After place 2
+# (09:00-11:30) it runs 11:40-14:40, so lunch can only start at 14:40, after its window
+# (12:00-14:00): lunch before place 3 would close it. Alone on its day, place 3 runs
+# 09:00-12:00 and lunch is at 12:00. Place 1 is far from 2 (30 minutes), so moving 2 to day 1
+# makes the travel longer.
+UNTIL_1440_ON_SUNDAY = PlaceHours("verified", "museum", (OpeningInterval(6, 540, 880),))
+UNTIL_1440 = PlaceHours("verified", "museum", tuple(OpeningInterval(d, 540, 880) for d in range(7)))
+
+
+def late_lunch(
+    *, place_2: PlaceHours = OPEN, place_3: PlaceHours = UNTIL_1440_ON_SUNDAY
+) -> PlaceData:
+    minutes = {(1, 2): 30, (1, 3): 30, (2, 3): 10, (1, 4): 10, (2, 4): 10, (3, 4): 10}
+    legs = {
+        (a, b): leg(0 if a == b else minutes[min(a, b), max(a, b)])
+        for a in (1, 2, 3, 4)
+        for b in (1, 2, 3, 4)
+    }
+    return PlaceData(
+        hours={1: OPEN, 2: place_2, 3: place_3, 4: OPEN},
+        fees=dict.fromkeys((1, 2, 3, 4), fee("0.00")),
+        visit_minutes={1: 60, 2: 150, 3: 180, 4: 60},
+        travel=TravelTimes(walking=legs, driving=legs),
+    )
+
+
+def meals_outside(result: Repair) -> int:
+    return sum(w.code == MEAL_OUTSIDE_WINDOW for w in result.validation.warnings)
+
+
+def test_the_late_lunch_example_has_no_violation_but_a_meal_outside_its_window() -> None:
+    """The starting point of CR-12: without the meal step the repair would not start at all."""
+    route = repair_module.validate_route([[1], [2, 3]], late_lunch(), rules())
+
+    assert route.violations == 0
+    assert [(w.code, w.day) for w in route.warnings] == [(MEAL_OUTSIDE_WINDOW, 2)]
+
+
+def test_a_meal_outside_its_window_moves_a_visit_to_a_day_with_room() -> None:
+    """@SC-01 "A full day gives a visit to a day with room so that lunch is in its window"
+    (CR-12): FR-40 puts fewer meals outside their windows before a shorter travel."""
+    result = repair_route([[1], [2, 3]], late_lunch(), rules(), required=set(), candidates=[4])
+
+    assert meals_outside(result) == 0
+    assert result.validation.violations == 0
+    assert 2 in result.visits_by_day[0]
+    assert result.visits_by_day[1] == [3]
+    assert places(result) == [1, 2, 3]  # no visit removed or replaced
+    assert result.validation.route is not None
+    assert result.validation.route.total_travel_minutes == 30  # longer than the 10 before
+
+
+def test_the_meal_step_never_adds_a_violation() -> None:
+    """Place 2 is open on Sundays only: on day 1 it would be closed, so it stays (CR-12)."""
+    d = late_lunch(place_2=SUNDAY_ONLY)
+
+    result = repair_route([[1], [2, 3]], d, rules(), required=set(), candidates=[4])
+
+    assert result.validation.violations == 0
+    assert result.visits_by_day == [[1], [2, 3]]
+    assert meals_outside(result) == 1
+
+
+def test_the_meal_step_never_removes_or_replaces_a_visit() -> None:
+    """One day only: no move can help, and removing or replacing place 2 would. Both stay."""
+    d = late_lunch(place_3=UNTIL_1440)
+
+    result = repair_route([[2, 3]], d, rules(), required=set(), candidates=[1, 4])
+
+    assert places(result) == [2, 3]
+    assert meals_outside(result) == 1
+
+
+def test_the_meal_step_keeps_the_required_places_scheduled() -> None:
+    """A move for a meal may not leave a required place out of the timeline (CR-12)."""
+    result = repair_route([[1], [2, 3]], late_lunch(), rules(), required={2, 3}, candidates=[])
+
+    assert result.validation.route is not None
+    planned = {s.place_id for day in result.validation.route.days for s in day.stops}
+    assert {2, 3} <= planned
+    assert meals_outside(result) == 0
+
+
+def test_the_meal_step_ends_by_the_deadline() -> None:
+    """BR-12, Q-77: after the deadline no move for a meal is checked."""
+    ticks = count()
+
+    result = repair_route(
+        [[1], [2, 3]],
+        late_lunch(),
+        rules(),
+        required=set(),
+        candidates=[],
+        deadline=1,
+        clock=lambda: next(ticks),
+    )
+
+    assert result.visits_by_day == [[1], [2, 3]]
+    assert meals_outside(result) == 1
