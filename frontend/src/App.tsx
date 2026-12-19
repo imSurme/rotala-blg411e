@@ -1,6 +1,12 @@
 import { FlightContext, type Flight } from '@/motion/coverFlight'
 import { GlassLens } from '@/components/ui/glass'
-import { PathIcon, MapTrifoldIcon, CompassIcon, UserCircleIcon } from '@phosphor-icons/react'
+import {
+  PathIcon,
+  MapTrifoldIcon,
+  CompassIcon,
+  HeartIcon,
+  UserCircleIcon,
+} from '@phosphor-icons/react'
 import { lazy, Suspense, useCallback, useState, useEffect, useLayoutEffect, useRef } from 'react'
 
 import { deleteAccount } from '@/api/account'
@@ -30,6 +36,7 @@ import {
 import { LanguageSwitch } from '@/components/layout/LanguageSwitch'
 import { useTexts } from '@/i18n'
 import { en } from '@/i18n/en'
+import { FavoritesPage } from '@/routes/FavoritesPage'
 import { MyRoutesPage } from '@/routes/MyRoutesPage'
 import { TripForm } from '@/trip/TripForm'
 import type { SubmitResult, TripRequest } from '@/trip/types'
@@ -44,15 +51,16 @@ const scrollToTop = () => window.scrollTo(0, 0)
 export const SESSION_ENDED = en.messages.sessionEnded
 export const ACCOUNT_DELETED = en.messages.accountDeleted
 
-type View = 'trip' | 'routes' | 'account'
+type View = 'trip' | 'routes' | 'favorites' | 'account'
 
 const PAGES: {
   view: View
-  label: 'planTrip' | 'myRoutes' | 'account'
+  label: 'planTrip' | 'myRoutes' | 'favorites' | 'account'
   icon: typeof CompassIcon
 }[] = [
   { view: 'trip', label: 'planTrip', icon: CompassIcon },
   { view: 'routes', label: 'myRoutes', icon: MapTrifoldIcon },
+  { view: 'favorites', label: 'favorites', icon: HeartIcon },
   { view: 'account', label: 'account', icon: UserCircleIcon },
 ]
 
@@ -256,6 +264,7 @@ export default function App() {
           }}
         />
       )}
+      {session && view === 'favorites' && <FavoritesPage key={session.userId} />}
       {session && view === 'account' && (
         <AccountPage
           key={session.userId}

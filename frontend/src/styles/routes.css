@@ -818,3 +818,147 @@ dialog > section {
     display: none;
   }
 }
+
+/* Place reviews & favorites (#173) */
+.place-community {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border, #e2e8f0);
+}
+.favorite-row {
+  margin-bottom: 12px;
+}
+.favorite-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border, #cbd5e1);
+  background: transparent;
+  color: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.favorite-toggle.is-favorite {
+  border-color: #e11d48;
+  color: #e11d48;
+  background: rgba(225, 29, 72, 0.08);
+}
+.review-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  margin: 6px 0 12px;
+}
+.star-picker {
+  border: 0;
+  padding: 0;
+  margin: 0 0 10px;
+}
+.star-picker legend {
+  font-size: 0.9rem;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.star-buttons {
+  display: inline-flex;
+  gap: 4px;
+}
+.star-btn {
+  border: 0;
+  background: transparent;
+  padding: 4px;
+  cursor: pointer;
+  color: #94a3b8;
+}
+.star-btn.active,
+.star-filled {
+  color: #eab308;
+}
+.star-empty {
+  color: #cbd5e1;
+}
+.review-textarea {
+  resize: vertical;
+  min-height: 70px;
+}
+.review-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 10px;
+}
+.review-list {
+  list-style: none;
+  padding: 0;
+  margin: 14px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.review-card {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border, #e2e8f0);
+}
+.review-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.review-author {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+.review-stars {
+  display: inline-flex;
+  gap: 2px;
+}
+.review-body {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.favorites-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.favorites-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.favorite-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--border, #e2e8f0);
+}
+.favorite-card-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.heart-filled {
+  color: #e11d48;
+}
+.danger-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #dc2626;
+}

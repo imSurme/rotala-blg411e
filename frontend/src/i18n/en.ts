@@ -86,6 +86,8 @@ const apiMessages = {
   passwordIncorrect: 'Password is incorrect',
   tooManyPasswords: 'Too many wrong passwords. Try again in {wait}.',
   adminDeletion: 'Administrator accounts are removed with the setup command, not through the app',
+  placeNotFound: 'Place not found',
+  reviewNotFound: 'Review not found',
 }
 /** The texts of the API's validation library (Pydantic) that the forms can cause. */
 const validationMessages = {
@@ -122,6 +124,7 @@ export const en = {
     logIn: 'Log in',
     planTrip: 'Plan a trip',
     myRoutes: 'My routes',
+    favorites: 'Favorites',
     account: 'Account',
     draft: 'Draft',
     addPlace: 'Add a place',
@@ -539,6 +542,38 @@ export const en = {
   },
   warningClosedPlace: (name: string) => `${name} is closed at the planned time`,
   warningOther: 'Check this before you go',
+
+  reviews: {
+    heading: 'Ratings & reviews',
+    empty: 'No reviews yet',
+    loading: 'Loading reviews…',
+    count: (n: number) => count(n, 'review'),
+    average: (avg: number, n: number) => `${avg.toFixed(1)} · ${count(n, 'review')}`,
+    yourRating: 'Your rating',
+    starLabel: (n: number) => `${n} ${n === 1 ? 'star' : 'stars'}`,
+    commentLabel: 'Review (optional)',
+    commentPlaceholder: 'Share a tip or impression for other travelers…',
+    charsLeft: (n: number, max: number) => `${n} / ${max}`,
+    save: 'Post review',
+    update: 'Update review',
+    saving: 'Saving…',
+    remove: 'Delete review',
+    deleting: 'Deleting…',
+    saved: 'Your review has been saved.',
+    deleted: 'Your review has been deleted.',
+    chooseRating: 'Select a star rating from 1 to 5.',
+    authorLabel: 'Traveler',
+  },
+  favorites: {
+    heading: 'My favorites',
+    subtitle: 'Places you saved from your itineraries.',
+    loading: 'Loading favorites…',
+    empty: 'No favorite places yet. Open any stop in a route and tap the heart to save it here.',
+    add: 'Add to favorites',
+    remove: 'Remove from favorites',
+    saved: 'Favorited',
+    count: (n: number) => count(n, 'place'),
+  },
 }
 
 /** The entries of both languages; a Turkish text can be any text. */

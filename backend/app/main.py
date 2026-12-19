@@ -10,7 +10,17 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import __version__
 from app.api.errors import validation_error_handler
-from app.api.routes import account, admin, auth, health, places, routes, visits
+from app.api.routes import (
+    account,
+    admin,
+    auth,
+    favorites,
+    health,
+    places,
+    reviews,
+    routes,
+    visits,
+)
 from app.auth.throttle import LoginThrottle
 from app.core.config import Settings, get_settings
 from app.core.log_setup import RequestLogMiddleware, configure_logging, log_missing_keys
@@ -49,6 +59,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(routes.router, prefix=API_V1_PREFIX)
     app.include_router(visits.router, prefix=API_V1_PREFIX)
     app.include_router(places.router, prefix=API_V1_PREFIX)
+    app.include_router(reviews.router, prefix=API_V1_PREFIX)
+    app.include_router(favorites.router, prefix=API_V1_PREFIX)
     app.include_router(admin.router, prefix=API_V1_PREFIX)
     return app
 
