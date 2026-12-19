@@ -42,13 +42,16 @@ def suggest_dishes(
     """The days with a dish on every lunch and dinner break. Implements FR-37 (CR-06).
 
     The dish fits the area of the visit just before the break (or, before the first visit, the
-    one after it) and the budget level: the first of the area's dishes, then of the city-wide
-    ones, that neither the day before nor an earlier break of the same day got (R18). If every
-    fitting dish was used the day before, the first one not used today is taken. `places` gives
+    one after it) and the budget level. Of the area's dishes, then the city-wide ones, it is the
+    first not yet suggested in the trip; once every fitting dish was suggested, the first that
+    neither the day before nor an earlier break of the same day got (R18; #220 review: a week in
+    one area gets every fitting dish before a repeat). If every fitting dish was used the day
+    before, the first one not used today is taken. `places` gives
     (lat, lon) by `place_id`. The cost and the label of a break do not change; the given days are
     not changed.
     """
     previous: set[str] = set()
+    trip: set[str] = set()
     result: list[RouteDay] = []
     for day in days:
         today: set[str] = set()
@@ -60,13 +63,16 @@ def suggest_dishes(
                 continue
             options = _candidates(_area(day.stops, index, places), meal, budget_level)
             fresh = [d for d in options if d.code not in today]
-            dish = next((d for d in fresh if d.code not in previous), None) or next(
-                iter(fresh), None
+            dish = (
+                next((d for d in fresh if d.code not in trip), None)
+                or next((d for d in fresh if d.code not in previous), None)
+                or next(iter(fresh), None)
             )
             if dish is None:
                 stops.append(stop)
                 continue
             today.add(dish.code)
+            trip.add(dish.code)
             suggestion = MealSuggestion(code=dish.code, name=dish.name, name_en=dish.name_en)
             stops.append(stop.model_copy(update={"suggestion": suggestion}))
         previous = today

@@ -33,9 +33,9 @@ it('names the dish under the lunch break, and nothing under a break without one'
   open()
 
   const lunch = await screen.findByRole('listitem', { name: 'Lunch' })
-  expect(within(lunch).getByText('Local dish: fish sandwich')).toBeInTheDocument()
+  expect(within(lunch).getByText('Dish to try: fish sandwich')).toBeInTheDocument()
   const dinner = screen.getByRole('listitem', { name: 'Dinner' })
-  expect(within(dinner).queryByText(/Local dish/)).toBeNull()
+  expect(within(dinner).queryByText(/Dish to try/)).toBeNull()
   // The cost stays the meal estimate.
   expect(within(lunch).getByText('₺800')).toBeInTheDocument()
 })
@@ -47,5 +47,5 @@ it('shows the Turkish name in Turkish, also after a switch', async () => {
   act(() => chooseLanguage('tr'))
 
   const lunch = screen.getByRole('listitem', { name: 'Öğle yemeği' })
-  expect(within(lunch).getByText('Yöresel lezzet: balık ekmek')).toBeInTheDocument()
+  expect(within(lunch).getByText('Önerilen lezzet: balık ekmek')).toBeInTheDocument()
 })

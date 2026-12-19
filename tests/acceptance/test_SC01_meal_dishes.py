@@ -3,7 +3,7 @@
 Covered here (CR-06, #178, R18): the API steps. A route is stored as generation stores it and
 opened or edited through the API; each meal break carries a dish from the team's list
 (`app.meals.dishes`). Covered in `tests/unit/frontend/mealDishes.test.tsx`, not here: the screen
-text ("Local dish: …") of the first two scenarios and the whole of "The dish is shown in the
+text ("Dish to try: …") of the first two scenarios and the whole of "The dish is shown in the
 chosen language".
 """
 
@@ -102,7 +102,7 @@ def test_SC01_a_suggestion_names_a_dish_of_the_area_never_a_restaurant_or_a_pric
     # When she opens day 1
     body = api_client.get(f"{ROUTES}/{route.id}", headers=as_elena).json()
 
-    # Then the lunch break shows "fish sandwich" (the screen adds "Local dish: ")
+    # Then the lunch break shows "fish sandwich" (the screen adds "Dish to try: ")
     lunch = meals(body)[0][0]
     assert lunch["suggestion"] == {
         "code": "balik_ekmek",

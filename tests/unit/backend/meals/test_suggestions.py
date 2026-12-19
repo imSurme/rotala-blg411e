@@ -91,8 +91,24 @@ class TestTheList:
                 assert "₺" not in text, text
                 assert "TL" not in text, text
 
-    def test_a_dish_is_for_lunch_or_for_dinner_so_a_day_never_gets_it_twice(self) -> None:
+    def test_a_dish_is_for_lunch_or_for_dinner(self) -> None:
         assert all(len(dish.meals) == 1 for dish in DISHES)
+
+    def test_every_entry_is_a_dish_to_order_as_the_po_listed(self) -> None:
+        # #220 review: a plate of meze and a soup alone are not a dish to try.
+        by_code = {d.code: d for d in DISHES}
+        assert "meze" not in by_code
+        assert "mercimek_corbasi" not in by_code
+        expected = {
+            "hamsi_tava": (("Dinner",), ("mid_range", "high"), ("Beyoğlu-Galata", "Kadıköy")),
+            "etli_nohut": (("Lunch",), ("economy",), ()),
+            "tantuni": (("Dinner",), ("economy", "mid_range"), ()),
+            "midye_dolma": (("Dinner",), ("economy",), ("Kadıköy",)),
+        }
+        for code, (meals, levels, areas) in expected.items():
+            dish = by_code[code]
+            assert (dish.meals, dish.levels, dish.areas) == (meals, levels, areas), code
+        assert "Beyoğlu-Galata" in by_code["balik_ekmek"].areas
 
     @pytest.mark.parametrize("label", MEALS)
     @pytest.mark.parametrize("level", LEVELS)
@@ -186,6 +202,26 @@ class TestTheChoice:
             # R18: not the same suggestion on two days in a row, whatever the meal (#220 review).
             assert not set(before) & set(after)
         assert all(code is not None for codes in planned for code in codes)
+
+    @pytest.mark.parametrize("level", LEVELS)
+    @pytest.mark.parametrize("label", MEALS)
+    def test_a_week_in_one_area_gets_every_fitting_dish_before_a_repeat(
+        self, places: dict[int, tuple[float, float]], level: BudgetLevel, label: str
+    ) -> None:
+        # #220 review: the old rule took the first two fitting dishes in turn, A/B/A/B.
+        days = [
+            day(n, visit(1, 1), meal(2, "Lunch"), visit(3, 5), meal(4, "Dinner"))
+            for n in range(1, 8)
+        ]
+        index = MEALS.index(label)
+
+        chosen = [codes[index] for codes in suggestions(suggest_dishes(days, places, level))]
+
+        fitting = {d.code for d in DISHES if fits(d, area_of(*SULTANAHMET), label, level)}
+        first = chosen[: len(fitting)]
+        assert len(set(first)) == len(first)
+        if len(fitting) <= len(chosen):
+            assert set(first) == fitting
 
     def test_the_rule_holds_even_if_a_dish_were_for_lunch_and_dinner(
         self, places: dict[int, tuple[float, float]], monkeypatch: pytest.MonkeyPatch

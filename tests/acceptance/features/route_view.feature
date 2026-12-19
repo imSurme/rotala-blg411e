@@ -33,7 +33,7 @@ Feature: Route view and map
   Scenario: A suggestion names a dish of the area, never a restaurant or a price
     Given day 1 of Elena's route at the "mid_range" level has lunch right after Topkapı Palace
     When she opens day 1
-    Then the lunch break shows "Local dish: fish sandwich"
+    Then the lunch break shows "Dish to try: fish sandwich"
     And the lunch break still costs the mid-range lunch estimate
 
   @SC-01 @US-14 @FR-37
@@ -53,4 +53,4 @@ Feature: Route view and map
   Scenario: The dish is shown in the chosen language
     Given the lunch break of Elena's route suggests "balık ekmek"
     When she switches the language to Turkish
-    Then the lunch break shows "Yöresel lezzet: balık ekmek"
+    Then the lunch break shows "Önerilen lezzet: balık ekmek"

@@ -2,10 +2,10 @@
 
 A fixed list written by the team, in Turkish and English: the name of a dish, never a restaurant
 and never a price (the charter: Rotala does not invent places or prices; the cost of a break stays
-the meal estimate of the budget level, BR-11). Each dish is for lunch or for dinner, never both,
-so a day never suggests the same dish twice. A dish with areas belongs to those areas of
-`app.llm.areas` (#194); a dish without areas is city-wide and fills in where an area has no dish
-of its own. The list order is the order of choice.
+the meal estimate of the budget level, BR-11). Each entry is a dish to order, not a spread of
+small plates or a soup alone (#220 review), and is for lunch or for dinner. A dish with areas
+belongs to those areas of `app.llm.areas` (#194); a dish without areas is city-wide and fills in
+where an area has no dish of its own. The list order is the order of choice.
 
 The team checks the list: the Turkish names (Deniz), and that each area dish is one the area is
 known for.
@@ -54,6 +54,7 @@ AREA_DISHES: tuple[Dish, ...] = (
         "fish sandwich",
         (ECONOMY, MID),
         "Historic Peninsula",
+        "Beyoğlu-Galata",
         "Üsküdar",
     ),
     _lunch(
@@ -114,13 +115,15 @@ AREA_DISHES: tuple[Dish, ...] = (
         "Princes' Islands",
     ),
     _dinner("islak_hamburger", "ıslak hamburger", "wet burger", (ECONOMY,), "Beyoğlu-Galata"),
-    _dinner("meze", "meze tabağı", "a plate of meze", (MID, HIGH), "Beyoğlu-Galata", "Kadıköy"),
+    _dinner(
+        "hamsi_tava", "hamsi tava", "fried anchovies", (MID, HIGH), "Beyoğlu-Galata", "Kadıköy"
+    ),
     _dinner("midye_dolma", "midye dolma", "stuffed mussels", (ECONOMY,), "Kadıköy"),
 )
 
 CITY_WIDE: tuple[Dish, ...] = (
     # Lunch
-    _lunch("mercimek_corbasi", "mercimek çorbası", "red lentil soup", (ECONOMY,)),
+    _lunch("etli_nohut", "etli nohut ve pilav", "chickpea and lamb stew with rice", (ECONOMY,)),
     _lunch("lahmacun", "lahmacun", "lahmacun, thin flatbread with minced meat", (ECONOMY, MID)),
     _lunch("pide", "pide", "pide, Turkish flatbread with toppings", (ECONOMY, MID)),
     _lunch("manti", "mantı", "Turkish dumplings with yoghurt", (MID, HIGH)),
@@ -131,6 +134,7 @@ CITY_WIDE: tuple[Dish, ...] = (
     _dinner("adana", "Adana kebap", "Adana kebab", (MID, HIGH)),
     _dinner("karisik_izgara", "karışık ızgara", "mixed grill", (MID, HIGH)),
     _dinner("kuzu_tandir", "kuzu tandır", "slow-roasted lamb", (HIGH,)),
+    _dinner("tantuni", "tantuni", "tantuni, a wrap of finely chopped beef", (ECONOMY, MID)),
 )
 
 DISHES: tuple[Dish, ...] = AREA_DISHES + CITY_WIDE

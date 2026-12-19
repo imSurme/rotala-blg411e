@@ -361,7 +361,7 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
         _G08 + "test_SC08_a_route_is_still_produced_when_both_providers_fail",
         "the API's answer; seeing the notice's text is a page step",
     ),
-    # route_view.feature (CR-06's dishes). The page's part of these scenarios ("Local dish: …")
+    # route_view.feature (CR-06's dishes). The page's part of these scenarios ("Dish to try: …")
     # and the whole of "The dish is shown in the chosen language" are frontend tests,
     # tests/unit/frontend/mealDishes.test.tsx, which this map does not read; that scenario stays
     # missing here.
@@ -374,7 +374,7 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
         "A suggestion names a dish of the area, never a restaurant or a price",
     ): _one(
         _R01 + "test_SC01_a_suggestion_names_a_dish_of_the_area_never_a_restaurant_or_a_price",
-        "the API's names and cost; the text 'Local dish: fish sandwich' is a frontend test",
+        "the API's names and cost; the text 'Dish to try: fish sandwich' is a frontend test",
     ),
     ("route_view.feature", "No dish is suggested on two days in a row"): _one(
         _R01 + "test_SC01_no_dish_is_suggested_on_two_days_in_a_row"
