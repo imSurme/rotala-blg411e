@@ -25,39 +25,40 @@ sequenceDiagram
     participant R as Routing service
     U->>W: Remove, move or add a visit
     opt Addition (step 2)
-        W->>A: GET /api/v1/places/search?route_id=&q= or &category=
-        A->>P: find_places_by_name or find_places_by_category
-        P-->>W: Active places not in the route
+        W->>A: GET …/search (q or category)
+        A->>P: find_places_by_name or _category
+        P-->>A: list[PlaceMatch]
+        A-->>W: 200 PlaceSearchResult
         break A2 no match
             W-->>U: No place matches
         end
         U->>W: Place and day
     end
-    W->>A: DELETE /api/v1/routes/{route_id}/visits/{place_id}?version=, POST …/move or POST …/visits with version
-    A->>A: Token, then lock_route_for_change(db, route_id, user, version)
-    break E1 not own route 404, other version 409 (BR-10)
+    W->>A: DELETE, POST …/visits (step 3)
+    A->>A: Token, then lock_route_for_change
+    break E1 not own route, other version
         A-->>W: 404 or 409, reload
     end
-    A->>S: remove_visit, move_visit or add_visit(days, …)
-    break A3, A4 or E3 refused
-        S-->>A: EditRefusedError, API answers 422
+    A->>S: remove_, move_ or add_visit
+    break A3, A4 refused
+        S-->>A: EditRefusedError (422)
     end
-    A->>S: recalculate(db, route, days, settings, client)
-    S->>E: get_travel_matrix, get_travel_from_point
+    A->>S: recalculate(db, route, days, …)
+    S->>E: get_travel_matrix, _from_point
     E->>R: Missing pairs
     alt E2 routing service down
-        E-->>S: Straight-line estimates, TRAVEL_ESTIMATED
+        E-->>S: Straight-line estimates
     else
-        R-->>E: Walking and driving times
+        R-->>E: Walking, driving times
         E-->>S: Travel times
     end
-    S->>E: build_timeline in the traveler's order (FR-53)
-    break E3 a day ends after 48:00 (Q-69)
-        S-->>A: DayDoesNotFitError, API answers 422 day_does_not_fit
+    S->>E: build_timeline, same order
+    break E3 day ends after 48:00
+        S-->>A: DayDoesNotFitError (422)
     end
-    S->>E: check_costs, check_opening_hours, check_day_load
+    S->>E: Cost, hours and load checks
     E-->>S: Warnings, no repair (A1)
     A->>S: replace_route_plan, then stored_route
-    A->>A: One commit, version + 1 (NFR-05, BR-10)
+    A->>A: One commit, version + 1 (BR-10)
     A-->>W: 200 StoredRoute
     W-->>U: Updated day, map and warnings

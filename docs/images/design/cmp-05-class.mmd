@@ -4,61 +4,65 @@ config:
   elk:
     nodePlacementStrategy: SIMPLE
     layeringStrategy: COFFMAN_GRAHAM
-    layeringLayerBound: 4
-  htmlLabels: false
-  fontSize: 11
+    layeringLayerBound: 2
+  fontSize: 40
+  state:
+    useMaxWidth: false
   class:
-    diagramPadding: 3
     padding: 6
-    nodeSpacing: 14
-    rankSpacing: 26
-  themeCSS: ".edge-pattern-dashed { stroke-dasharray: 3 3 !important; } .methods-group { letter-spacing: -0.9px; word-spacing: -2px; } .members-group { letter-spacing: -0.3px; } .edgeTerminals, .edgeTerminals * { font-size: 18px !important; }"
+  themeVariables:
+    fontSize: 26px
+  themeCSS: ".members-group div, .methods-group div { white-space: pre !important; text-align: left !important; } .text div { line-height: 1.2 !important; } .text foreignObject { transform-box: fill-box; } .members-group foreignObject, .methods-group foreignObject { transform: translateY(calc(50% - 11.6px)); } .label-group foreignObject, .annotation-group foreignObject { transform: translateY(7px); } .members-group, .methods-group { transform-box: fill-box; } .annotation-group:first-child ~ .members-group, .annotation-group:first-child ~ .methods-group { translate: -50% 0; } .edgeTerminals, .edgeTerminals * { font-size: 26px !important; } .relation { stroke-width: 2px !important; } .edge-pattern-dashed { stroke-dasharray: 8 6 !important; }"
 ---
 classDiagram
     direction TB
-    class repair["route_engine. repair"] {
+    class repair["route_engine.repair"] {
         <<utility>>
-        +repair_route(visits_by_day: Sequence[Sequence[int]], data: PlaceData, rules: TripRules, *, required: set[int], candidates: Sequence[int], correct: Correct | None, deadline: float, clock: Callable[[], float]) Repair
+        +repair_route(visits_by_day: Sequence[Sequence[int]],#10;    data: PlaceData, rules: TripRules, *, required: set[int],#10;    candidates: Sequence[int], correct: Correct? (planned #52),#10;    deadline: float, clock: Callable) Repair
     }
-    class fallback["route_engine. fallback"] {
+    class fallback["route_engine.fallback"] {
         <<utility>>
-        +own_route(candidates: Sequence[int], data: PlaceData, rules: TripRules, day_count: int, *, required: set[int]) list[list[int]]
+        +own_route(candidates: Sequence[int], data: PlaceData,#10;    rules: TripRules, day_count: int, *,#10;    required: set[int]) list[list[int]]
     }
-    class reorder["route_engine. reorder"] {
+    class reorder["route_engine.reorder"] {
         <<utility>>
-        +reorder_day(visits: Sequence[int], day: date, data: PlaceData, rules: TripRules, deadline: float | None, clock: Callable[[], float], cache: DayCache | None) list[int]
-        +reorder_route(visits_by_day: Sequence[Sequence[int]], data: PlaceData, rules: TripRules, deadline: float | None, clock: Callable[[], float], cache: DayCache | None) list[list[int]]
+        +reorder_day(visits: Sequence[int], day: date, data: PlaceData,#10;    rules: TripRules, *, deadline: float?, clock: Callable, cache: DayCache?) list[int]
+        +reorder_route(visits_by_day: Sequence[Sequence[int]], data: PlaceData,#10;    rules: TripRules, *, deadline: float?, clock: Callable, cache: DayCache?) list[list[int]]
         +day_travel_minutes(visits: Sequence[int], travel: TravelTimes, rules: TripRules) int
     }
-    class validate["route_engine. validate"] {
+    class validate["route_engine.validate"] {
         <<utility>>
-        +load_place_data(session: Session, place_ids: Sequence[int], *, ors: OrsClient | None, straight_line: StraightLine, accommodation: Coordinate | None) PlaceData
-        +validate_route(visits_by_day: Sequence[Sequence[int]], data: PlaceData, rules: TripRules, cache: DayCache | None) Validation
+        +load_place_data(session: Session, place_ids: Sequence[int], *,#10;    ors: OrsClient?, straight_line: StraightLine, accommodation: Coordinate?) PlaceData
+        +validate_route(visits_by_day: Sequence[Sequence[int]],#10;    data: PlaceData, rules: TripRules, cache: DayCache?) Validation
         +revalidate_route(route: Route, data: PlaceData, rules: TripRules) Validation
     }
-    class timeline["route_engine. timeline"] {
+    class timeline["route_engine.timeline"] {
         <<utility>>
-        +build_timeline(visits_by_day: Sequence[Sequence[int]], start_date: date, visit_minutes: Mapping[int, int], travel: TravelTimes, hours: Mapping[int, PlaceHours], plan: DayPlanCosts, max_walking_minutes: int | None, times: DayPlanTimes, cache: DayCache | None) tuple[Route | None, list[RouteWarning]]
-        +choose_leg(walking: TravelEstimate, driving: TravelEstimate, limit: int, car_ride_minutes: int) tuple[Mode, TravelEstimate]
+        +build_timeline(visits_by_day: Sequence[Sequence[int]], start_date: date,#10;    visit_minutes: Mapping[int, int], travel: TravelTimes, hours: Mapping[int, PlaceHours],#10;    plan: DayPlanCosts, max_walking_minutes: int?, times: DayPlanTimes,#10;    cache: DayCache?) tuple[Route?, list[RouteWarning]]
+        +choose_leg(walking: TravelEstimate, driving: TravelEstimate,#10;    limit: int, car_ride_minutes: int) tuple[Mode, TravelEstimate]
     }
-    class hours["route_engine. hours"] {
+    class hours["route_engine.hours"] {
         <<utility>>
-        +check_opening_hours(route: Route, start_date: date, places: Mapping[int, PlaceHours]) list[RouteWarning]
+        +check_opening_hours(route: Route, start_date: date,#10;    places: Mapping[int, PlaceHours]) list[RouteWarning]
+        +classify_visit(place: PlaceHours, day: date, arrive: int, leave: int) HoursResult
     }
-    class costs["route_engine. costs"] {
+    class costs["route_engine.costs"] {
         <<utility>>
-        +check_costs(route: Route, places: Mapping[int, PlaceFees], visitor_type: VisitorType, budget_try: Decimal, plan: DayPlanCosts, eur_try_rate: Decimal) CostCheck
+        +check_costs(route: Route, places: Mapping[int, PlaceFees],#10;    visitor_type: VisitorType, budget_try: Decimal,#10;    plan: DayPlanCosts, eur_try_rate: Decimal) CostCheck
+        +lookup_fee(place: PlaceFees, visitor_type: VisitorType,#10;    eur_try_rate: Decimal) Fee
+        +split_total(route: Route) RouteTotals
     }
-    class load["route_engine. load"] {
+    class load["route_engine.load"] {
         <<utility>>
         +check_day_load(route: Route, limit: int, day_end: int) list[RouteWarning]
     }
-    class distance["route_engine. distance"] {
+    class distance["route_engine.distance"] {
         <<utility>>
-        +get_travel_matrix(session: Session, place_ids: Sequence[int], mode: Mode, client: OrsClient | None, straight_line: StraightLine) dict[tuple[int, int], TravelEstimate]
-        +get_travel_from_point(session: Session, origin: Coordinate, place_ids: Sequence[int], mode: Mode, client: OrsClient | None, straight_line: StraightLine) dict[int, TravelEstimate]
+        +straight_line_from_settings(settings: Settings) StraightLine
+        +get_travel_matrix(session: Session, place_ids: Sequence[int],#10;    mode: Mode, client: OrsClient?,#10;    straight_line: StraightLine) dict[tuple[int, int], TravelEstimate]
+        +get_travel_from_point(session: Session, origin: Coordinate,#10;    place_ids: Sequence[int], mode: Mode, client: OrsClient?,#10;    straight_line: StraightLine) dict[int, TravelEstimate]
     }
-    class selection["candidates. selection (CMP-03)"] {
+    class selection["candidates.selection (CMP-03)"] {
         <<utility>>
         +is_princes_island(lat: float, lon: float) bool
     }

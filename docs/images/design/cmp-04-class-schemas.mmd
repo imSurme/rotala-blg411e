@@ -21,6 +21,7 @@ classDiagram
         +Pace pace
         +VisitorType visitor_type
         +Interests interests
+        +Language language
     }
     class Accommodation {
         +float lat
@@ -33,7 +34,10 @@ classDiagram
         +list[CategoryCode] interests
         +Pace pace
         +BudgetLevel budget_level
+        +int entry_budget_try
+        +int day_visit_minutes
         +frozenset[PlaceId] required_ids
+        +Language language
     }
     class LLMRoute {
         +list[LLMDay] days
@@ -98,6 +102,7 @@ classDiagram
         +StrictInt version
         +RequestText text
         +Clarification? clarification
+        +Language language
     }
     class TextEditResult {
         <<union>>
