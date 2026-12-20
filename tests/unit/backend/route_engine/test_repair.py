@@ -1013,3 +1013,48 @@ def test_the_meal_step_ends_by_the_deadline() -> None:
 
     assert result.visits_by_day == [[1], [2, 3]]
     assert meals_outside(result) == 1
+
+
+def test_a_meal_move_never_trades_one_violation_for_another() -> None:
+    """Review of #226: day 2 is 20 minutes over its load either way. Moving place 2 to day 1
+    would bring lunch into its window but close place 2 (Sundays only): the overload would only
+    be traded for a closed visit, so the move is not taken (CR-12)."""
+    d = late_lunch(place_2=SUNDAY_ONLY)
+
+    result = repair_route(
+        [[1], [2, 3]], d, rules(load_limit=320), required={1, 2, 3}, candidates=[]
+    )
+
+    assert PLACE_CLOSED not in codes(result)
+    assert result.visits_by_day == [[1], [2, 3]]
+    assert DAY_OVERLOADED in codes(result)
+
+
+def test_a_late_meal_on_one_day_does_not_stop_the_reordering_of_the_others() -> None:
+    """Review of #226 (FR-38, FR-40): day 1's shorter orders make lunch late, so day 1 keeps its
+    order (50 minutes); day 2 is still reordered, from 60 minutes to 35."""
+    pairs = {
+        (2, 3): 10, (2, 6): 40, (3, 6): 5,
+        (7, 8): 30, (8, 9): 30, (7, 9): 5,
+    }  # fmt: skip
+    ids = (2, 3, 6, 7, 8, 9)
+    legs = {
+        (a, b): leg(0 if a == b else pairs.get((min(a, b), max(a, b)), 60))
+        for a in ids
+        for b in ids
+    }
+    d = PlaceData(
+        hours={p: UNTIL_1440 if p == 3 else OPEN for p in ids},
+        fees=dict.fromkeys(ids, fee("0.00")),
+        visit_minutes={2: 150, 3: 180, 6: 150, 7: 60, 8: 60, 9: 60},
+        travel=TravelTimes(walking=legs, driving=legs),
+    )
+
+    result = repair_route(
+        [[3, 2, 6], [7, 8, 9]], d, rules(load_limit=600), required=set(), candidates=[]
+    )
+
+    assert meals_outside(result) == 0
+    assert result.visits_by_day[0] == [3, 2, 6]
+    assert result.visits_by_day[1] != [7, 8, 9]
+    assert travel_minutes(result) == 50 + 35  # day 2: 60 minutes before

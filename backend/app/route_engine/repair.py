@@ -29,9 +29,10 @@ repaired (FR-53); the caller does not call this module for them.
 - **Meal step (FR-39, CR-12, #185):** after the violations, also when there are none, a visit of a
   day with a meal break outside its window is moved to another day, where it adds the least
   travel, and the days are reordered (FR-38). A move is taken only when it gives fewer such meals,
-  no more violations and no fewer scheduled required places; the best by FR-40 first, repeated
-  while it helps. It never removes or replaces a visit, so the traveler never loses a place for a
-  meal, and the steps for the travel alone (FR-40's last goal) never trade a meal for it.
+  no violation that the route does not have already and no fewer scheduled required places; the
+  best by FR-40 first, repeated while it helps. It never removes or replaces a visit, so the
+  traveler never loses a place for a meal, and the steps for the travel alone (FR-40's last goal)
+  never trade a meal for it.
 - **BR-04:** a day keeps at least one visit and gets at most 13; a place appears once.
 - **LLM corrections (BR-12):** when violations remain, `correct` may be asked, at most twice, for
   new visits per day; it gets the seconds left. An answer that comes back after the deadline, or
@@ -210,7 +211,8 @@ class _Search:
     def _reordered(self, plain: _State) -> _State:
         """Reorder a checked route's days (FR-38) while time is left, day by day. No day's
         reordering and no check starts after the deadline, and a reordering that ends after it is
-        not used (R-04, second review of #95).
+        not used (R-04, second review of #95). When the reordered route is worse by FR-40, each
+        day's new order is tried alone and kept if it is not worse (review of #226).
         """
         order = [list(day) for day in plain.visits]
         for index, visits in enumerate(plain.visits):
@@ -228,7 +230,20 @@ class _Search:
         if not self.time_left():
             return plain
         reordered = self.state(order)
-        return reordered if reordered.key <= plain.key else plain
+        if reordered.key <= plain.key:
+            return reordered
+        # one day's order may be worse (a meal outside its window, CR-12): try the days one by one
+        # so that it does not stop the others (review of #226)
+        best = plain
+        for index, visits in enumerate(order):
+            if visits == best.visits[index]:
+                continue
+            if not self.time_left():
+                break
+            tried = self.state([visits if i == index else d for i, d in enumerate(best.visits)])
+            if tried.key <= best.key:
+                best = tried
+        return best
 
     # --- the repair loop ----------------------------------------------------------------------
 
@@ -260,9 +275,9 @@ class _Search:
         """Move visits to bring meal breaks into their windows (FR-39, FR-40; CR-12, #185).
 
         Only moves to other days: a visit is never removed or replaced for a meal. A move counts
-        when it has fewer meals outside their windows, no more violations and no fewer scheduled
-        required places; the best by FR-40 is taken and the days reordered (FR-38), while it helps
-        and time is left (BR-12).
+        when it has fewer meals outside their windows, no violation that the route does not have
+        already (`_violations`) and no fewer scheduled required places; the best by FR-40 is
+        taken and the days reordered (FR-38), while it helps and time is left (BR-12).
         """
         while state.key[3] > 0 and self.time_left():
             route = state.validation.route
@@ -282,8 +297,8 @@ class _Search:
                 for n in self._states(moves)
                 if n.validation.route is not None
                 and n.key[1] <= state.key[1]
-                and n.key[2] <= state.key[2]
                 and n.key[3] < state.key[3]
+                and _violations(n) <= _violations(state)
             ]
             if not better:
                 break
@@ -480,6 +495,23 @@ def _better_without_a_meal(n: _State, state: _State) -> bool:
     return n.key[:3] < state.key[:3] or (
         n.key[:3] == state.key[:3] and n.key[3] <= state.key[3] and n.key[4] < state.key[4]
     )
+
+
+def _violations(state: _State) -> set[tuple[str, int | None]]:
+    """The route's violations, so that one is not traded for another (review of #226): a closed
+    visit by its place, a budget excess once, the others by their day."""
+    route = state.validation.route
+    found: set[tuple[str, int | None]] = set()
+    for w in state.validation.warnings:
+        if w.code not in VIOLATIONS:
+            continue
+        if w.code == PLACE_CLOSED and route is not None and w.day and w.position:
+            found.add((w.code, route.days[w.day - 1].stops[w.position - 1].place_id))
+        elif w.code == BUDGET_EXCEEDED:
+            found.add((w.code, None))
+        else:
+            found.add((w.code, w.day))
+    return found
 
 
 def _travel_first(state: _State) -> tuple[bool, int, int, int, int]:
