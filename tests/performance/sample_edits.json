@@ -1,0 +1,162 @@
+[
+  {
+    "text": "Lower the budget to 5500 TL",
+    "language": "en",
+    "operation": "set_budget",
+    "triggers_regeneration": false,
+    "exercises_validation": false,
+    "expected_statuses": ["applied"]
+  },
+  {
+    "text": "Increase my budget by 500 lira",
+    "language": "en",
+    "operation": "set_budget",
+    "triggers_regeneration": false,
+    "exercises_validation": false,
+    "expected_statuses": ["applied"]
+  },
+  {
+    "text": "Bütçeyi 7500 TL yap",
+    "language": "tr",
+    "operation": "set_budget",
+    "triggers_regeneration": false,
+    "exercises_validation": false,
+    "expected_statuses": ["applied"]
+  },
+  {
+    "text": "I want more parks",
+    "language": "en",
+    "operation": "set_category_weight",
+    "triggers_regeneration": true,
+    "exercises_validation": false,
+    "expected_statuses": ["applied"]
+  },
+  {
+    "text": "Daha çok çarşı olsun",
+    "language": "tr",
+    "operation": "set_category_weight",
+    "triggers_regeneration": true,
+    "exercises_validation": false,
+    "expected_statuses": ["applied"]
+  },
+  {
+    "text": "No more palaces",
+    "language": "en",
+    "operation": "set_category_weight",
+    "triggers_regeneration": true,
+    "exercises_validation": false,
+    "expected_statuses": ["applied", "unchanged"]
+  },
+  {
+    "text": "No more viewpoints",
+    "language": "en",
+    "operation": "set_category_weight",
+    "triggers_regeneration": false,
+    "exercises_validation": true,
+    "expected_statuses": ["unchanged"]
+  },
+  {
+    "text": "I don't want to walk more than 10 minutes",
+    "language": "en",
+    "operation": "set_max_walking",
+    "triggers_regeneration": false,
+    "exercises_validation": false,
+    "expected_statuses": ["applied", "unchanged"]
+  },
+  {
+    "text": "I don't want to walk more than 30 minutes",
+    "language": "en",
+    "operation": "set_max_walking",
+    "triggers_regeneration": false,
+    "exercises_validation": true,
+    "expected_statuses": ["unchanged"]
+  },
+  {
+    "text": "Yürüyüş en fazla 15 dakika olsun",
+    "language": "tr",
+    "operation": "set_max_walking",
+    "triggers_regeneration": false,
+    "exercises_validation": false,
+    "expected_statuses": ["applied", "unchanged"]
+  },
+  {
+    "text": "Add one more day",
+    "language": "en",
+    "operation": "set_day_count",
+    "triggers_regeneration": true,
+    "exercises_validation": false,
+    "expected_statuses": ["applied"]
+  },
+  {
+    "text": "Make the trip 3 days",
+    "language": "en",
+    "operation": "set_day_count",
+    "triggers_regeneration": false,
+    "exercises_validation": false,
+    "expected_statuses": ["applied"]
+  },
+  {
+    "text": "Make the trip 10 days",
+    "language": "en",
+    "operation": "set_day_count",
+    "triggers_regeneration": false,
+    "exercises_validation": true,
+    "expected_statuses": ["rejected"]
+  },
+  {
+    "text": "Geziyi 4 güne çıkar",
+    "language": "tr",
+    "operation": "set_day_count",
+    "triggers_regeneration": true,
+    "exercises_validation": false,
+    "expected_statuses": ["applied"]
+  },
+  {
+    "text": "Add Galata Tower to day 2",
+    "language": "en",
+    "operation": "add_place",
+    "triggers_regeneration": false,
+    "exercises_validation": false,
+    "expected_statuses": ["applied", "unchanged"]
+  },
+  {
+    "text": "Add Süleymaniye Mosque to day 1",
+    "language": "en",
+    "operation": "add_place",
+    "triggers_regeneration": false,
+    "exercises_validation": false,
+    "expected_statuses": ["applied", "unchanged"]
+  },
+  {
+    "text": "Add Dolmabahçe Palace to day 9",
+    "language": "en",
+    "operation": "add_place",
+    "triggers_regeneration": false,
+    "exercises_validation": true,
+    "expected_statuses": ["clarification", "rejected"]
+  },
+  {
+    "text": "Süleymaniye Camii'ni çıkar",
+    "language": "tr",
+    "operation": "remove_place",
+    "triggers_regeneration": false,
+    "exercises_validation": false,
+    "expected_statuses": ["applied", "unchanged"]
+  },
+  {
+    "text": "Remove Galata Tower",
+    "language": "en",
+    "operation": "remove_place",
+    "triggers_regeneration": false,
+    "exercises_validation": false,
+    "expected_statuses": ["applied", "unchanged"]
+  },
+  {
+    "text": "Add more museums",
+    "language": "en",
+    "operation": "set_category_weight",
+    "triggers_regeneration": true,
+    "exercises_validation": false,
+    "expected_statuses": ["applied"]
+  }
+]
