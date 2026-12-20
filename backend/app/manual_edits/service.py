@@ -7,7 +7,9 @@ repaired or undone, and problems become warnings (FR-53, UC-06 step 4).
 - **What belongs to a visit stays with it:** visits are matched by `place_id`. A visit that stays
   keeps its explanation and the cost it was planned with (`null` = unknown, `0.00` = free), with
   its synthetic or assumed-free flag, read from its stored warning (FR-43, BR-01). Only an added
-  visit gets its place's current fee, with Q-59's rule for an unknown one (`lookup_fee`).
+  visit gets its place's current fee, with Q-59's rule for an unknown one (`lookup_fee`). So
+  does a visit a palace ticket may pay for (Q-54, #167): it is free only while its palace is in
+  the route (`check_costs`), so the traveler never pays twice nor keeps a 0 TL without the palace.
 - **The day plan is built again** with `build_timeline` from the visits in the new order: the
   stored start date and pace, the traveler's walking limit, every visited place's visit time and
   hours (an inactive place included), both travel modes between the places and, with an
@@ -29,7 +31,7 @@ routing service gave, which `get_travel_matrix` caches in the same transaction.
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from typing import Any, Literal
 
@@ -40,6 +42,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.models import Place, Route, RouteStop
 from app.route_engine.costs import (
+    COVERABLE,
     FeeRow,
     PlaceFees,
     check_costs,
@@ -293,9 +296,13 @@ def recalculate(
         raise DayDoesNotFitError([w.day for w in timeline_warnings if w.code == DAY_DOES_NOT_FIT])
 
     visits = {visit.place_id: visit for planned in days for visit in planned}
-    added = [place_id for place_id, visit in visits.items() if visit.added]
-    fees = {place_id: planned_fee(visit) for place_id, visit in visits.items() if not visit.added}
-    fees |= load_place_fees(db, added)
+    current = load_place_fees(db, list(visits))
+    fees = {
+        place_id: current[place_id]
+        if visit.added or current[place_id].identity in COVERABLE
+        else replace(planned_fee(visit), identity=current[place_id].identity)
+        for place_id, visit in visits.items()
+    }
     costs = check_costs(
         built,
         places=fees,

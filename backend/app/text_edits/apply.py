@@ -59,7 +59,7 @@ from app.manual_edits.service import (
     with_place_required,
 )
 from app.models import Place, PlaceOpeningHours, Route, RouteInterest
-from app.route_engine.costs import day_plan_costs
+from app.route_engine.costs import COVERABLE, day_plan_costs
 from app.route_engine.distance import (
     Coordinate,
     OrsClient,
@@ -551,8 +551,17 @@ def _repaired(
 
 
 def with_planned_fees(data: PlaceData, kept: Sequence[PlannedVisit]) -> PlaceData:
-    """`data` whose fees give the kept visits their planned costs (FR-43, BR-01)."""
-    planned = {visit.place_id: planned_fee(visit) for visit in kept if not visit.added}
+    """`data` whose fees give the kept visits their planned costs (FR-43, BR-01).
+
+    A visit a palace ticket may pay for keeps its current fee, and every kept visit its place's
+    identity, so `check_costs` applies the shared tickets of Q-54 (#167).
+    """
+    planned = {}
+    for visit in kept:
+        current = data.fees.get(visit.place_id)
+        identity = None if current is None else current.identity
+        if not visit.added and identity not in COVERABLE:
+            planned[visit.place_id] = replace(planned_fee(visit), identity=identity)
     return replace(data, fees={**data.fees, **planned})
 
 

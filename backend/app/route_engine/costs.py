@@ -18,6 +18,11 @@ Implements FR-35 and the cost warnings of FR-42 (BR-01, BR-05, BR-11; DatabaseSc
   (FR-35, PO on #18, 8 Nov). `BUDGET_BELOW_ESTIMATES` (below) can come with either.
 - **Budget below the estimates (BR-05, Q-17):** when the budget does not even cover the meal and
   transport estimates, the route gets `BUDGET_BELOW_ESTIMATES`, so the traveler sees why.
+- **Visits already paid by a palace ticket (Q-54, #167):** Hagia Irene costs 0 lira when Topkapı
+  Palace is visited on the same day (its ticket is valid for one day), the Painting Museum when
+  Dolmabahçe Palace is in the same route, for both visitor types (PO, 15 Dec). The rule is keyed by
+  the places' OSM identity (`SHARED_TICKETS`) and holds for the total, the day totals and the
+  budget check alike, so the traveler never pays twice. Such a visit gets no fee warning.
 - **Transport and day totals of a stored route (FR-54, #115):** the total above minus the stops'
   known costs is the transport estimate, the same on every day; `split_total` takes it from the
   stored stops and total, so a later change of the settings does not change a planned route.
@@ -48,9 +53,28 @@ from app.route_engine.warning_codes import (
 from app.schemas.route import Route, RouteWarning
 
 VisitorType = Literal["foreign", "citizen"]
+OsmIdentity = tuple[str, int]  # (osm_type, osm_id), as in `places`
 BudgetLevel = Literal["economy", "mid_range", "high"]
 
 CENT = Decimal("0.01")
+
+
+@dataclass(frozen=True)
+class SharedTicket:
+    """A place whose admission is part of another place's ticket (Q-54, #167)."""
+
+    parent: OsmIdentity
+    dependent: OsmIdentity
+    same_day: bool  # True: only on the parent's day; False: anywhere in the route
+
+
+SHARED_TICKETS = (
+    SharedTicket(("way", 335415778), ("relation", 4742554), same_day=True),  # Topkapı, Hagia Irene
+    SharedTicket(("way", 24826707), ("way", 175523076), same_day=False),  # Dolmabahçe, Painting M.
+)
+# The places a palace ticket may pay for. An edit prices them again instead of keeping their
+# planned cost (FR-43), so a visit planned at 0 TL is charged once its palace is gone.
+COVERABLE = frozenset(ticket.dependent for ticket in SHARED_TICKETS)
 
 
 @dataclass(frozen=True)
@@ -72,6 +96,7 @@ class PlaceFees:
     rows: tuple[FeeRow, ...]
     default_fee_try: Decimal | None  # the category's default; None = unknown
     fee_status: str = "default"  # places.fee_status; `unknown` never falls back to the default
+    identity: OsmIdentity | None = None  # for the shared tickets of Q-54; None = no such rule
 
 
 @dataclass(frozen=True)
@@ -162,6 +187,7 @@ def check_costs(
     `places` must hold every visited place (`load_place_fees`); a missing one raises KeyError.
     Stop warnings come first, in route order, then the route warnings.
     """
+    covered = shared_ticket_visits(route, places)
     stop_warnings: list[RouteWarning] = []
     total = Decimal("0.00")
     complete = True
@@ -182,7 +208,11 @@ def check_costs(
             place_id = stop.place_id
             if place_id is None:  # pragma: no cover - the Route model requires it for a visit
                 raise ValueError("a visit needs a place_id")
-            fee = lookup_fee(places[place_id], visitor_type, eur_try_rate)
+            fee = (
+                Fee(Decimal("0.00"))
+                if place_id in covered
+                else lookup_fee(places[place_id], visitor_type, eur_try_rate)
+            )
             where = {"day": day.day_number, "position": stop.position}
             if fee.amount_try is None:
                 complete = False
@@ -209,6 +239,33 @@ def check_costs(
 
     priced = route.model_copy(update={"days": days, "total_cost_try": total})
     return CostCheck(priced, total, complete, stop_warnings + route_warnings)
+
+
+def shared_ticket_visits(route: Route, places: Mapping[int, PlaceFees]) -> set[int]:
+    """The visited places whose admission another visit's ticket already pays. Implements Q-54.
+
+    A place is visited at most once in a route (BR-04). A place without an identity is never
+    covered and covers nothing.
+    """
+    day_of = {
+        stop.place_id: day.day_number
+        for day in route.days
+        for stop in day.stops
+        if stop.place_id is not None
+    }
+    visited = {
+        places[place_id].identity: place_id
+        for place_id in day_of
+        if places[place_id].identity is not None
+    }
+    covered = set()
+    for ticket in SHARED_TICKETS:
+        parent, dependent = visited.get(ticket.parent), visited.get(ticket.dependent)
+        if parent is None or dependent is None:
+            continue
+        if not ticket.same_day or day_of[parent] == day_of[dependent]:
+            covered.add(dependent)
+    return covered
 
 
 def split_total(route: Route) -> RouteTotals:
@@ -245,17 +302,19 @@ def split_total(route: Route) -> RouteTotals:
 
 
 def load_place_fees(session: Session, place_ids: Sequence[int]) -> dict[int, PlaceFees]:
-    """Fee rows and the category default of the given places, in two queries.
+    """Fee rows, the category default and the OSM identity of the given places, in two queries.
 
-    Implements FR-35 (the data BR-01 needs). Raises LookupError for an unknown place id.
+    Implements FR-35 (the data BR-01 and Q-54 need). Raises LookupError for an unknown place id.
     """
     ids = list(dict.fromkeys(place_ids))
     if not ids:
         return {}
     places = {
-        place_id: (default, status)
-        for place_id, default, status in session.execute(
-            select(Place.id, Category.default_fee_try, Place.fee_status)
+        place_id: (default, status, (osm_type, osm_id))
+        for place_id, default, status, osm_type, osm_id in session.execute(
+            select(
+                Place.id, Category.default_fee_try, Place.fee_status, Place.osm_type, Place.osm_id
+            )
             .join(Category, Category.code == Place.category_code)
             .where(Place.id.in_(ids))
         )
