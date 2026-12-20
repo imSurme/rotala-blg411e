@@ -22,7 +22,6 @@
 | Version | Date | Author(s) | Section(s) affected | Change type | Description of change |
 | --- | --- | --- | --- | --- | --- |
 | 0.1 | 2026-12-15 | Celil Aslan | All | Added | Document skeleton, component list and use case mapping |
-|  |  | Hikmet Gültekin |  |  |  |
 | 0.2 | 2026-12-16 | Deniz İnan Doğan | §3.1.3, §3.1.7, §3.2.10, §3.2.11, §3.3.3, DFD Updates | Added | CMP-03 and CMP-07 class diagrams, UC-09 and UC-10 sequences, updated Level 2 DFD for 1.0 |
 | 0.3 | 2026-12-16 | İbrahim Mert Sürme (with Claude) | §3.1.4, §3.2.4, §3.2.6, §3.2.12, §3.3.4, DFD Updates | Added | CMP-04 class diagrams, UC-03, UC-05 and UC-11 sequences, updated Level 2 DFD for 2.0 |
 | 0.4 | 2026-12-17 | Celil Aslan | §2, §3.1, §3.2 | Added | Integrated the 15 Dec draft of the architecture, CMP-02, CMP-06, CMP-08 and account flows |
@@ -30,6 +29,7 @@
 | 0.6 | 2026-12-19 | Celil Aslan (with Claude) | §2, CMP-02, CMP-06, CMP-08, UC-01, UC-02 | Revised | Seven diagrams redrawn, text updated to `c5fa52d` and Requirements Specification v1.12 |
 | 0.7 | 2026-12-19 | Mustafa Çağşak (with Claude) | §3.1.5, §3.2.7, §3.2.9, §3.3.1, §3.3.2, §3.3.5, DFD Updates | Added | CMP-05 operations and data types, UC-06 and UC-08 with sequences, DFD Level 0 and Level 1 notes and table, Level 2 table of 4.0 (repaired itinerary into 4.2), Level 1 flow D1 → 1.0 updated |
 | 0.8 | 2026-12-20 | Celil Aslan (with Gemini and Claude) | §2, §3.1.3–§3.1.6, §3.1.8, §3.2.1, §3.2.4, §3.2.6, §3.2.7, §3.2.13, §3.2.14, §3.3 | Updated | Aligned with `main` `c380d76` (CR-05, CR-06, CR-08, CR-10, CR-11, CR-15, #209); UC-13 (with DFD flows) and planned UC-14 added, UC-12 out of scope, stale planned markers removed, diagram labels enlarged |
+| 0.9 | 2026-12-20 | Hikmet Gültekin, Celil Aslan (with Claude) | §1, §2.1, §3.1, §3.1.1, §3.2.1, §3.2.5, §3.2.8, §3.2.14 | Added | Introduction, CMP-01 class diagrams, coverage matrix check, UC-04 and UC-07 with sequences (17 Dec), aligned with `main` `c380d76`; UC-14 card start day, Groq limit |
 
 ---
 
@@ -37,7 +37,11 @@
 
 > **Owner:** Hikmet · **Cap:** 200 words · **Reviewer:** Celil
 
-The introduction and cover share the 200-word cap.
+Rotala plans day-by-day trips in Istanbul. A large language model (LLM) only selects, orders and explains places from Rotala's own database and turns typed edit requests into structured changes. Deterministic code then checks and repairs the route against opening hours, fees, travel times and the budget. Travelers can edit, save and reopen their routes.
+
+This document turns the Requirements Specification into a design. §2 shows the architecture and the eight components, CMP-01 to CMP-08. §3.1 gives their classes, §3.2 follows each use case through them, and §3.3 shows how data flows between processes and stores.
+
+The design describes the code on `main`. Parts that are not merged yet are marked "planned" with their issue number.
 
 <div style="break-before: page"></div>
 
@@ -61,7 +65,7 @@ We host the API and Neon in Frankfurt to reduce network delays on database queri
 
 | Service | What Rotala sends and receives | Limits and response |
 | --- | --- | --- |
-| Gemini and Groq (EI-01, EI-02) | LiteLLM sends preferences and candidates to a large language model (LLM) for ordered visits and explanations in the chosen language (CR-05, NFR-31). The text edit parser masks e-mail addresses and phone numbers before sending (NFR-15). | Measured free limits per day: 500 requests for 3.5 Flash Lite, 20 for 3.8 Flash (EI-01), 1,000 for Groq (EI-02). [Groq’s table](https://console.groq.com/docs/rate-limits) lists 100 for `openai/gpt-oss-120b` (17 Dec). Confirm before the demo (R-08). |
+| Gemini and Groq (EI-01, EI-02) | LiteLLM sends preferences and candidates to a large language model (LLM) for ordered visits and explanations in the chosen language (CR-05, NFR-31). The text edit parser masks e-mail addresses and phone numbers before sending (NFR-15). | Measured free limits per day: 500 requests for 3.5 Flash Lite, 20 for 3.8 Flash (EI-01), 100 for Groq’s `openai/gpt-oss-120b` (checked 20 Dec; EI-02 still says 1,000). See R-08. |
 | OpenRouteService (EI-03) | The engine sends coordinates for walking and driving times. It caches times between places by direction and mode. | EI-03 allows 500 requests/day and 40/minute. `Settings` limits each request to 3,500 elements and 5 s by default, configures BR-11 straight-line fallback speeds/detour (#209), and holds `car_ride_extra_minutes` (default 0, CR-08). After transient failures, `distance.py` pauses calls for 60 s and Rotala flags estimated times. |
 | Google Routes (EI-09, UT-10) | CMP-06 sends a leg’s coordinates (including the accommodation) and departure time for transit suggestions (FR-69, CR-11). | Optional, informational and free-tier capped (NFR-26): 4 concurrent / 96 pending calls per process, 100/account/Istanbul day, 8 s deadline (5 s/call), 60 s pause on 429; memory cache < 24 h (10-min sweep). |
 | OpenStreetMap (EI-07, UT-09) | Leaflet requests visible map tiles and credits contributors (NFR-29). | The browser caches tiles. The list works without them. |
@@ -144,11 +148,19 @@ Only schema imports connect CMP-03 to 04 and 05, CMP-05 to 04, and CMP-06 to 03.
 
 > **Owner:** Hikmet · **Cap:** 40 words · **Reviewer:** Celil
 
+Each component has its own diagrams. `«utility»` marks a module of functions and `«React component»` a user interface component. `+` is public, `-` private and `?` optional or nullable. White boxes belong to another diagram.
+
 #### 3.1.1 CMP-01 — Web app
 
 > **Owner:** Hikmet · **Cap:** 120 words · **Reviewer:** Celil
 
-`docs/images/design/cmp-01-class.mmd` · `docs/images/design/cmp-01-class.png`
+<img src="images/design/cmp-01-class.png" alt="CMP-01 pages and their main props" width="665">
+
+`App` shows one page at a time and passes it data and callbacks as props. Only `RouteView` and its dialogs also call API modules directly. `TripForm` stays mounted but hidden, so its values survive a new login to the same account. `RouteView` draws the selected day with `RouteMap`. In CMP-01, `?` means optional and `| null` nullable.
+
+<img src="images/design/cmp-01-class-support.png" alt="CMP-01 session and API modules" width="620">
+
+`App` and `api/visits`, whose `send` the text-edit and transit modules reuse, call `withSession`. It sends a request with the current token; a 401 ends only the session that sent it. The `api/*` modules turn every answer into a result such as `SubmitResult` or `Result<T>`, so pages handle no HTTP codes. They and the callbacks that use them return promises of the types shown. `StoredRoute` and `RouteSummary` are generated from the API's schema (CMP-06, NFR-23).
 
 #### 3.1.2 CMP-02 — Accounts and administration
 
@@ -417,18 +429,34 @@ The accommodation map pick (#150) is merged (#165).
 | **Related functional requirement(s)** | FR-54, FR-55, FR-56, FR-57, FR-58, FR-60 |
 | **Actor(s)** | UT-02 — Traveler (primary)<br>UT-09 — Map tile server (secondary) |
 | **Participating components** | CMP-01 — Web app, CMP-02 — Accounts and administration, CMP-05 — Route engine, CMP-06 — Saved routes and manual edits, CMP-08 — Data model |
-| **Pre-condition(s)** |  |
-| **Post-condition(s)** |  |
-
-**Sequence diagram**
-
-`docs/images/design/uc-04-sequence.mmd` · `docs/images/design/uc-04-sequence.png`
-
-Stop details and the transport estimate in the web app are planned under #147.
+| **Pre-condition(s)** | The traveler is logged in and owns the route. |
+| **Post-condition(s)** | No data has changed. |
 
 **Main success flow**
 
+1. The app requests the route. The API checks token and owner and locks the row for reading.
+2. CMP-06 builds `StoredRoute`; CMP-05 splits the total.
+3. Day 1 appears as list and map, with warnings as text (FR-54, FR-56 to FR-58).
+4. Another day needs no new route request; the map may load tiles.
+5. Selecting a visit loads `VisitDetails` in its own request, with the same checks (FR-55).
+
 **Alternative / exception flows**
+
+**A1.** An inactive place gets a warning that is not stored.
+
+**A2.** If no tile loads, the map says so and the list stays.
+
+**A3.** Narrow screens stack map and list.
+
+**E1.** 404 "Route not found"; step 5 also has "Place not found in this route".
+
+**E2.** 401 asks for a login, then shows the route again.
+
+<div style="break-before: page"></div>
+
+**Sequence diagram**
+
+<img src="images/design/uc-04-sequence.png" alt="UC-04 route and map sequence" width="624">
 
 <div style="break-before: page"></div>
 
@@ -543,18 +571,40 @@ The Specification has no flow for 429 (FR-29) or `unchanged`, also 200 (Q-84 to 
 | **Related functional requirement(s)** | FR-15, FR-59, FR-60, FR-61, FR-62, FR-63, FR-64 |
 | **Actor(s)** | UT-02 — Traveler (primary) |
 | **Participating components** | CMP-01 — Web app, CMP-02 — Accounts and administration, CMP-05 — Route engine, CMP-06 — Saved routes and manual edits, CMP-08 — Data model |
-| **Pre-condition(s)** |  |
-| **Post-condition(s)** |  |
-
-**Sequence diagram**
-
-`docs/images/design/uc-07-sequence.mmd` · `docs/images/design/uc-07-sequence.png`
-
-Draft deletion in My routes is planned under #128. The API already accepts it.
+| **Pre-condition(s)** | The traveler is logged in. |
+| **Post-condition(s)** | The route is saved, renamed or deleted. A1, E1, E2 and cancelling change nothing. |
 
 **Main success flow**
 
+1. The traveler saves a draft: `PATCH` with `version` and `title`. `set_title` marks it saved and raises the version (FR-59).
+2. "My routes" lists saved routes and drafts, newest change first (FR-60).
+3. Opening a route continues in UC-04.
+
+Every request checks the token first (401); a change then checks owner and version before it writes.
+
 **Alternative / exception flows**
+
+**A1.** 422 if the trimmed title does not have 1–200 characters, one of them visible.
+
+**A2.** Without saved routes, the list offers "Plan a trip".
+
+**A3.** Renaming sends the same `PATCH` from the list (FR-61); the same title changes nothing.
+
+**A4.** After confirmation, `DELETE` with `version` removes a saved route or draft and its stops (FR-62).
+
+**A5.** Saved routes store edits automatically.
+
+**E1.** Another version gets 409 and "Reload" (FR-63).
+
+**E2.** 404 "Route not found" (FR-15).
+
+**Draft cleanup.** Before a new draft is stored for any traveler, drafts unchanged for 7 days are deleted, except locked ones (FR-64).
+
+<div style="break-before: page"></div>
+
+**Sequence diagram**
+
+<img src="images/design/uc-07-sequence.png" alt="UC-07 save and manage routes" width="567">
 
 <div style="break-before: page"></div>
 
@@ -795,11 +845,11 @@ The search at step 1 needs the caller's route and excludes its visits.
 
 **E1.** Card data is missing, or the card covers fewer than two visits: no comparison, single tickets.
 
-**E2.** The mandatory card has no official price, or a card-only visit is after its last entry time: that visit counts as an unknown fee, and the total reads “at least …” (FR-35).
+**E2.** The mandatory card has no official price, or a card-only visit is after the card’s or that place’s card cutoff, or at 19:00 or later: that fee is unknown, and the total reads “at least …” (FR-35).
 
-**Product Owner decisions (#176, #221; CR-07 not merged)**
+**Product Owner decisions (#176, #221; CR-07 (#231) not merged)**
 
-- The MuseumPass covers five calendar days in Istanbul time and ends at midnight after day five. It starts at the first visit entered with the card in the card option, even one a shared ticket could cover.
+- The MuseumPass covers five calendar days in Istanbul time and ends at midnight after day five. It starts at the first visit entered with the card, even one a shared ticket could cover. Planned later: the best start day on 6–7 day trips (#231).
 - The Basilica Cistern is an ordinary covered place, not card-only.
 - A late card-only visit does not stop the comparison of the other visits. Repairing a closed visit comes before avoiding a late card-only visit.
 

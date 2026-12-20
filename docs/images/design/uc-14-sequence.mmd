@@ -31,7 +31,7 @@ sequenceDiagram
     loop Every checked route
         E->>E: check_costs
         E->>E: price_admissions(visits, …)
-        alt A3 card-only, price known
+        alt A3 card-only in time, priced
             E->>E: Card price, no saving
         else E2 card-only, no price or too late
             E->>E: Unknown fee, at least …

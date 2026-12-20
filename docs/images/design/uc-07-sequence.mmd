@@ -1,0 +1,77 @@
+---
+config:
+  sequence:
+    useMaxWidth: false
+    mirrorActors: false
+    width: 88
+    height: 28
+    actorMargin: 4
+    boxMargin: 2
+    boxTextMargin: 6
+    messageMargin: 2
+    diagramMarginX: 8
+    diagramMarginY: 6
+    actorFontSize: 18
+    messageFontSize: 18
+    noteFontSize: 18
+  themeCSS: ".messageText { transform: translateY(-10px); } .sectionTitle { font-size: 18px !important; } .sectionTitle, .loopText { transform: translateY(10px); } .sectionTitle, .messageText, .loopText, .loopText tspan { paint-order: stroke; stroke: white !important; stroke-width: 4px !important; stroke-linejoin: round; } .labelText, .loopText, .loopText tspan { font-size: 18px !important; }"
+---
+sequenceDiagram
+    actor U as Traveler
+    participant W as Web app
+    participant A as API
+    participant C as CMP-02
+    participant S as CMP-06
+    participant E as CMP-05
+    participant D as PostgreSQL
+    opt Save an open draft
+        U->>W: Title
+        W->>A: PATCH …/{route_id} {version, title}
+        A->>C: decode_access_token
+        break No valid token
+            A-->>W: 401, log in
+        end
+        break A1 invalid title
+            A-->>W: 422 title
+        end
+        A->>D: Lock own route, compare version
+        break E2 owner, E1 version
+            A-->>W: 404 or 409, nothing changed
+        end
+        A->>S: set_title(db, route, title)
+        S->>D: Save, version + 1 if changed
+        A->>S: stored_route(db, route)
+        S->>E: split_total(plan)
+        S-->>A: StoredRoute
+        A->>D: Commit
+        A-->>W: 200 StoredRoute
+        W-->>U: Saved route
+    end
+    U->>W: My routes
+    W->>A: GET /api/v1/routes
+    A->>C: Token, 401 as above
+    A->>S: list_routes(db, user)
+    S->>D: Read own routes
+    S-->>A: MyRoutes
+    A-->>W: 200 MyRoutes
+    W-->>U: Saved (A2: none), drafts
+    alt A3 rename a saved route
+        U->>W: New title
+        W->>A: PATCH, same steps as Save
+    else A4 delete a saved route or draft
+        U->>W: Delete, confirm
+        W->>A: DELETE …/{route_id}?version=N
+        A->>C: Token, 401 as above
+        A->>D: Lock own route, compare version
+        break E2 owner, E1 version
+            A-->>W: 404 or 409, nothing deleted
+        end
+        A->>S: delete_route(db, route)
+        S->>D: Delete and commit
+        A-->>W: 204
+    end
+    W->>A: GET list as above
+    W-->>U: List again
+    opt Before any new draft (FR-64)
+        S->>D: delete_expired_drafts (7 days)
+    end
