@@ -20,9 +20,10 @@ from app.core import config
 from app.core.config import Settings
 from app.llm import client as llm_client
 from app.llm.client import (
-    CALL_TIMEOUT_SECONDS,
+    EDIT_CALL_SECONDS,
     EDIT_MODELS,
     EDIT_REASONING_EFFORT,
+    ROUTE_CALL_SECONDS,
     ROUTE_MODELS,
     ROUTE_REASONING_EFFORT,
     LLMCallRecord,
@@ -167,8 +168,14 @@ def test_route_reasoning_effort_is_low() -> None:
     assert ROUTE_REASONING_EFFORT == "low"
 
 
-def test_call_timeout_is_ten_seconds() -> None:
-    assert CALL_TIMEOUT_SECONDS == 10.0  # BR-12, provisional
+def test_a_route_call_may_take_15_seconds() -> None:
+    assert ROUTE_CALL_SECONDS == 15.0  # BR-12, CR-15 (#216)
+
+
+def test_an_edit_parsing_call_may_take_10_seconds() -> None:
+    # CR-15 (#216): the parser's calls share EDIT_PARSE_SECONDS (15 s, Q-63), so a 10 s call
+    # leaves time for the fallback model.
+    assert EDIT_CALL_SECONDS == 10.0
 
 
 # Success on the main model
@@ -232,7 +239,7 @@ def test_request_options(make_client) -> None:
 
     [call] = fake.calls
     assert call["messages"] == MESSAGES
-    assert call["timeout"] == CALL_TIMEOUT_SECONDS
+    assert call["timeout"] == EDIT_CALL_SECONDS  # the shorter limit unless the caller passes one
     assert call["num_retries"] == 0  # BR-12 counts every call; LiteLLM must not retry
     assert call["response_format"] == {"type": "json_object"}
     assert call["api_key"] == "g-key"
@@ -651,6 +658,18 @@ def test_route_client_uses_the_route_chain_keys_and_reasoning(monkeypatch, recor
     assert fake.models == list(ROUTE_MODELS)
     assert [c["api_key"] for c in fake.calls] == ["g-secret", "q-secret", "g-secret"]
     assert {c["reasoning_effort"] for c in fake.calls} == {ROUTE_REASONING_EFFORT}
+    assert [c["timeout"] for c in fake.calls] == [ROUTE_CALL_SECONDS] * 3  # CR-15 (#216)
+
+
+def test_the_deadline_cuts_a_route_call_to_the_time_left(recorder, clock) -> None:
+    fake = FakeCompletion({ROUTE_MODELS[0]: response(VALID)})
+    client = LLMClient(
+        ROUTE_MODELS, recorder, completion=fake, clock=clock, timeout=ROUTE_CALL_SECONDS
+    )
+
+    attempt(client, deadline=clock.now + 12)
+
+    assert fake.calls[0]["timeout"] == 12
 
 
 # Issue #27: LLM_ROUTE_MODELS
@@ -818,6 +837,7 @@ def test_edit_client_uses_the_edit_chain_keys_and_reasoning(recorder, records) -
     assert fake.models == list(EDIT_MODELS)
     assert [c["api_key"] for c in fake.calls] == ["g-secret", "q-secret"]
     assert {c["reasoning_effort"] for c in fake.calls} == {EDIT_REASONING_EFFORT}
+    assert [c["timeout"] for c in fake.calls] == [EDIT_CALL_SECONDS] * 2  # CR-15 (#216)
     assert {r.purpose for r in records} == {"edit_parse"}
 
 
@@ -837,3 +857,16 @@ def test_works_with_litellm_mock_responses(recorder, records) -> None:
     assert result.status == "ok"
     assert records[0].outcome == "ok"
     assert records[0].prompt_tokens is not None
+
+
+# --- Q-88: the attempts of one text edit ---------------------------------------------------------
+
+
+def test_the_client_counts_the_attempts_it_started(make_client) -> None:
+    """A text edit's parser and regeneration share three attempts (Q-88, WBS-6.2)."""
+    client, _ = make_client({MAIN: response("not json")})
+
+    assert client.attempts_started == 0
+    attempt(client)
+    attempt(client)
+    assert client.attempts_started == 2

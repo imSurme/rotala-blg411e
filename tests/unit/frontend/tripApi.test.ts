@@ -10,6 +10,7 @@ import {
   SOMETHING_WENT_WRONG,
   submitTripRequest,
 } from '@/api/trips'
+import { chooseLanguage } from '@/i18n'
 import type { TripRequest } from '@/trip/types'
 
 const FILLED: TripRequest = {
@@ -49,6 +50,8 @@ function json(status: number, body: unknown) {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  chooseLanguage('en')
+  localStorage.clear()
 })
 
 describe('submitTripRequest', () => {
@@ -70,7 +73,17 @@ describe('submitTripRequest', () => {
       pace: 'relaxed',
       visitor_type: 'citizen',
       interests: ['museum', 'viewpoint'],
+      language: 'en',
     })
+  })
+
+  it('sends the chosen language for the explanations (FR-24, NFR-31)', async () => {
+    const fetchMock = stubFetch(json(201, {}))
+    chooseLanguage('tr')
+
+    await submitTripRequest(FILLED, 'the-token')
+
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).language).toBe('tr')
   })
 
   it('leaves empty fields out so the API names them as missing (#41 Q3)', async () => {
@@ -81,6 +94,7 @@ describe('submitTripRequest', () => {
     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
       visitor_type: 'foreign',
       interests: [],
+      language: 'en',
     })
   })
 
@@ -100,10 +114,53 @@ describe('submitTripRequest', () => {
     expect(new Headers(fetchMock.mock.calls[0][1]?.headers).has('Authorization')).toBe(false)
   })
 
-  it('accepts a created route', async () => {
-    stubFetch(json(201, {}))
+  it('names the created route, so the app can open it (UC-03 step 9)', async () => {
+    stubFetch(json(201, { id: 'the-route', status: 'draft' }))
 
-    expect(await submitTripRequest(FILLED, 'the-token')).toEqual({ ok: true })
+    expect(await submitTripRequest(FILLED, 'the-token')).toEqual({
+      ok: true,
+      routeId: 'the-route',
+    })
+  })
+
+  it.each([
+    ['no id', () => json(201, {})],
+    ['an id that is not a text', () => json(201, { id: 7 })],
+    ['an empty id', () => json(201, { id: '' })],
+    ['no JSON', () => new Response('<html></html>', { status: 201 })],
+  ])('reports a created route without its id for an answer with %s', async (_, answer) => {
+    stubFetch(answer())
+
+    // Not a failure: the draft is stored, and planning again would use up the daily limit.
+    expect(await submitTripRequest(FILLED, 'the-token')).toEqual({ ok: true, routeId: null })
+  })
+
+  it('names the interests when too few places match them for the trip (FR-22)', async () => {
+    const msg =
+      'Too few places match your interests for a 2-day trip. Choose more interests or fewer days.'
+    stubFetch(json(422, { detail: [{ type: 'too_few_places', loc: ['body', 'interests'], msg }] }))
+
+    expect(await submitTripRequest(FILLED, 'the-token')).toEqual({
+      ok: false,
+      fieldErrors: { interests: msg },
+    })
+  })
+
+  it('says when the traveler can plan again at the daily limit (FR-29)', async () => {
+    const detail =
+      'You have planned 5 routes today. You can plan again after midnight, Istanbul time.'
+    stubFetch(
+      new Response(JSON.stringify({ detail }), {
+        status: 429,
+        headers: { 'Content-Type': 'application/json', 'Retry-After': '3600' },
+      }),
+    )
+
+    expect(await submitTripRequest(FILLED, 'the-token')).toEqual({
+      ok: false,
+      fieldErrors: {},
+      message: detail,
+    })
   })
 
   it("shows the API's message next to each invalid field (FR-20, SC-05)", async () => {
@@ -133,13 +190,14 @@ describe('submitTripRequest', () => {
     })
   })
 
-  it("shows the API's message when it cannot plan the route (501 until WBS-4.4)", async () => {
-    stubFetch(json(501, { detail: 'Route planning is not available yet.' }))
+  it("shows the API's message when no route can be planned now (NFR-04)", async () => {
+    const detail = 'Rotala could not plan a route right now. Please try again in a few minutes.'
+    stubFetch(json(503, { detail }))
 
     expect(await submitTripRequest(FILLED, 'the-token')).toEqual({
       ok: false,
       fieldErrors: {},
-      message: 'Route planning is not available yet.',
+      message: detail,
     })
   })
 
@@ -197,4 +255,11 @@ describe('submitTripRequest', () => {
       message: CONNECTION_FAILED,
     })
   })
+})
+
+it('sends the optional accommodation and its name (FR-18)', async () => {
+  const fetcher = stubFetch(json(201, { id: 'draft' }))
+  const accommodation = { lat: 41.02, lon: 28.96, name: 'Hotel' }
+  await submitTripRequest({ ...FILLED, accommodation }, null)
+  expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body)).accommodation).toEqual(accommodation)
 })

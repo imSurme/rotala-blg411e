@@ -50,7 +50,10 @@ SELECT COALESCE(
    WHERE f.place_id = p.id AND f.visitor_type IN (:visitor_type, 'standard')
    ORDER BY f.visitor_type = 'standard'
    LIMIT 1),
-  CASE WHEN p.fee_status <> 'unknown' THEN c.default_fee_try END) AS fee_try
+  CASE
+    WHEN p.fee_status = 'default' THEN COALESCE(c.default_fee_try, CAST(0.00 AS numeric(10, 2)))
+    WHEN p.fee_status <> 'unknown' THEN c.default_fee_try
+  END) AS fee_try
 FROM places p JOIN categories c ON c.code = p.category_code
 WHERE p.id = :place_id
 """
@@ -171,6 +174,18 @@ def data(conn: Connection) -> dict[str, Any]:
         " VALUES ('way', 9, 'Paid park', 'park',"
         " ST_SetSRID(ST_MakePoint(28.9900, 41.0200), 4326)::geography, 'unknown') RETURNING id"
     ).scalar_one()
+    # CR-14 (#195): historic has default_fee_try=NULL; a gateless monument with fee_status='default'
+    # resolves to 0.00, while a gated historic site with fee_status='unknown' stays NULL.
+    ids["Gateless monument"] = run(
+        "INSERT INTO places (osm_type, osm_id, name, category_code, location, fee_status)"
+        " VALUES ('way', 10, 'Gateless monument', 'historic',"
+        " ST_SetSRID(ST_MakePoint(28.9755, 41.0065), 4326)::geography, 'default') RETURNING id"
+    ).scalar_one()
+    ids["Gated historic"] = run(
+        "INSERT INTO places (osm_type, osm_id, name, category_code, location, fee_status)"
+        " VALUES ('way', 11, 'Gated historic', 'historic',"
+        " ST_SetSRID(ST_MakePoint(28.9765, 41.0075), 4326)::geography, 'unknown') RETURNING id"
+    ).scalar_one()
 
     user = run(
         "INSERT INTO users (email, password_hash) VALUES ('u@example.com', 'h') RETURNING id"
@@ -240,6 +255,8 @@ def test_hours_check(
         ("Galata Kulesi", "citizen", None),  # no row, category default null = unknown
         ("Gülhane Parkı", "foreign", "0.00"),  # category default 0 = free
         ("Paid park", "foreign", None),  # Q-59: fee_status unknown, not the park's 0
+        ("Gateless monument", "foreign", "0.00"),  # CR-14: historic default -> 0.00
+        ("Gated historic", "foreign", None),  # CR-14: historic unknown -> NULL
     ],
 )
 def test_fee_try(

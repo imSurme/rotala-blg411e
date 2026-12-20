@@ -1,37 +1,91 @@
-import { ArrowLeftIcon, ForkKnifeIcon, WarningIcon } from '@phosphor-icons/react'
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { GlassLens, GlassLayer } from '@/components/ui/glass'
+import { useCoverFlight } from '@/motion/coverFlight'
+import { useRouteMotion } from '@/motion/useRouteMotion'
+import { routeChanges, type ChangeLabel } from './routeChanges'
+import { useSheet } from './useSheet'
+import {
+  ArrowLeftIcon,
+  ForkKnifeIcon,
+  WarningIcon,
+  ArrowUpIcon,
+  ArrowDownIcon,
+  TrashIcon,
+  PlusIcon,
+  CaretRightIcon,
+  CarIcon,
+  PersonSimpleWalkIcon,
+  InfoIcon,
+  ArrowSquareOutIcon,
+} from '@phosphor-icons/react'
+import { editByText } from '@/api/textEdits'
+import { getTransit, type RouteTransit, type TransitLoader } from '@/api/transit'
+import { changeVisit, type Change, type Problem } from '@/api/visits'
+import { placePhoto } from '@/assets/placePhoto'
+import { Cover } from '@/components/layout/Destination'
+import { InterestIcon } from '@/trip/icons'
+import { TextEditor, type TextEditClient } from './TextEditor'
+import { VisitDialog, AddVisit, Refusal } from './VisitDialogs'
+import { clock, cost } from './visitFormat'
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react'
 
 import { SOMETHING_WENT_WRONG } from '@/api/http'
 import type { RouteResult, RouteStop, RouteWarning, StoredRoute } from '@/api/savedRoutes'
-import { dateRange, formatDay, formatLira, tripDay } from '@/trip/summary'
+import { messageText, placeName, texts, useLanguage, useTexts, type Texts } from '@/i18n'
+import {
+  dateRange,
+  formatDayMonth,
+  formatLira,
+  formatLongDay,
+  formatWeekday,
+  tripDay,
+} from '@/trip/summary'
 
 import { dayPoints } from './mapPoints'
-import { RouteMap } from './RouteMap'
+import { RouteMap, type MapLeg } from './RouteMap'
+import {
+  badgeName,
+  legNotice,
+  legPaths,
+  lineColors,
+  mapsUrl,
+  suggestionParts,
+  suggestionText,
+} from './transitFormat'
 import { warningText } from './warnings'
 
 interface RouteViewProps {
   load: () => Promise<RouteResult>
   /** Saves a draft under a title; the answer is the saved route. */
   save: (route: StoredRoute, title: string) => Promise<RouteResult>
+  /** Edits the route with a sentence; tests replace it. */
+  editText?: TextEditClient
+  /** Asks for the public transport suggestions after the route is shown; tests replace it. */
+  loadTransit?: TransitLoader
   onBack: () => void
 }
+
+/** The suggestions of the route on the page; `off` when the source gave none (FR-69). */
+type TransitState =
+  | { status: 'loading' }
+  | { status: 'off' }
+  | { status: 'ready'; data: RouteTransit }
+
+/** The suggestions to show. */
+const shownTransit = (state: TransitState) => (state.status === 'ready' ? state.data : undefined)
 
 type ViewState =
   | { status: 'loading' }
   | { status: 'failed'; message: string }
   | { status: 'ready'; route: StoredRoute }
-
-/** Singular category names for a stop's line ("Place of worship · 09:06–09:51"). */
-const CATEGORY_NAMES: Record<string, string> = {
-  museum: 'Museum',
-  palace: 'Palace',
-  historic: 'Historic site',
-  place_of_worship: 'Place of worship',
-  viewpoint: 'Viewpoint',
-  park: 'Park',
-  market: 'Market',
-  attraction: 'Attraction',
-}
 
 /**
  * UI-03, the route view: a stored route day by day. Each stop shows its name (or "Lunch" or
@@ -40,9 +94,18 @@ const CATEGORY_NAMES: Record<string, string> = {
  * trip show their costs and travel time, and the trip its remaining budget. While a fee is
  * unknown, costs are lower bounds and the budget is never shown as kept (FR-35). A draft can be
  * saved under a title; each day has its map (WBS-8.2). Implements FR-35, FR-54, FR-58, FR-59,
- * FR-60 and UC-04.
+ * FR-60 and UC-04. After the route is shown, each leg between two visits gets a public transport
+ * suggestion or a short notice; the route never waits for them and does not change (FR-69).
  */
-export function RouteView({ load, save, onBack }: RouteViewProps) {
+export function RouteView({
+  load,
+  save,
+  onBack,
+  editText = editByText,
+  loadTransit = getTransit,
+}: RouteViewProps) {
+  const t = useTexts()
+  const takeOff = useCoverFlight()
   const [view, setView] = useState<ViewState>({ status: 'loading' })
   const [generation, setGeneration] = useState(0)
 
@@ -67,27 +130,44 @@ export function RouteView({ load, save, onBack }: RouteViewProps) {
 
   return (
     <main className="page route-page">
-      <button type="button" className="inline-link back-link" onClick={onBack}>
+      <button
+        type="button"
+        className="inline-link back-link"
+        onClick={(e) => {
+          if (view.status === 'ready')
+            takeOff(
+              e.currentTarget.parentElement?.querySelector<HTMLImageElement>(
+                '.route-header .cover',
+              ) ?? null,
+              view.route.id,
+              false,
+            )
+          onBack()
+        }}
+      >
         <ArrowLeftIcon size={16} aria-hidden="true" />
-        Back to My routes
+        {t.route.back}
       </button>
 
       {view.status === 'loading' && (
         <p role="status" className="hint">
-          Loading the route…
+          {t.common.loadingRoute}
         </p>
       )}
       {view.status === 'failed' && (
         <div role="alert" className="form-error routes-problem">
-          <span>{view.message}</span>
+          <span>{messageText(view.message)}</span>
           <button type="button" className="inline-link" onClick={reload}>
-            Try again
+            {t.common.tryAgain}
           </button>
         </div>
       )}
       {view.status === 'ready' && (
         <LoadedRoute
-          key={`${view.route.id}:${view.route.version}`}
+          key={view.route.id}
+          apply={(route) => setView({ status: 'ready', route })}
+          editText={editText}
+          loadTransit={loadTransit}
           route={view.route}
           onReload={reload}
           save={async (title) => {
@@ -101,161 +181,714 @@ export function RouteView({ load, save, onBack }: RouteViewProps) {
   )
 }
 
+/** UI-03. Preserve navigation across a version change (FR-44, FR-50–59, FR-63). */
 function LoadedRoute({
   route,
   save,
   onReload,
+  apply,
+  editText,
+  loadTransit,
 }: {
   route: StoredRoute
   save: (title: string) => Promise<RouteResult>
   onReload: () => void
+  apply: (route: StoredRoute) => void
+  editText: TextEditClient
+  loadTransit: TransitLoader
 }) {
+  const t = useTexts()
   const { trip, route: plan } = route
-  const [dayIndex, setDayIndex] = useState(0)
-  const tabs = useRef<(HTMLButtonElement | null)[]>([])
+  const [selected, select] = useState(0)
+  const dayIndex = Math.min(selected, plan.days.length - 1)
   const day = plan.days[dayIndex]
-  const days = `${trip.day_count} ${trip.day_count === 1 ? 'day' : 'days'}`
+  // The place search: closed, or open with the name a text edit could not match (FR-46).
+  const [adding, setAdding] = useState<{ query: string }>()
+  const [busy, setBusy] = useState(false)
+  const [problem, fail] = useState<Problem>()
+  const [notice, say] = useState<keyof Texts['route']['notices']>()
+  useEffect(() => {
+    if (!notice) return
+    const timer = window.setTimeout(() => say(undefined), 3200)
+    return () => window.clearTimeout(timer)
+  }, [notice])
+  const [pendingEdit, setPendingEdit] = useState<Change['type']>()
+  const { list, capture } = useRouteMotion(route.version, day.day_number)
+  const { sheet, settle, handle, panel } = useSheet()
+  const tabs = useRef<(HTMLButtonElement | null)[]>([])
+  const title = useRef<HTMLHeadingElement>(null)
+  const days = t.common.days(trip.day_count)
   const dates = dateRange(trip.start_date, trip.day_count)
   const warnings = plan.warnings ?? []
-  // A fee the plan could not price makes every sum a lower bound (FR-35).
   const incomplete =
     warnings.some((w) => w.code === 'BUDGET_INCOMPLETE') ||
-    plan.days.some((d) => d.stops.some((stop) => stop.cost_try == null))
+    plan.days.some((d) => d.stops.some((s) => s.cost_try == null))
   const total = kurus(plan.total_cost_try)
   const left = kurus(trip.budget_try) - total
-  const routeWarnings = warnings.filter((w) => w.day == null)
-
-  /** Arrow keys, Home and End move between the days, as in a tab list (NFR-20). */
+  const [chosen, pick] = useState<number>()
+  // Counts the traveler's choices, so choosing the chosen visit again frames its leg again.
+  const [focus, refocus] = useState(0)
+  const choose = useCallback((id: number) => {
+    pick(id)
+    refocus((n) => n + 1)
+  }, [])
+  const active =
+    day.stops.find((s) => s.kind === 'visit' && s.place_id === chosen) ??
+    day.stops.find((s) => s.kind === 'visit')
+  const [details, show] = useState<number>()
+  // An edit can take the place out of the route while its dialog is open: nothing is left to show.
+  if (
+    details != null &&
+    !plan.days.some((d) => d.stops.some((s) => s.kind === 'visit' && s.place_id === details))
+  )
+    show(undefined)
+  const ref = useRef(false)
+  function chooseDay(index: number) {
+    select(index)
+    pick(undefined)
+    fail(undefined)
+    say(undefined)
+  }
   function onTabKey(event: KeyboardEvent<HTMLButtonElement>) {
     const last = plan.days.length - 1
-    const next = {
-      ArrowRight: dayIndex === last ? 0 : dayIndex + 1,
-      ArrowLeft: dayIndex === 0 ? last : dayIndex - 1,
-      Home: 0,
-      End: last,
-    }[event.key]
+    const next = (
+      {
+        ArrowRight: dayIndex === last ? 0 : dayIndex + 1,
+        ArrowLeft: dayIndex === 0 ? last : dayIndex - 1,
+        Home: 0,
+        End: last,
+      } as Record<string, number>
+    )[event.key]
     if (next === undefined) return
     event.preventDefault()
-    setDayIndex(next)
+    chooseDay(next)
     tabs.current[next]?.focus()
   }
-
+  async function change(edit: Change) {
+    if (ref.current || busy) return
+    ref.current = true
+    setPendingEdit(edit.type)
+    setBusy(true)
+    fail(undefined)
+    say(undefined)
+    try {
+      const r = await changeVisit(route, edit)
+      if (!r.ok) {
+        fail(r)
+        return
+      }
+      capture()
+      setTextVersion((v) => v + 1)
+      mark(routeChanges(route, r.data).changes)
+      apply(r.data)
+      if (edit.type === 'add') {
+        select(edit.day - 1)
+        setAdding(undefined)
+      }
+      pick(edit.type === 'remove' ? undefined : edit.place)
+      say(edit.type)
+    } finally {
+      setBusy(false)
+      setPendingEdit(undefined)
+      ref.current = false
+    }
+  }
+  const [textVersion, setTextVersion] = useState(0)
+  const [updates, mark] = useState(new Map<number, ChangeLabel>())
+  /** FR-48. Show the day containing the first changed visit. */
+  function applyText(next: StoredRoute) {
+    const { changes, firstDay } = routeChanges(route, next)
+    capture()
+    mark(changes)
+    select(firstDay == null ? Math.min(dayIndex, next.route.days.length - 1) : firstDay - 1)
+    pick(changes.keys().next().value)
+    fail(undefined)
+    say(undefined)
+    apply(next)
+  }
+  const [saved, setSaved] = useState(false)
+  useEffect(() => {
+    if (saved) title.current?.focus()
+  }, [saved])
+  const transit = useTransit(route, loadTransit)
+  const date = tripDay(trip.start_date, day.day_number)
   return (
-    <>
-      <header className="route-header">
-        <div>
-          <h1>{route.title ?? 'Draft'}</h1>
-          <p className="hint">{dates ? `${dates} · ${days}` : days}</p>
+    <div className="route-layout" data-sheet={sheet} data-changing={busy}>
+      <div className="route-info">
+        <header className="route-header">
+          <Cover detail routeId={route.id} />
+          <div>
+            <h1 ref={title} tabIndex={-1}>
+              {route.title ?? t.common.draft}
+            </h1>
+            <p className="hint">{dates ? dates + ' · ' + days : days}</p>
+          </div>
+          {route.status === 'draft' && (
+            <SaveDraft
+              disabled={busy}
+              save={async (t) => {
+                setBusy(true)
+                try {
+                  const result = await save(t)
+                  if (result.ok) {
+                    setTextVersion((v) => v + 1)
+                    setSaved(true)
+                    say('saved')
+                  }
+                  return result
+                } finally {
+                  setBusy(false)
+                }
+              }}
+              onReload={onReload}
+            />
+          )}
+        </header>
+        <section className="stats" aria-label={t.route.totals}>
+          <Stat label={t.route.totalCost} value={bound(incomplete && t.route.atLeast, total)} />
+          <Stat label={t.route.transport} value={formatLira(Number(route.transport_try))} />
+          <Stat label={t.route.travel} value={duration(plan.total_travel_minutes)} />
+          <Balance left={left} incomplete={incomplete} />
+        </section>
+        <Warnings warnings={warnings.filter((w) => w.day == null)} />
+        <div
+          data-glass-host=""
+          className="day-tabs liquid-track"
+          role="tablist"
+          aria-label={t.route.days}
+        >
+          <GlassLens value={String(dayIndex)} />
+          {plan.days.map((d, index) => {
+            const value = tripDay(trip.start_date, d.day_number)
+            return (
+              <button
+                key={d.day_number}
+                type="button"
+                ref={(e) => {
+                  tabs.current[index] = e
+                }}
+                role="tab"
+                id={'day-tab-' + d.day_number}
+                aria-label={dayName(trip.start_date, d.day_number)}
+                aria-selected={index === dayIndex}
+                aria-controls="day-panel"
+                tabIndex={index === dayIndex ? 0 : -1}
+                className="chip"
+                onClick={() => chooseDay(index)}
+                onKeyDown={onTabKey}
+              >
+                {index === dayIndex && <span data-glass-highlight="" aria-hidden="true" />}
+                <small>{value ? formatWeekday(value) : t.route.dayShort}</small>{' '}
+                <strong>{value ? value.getDate() : d.day_number}</strong>
+              </button>
+            )
+          })}
         </div>
-        {route.status === 'draft' && <SaveDraft save={save} onReload={onReload} />}
-      </header>
-
-      <section className="stats" aria-label="Trip totals">
-        <Stat label="Total cost" value={bound(incomplete && 'At least', total)} />
-        <Stat label="Travel" value={duration(plan.total_travel_minutes)} />
-        {left < 0 ? (
-          <Stat label="Over budget" value={bound(incomplete && 'At least', -left)} />
-        ) : (
-          <Stat label="Budget left" value={bound(incomplete && 'At most', left)} />
-        )}
-      </section>
-      <Warnings warnings={routeWarnings} />
-
-      <div className="day-tabs" role="tablist" aria-label="Days">
-        {plan.days.map((d, index) => (
-          <button
-            key={d.day_number}
-            ref={(element) => {
-              tabs.current[index] = element
-            }}
-            type="button"
-            role="tab"
-            id={`day-tab-${d.day_number}`}
-            aria-selected={index === dayIndex}
-            aria-controls="day-panel"
-            tabIndex={index === dayIndex ? 0 : -1}
-            className="chip"
-            onClick={() => setDayIndex(index)}
-            onKeyDown={onTabKey}
-          >
-            {dayName(trip.start_date, d.day_number)}
-          </button>
-        ))}
       </div>
-
-      <section id="day-panel" role="tabpanel" aria-labelledby={`day-tab-${day.day_number}`}>
+      <section
+        ref={panel}
+        id="day-panel"
+        role="tabpanel"
+        aria-labelledby={'day-tab-' + day.day_number}
+      >
         <h2 className="visually-hidden">{dayName(trip.start_date, day.day_number)}</h2>
-        <DayView route={route} dayNumber={day.day_number} stops={day.stops} />
+        <DayMap
+          updates={updates}
+          route={route}
+          dayNumber={day.day_number}
+          active={active}
+          pick={choose}
+          focus={focus}
+          details={show}
+          busy={busy}
+          transit={shownTransit(transit)}
+        />
+        <div ref={list} className="day-list">
+          <div className="sheet-controls">
+            <div className="sheet-handle" aria-hidden="true" {...handle} />
+            <div data-glass-host="" className="liquid-track sheet-switch">
+              <GlassLens value={sheet} />
+              {(['map', 'both', 'list'] as const).map((s) => (
+                <button
+                  type="button"
+                  data-glass-option=""
+                  key={s}
+                  aria-pressed={s === sheet}
+                  onClick={() => settle(s)}
+                >
+                  {sheet === s && <span data-glass-highlight="" aria-hidden="true" />}
+                  <span>{t.route[s]}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          {sheet === 'list' && (
+            <p className="hint list-credit">
+              ©{' '}
+              <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+                {t.common.osmContributors}
+              </a>
+            </p>
+          )}
+          <div className="day-intro">
+            <strong>{date ? formatLongDay(date) : t.common.day(day.day_number)}</strong>
+            <button
+              className="chip-button"
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                fail(undefined)
+                setAdding({ query: '' })
+              }}
+            >
+              <PlusIcon aria-hidden="true" /> {t.common.addPlace}
+            </button>
+          </div>
+          <TransitStatus state={transit} dayNumber={day.day_number} />
+          {problem && !adding && <Refusal error={problem} reload={onReload} />}
+          <DayView
+            key={day.day_number}
+            updates={updates}
+            route={route}
+            dayNumber={day.day_number}
+            stops={day.stops}
+            active={active?.place_id}
+            select={choose}
+            details={show}
+            busy={busy}
+            change={change}
+            transit={shownTransit(transit)}
+          />
+        </div>
       </section>
-    </>
+      {notice && (
+        <p role="status" className="edit-progress edit-confirmed">
+          {t.route.notices[notice]}
+        </p>
+      )}
+      {pendingEdit && !adding && (
+        <p role="status" className="edit-progress">
+          {t.route.pending[pendingEdit]}
+        </p>
+      )}
+      <TextEditor
+        key={textVersion}
+        route={route}
+        submit={editText}
+        locked={busy}
+        onBusy={setBusy}
+        onApply={applyText}
+        onReload={onReload}
+        onFindPlace={(query) => {
+          fail(undefined)
+          setAdding({ query })
+        }}
+      />
+      {details != null && (
+        <VisitDialog id={details} route={route} close={() => show(undefined)} reload={onReload} />
+      )}
+      {adding && (
+        <AddVisit
+          day={day.day_number}
+          route={route}
+          reload={onReload}
+          busy={busy}
+          problem={problem}
+          query={adding.query}
+          onSearch={() => fail(undefined)}
+          close={() => {
+            setAdding(undefined)
+            fail(undefined)
+          }}
+          add={(place, day) => void change({ type: 'add', place, day })}
+        />
+      )}
+    </div>
   )
+}
+
+function Balance({
+  left,
+  incomplete,
+  daily = false,
+}: {
+  left: number
+  incomplete: boolean
+  daily?: boolean
+}) {
+  const t = useTexts().route
+  const over = left < 0
+  const label = over
+    ? daily
+      ? t.overBudgetAfterDay
+      : t.overBudget
+    : daily
+      ? t.budgetLeftAfterDay
+      : t.budgetLeft
+  return (
+    <Stat
+      label={label}
+      value={bound(incomplete && (over ? t.atLeast : t.atMost), Math.abs(left))}
+    />
+  )
+}
+
+/** FR-56. Pins and rows share place IDs, even after rearranging the day's meals. */
+function DayMap({
+  updates,
+  route,
+  dayNumber,
+  active,
+  pick,
+  details,
+  busy,
+  transit,
+  focus,
+}: {
+  busy: boolean
+  route: StoredRoute
+  dayNumber: number
+  updates: ReadonlyMap<number, ChangeLabel>
+  active?: RouteStop
+  pick: (id: number) => void
+  details: (id: number) => void
+  transit?: RouteTransit
+  focus: number
+}) {
+  const t = useTexts()
+  const language = useLanguage()
+  // The names on the pins follow the language.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const points = useMemo(() => dayPoints(route, dayNumber), [route, dayNumber, language])
+  // Every leg in its own style, with its suggestion as soon as it has one (FR-69).
+  // The windows' texts follow the language, like the pins' names.
+  const legs = useMemo(
+    () => mapLegs(route, dayNumber, transit),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [route, dayNumber, transit, language],
+  )
+  const index = points.visits.findIndex((v) => v.id === active?.place_id)
+  // Stable, so the map does not draw its pins again on every render.
+  const pickPin = useCallback(
+    (id: number) => {
+      pick(id)
+      reveal(`.stop[data-visit="${id}"]`)
+    },
+    [pick],
+  )
+  const pickLeg = useCallback(
+    (id: number) => {
+      pick(id)
+      reveal(`.stop-connector[data-leg-to="${id}"]`)
+    },
+    [pick],
+  )
+  const visit = points.visits[index]
+  return (
+    <RouteMap
+      key={dayNumber}
+      points={points}
+      updates={updates}
+      label={t.route.mapOfDay(dayNumber)}
+      selected={index}
+      onSelect={pickPin}
+      legs={legs}
+      onPickLeg={pickLeg}
+      focus={focus}
+    >
+      {visit && active && (
+        <button
+          type="button"
+          data-glass-host=""
+          className="floating-stop"
+          disabled={busy}
+          onClick={() => details(visit.id)}
+        >
+          <GlassLayer material="clear" tint={0.94} blur={10} pull={false} />
+          <b key={visit.id}>{visit.number}</b>
+          <span>
+            <strong>{visit.name}</strong>
+            <small>
+              {clock(active.arrival_minute)}–{clock(active.departure_minute)} ·{' '}
+              {cost(active.cost_try ?? null)}
+            </small>
+          </span>
+          <CaretRightIcon aria-hidden="true" />
+        </button>
+      )}
+    </RouteMap>
+  )
+}
+/**
+ * Scrolls the list to an element chosen on the map, only where the list is beside the map
+ * (routes.css, 961px and wider): on a phone the list is below it, and the traveler stays on the map.
+ */
+function reveal(selector: string) {
+  if (window.matchMedia && !window.matchMedia('(min-width: 961px)').matches) return
+  document.querySelector(selector)?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
+}
+
+/** The day's legs for the map: from the accommodation or the last visit to each visit. */
+function mapLegs(route: StoredRoute, dayNumber: number, transit?: RouteTransit): MapLeg[] {
+  const day = route.route.days.find((d) => d.day_number === dayNumber)
+  const stay = route.trip.accommodation
+  let from: [number, number] | undefined = stay ? [stay.lat, stay.lon] : undefined
+  const legs: MapLeg[] = []
+  for (const stop of day?.stops ?? []) {
+    const place = stop.place_id == null ? undefined : route.places[String(stop.place_id)]
+    if (stop.kind !== 'visit' || stop.place_id == null || !place) continue
+    const to: [number, number] = [place.lat, place.lon]
+    if (from && stop.travel_mode) {
+      const paths = legPaths(transit, dayNumber, stop.position)
+      const found = transit?.legs.find(
+        (l) => l.day_number === dayNumber && l.to_position === stop.position,
+      )
+      const suggestion = found?.suggestion
+      // Marked as in the list when the route's own travel time is a straight-line estimate.
+      const estimated = (route.route.warnings ?? []).some(
+        (w) => w.code === 'TRAVEL_ESTIMATED' && w.day === dayNumber && w.position === stop.position,
+      )
+      legs.push({
+        visit: stop.place_id,
+        label: suggestion
+          ? suggestionText(suggestion)
+          : leg(stop, legs.length === 0 && !!stay, estimated),
+        mode: stop.travel_mode,
+        from,
+        to,
+        transit: paths,
+        suggestion: suggestion ?? undefined,
+        otherDate: !!suggestion && !!found?.estimated,
+      })
+    }
+    from = to
+  }
+  return legs
 }
 
 /** "Day 2 · Sun 27 Dec". */
 function dayName(startDate: string, dayNumber: number): string {
   const date = tripDay(startDate, dayNumber)
-  return date ? `Day ${dayNumber} · ${formatDay(date)}` : `Day ${dayNumber}`
+  const day = texts().common.day(dayNumber)
+  // The weekday first in both languages, as the tabs show it: speech control needs the name of a
+  // tab to contain its visible text (WCAG 2.5.3).
+  return date ? `${day} · ${formatWeekday(date)} ${formatDayMonth(date)}` : day
 }
 
 function DayView({
   route,
   dayNumber,
   stops,
+  active,
+  select,
+  details,
+  busy,
+  change,
+  updates,
+  transit,
 }: {
+  transit?: RouteTransit
+  updates: ReadonlyMap<number, ChangeLabel>
+  active?: number | null
+  select: (id: number) => void
+  details: (id: number) => void
+  busy: boolean
+  change: (edit: Change) => void
   route: StoredRoute
   dayNumber: number
   stops: RouteStop[]
 }) {
+  const t = useTexts()
   const { trip, places, route: plan } = route
   const warningsOf = (position: number | null) =>
     (plan.warnings ?? []).filter((w) => w.day === dayNumber && (w.position ?? null) === position)
   const unknownCost = stops.some((stop) => stop.cost_try == null)
-  const known = stops.reduce((sum, stop) => sum + kurus(stop.cost_try ?? '0'), 0)
+  const daily = route.day_totals[dayNumber - 1]
+  const known = kurus(daily.cost_try) - kurus(daily.transport_try)
+  const left = route.day_totals
+    .slice(0, dayNumber)
+    .reduce((balance, d) => balance - kurus(d.cost_try), kurus(trip.budget_try))
+  const uncertain = plan.days
+    .slice(0, dayNumber)
+    .some((d) => d.stops.some((s) => s.cost_try == null))
+  const count = stops.filter((s) => s.kind === 'visit').length
   const travel = stops.reduce((sum, stop) => sum + (stop.travel_minutes_from_previous ?? 0), 0)
   // The day starts at the accommodation; a meal there has no leg, so the first leg leaves from it.
-  const firstLeg = stops.findIndex((stop) => stop.travel_minutes_from_previous != null)
+  const firstLeg = stops.findIndex((stop) => stop.kind === 'visit')
+  // Each visit's leg with its two ends, for the Google Maps link of a suggestion.
+  const legTo = new Map(mapLegs(route, dayNumber, transit).map((l) => [l.visit, l]))
   let visitNumber = 0
 
-  const points = useMemo(() => dayPoints(route, dayNumber), [route, dayNumber])
-
   return (
-    <>
-      <RouteMap key={dayNumber} points={points} label={`Map of day ${dayNumber}`} />
-      <div className="day-list">
-        <section className="stats stats-day" aria-label={`Day ${dayNumber} totals`}>
-          <Stat label="Fees and meals" value={bound(unknownCost && 'At least', known)} />
-          <Stat label="Travel" value={duration(travel)} />
-        </section>
-        <Warnings warnings={warningsOf(null)} />
+    <div className="timeline" aria-busy={busy}>
+      <section className="stats stats-day" aria-label={t.route.dayTotals(dayNumber)}>
+        {kurus(daily.transport_try) > 0 && (
+          <Stat label={t.route.feesAndMeals} value={bound(unknownCost && t.route.atLeast, known)} />
+        )}
+        <Stat label={t.route.transport} value={formatLira(Number(daily.transport_try))} />
+        <Stat
+          label={t.route.dayTotal}
+          value={bound(unknownCost && t.route.atLeast, kurus(daily.cost_try))}
+        />
+        <Stat label={t.route.travel} value={duration(travel)} />
+        <Balance left={left} incomplete={uncertain} daily />
+      </section>
+      <Warnings warnings={warningsOf(null)} />
 
-        <ol className="stop-list">
-          {stops.map((stop, index) => {
-            const place = stop.place_id == null ? undefined : places[String(stop.place_id)]
-            const name =
-              stop.kind === 'meal'
-                ? (stop.label ?? 'Meal')
-                : (place?.name_en ?? place?.name ?? 'Place')
-            const number = stop.kind === 'visit' ? ++visitNumber : null
-            const stopWarnings = warningsOf(stop.position)
-            const estimated = stopWarnings.some((w) => w.code === 'TRAVEL_ESTIMATED')
-            const times = `${clock(stop.arrival_minute)}–${clock(stop.departure_minute)}`
-            const category = place && CATEGORY_NAMES[place.category_code]
-            return (
-              <li key={stop.position} className="stop" aria-label={name}>
+      <ol className="stop-list">
+        {stops.map((stop, index) => {
+          const place = stop.place_id == null ? undefined : places[String(stop.place_id)]
+          const name =
+            stop.kind === 'meal'
+              ? (t.route.meals[stop.label ?? ''] ?? stop.label ?? t.route.meal)
+              : place
+                ? placeName(place)
+                : t.route.place
+          const number = stop.kind === 'visit' ? ++visitNumber : null
+          const stopWarnings = warningsOf(stop.position)
+          const estimated = stopWarnings.some((w) => w.code === 'TRAVEL_ESTIMATED')
+          const times = `${clock(stop.arrival_minute)}–${clock(stop.departure_minute)}`
+          const id = stop.place_id
+          const photo = place && (placePhoto(name) ?? placePhoto(place.name))
+          const category = place && t.route.categories[place.category_code]
+          return (
+            <Fragment key={id ?? 'meal-' + stop.position}>
+              {stop.travel_minutes_from_previous != null && stop.travel_mode && (
+                // The leg sits between the two cards it joins, as on a transit map (FR-54, FR-69).
+                // A list item of its own: an <ol> may hold only list items (axe "list").
+                <li
+                  className="stop-connector"
+                  aria-label={t.route.wayTo(name)}
+                  data-leg-to={id ?? undefined}
+                  data-active={id != null && active === id}
+                >
+                  {/* Choosing the leg frames it on the map, as a click on its path does. */}
+                  <button
+                    type="button"
+                    className="connector-choose"
+                    disabled={id == null}
+                    aria-pressed={id != null && active === id}
+                    onClick={() => id != null && select(id)}
+                  >
+                    {stop.travel_mode === 'driving' ? (
+                      <CarIcon size={16} aria-hidden="true" />
+                    ) : (
+                      <PersonSimpleWalkIcon size={16} aria-hidden="true" />
+                    )}
+                    <span className="connector-text">
+                      <span className="stop-leg">
+                        {leg(stop, index === firstLeg && !!trip.accommodation, estimated)}
+                      </span>
+                      <LegTransit
+                        transit={transit}
+                        dayNumber={dayNumber}
+                        position={stop.position}
+                      />
+                    </span>
+                  </button>
+                  {id != null && legTo.get(id)?.suggestion && (
+                    // Step-by-step directions, live times and transfers on the day (FR-69).
+                    <a
+                      className="connector-maps"
+                      href={mapsUrl(legTo.get(id)!.from, legTo.get(id)!.to)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={t.transit.openWayInMaps(name)}
+                    >
+                      {t.transit.openInMaps}
+                      <ArrowSquareOutIcon size={12} aria-hidden="true" />
+                    </a>
+                  )}
+                </li>
+              )}
+              <li
+                className="stop"
+                data-visit={id ?? undefined}
+                data-active={id != null && active === id}
+                aria-label={name}
+              >
                 <span className={number ? 'stop-number' : 'stop-number meal'} aria-hidden={!number}>
                   {number ?? <ForkKnifeIcon size={14} weight="bold" />}
                 </span>
                 <div className="stop-body">
-                  {stop.travel_minutes_from_previous != null && stop.travel_mode && (
-                    <p className="stop-leg">
-                      {leg(stop, index === firstLeg && !!trip.accommodation, estimated)}
-                    </p>
+                  {id != null && updates.has(id) && (
+                    <span key={route.version} className="updated">
+                      {t.route.updated}
+                      <span>{updates.get(id)?.()}</span>
+                    </span>
                   )}
                   <div className="stop-title">
-                    <h3>{name}</h3>
+                    <h3>
+                      {id != null && place ? (
+                        <button
+                          className="stop-name"
+                          aria-pressed={active === id}
+                          onClick={() => select(id)}
+                          type="button"
+                        >
+                          {photo ? (
+                            <img src={photo} alt="" loading="lazy" />
+                          ) : (
+                            <InterestIcon interest={place.category_code} />
+                          )}
+                          {name}
+                        </button>
+                      ) : (
+                        name
+                      )}
+                    </h3>
                     <span className="stop-cost">{cost(stop.cost_try ?? null)}</span>
                   </div>
                   <p className="hint">{category ? `${category} · ${times}` : times}</p>
+                  {stop.suggestion && (
+                    <p className="hint meal-dish">
+                      {/* A dish has a Turkish and an English name, like a place. */}
+                      {t.route.dish(placeName(stop.suggestion))}
+                    </p>
+                  )}
+                  {id != null && number != null && (
+                    <div className="stop-actions">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className="inline-link"
+                        aria-label={t.route.detailsFor(name)}
+                        onClick={() => {
+                          select(id)
+                          details(id)
+                        }}
+                      >
+                        {t.route.details}
+                      </button>
+                      <button
+                        type="button"
+                        className="round"
+                        disabled={busy || number === 1}
+                        aria-label={t.route.moveUp(name)}
+                        onClick={() => change({ type: 'move', direction: 'up', place: id })}
+                      >
+                        <ArrowUpIcon />
+                      </button>
+                      <button
+                        type="button"
+                        className="round"
+                        disabled={busy || number === count}
+                        aria-label={t.route.moveDown(name)}
+                        onClick={() => change({ type: 'move', direction: 'down', place: id })}
+                      >
+                        <ArrowDownIcon />
+                      </button>
+                      <button
+                        type="button"
+                        className="round remove"
+                        disabled={busy || count === 1}
+                        aria-label={t.route.remove(name)}
+                        onClick={() => change({ type: 'remove', place: id })}
+                      >
+                        <TrashIcon />
+                      </button>
+                    </div>
+                  )}
                   {stop.explanation && <p className="stop-why">{stop.explanation}</p>}
                   <Warnings
                     warnings={stopWarnings.filter((w) => w.code !== 'TRAVEL_ESTIMATED')}
@@ -263,31 +896,42 @@ function DayView({
                   />
                 </div>
               </li>
-            )
-          })}
-        </ol>
-      </div>
-    </>
+            </Fragment>
+          )
+        })}
+      </ol>
+    </div>
   )
 }
 
 /** A refusal of the save that is not about the title: a reload shows the route as it is now. */
-interface Problem {
+interface SaveProblem {
   message: string
   reload: boolean
 }
 
 function SaveDraft({
+  disabled,
   save,
   onReload,
 }: {
+  disabled: boolean
   save: (title: string) => Promise<RouteResult>
   onReload: () => void
 }) {
+  const t = useTexts()
+  const trigger = useRef<HTMLButtonElement>(null)
+  const returning = useRef(false)
   const [open, setOpen] = useState(false)
+  useEffect(() => {
+    if (!open && returning.current) {
+      trigger.current?.focus()
+      returning.current = false
+    }
+  }, [open])
   const [title, setTitle] = useState('')
   const [titleError, setTitleError] = useState<string>()
-  const [problem, setProblem] = useState<Problem>()
+  const [problem, setProblem] = useState<SaveProblem>()
   const [busy, setBusy] = useState(false)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -309,22 +953,28 @@ function SaveDraft({
 
   if (!open) {
     return (
-      <button type="button" className="chip-button chip-primary" onClick={() => setOpen(true)}>
-        Save
+      <button
+        type="button"
+        ref={trigger}
+        disabled={disabled}
+        className="chip-button chip-primary"
+        onClick={() => setOpen(true)}
+      >
+        {t.common.save}
       </button>
     )
   }
   return (
     <form className="route-rename save-draft" onSubmit={submit} noValidate>
       <label htmlFor="draft-title" className="visually-hidden">
-        Title
+        {t.common.title}
       </label>
       <input
         id="draft-title"
         className="input"
         value={title}
         maxLength={200}
-        placeholder="e.g. Cultural Istanbul"
+        placeholder={t.route.titleExample}
         autoFocus
         aria-invalid={!!titleError}
         aria-describedby={titleError ? 'draft-title-error' : undefined}
@@ -332,15 +982,15 @@ function SaveDraft({
       />
       {titleError && (
         <p id="draft-title-error" className="field-error">
-          {titleError}
+          {messageText(titleError)}
         </p>
       )}
       {problem && (
         <div role="alert" className="form-error routes-problem">
-          <span>{problem.message}</span>
+          <span>{messageText(problem.message)}</span>
           {problem.reload && (
             <button type="button" className="inline-link" onClick={onReload}>
-              Reload
+              {t.common.reload}
             </button>
           )}
         </div>
@@ -349,15 +999,127 @@ function SaveDraft({
         <button
           type="submit"
           className="chip-button chip-primary"
-          disabled={busy || title.trim() === ''}
+          disabled={disabled || busy || title.trim() === ''}
         >
-          Save route
+          {t.route.saveRoute}
         </button>
-        <button type="button" className="chip-button" onClick={() => setOpen(false)}>
-          Cancel
+        <button
+          type="button"
+          className="chip-button"
+          disabled={busy}
+          onClick={() => {
+            returning.current = true
+            setOpen(false)
+          }}
+        >
+          {t.common.cancel}
         </button>
       </div>
     </form>
+  )
+}
+
+/**
+ * Asks for the route's suggestions once it is shown, and again after each change, for the
+ * version on the page (FR-69). Suggestions belong to one route ID and version: as soon as the
+ * page shows another one, in the same render, they are gone, because a change can move a leg's
+ * departure, ends, walk or travel mode (#219 re-review, Celil 2); asking again is quick, as the
+ * API keeps Google's answers. A change aborts the request still running; an answer for another
+ * version, or one that comes after a change, is dropped (#219 review: Celil 3, Hikmet 3, 4).
+ */
+function useTransit(route: StoredRoute, loadTransit: TransitLoader): TransitState {
+  const shownKey = `${route.id}:${route.version}`
+  const [answer, setAnswer] = useState<{ key: string; state: TransitState }>()
+  const current = useRef(route)
+  current.current = route
+  useEffect(() => {
+    const shown = current.current
+    const key = `${shown.id}:${shown.version}`
+    const controller = new AbortController()
+    loadTransit(shown, controller.signal).then(
+      (result) => {
+        if (controller.signal.aborted) return
+        const data = result.ok && result.data.version === shown.version ? result.data : undefined
+        // Without an answer for any leg the page says once that there is none, unless Google's
+        // limit refused them: then each leg says so (SC-11).
+        const usable = data?.available || data?.legs.some((l) => l.status === 'limit_reached')
+        setAnswer({ key, state: data && usable ? { status: 'ready', data } : { status: 'off' } })
+      },
+      () => !controller.signal.aborted && setAnswer({ key, state: { status: 'off' } }),
+    )
+    return () => controller.abort()
+  }, [route.id, route.version, loadTransit])
+  return answer?.key === shownKey ? answer.state : { status: 'loading' }
+}
+
+/** "Looking up public transport…", the source's absence, or the Google credit for the list. */
+function TransitStatus({ state, dayNumber }: { state: TransitState; dayNumber: number }) {
+  const t = useTexts().transit
+  const data = shownTransit(state)
+  if (data) {
+    // While asking again, the kept suggestions stay without a new announcement.
+    const suggested = data.legs.some((l) => l.day_number === dayNumber && l.suggestion)
+    return suggested ? <p className="hint transit-status">{t.via}</p> : null
+  }
+  return (
+    // A live region, not a status: the map's own status stays the page's only one.
+    <p aria-live="polite" className="hint transit-status">
+      {state.status === 'loading' ? t.loading : t.unavailable}
+    </p>
+  )
+}
+
+/** The suggestion under a leg, or the short notice that says why there is none (FR-69). */
+function LegTransit({
+  transit,
+  dayNumber,
+  position,
+}: {
+  transit?: RouteTransit
+  dayNumber: number
+  position: number
+}) {
+  useTexts()
+  const leg = transit?.legs.find((l) => l.day_number === dayNumber && l.to_position === position)
+  if (!leg) return null
+  if (leg.status !== 'suggested' || !leg.suggestion)
+    return (
+      <span className="stop-transit stop-transit-none">
+        <InfoIcon size={13} aria-hidden="true" />
+        {legNotice(leg.status === 'suggested' ? 'unavailable' : leg.status)}
+      </span>
+    )
+  const { stops, meta } = suggestionParts(leg.suggestion)
+  // The same layout as the map's window: line badges, where to get on and off, time and stops.
+  return (
+    <span className="stop-transit">
+      <span className="visually-hidden">{suggestionText(leg.suggestion)}</span>
+      <span className="leg-badges" aria-hidden="true">
+        {leg.suggestion.lines.map((line, i) => (
+          <Fragment key={i}>
+            {i > 0 && <span className="leg-then">›</span>}
+            <span
+              className="leg-badge"
+              style={{
+                background: lineColors(line.color).badge,
+                color: lineColors(line.color).text,
+              }}
+            >
+              {badgeName(line)}
+            </span>
+          </Fragment>
+        ))}
+      </span>
+      {stops && (
+        <span className="transit-stops" aria-hidden="true">
+          {stops}
+        </span>
+      )}
+      <span className="transit-meta" aria-hidden="true">
+        {meta}
+      </span>
+      {leg.estimated && <span className="transit-estimated">{texts().transit.estimated}</span>}
+    </span>
   )
 }
 
@@ -390,39 +1152,25 @@ function kurus(amount: string): number {
 }
 
 /** "₺4,400", or "At least ₺4,400" when an unknown cost is left out (FR-35). */
-function bound(qualifier: string | false, amountInKurus: number): string {
+function bound(qualifier: ((amount: string) => string) | false, amountInKurus: number): string {
   const text = formatLira(amountInKurus / 100)
-  return qualifier ? `${qualifier} ${text}` : text
-}
-
-/** A stop's planned cost: unknown is never shown as free (BR-01). */
-function cost(value: string | null): string {
-  if (value === null) return 'Unknown'
-  const amount = Number(value)
-  return amount === 0 ? 'Free' : formatLira(amount)
-}
-
-/** "09:06"; a minute after midnight of the next night gets "(+1)". */
-function clock(minute: number): string {
-  const nextDay = minute >= 1440
-  const m = minute % 1440
-  const text = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
-  return nextDay ? `${text} (+1)` : text
+  return qualifier ? qualifier(text) : text
 }
 
 /** "46 min", "1 h 16 min". */
 function duration(minutes: number): string {
-  if (minutes < 60) return `${minutes} min`
+  const t = texts().common
+  if (minutes < 60) return t.minutes(minutes)
   const rest = minutes % 60
-  return rest ? `${Math.floor(minutes / 60)} h ${rest} min` : `${minutes / 60} h`
+  const hours = t.hours(Math.floor(minutes / 60))
+  return rest ? `${hours} ${t.minutes(rest)}` : hours
 }
 
-/** "Walk 8 min", "From your accommodation · drive 25 min · estimated". */
+/** "Walk 8 min", "From your accommodation · by taxi or car 25 min · estimated". */
 function leg(stop: RouteStop, fromAccommodation: boolean, estimated: boolean): string {
-  const mode = stop.travel_mode === 'driving' ? 'drive' : 'walk'
-  const move = `${mode} ${duration(stop.travel_minutes_from_previous ?? 0)}`
-  const text = fromAccommodation
-    ? `From your accommodation · ${move}`
-    : move[0].toUpperCase() + move.slice(1)
-  return estimated ? `${text} · estimated` : text
+  const t = texts().route
+  const time = duration(stop.travel_minutes_from_previous ?? 0)
+  const move = stop.travel_mode === 'driving' ? t.drive(time) : t.walk(time)
+  const text = fromAccommodation ? t.fromStay(move) : move
+  return estimated ? t.estimated(text) : text
 }

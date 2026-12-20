@@ -24,6 +24,7 @@ from sqlalchemy import CursorResult, cast, delete, func, select, text
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
+from app.meals.suggestions import suggest_dishes
 from app.models import Category, Place, Route, RouteInterest, RouteStop, User
 from app.route_engine.costs import load_place_fees, lookup_fee, split_total
 from app.route_engine.hours import classify_visit, load_place_hours
@@ -127,6 +128,12 @@ def stored_route(db: Session, route: Route) -> StoredRoute:
     warnings += [
         warning for warning in inactive_place_warnings(days, places) if warning not in warnings
     ]
+    # A local dish for each meal break, chosen now, never stored (FR-37, CR-06).
+    days = suggest_dishes(
+        days,
+        {place_id: (place.lat, place.lon) for place_id, place in places.items()},
+        route.budget_level,
+    )
     plan = route_format.Route(
         days=days,
         total_cost_try=route.total_cost_try,
@@ -262,6 +269,10 @@ def replace_route_plan(
     route: Route,
     plan: route_format.Route,
     constraints: Mapping[str, Any] | None = None,
+    *,
+    budget_try: Decimal | None = None,
+    day_count: int | None = None,
+    route_interests: Sequence[str] | None = None,
 ) -> None:
     """Store a recalculated plan of a locked route: stops, totals, warnings, constraints.
 
@@ -271,10 +282,33 @@ def replace_route_plan(
     increases by exactly one and `updated_at` moves (BR-10; the draft cleanup sees the change,
     FR-64). `constraints` is stored when given; the caller validates it (`RouteConstraints`).
     Flushed, not committed: the caller builds its answer first and commits once (NFR-05).
+
+    The plan must have the route's number of days, or `day_count`'s. A text edit (WBS-6.2) may
+    also give the new `budget_try`, `day_count` and `route_interests` (Q-85; replaced like the
+    stops, a code given twice is kept once). They are set here, with everything else, so
+    `version` still increases by exactly one; the caller never sets them on `route` itself
+    (BR-10).
     """
+    days = route.day_count if day_count is None else day_count  # Deniz, #164
+    if days != len(plan.days):
+        raise ValueError(f"the plan has {len(plan.days)} days, the route {days}")
+    if route_interests is not None and not route_interests:
+        raise ValueError("a route needs at least one interest")
     db.execute(delete(RouteStop).where(RouteStop.route_id == route.id))
+    if route_interests is not None:
+        db.execute(delete(RouteInterest).where(RouteInterest.route_id == route.id))
+        db.add_all(
+            RouteInterest(route_id=route.id, category_code=code)
+            for code in dict.fromkeys(route_interests)
+        )
+    if budget_try is not None:
+        route.budget_try = budget_try
+    if day_count is not None:
+        route.day_count = day_count
     db.add_all(
-        RouteStop(route_id=route.id, day_number=day.day_number, **stop.model_dump())
+        RouteStop(
+            route_id=route.id, day_number=day.day_number, **stop.model_dump(exclude={"suggestion"})
+        )
         for day in plan.days
         for stop in day.stops
     )
@@ -347,7 +381,9 @@ def create_draft(
     db.flush()
     db.add_all(RouteInterest(route_id=route.id, category_code=code) for code in trip.interests)
     db.add_all(
-        RouteStop(route_id=route.id, day_number=day.day_number, **stop.model_dump())
+        RouteStop(
+            route_id=route.id, day_number=day.day_number, **stop.model_dump(exclude={"suggestion"})
+        )
         for day in plan.days
         for stop in day.stops
     )

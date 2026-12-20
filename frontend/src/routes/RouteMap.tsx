@@ -1,13 +1,76 @@
+import { traceRoute } from '@/motion/traceRoute'
+import { GlassButton } from '@/components/ui/glass'
+import { PlusIcon, MinusIcon } from '@phosphor-icons/react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
+import { texts, useLanguage, useTexts } from '@/i18n'
+import { tileLayer } from './tileLayer'
 import { TILE_URL, type LatLon, type MapPoints } from './mapPoints'
+import type { TransitSuggestion } from '@/api/transit'
+
+import { badgeName, lineColors, tipDirection, type LegPaths } from './transitFormat'
+
+/** An element with a class and text; text is never read as HTML. */
+function el(tag: string, className: string, ...children: (Node | string)[]): HTMLElement {
+  const node = document.createElement(tag)
+  node.className = className
+  node.append(...children)
+  return node
+}
+
+/**
+ * The small window over a leg, laid out like a transit app: the time, a row per ride with its
+ * line's badge, where to get on and off, and the walk; a walk or drive as one row.
+ */
+function tip(leg: MapLeg): HTMLElement {
+  const suggestion = leg.suggestion
+  if (!suggestion) {
+    const dot = el('i', 'leg-dot')
+    dot.style.background = leg.mode === 'walking' ? WALK_COLOR : '#2349b8'
+    return el('div', 'leg-card leg-card-plain', dot, leg.label)
+  }
+  const t = texts()
+  const rides = suggestion.lines.map((line) => {
+    const vehicle = line.vehicle ? t.transit.vehicles[line.vehicle] : undefined
+    const badge = el('span', 'leg-badge', badgeName(line))
+    const colors = lineColors(line.color)
+    badge.style.background = colors.badge
+    badge.style.color = colors.text
+    const detail = [
+      vehicle,
+      line.stop_count != null ? t.transit.stops(line.stop_count) : undefined,
+      t.common.minutes(line.minutes),
+    ].filter(Boolean)
+    const stops = line.from_stop && line.to_stop ? `${line.from_stop} → ${line.to_stop}` : ''
+    return el(
+      'div',
+      'leg-ride',
+      badge,
+      el('div', 'leg-ride-text', el('span', '', stops), el('small', '', detail.join(' · '))),
+    )
+  })
+  return el(
+    'div',
+    'leg-card',
+    el(
+      'div',
+      'leg-card-head',
+      el('b', '', '~' + t.common.minutes(suggestion.minutes)),
+      el('span', '', t.transit.title),
+    ),
+    ...rides,
+    el('div', 'leg-walk', t.transit.walkingInAll(t.common.minutes(suggestion.walking_minutes))),
+    ...(leg.otherDate ? [el('div', 'leg-walk', t.transit.estimated)] : []),
+  )
+}
+
+/** The traveler asked for less motion. */
+const still = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 const ISTANBUL: LatLon = [41.0082, 28.9784]
-
-/** The names Leaflet fills in a tile address for each tile, besides the layer's own options. */
-const TILE_FIELDS = { s: 'a', x: 0, y: 0, '-y': 0, z: 0, r: '' }
+const WALK_COLOR = '#1f2937'
 
 const pin = (className: string, text: string) =>
   L.divIcon({
@@ -21,31 +84,249 @@ interface RouteMapProps {
   /** The accessible name of the map, e.g. "Map of day 1". */
   label: string
   tileUrl?: string
+  children?: ReactNode
+  onSelect?: (id: number) => void
+  updates?: ReadonlyMap<number, unknown>
+  selected?: number
+  /**
+   * The day's legs, each drawn in its own style instead of one line through the visits: a public
+   * transport suggestion as its walks (dotted) and rides (in their lines' colours), a walk dotted,
+   * a drive as a plain line (FR-56, FR-69).
+   */
+  legs?: MapLeg[]
+  /** Called with the leg's visit when its path is clicked. */
+  onPickLeg?: (visit: number) => void
+  /** Raised on each choice of a visit: frames the leg to the chosen visit (or the visit). */
+  focus?: number
+}
+
+/** A leg between two points of the day, as planned, with its transit suggestion if it has one. */
+export interface MapLeg {
+  /** The place id of the visit the leg arrives at. */
+  visit: number
+  /** Shown in a small window over the path: "Walk 8 min", or the suggestion. */
+  label: string
+  mode: 'walking' | 'driving'
+  from: LatLon
+  to: LatLon
+  transit?: LegPaths
+  /** The leg's suggestion, for the small window over its path. */
+  suggestion?: TransitSuggestion
+  /** The suggestion is for the same weekday and hour soon, not for the trip's date. */
+  otherDate?: boolean
 }
 
 /**
  * The map of one day (WBS-8.2): numbered markers for the visits in visit order joined by a line,
  * a separate marker for the accommodation, no marker for meal breaks, and the OpenStreetMap
- * credit linked to its copyright page. The markers only name their stop on hover, so they are
- * kept out of the tab order. When no tile can be loaded, or the map cannot be set up at all, the
- * map says so and the list and the credit stay usable; a single lost tile hides nothing. The zoom
- * buttons behind that notice cannot be focused.
+ * credit linked to its copyright page. Interactive markers share the timeline selection.
+ * With `legs`, each leg is drawn in its own style instead; a drawn suggestion adds the credit "via
+ * Google" (FR-69, R17 #177).
+ * If setup fails or no tiles load, the controls are inert and the list and credit stay usable.
  * Implements FR-56, FR-57, NFR-20, NFR-29 and UC-04 A2.
  */
-export function RouteMap({ points, label, tileUrl = TILE_URL }: RouteMapProps) {
+export function RouteMap({
+  points,
+  label,
+  tileUrl = TILE_URL,
+  children,
+  onSelect,
+  updates,
+  selected = -1,
+  legs,
+  onPickLeg,
+  focus = 0,
+}: RouteMapProps) {
+  const t = useTexts()
+  const language = useLanguage()
+  const suggested = !!legs?.some((leg) => leg.transit)
+  const chosenVisit = points.visits[selected]?.id
   const container = useRef<HTMLDivElement>(null)
   const [unavailable, setUnavailable] = useState(false)
 
+  const draw = useRef<((points: MapPoints, select: RouteMapProps['onSelect']) => void) | undefined>(
+    undefined,
+  )
+  const highlight =
+    useRef<(index: number, changes: RouteMapProps['updates'], pan: boolean) => void>(undefined)
+  // The last choice the camera has framed; a newer one is about to fly, so no jump before it.
+  const framed = useRef(focus)
+  const zoom = useRef<((delta: number) => void) | undefined>(undefined)
+  const reset = useRef<() => void>(undefined)
+  const frame = useRef<((visit: number | undefined) => void) | undefined>(undefined)
+  const pickLeg = useRef(onPickLeg)
   useEffect(() => {
+    pickLeg.current = onPickLeg
+  }, [onPickLeg])
+  const drawLegs = useRef<
+    ((legs: MapLeg[] | undefined, visit: number | undefined) => void) | undefined
+  >(undefined)
+  useEffect(() => {
+    let observer: ResizeObserver | undefined
+    const scope = container.current?.closest('#day-panel')
+    let afterSheet: (() => void) | undefined
     if (!container.current) return
     let map: L.Map | undefined
     try {
-      const tiles = L.tileLayer(tileUrl, { maxZoom: 19 })
-      // An unknown name in the address throws here, before the map exists: an error halfway
-      // through the setup leaves a map that Leaflet cannot remove.
-      // `extend` also copies the options' defaults, which a spread leaves out.
-      L.Util.template(tileUrl, L.Util.extend({ ...TILE_FIELDS }, tiles.options))
-      map = L.map(container.current, { attributionControl: false, scrollWheelZoom: false })
+      const tiles = tileLayer(tileUrl)
+      const m = (map = L.map(container.current, {
+        attributionControl: false,
+        scrollWheelZoom: false,
+        zoomControl: false,
+        zoomSnap: 0.25,
+      }))
+      // Wide views get smaller pins (map.css), so close places overlap less.
+      const sizePins = () => container.current?.classList.toggle('zoomed-out', m.getZoom() < 14)
+      m.on('load zoomend', sizePins)
+      // While zooming, Leaflet stretches the drawn paths until it draws them again: hide them.
+      m.on('zoomstart', () => container.current?.classList.add('map-zooming'))
+      m.on('zoomend', () => container.current?.classList.remove('map-zooming'))
+      zoom.current = (delta) => {
+        m.setZoom(m.getZoom() + delta)
+      }
+      L.control.scale({ imperial: false }).addTo(m)
+      // Under the markers, which are added later.
+      const routeLine = L.layerGroup().addTo(m)
+      const overlays = L.layerGroup().addTo(m)
+      // The legs to draw instead of one line through the visits; undefined draws that line.
+      let current: MapLeg[] | undefined
+      // The legs of the last drawing of the day's places: a leg not among them is new and is
+      // traced after a change, as the single line is (FR-56, NFR-20; #219 review, Celil 11).
+      let drawnLegs = new Set<string>()
+      const legKey = (leg: MapLeg) => JSON.stringify([leg.from, leg.to])
+      // The leg to the chosen visit in full; the others faint, so the day stays readable.
+      let chosen: number | undefined
+      const look = (leg: MapLeg) => {
+        const full = chosen === undefined || leg.visit === chosen
+        return { opacity: full ? 0.9 : 0.3, thinner: full ? 0 : 1 }
+      }
+      const walk = (points: LatLon[], { opacity, thinner }: ReturnType<typeof look>) =>
+        L.polyline(points, {
+          color: WALK_COLOR,
+          weight: 4 - thinner,
+          opacity,
+          dashArray: '1 8',
+          lineCap: 'round',
+          interactive: false,
+        }).addTo(routeLine)
+      // `places`: a drawing of the day's places, which also notes its legs for the next one.
+      const drawLine = (trace: boolean, places = false) => {
+        routeLine.clearLayers()
+        if (!current) {
+          if (line.length < 2) return
+          const path = L.polyline(line, { color: '#2349b8', weight: 4 }).addTo(routeLine)
+          if (trace) traceRoute(path)
+          return
+        }
+        // The chosen leg last, so it lies on top.
+        const ordered = [...current].sort(
+          (x, y) => Number(x.visit === chosen) - Number(y.visit === chosen),
+        )
+        const before = drawnLegs
+        if (places) drawnLegs = new Set(current.map(legKey))
+        for (const leg of ordered) {
+          const style = look(leg)
+          const fresh = trace && !before.has(legKey(leg))
+          const show = (path: L.Polyline) => {
+            if (fresh) traceRoute(path)
+            return path
+          }
+          // A wide invisible line over each part: the thin paths are hard to point at.
+          // Only the leg to the chosen visit opens its window; a faint one is chosen by a click.
+          const open = chosen === undefined || leg.visit === chosen
+          const hit = (points: LatLon[]) => {
+            const line = L.polyline(points, { opacity: 0, weight: 16, className: 'leg-hit' })
+            if (open) {
+              line.bindTooltip(tip(leg), { sticky: true, direction: 'top', className: 'leg-tip' })
+              // Measured once the window is there, then again as the pointer moves along the path.
+              const place = () => {
+                const tooltip = line.getTooltip()
+                const card = tooltip?.getElement()
+                const at = tooltip?.getLatLng()
+                if (!tooltip || !card || !at) return
+                const direction = tipDirection(
+                  m.latLngToContainerPoint(at),
+                  { x: card.offsetWidth, y: card.offsetHeight },
+                  m.getSize(),
+                )
+                if (tooltip.options.direction === direction) return
+                tooltip.options.direction = direction
+                tooltip.update()
+              }
+              line.on('tooltipopen mousemove', place)
+            }
+            line.on('click', () => pickLeg.current?.(leg.visit)).addTo(routeLine)
+          }
+          if (leg.transit) {
+            for (const points of leg.transit.walks) show(walk(points, style))
+            for (const ride of leg.transit.rides) {
+              // A white casing under the ride, as on transit maps, so any line colour stands out.
+              L.polyline(ride.points, {
+                color: '#ffffff',
+                weight: 8 - style.thinner,
+                opacity: style.opacity,
+                interactive: false,
+              }).addTo(routeLine)
+              show(
+                L.polyline(ride.points, {
+                  color: lineColors(ride.color).path,
+                  weight: 5 - style.thinner,
+                  opacity: style.opacity,
+                  interactive: false,
+                }).addTo(routeLine),
+              )
+            }
+            const parts = [...leg.transit.walks, ...leg.transit.rides.map((r) => r.points)]
+            for (const part of parts.length ? parts : [[leg.from, leg.to]]) hit(part)
+          } else {
+            if (leg.mode === 'walking') show(walk([leg.from, leg.to], style))
+            else
+              show(
+                L.polyline([leg.from, leg.to], {
+                  color: '#2349b8',
+                  weight: 3 - style.thinner,
+                  opacity: style.opacity,
+                  interactive: false,
+                }).addTo(routeLine),
+              )
+            hit([leg.from, leg.to])
+          }
+        }
+      }
+      // Frames the leg to a newly chosen visit: its last visit, the visit and the path between.
+      const focus = (all: LatLon[]) => {
+        const frame = {
+          paddingTopLeft: [45, 40] as L.PointTuple,
+          paddingBottomRight: [55, Math.min(128, m.getSize().y * 0.35)] as L.PointTuple,
+          maxZoom: 17,
+        }
+        // A smooth camera move from the day to the leg, unless the traveler asked for less motion.
+        if (still()) m.fitBounds(L.latLngBounds(all), { ...frame, maxZoom: 16, animate: false })
+        else m.flyToBounds(L.latLngBounds(all), { ...frame, maxZoom: 16, duration: 0.7 })
+      }
+      drawLegs.current = (next, visit) => {
+        if (visit === chosen && JSON.stringify(next) === JSON.stringify(current)) return
+        current = next
+        chosen = visit
+        drawLine(false)
+      }
+      frame.current = (visit) => {
+        const leg = current?.find((l) => l.visit === visit)
+        if (leg)
+          return focus([
+            leg.from,
+            leg.to,
+            ...(leg.transit?.walks.flat() ?? []),
+            ...(leg.transit?.rides.flatMap((r) => r.points) ?? []),
+          ])
+        const place = previous?.visits.find((v) => v.id === visit)
+        if (place) focus([[place.lat, place.lon]])
+      }
+      let line: LatLon[] = []
+      let previous: MapPoints | undefined
+      let lastSelect: RouteMapProps['onSelect']
+      let lastTexts: ReturnType<typeof texts> | undefined
+      const markers: L.Marker[] = []
       let tileLoaded = false
       tiles
         .on('tileload', () => {
@@ -57,52 +338,191 @@ export function RouteMap({ points, label, tileUrl = TILE_URL }: RouteMapProps) {
         })
         .addTo(map)
 
-      const { accommodation, visits, line } = points
-      if (accommodation) {
-        L.marker([accommodation.lat, accommodation.lon], {
-          title: accommodation.name ?? 'Your accommodation',
-          icon: pin('map-pin map-pin-home', 'H'),
-          keyboard: false,
-        }).addTo(map)
+      const fit = () => {
+        if (!m.getContainer().offsetWidth && m.getZoom() !== undefined) return
+        m.invalidateSize({ animate: false })
+        if (line.length)
+          m.fitBounds(L.latLngBounds(line), {
+            paddingTopLeft: [45, 40],
+            paddingBottomRight: [55, Math.min(128, m.getSize().y * 0.35)],
+            maxZoom: 16,
+            animate: false,
+          })
+        else m.setView(ISTANBUL, 13)
       }
-      for (const visit of visits) {
-        L.marker([visit.lat, visit.lon], {
-          title: `${visit.number}. ${visit.name}`,
-          icon: pin('map-pin', String(visit.number)),
-          keyboard: false,
-        }).addTo(map)
+      // The button moves the camera back to the whole day as smoothly as it moves to a leg.
+      reset.current = () => {
+        if (!line.length || still()) return fit()
+        m.flyToBounds(L.latLngBounds(line), {
+          paddingTopLeft: [45, 40],
+          paddingBottomRight: [55, Math.min(128, m.getSize().y * 0.35)],
+          maxZoom: 16,
+          duration: 0.7,
+        })
       }
-      if (line.length > 1) L.polyline(line, { color: '#2349b8', weight: 3 }).addTo(map)
-
-      if (line.length > 0) map.fitBounds(L.latLngBounds(line), { padding: [28, 28], maxZoom: 16 })
-      else map.setView(ISTANBUL, 13)
+      // The tile layer outlives individual edits. Keep the user's framing
+      // when the same places are reordered, and skip geometry work for timing edits.
+      draw.current = (next, select) => {
+        const { accommodation, visits } = next
+        const t = texts()
+        if (
+          lastSelect === select &&
+          lastTexts === t &&
+          (previous === next || JSON.stringify(previous) === JSON.stringify(next))
+        )
+          return
+        const trace = !!previous && JSON.stringify(line) !== JSON.stringify(next.line)
+        // Keep the camera steady while a shorter route is drawn inside the current view.
+        const refit =
+          !previous ||
+          !line.length ||
+          !next.line.length ||
+          (!L.latLngBounds(line).equals(L.latLngBounds(next.line)) &&
+            !m.getBounds().contains(L.latLngBounds(next.line)))
+        line = next.line
+        previous = next
+        lastSelect = select
+        lastTexts = t
+        if (refit) fit()
+        overlays.clearLayers()
+        markers.length = 0
+        if (accommodation) {
+          L.marker([accommodation.lat, accommodation.lon], {
+            title: accommodation.name ?? t.map.stay,
+            icon: pin('map-pin map-pin-home', 'H'),
+            keyboard: false,
+            interactive: false,
+          }).addTo(overlays)
+        }
+        for (const visit of visits) {
+          const marker = L.marker([visit.lat, visit.lon], {
+            title: `${visit.number}. ${visit.name}`,
+            icon: pin('map-pin', String(visit.number)),
+            keyboard: !!select,
+          }).addTo(overlays)
+          markers.push(marker)
+          if (select) {
+            marker.on('click', () => select(visit.id))
+            const node = marker.getElement()
+            node?.setAttribute('aria-label', t.map.select(visit.number, visit.name))
+            node?.addEventListener('keydown', (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                select(visit.id)
+              }
+            })
+          }
+        }
+        drawLine(trace, true)
+      }
+      if (typeof ResizeObserver !== 'undefined') {
+        afterSheet = fit
+        scope?.addEventListener('sheetsettled', fit)
+        observer = new ResizeObserver(() => {
+          if (!scope?.hasAttribute('data-moving')) fit()
+        })
+        observer.observe(container.current)
+      }
+      highlight.current = (index, changes, pan) => {
+        if (!previous) return
+        const { visits } = previous
+        markers.forEach((marker, i) => {
+          const node = marker.getElement()
+          node?.classList.toggle('chosen', index === i)
+          node
+            ?.querySelector('.map-pin')
+            ?.classList.toggle('is-updated', !!changes?.has(visits[i].id))
+          marker.setZIndexOffset(index === i ? 1000 : 0)
+          if (lastSelect) node?.setAttribute('aria-pressed', String(index === i))
+        })
+        if (pan && markers[index])
+          m.panInside(markers[index].getLatLng(), {
+            paddingTopLeft: [32, 32],
+            paddingBottomRight: [45, Math.min(112, m.getSize().y * 0.35)],
+            animate: false,
+          })
+      }
     } catch {
       // E.g. a tile address with an unknown placeholder: the failure stays inside the map.
       setUnavailable(true)
     }
     return () => {
+      if (afterSheet) scope?.removeEventListener('sheetsettled', afterSheet)
+      observer?.disconnect()
+      draw.current = undefined
+      drawLegs.current = undefined
+      frame.current = undefined
+      highlight.current = undefined
+      zoom.current = undefined
+      reset.current = undefined
       try {
         map?.remove()
       } catch {
-        // E.g. a map whose setup failed halfway: the page must not fail with it.
+        // A partially initialized map must not break navigation away from the route.
       }
     }
-  }, [points, tileUrl])
+  }, [tileUrl])
+  // Before the drawing below, so the first drawing already has the legs.
+  useEffect(() => {
+    try {
+      drawLegs.current?.(legs, chosenVisit)
+    } catch {
+      setUnavailable(true)
+    }
+  }, [legs, chosenVisit, tileUrl])
+  useEffect(() => {
+    try {
+      draw.current?.(points, onSelect)
+      highlight.current?.(selected, updates, focus === framed.current)
+    } catch {
+      setUnavailable(true)
+    }
+  }, [points, tileUrl, onSelect, selected, updates, language, focus])
+  // After the drawing, so a choice frames the leg the drawing has just put in front.
+  useEffect(() => {
+    if (focus !== framed.current) {
+      framed.current = focus
+      frame.current?.(chosenVisit)
+    }
+    // Only a new choice moves the camera, not a new drawing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus])
 
   return (
     <section className="route-map" aria-label={label}>
-      <div ref={container} className="route-map-canvas" inert={unavailable} />
+      <div className="route-map-canvas" inert={unavailable}>
+        <div ref={container} className="route-map-layer" />
+        <GlassButton tint={0.93} className="fit-map" onClick={() => reset.current?.()}>
+          {t.map.fit}
+        </GlassButton>
+        <div className="map-tools">
+          <GlassButton
+            tint={0.93}
+            aria-label={t.map.zoomIn}
+            icon={<PlusIcon weight="bold" />}
+            onClick={() => zoom.current?.(1)}
+          />
+          <GlassButton
+            tint={0.93}
+            aria-label={t.map.zoomOut}
+            icon={<MinusIcon weight="bold" />}
+            onClick={() => zoom.current?.(-1)}
+          />
+        </div>
+      </div>
+      {children}
       {unavailable && (
         <p role="status" className="map-unavailable">
-          The map is not available right now.
+          {t.map.unavailable}
         </p>
       )}
       <p className="map-credit">
-        ©{' '}
+        {points.line.length > 1 && t.map.approximate}©{' '}
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
           OpenStreetMap
-        </a>{' '}
-        contributors
+        </a>
+        {t.common.osmAfter}
+        {suggested && <span className="transit-credit"> · {t.transit.via}</span>}
       </p>
     </section>
   )

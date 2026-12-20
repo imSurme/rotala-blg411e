@@ -162,7 +162,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -665,7 +665,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -747,7 +747,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -977,7 +977,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -1141,7 +1141,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -1569,7 +1569,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -1735,7 +1735,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -2145,7 +2145,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -2363,7 +2363,7 @@
     "osm_tag_completeness": 0.2857,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0429,
     "hours_status": "default",
@@ -2614,7 +2614,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -2696,7 +2696,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -2778,7 +2778,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -3421,7 +3421,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -3585,7 +3585,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -4357,7 +4357,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -4521,7 +4521,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -4861,7 +4861,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -5107,7 +5107,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -5189,7 +5189,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -5291,7 +5291,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -5437,7 +5437,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -5613,7 +5613,7 @@
     "osm_tag_completeness": 0.4286,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.2985,
     "hours_status": "default",
@@ -6404,7 +6404,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -6577,7 +6577,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -7281,7 +7281,7 @@
     "popularity_score": 0.0643,
     "hours_status": "unknown",
     "opening_hours_intervals": [],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -7900,7 +7900,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -8187,7 +8187,7 @@
     "popularity_score": 0.2499,
     "hours_status": "unknown",
     "opening_hours_intervals": [],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -8389,7 +8389,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "unknown",
@@ -9006,7 +9006,7 @@
     "popularity_score": 0.5727,
     "hours_status": "unknown",
     "opening_hours_intervals": [],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -9452,7 +9452,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -9625,7 +9625,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -9645,7 +9645,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "unknown",
@@ -10186,7 +10186,7 @@
     "popularity_score": 0.5316,
     "hours_status": "unknown",
     "opening_hours_intervals": [],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -10441,7 +10441,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -10523,7 +10523,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -10885,7 +10885,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -10967,7 +10967,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -11140,7 +11140,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -11324,7 +11324,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -11559,7 +11559,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -11641,7 +11641,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -13079,7 +13079,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -13612,7 +13612,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -14295,7 +14295,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -14377,7 +14377,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -14580,7 +14580,7 @@
     "osm_tag_completeness": 0.2857,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0429,
     "hours_status": "default",
@@ -14662,7 +14662,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -15242,7 +15242,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -15644,7 +15644,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -15726,7 +15726,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -15808,7 +15808,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -15964,7 +15964,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -16139,7 +16139,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -16385,7 +16385,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -16947,7 +16947,7 @@
     "popularity_score": 0.3362,
     "hours_status": "unknown",
     "opening_hours_intervals": [],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -17220,7 +17220,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -17773,7 +17773,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -18709,7 +18709,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -18791,7 +18791,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -18980,7 +18980,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -19062,7 +19062,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -19144,7 +19144,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -19255,7 +19255,7 @@
     "osm_tag_completeness": 0.4286,
     "opening_hours_raw": "Mo-Sa 09:00-20:00",
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0643,
     "hours_status": "osm",
@@ -19329,7 +19329,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -19838,7 +19838,7 @@
     "osm_tag_completeness": 0.5714,
     "opening_hours_raw": "Mo-Sa 09:00-18:00",
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0857,
     "hours_status": "osm",
@@ -19974,7 +19974,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -20056,7 +20056,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -20669,7 +20669,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "unknown",
@@ -20806,7 +20806,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -21509,7 +21509,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -21591,7 +21591,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -21735,7 +21735,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -21926,7 +21926,7 @@
     "popularity_score": 0.6918,
     "hours_status": "unknown",
     "opening_hours_intervals": [],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -22279,7 +22279,7 @@
     "osm_tag_completeness": 0.4286,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.4157,
     "hours_status": "default",
@@ -22630,7 +22630,7 @@
     "popularity_score": 0.7287,
     "hours_status": "unknown",
     "opening_hours_intervals": [],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -23901,8 +23901,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 20.0,
+        "currency": "EUR",
+        "is_synthetic": false,
+        "source_url": "https://diyanethaber.com.tr/kariye-camiinde-yabanci-ziyaretciler-icin-yeni-duzenleme-basladi",
+        "checked_at": "2026-12-17"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 0.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://diyanethaber.com.tr/kariye-camiinde-yabanci-ziyaretciler-icin-yeni-duzenleme-basladi",
+        "checked_at": "2026-12-17"
+      }
+    ]
   },
   {
     "osm_type": "relation",
@@ -24350,72 +24367,82 @@
     "website": null,
     "wikidata_sitelinks": 32,
     "osm_tag_completeness": 0.5714,
-    "opening_hours_raw": null,
+    "opening_hours_raw": "Tu-Su 10:00-18:00",
     "fee_raw": null,
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://www.ibb.istanbul/icerik/ucret-tarifeleri-42797",
     "popularity_score": 0.6765,
-    "hours_status": "default",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
-        "weekday": 0,
-        "opens_minute": 540,
-        "closes_minute": 1020,
-        "last_entry_minute": null,
-        "valid_from": null,
-        "valid_to": null
-      },
-      {
         "weekday": 1,
-        "opens_minute": 540,
-        "closes_minute": 1020,
-        "last_entry_minute": null,
+        "opens_minute": 600,
+        "closes_minute": 1080,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 2,
-        "opens_minute": 540,
-        "closes_minute": 1020,
-        "last_entry_minute": null,
+        "opens_minute": 600,
+        "closes_minute": 1080,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 3,
-        "opens_minute": 540,
-        "closes_minute": 1020,
-        "last_entry_minute": null,
+        "opens_minute": 600,
+        "closes_minute": 1080,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 4,
-        "opens_minute": 540,
-        "closes_minute": 1020,
-        "last_entry_minute": null,
+        "opens_minute": 600,
+        "closes_minute": 1080,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 5,
-        "opens_minute": 540,
-        "closes_minute": 1020,
-        "last_entry_minute": null,
+        "opens_minute": 600,
+        "closes_minute": 1080,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 6,
-        "opens_minute": 540,
-        "closes_minute": 1020,
-        "last_entry_minute": null,
+        "opens_minute": 600,
+        "closes_minute": 1080,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 570.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.ibb.istanbul/icerik/ucret-tarifeleri-42797",
+        "checked_at": "2026-12-17"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 160.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.ibb.istanbul/icerik/ucret-tarifeleri-42797",
+        "checked_at": "2026-12-17"
+      }
+    ],
+    "hours_checked_at": "2026-12-17"
   },
   {
     "osm_type": "relation",
@@ -24434,7 +24461,7 @@
     "osm_tag_completeness": 0.2857,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0429,
     "hours_status": "default",
@@ -25713,7 +25740,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -25795,7 +25822,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -25877,7 +25904,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -25959,7 +25986,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -26041,7 +26068,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -26123,7 +26150,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -26205,7 +26232,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -26369,7 +26396,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -26451,7 +26478,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -26533,7 +26560,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -26617,7 +26644,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -27158,7 +27185,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -27404,7 +27431,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -27488,7 +27515,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -27960,7 +27987,7 @@
     "popularity_score": 0.2499,
     "hours_status": "unknown",
     "opening_hours_intervals": [],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -29206,90 +29233,64 @@
     "website": null,
     "wikidata_sitelinks": 17,
     "osm_tag_completeness": 0.7143,
-    "opening_hours_raw": "Mo-Su 09:00-18:30",
+    "opening_hours_raw": "Tu-Su 09:00-19:00",
     "fee_raw": "yes",
-    "is_active": true,
-    "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=IAR01&DistId=IAR",
+    "is_active": false,
+    "hours_source_url": null,
     "popularity_score": 0.5955,
-    "hours_status": "verified",
+    "hours_status": "osm",
     "opening_hours_intervals": [
-      {
-        "weekday": 0,
-        "opens_minute": 540,
-        "closes_minute": 1110,
-        "last_entry_minute": 1050,
-        "valid_from": null,
-        "valid_to": null
-      },
       {
         "weekday": 1,
         "opens_minute": 540,
-        "closes_minute": 1110,
-        "last_entry_minute": 1050,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 2,
         "opens_minute": 540,
-        "closes_minute": 1110,
-        "last_entry_minute": 1050,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 3,
         "opens_minute": 540,
-        "closes_minute": 1110,
-        "last_entry_minute": 1050,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 4,
         "opens_minute": 540,
-        "closes_minute": 1110,
-        "last_entry_minute": 1050,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 5,
         "opens_minute": 540,
-        "closes_minute": 1110,
-        "last_entry_minute": 1050,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 6,
         "opens_minute": 540,
-        "closes_minute": 1110,
-        "last_entry_minute": 1050,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "synthetic",
-    "fees": [
-      {
-        "visitor_type": "foreign",
-        "amount": 15.0,
-        "currency": "EUR",
-        "is_synthetic": false,
-        "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html",
-        "checked_at": "2026-11-24"
-      },
-      {
-        "visitor_type": "citizen",
-        "amount": 120.0,
-        "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
-      }
-    ],
-    "hours_checked_at": "2026-11-24"
+    "fee_status": "unknown",
+    "fees": []
   },
   {
     "osm_type": "way",
@@ -29306,90 +29307,64 @@
     "website": "http://www.istanbularkeoloji.gov.tr/",
     "wikidata_sitelinks": 8,
     "osm_tag_completeness": 0.8571,
-    "opening_hours_raw": "Mo-Su 09:00-18:30",
+    "opening_hours_raw": "Tu-Su 09:00-19:00",
     "fee_raw": "yes",
-    "is_active": true,
-    "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=IAR01&DistId=IAR",
+    "is_active": false,
+    "hours_source_url": null,
     "popularity_score": 0.4998,
-    "hours_status": "verified",
+    "hours_status": "osm",
     "opening_hours_intervals": [
-      {
-        "weekday": 0,
-        "opens_minute": 540,
-        "closes_minute": 1110,
-        "last_entry_minute": 1050,
-        "valid_from": null,
-        "valid_to": null
-      },
       {
         "weekday": 1,
         "opens_minute": 540,
-        "closes_minute": 1110,
-        "last_entry_minute": 1050,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 2,
         "opens_minute": 540,
-        "closes_minute": 1110,
-        "last_entry_minute": 1050,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 3,
         "opens_minute": 540,
-        "closes_minute": 1110,
-        "last_entry_minute": 1050,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 4,
         "opens_minute": 540,
-        "closes_minute": 1110,
-        "last_entry_minute": 1050,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 5,
         "opens_minute": 540,
-        "closes_minute": 1110,
-        "last_entry_minute": 1050,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 6,
         "opens_minute": 540,
-        "closes_minute": 1110,
-        "last_entry_minute": 1050,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "synthetic",
-    "fees": [
-      {
-        "visitor_type": "foreign",
-        "amount": 15.0,
-        "currency": "EUR",
-        "is_synthetic": false,
-        "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html",
-        "checked_at": "2026-11-24"
-      },
-      {
-        "visitor_type": "citizen",
-        "amount": 100.0,
-        "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
-      }
-    ],
-    "hours_checked_at": "2026-11-24"
+    "fee_status": "unknown",
+    "fees": []
   },
   {
     "osm_type": "way",
@@ -29579,7 +29554,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -30011,7 +29986,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -31631,7 +31606,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -32511,7 +32486,7 @@
     "osm_tag_completeness": 0.5714,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.5542,
     "hours_status": "default",
@@ -33885,7 +33860,7 @@
     "osm_tag_completeness": 0.4286,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.4157,
     "hours_status": "unknown",
@@ -35286,7 +35261,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -35738,7 +35713,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -35820,7 +35795,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -35902,7 +35877,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -35984,7 +35959,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -36476,7 +36451,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -36996,7 +36971,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -38073,7 +38048,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -38155,7 +38130,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -38729,7 +38704,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -39631,7 +39606,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -40369,7 +40344,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -46451,8 +46426,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": [],
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 1500.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.istanbulakvaryum.com/buyticket",
+        "checked_at": "2026-12-17"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 1000.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.istanbulakvaryum.com/biletal",
+        "checked_at": "2026-12-17"
+      }
+    ],
     "hours_checked_at": "2026-11-24"
   },
   {
@@ -47669,7 +47661,7 @@
     "popularity_score": 0.4356,
     "hours_status": "unknown",
     "opening_hours_intervals": [],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -59254,7 +59246,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -59343,8 +59335,8 @@
         "amount": 15.0,
         "currency": "EUR",
         "is_synthetic": false,
-        "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html",
-        "checked_at": "2026-11-24"
+        "source_url": "https://muze.gov.tr/muze-detay?SectionId=IAR01&DistId=IAR",
+        "checked_at": "2026-12-15"
       },
       {
         "visitor_type": "citizen",
@@ -59355,7 +59347,8 @@
         "checked_at": null
       }
     ],
-    "hours_checked_at": "2026-11-24"
+    "visit_minutes": 120,
+    "hours_checked_at": "2026-12-15"
   },
   {
     "osm_type": "way",
@@ -59472,7 +59465,7 @@
     "osm_tag_completeness": 0.5714,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0857,
     "hours_status": "default",
@@ -60809,7 +60802,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -61073,12 +61066,12 @@
     "website": null,
     "wikidata_sitelinks": 7,
     "osm_tag_completeness": 0.4286,
-    "opening_hours_raw": "Tu-Su 09:00-17:00",
+    "opening_hours_raw": "Tu-Fr 09:00-17:00; Sa-Su 09:00-19:00",
     "fee_raw": null,
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://aydoskalesi.sultanbeyli.bel.tr/",
     "popularity_score": 0.4157,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 1,
@@ -61115,7 +61108,7 @@
       {
         "weekday": 5,
         "opens_minute": 540,
-        "closes_minute": 1020,
+        "closes_minute": 1140,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -61123,14 +61116,32 @@
       {
         "weekday": 6,
         "opens_minute": 540,
-        "closes_minute": 1020,
+        "closes_minute": 1140,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 0.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://aydoskalesi.sultanbeyli.bel.tr/",
+        "checked_at": "2026-12-17"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 0.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://aydoskalesi.sultanbeyli.bel.tr/",
+        "checked_at": "2026-12-17"
+      }
+    ],
+    "hours_checked_at": "2026-12-17"
   },
   {
     "osm_type": "way",
@@ -61236,7 +61247,7 @@
     "popularity_score": 0.0214,
     "hours_status": "unknown",
     "opening_hours_intervals": [],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -61748,7 +61759,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -62967,7 +62978,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -63049,7 +63060,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -64630,7 +64641,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -65286,7 +65297,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -66119,64 +66130,82 @@
     "website": "https://zeyrekcinilihamam.com/en/",
     "wikidata_sitelinks": 4,
     "osm_tag_completeness": 0.8571,
-    "opening_hours_raw": "Tuesday - Sunday 08:00-22.00",
+    "opening_hours_raw": "Tu-Su 10:00-18:00",
     "fee_raw": "yes",
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://zeyrekcinilihamam.com/en/visit/",
     "popularity_score": 0.4005,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 1,
-        "opens_minute": 480,
-        "closes_minute": 1320,
-        "last_entry_minute": null,
+        "opens_minute": 600,
+        "closes_minute": 1080,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 2,
-        "opens_minute": 480,
-        "closes_minute": 1320,
-        "last_entry_minute": null,
+        "opens_minute": 600,
+        "closes_minute": 1080,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 3,
-        "opens_minute": 480,
-        "closes_minute": 1320,
-        "last_entry_minute": null,
+        "opens_minute": 600,
+        "closes_minute": 1080,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 4,
-        "opens_minute": 480,
-        "closes_minute": 1320,
-        "last_entry_minute": null,
+        "opens_minute": 600,
+        "closes_minute": 1080,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 5,
-        "opens_minute": 480,
-        "closes_minute": 1320,
-        "last_entry_minute": null,
+        "opens_minute": 600,
+        "closes_minute": 1080,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 6,
-        "opens_minute": 480,
-        "closes_minute": 1320,
-        "last_entry_minute": null,
+        "opens_minute": 600,
+        "closes_minute": 1080,
+        "last_entry_minute": 1050,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://zeyrekcinilihamam.com/en/visit/",
+        "checked_at": "2026-12-17"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 250.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://zeyrekcinilihamam.com/en/visit/",
+        "checked_at": "2026-12-17"
+      }
+    ],
+    "hours_checked_at": "2026-12-17"
   },
   {
     "osm_type": "way",
@@ -71034,7 +71063,7 @@
     "popularity_score": 0.2499,
     "hours_status": "unknown",
     "opening_hours_intervals": [],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -72191,7 +72220,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -73038,12 +73067,12 @@
     "website": "https://istanbuloyuncakmuzesi.com/",
     "wikidata_sitelinks": 11,
     "osm_tag_completeness": 0.8571,
-    "opening_hours_raw": "Tu-Fr 10:00-18:00; Sa-Su 10.00-18.30",
+    "opening_hours_raw": "Tu-Fr 10:00-18:00; Sa-Su 10:00-18:30",
     "fee_raw": null,
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://istanbuloyuncakmuzesi.com/pages/sss",
     "popularity_score": 0.5484,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 1,
@@ -73098,21 +73127,22 @@
     "fees": [
       {
         "visitor_type": "foreign",
-        "amount": 350.0,
+        "amount": 420.0,
         "currency": "TRY",
         "is_synthetic": false,
-        "source_url": "https://istanbuloyuncakmuzesi.com/",
-        "checked_at": "2026-11-24"
+        "source_url": "https://istanbuloyuncakmuzesi.com/pages/iletisim",
+        "checked_at": "2026-12-16"
       },
       {
         "visitor_type": "citizen",
         "amount": 350.0,
         "currency": "TRY",
         "is_synthetic": false,
-        "source_url": "https://istanbuloyuncakmuzesi.com/",
-        "checked_at": "2026-11-24"
+        "source_url": "https://istanbuloyuncakmuzesi.com/pages/iletisim",
+        "checked_at": "2026-12-16"
       }
-    ]
+    ],
+    "hours_checked_at": "2026-12-16"
   },
   {
     "osm_type": "way",
@@ -73275,7 +73305,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -73849,7 +73879,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -74350,7 +74380,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -74780,25 +74810,17 @@
     "website": null,
     "wikidata_sitelinks": 11,
     "osm_tag_completeness": 0.8571,
-    "opening_hours_raw": "Mo-We,Fr-Sa 09:00-16:00",
+    "opening_hours_raw": "Tu-Su 09:00-17:00",
     "fee_raw": "no",
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://ataturkkitapligi.ibb.gov.tr/tr/Kitaplik/Muzelerimiz/Ataturk-Muzesi/2",
     "popularity_score": 0.5484,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
-      {
-        "weekday": 0,
-        "opens_minute": 540,
-        "closes_minute": 960,
-        "last_entry_minute": null,
-        "valid_from": null,
-        "valid_to": null
-      },
       {
         "weekday": 1,
         "opens_minute": 540,
-        "closes_minute": 960,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -74806,7 +74828,15 @@
       {
         "weekday": 2,
         "opens_minute": 540,
-        "closes_minute": 960,
+        "closes_minute": 1020,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 3,
+        "opens_minute": 540,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -74814,7 +74844,7 @@
       {
         "weekday": 4,
         "opens_minute": 540,
-        "closes_minute": 960,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -74822,31 +74852,40 @@
       {
         "weekday": 5,
         "opens_minute": 540,
-        "closes_minute": 960,
+        "closes_minute": 1020,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 6,
+        "opens_minute": 540,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "synthetic",
+    "fee_status": "verified",
     "fees": [
       {
         "visitor_type": "foreign",
-        "amount": 250.0,
+        "amount": 0.0,
         "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
+        "is_synthetic": false,
+        "source_url": "https://ataturkkitapligi.ibb.gov.tr/tr/Kitaplik/Muzelerimiz/Ataturk-Muzesi/2",
+        "checked_at": "2026-12-16"
       },
       {
         "visitor_type": "citizen",
-        "amount": 100.0,
+        "amount": 0.0,
         "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
+        "is_synthetic": false,
+        "source_url": "https://ataturkkitapligi.ibb.gov.tr/tr/Kitaplik/Muzelerimiz/Ataturk-Muzesi/2",
+        "checked_at": "2026-12-16"
       }
-    ]
+    ],
+    "hours_checked_at": "2026-12-16"
   },
   {
     "osm_type": "way",
@@ -75255,7 +75294,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -79856,7 +79895,7 @@
     "osm_tag_completeness": 0.5714,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.2028,
     "hours_status": "unknown",
@@ -80025,7 +80064,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -80125,15 +80164,50 @@
     "website": "https://www.borusancontemporary.com/",
     "wikidata_sitelinks": 6,
     "osm_tag_completeness": 0.2857,
-    "opening_hours_raw": null,
+    "opening_hours_raw": "Sa-Su 10:00-19:00",
     "fee_raw": null,
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://www.borusancontemporary.com/en/visit",
     "popularity_score": 0.3717,
-    "hours_status": "unknown",
-    "opening_hours_intervals": [],
-    "fee_status": "unknown",
-    "fees": []
+    "hours_status": "verified",
+    "opening_hours_intervals": [
+      {
+        "weekday": 5,
+        "opens_minute": 600,
+        "closes_minute": 1140,
+        "last_entry_minute": 1080,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 6,
+        "opens_minute": 600,
+        "closes_minute": 1140,
+        "last_entry_minute": 1080,
+        "valid_from": null,
+        "valid_to": null
+      }
+    ],
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 350.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.borusancontemporary.com/en/visit",
+        "checked_at": "2026-12-17"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 350.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://www.borusancontemporary.com/en/visit",
+        "checked_at": "2026-12-17"
+      }
+    ],
+    "hours_checked_at": "2026-12-17"
   },
   {
     "osm_type": "way",
@@ -81190,7 +81264,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -81354,7 +81428,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -81436,7 +81510,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -81518,7 +81592,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -81600,7 +81674,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -81682,7 +81756,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -81764,7 +81838,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -81928,7 +82002,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -82101,7 +82175,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -82776,7 +82850,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -82858,7 +82932,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -83129,7 +83203,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -83179,8 +83253,25 @@
     "popularity_score": 0.6047,
     "hours_status": "unknown",
     "opening_hours_intervals": [],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 0.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://akmistanbul.gov.tr/",
+        "checked_at": "2026-12-17"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 0.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://akmistanbul.gov.tr/",
+        "checked_at": "2026-12-17"
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -83261,7 +83352,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -83343,7 +83434,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -83589,8 +83680,25 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
-    "fees": []
+    "fee_status": "verified",
+    "fees": [
+      {
+        "visitor_type": "foreign",
+        "amount": 400.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://seyahatdergisi.com/mekan/yedikule-hisari/",
+        "checked_at": "2026-12-17"
+      },
+      {
+        "visitor_type": "citizen",
+        "amount": 50.0,
+        "currency": "TRY",
+        "is_synthetic": false,
+        "source_url": "https://seyahatdergisi.com/mekan/yedikule-hisari/",
+        "checked_at": "2026-12-17"
+      }
+    ]
   },
   {
     "osm_type": "way",
@@ -84186,7 +84294,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -84268,7 +84376,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -84350,7 +84458,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -84432,7 +84540,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -84514,7 +84622,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -84701,7 +84809,7 @@
     "osm_tag_completeness": 0.2857,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.3148,
     "hours_status": "default",
@@ -84870,7 +84978,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -84895,7 +85003,7 @@
     "popularity_score": 0.0214,
     "hours_status": "unknown",
     "opening_hours_intervals": [],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -85970,7 +86078,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -86755,7 +86863,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -86837,7 +86945,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -87711,7 +87819,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -88573,7 +88681,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -88910,7 +89018,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -90762,7 +90870,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -90844,7 +90952,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -91336,7 +91444,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -102017,7 +102125,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -102446,17 +102554,17 @@
     "website": "http://www.hho.edu.tr/muze/muze.htm",
     "wikidata_sitelinks": 11,
     "osm_tag_completeness": 0.8571,
-    "opening_hours_raw": "Tu-Fr 09:00-16:30; Sa-Su 10:00-17:30",
+    "opening_hours_raw": "Tu-Fr 09:00-17:00; Sa-Su 10:00-18:00",
     "fee_raw": null,
     "is_active": true,
-    "hours_source_url": null,
+    "hours_source_url": "https://okuldisiogrenme-cdn-large.eba.gov.tr/mekan-detay/istanbul-hava-kuvvetleri-muzesi-5611",
     "popularity_score": 0.5484,
-    "hours_status": "osm",
+    "hours_status": "verified",
     "opening_hours_intervals": [
       {
         "weekday": 1,
         "opens_minute": 540,
-        "closes_minute": 990,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -102464,7 +102572,7 @@
       {
         "weekday": 2,
         "opens_minute": 540,
-        "closes_minute": 990,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -102472,7 +102580,7 @@
       {
         "weekday": 3,
         "opens_minute": 540,
-        "closes_minute": 990,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -102480,7 +102588,7 @@
       {
         "weekday": 4,
         "opens_minute": 540,
-        "closes_minute": 990,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -102488,7 +102596,7 @@
       {
         "weekday": 5,
         "opens_minute": 600,
-        "closes_minute": 1050,
+        "closes_minute": 1080,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -102496,7 +102604,7 @@
       {
         "weekday": 6,
         "opens_minute": 600,
-        "closes_minute": 1050,
+        "closes_minute": 1080,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -102520,7 +102628,8 @@
         "source_url": null,
         "checked_at": null
       }
-    ]
+    ],
+    "hours_checked_at": "2026-12-16"
   },
   {
     "osm_type": "way",
@@ -102621,7 +102730,7 @@
     "osm_tag_completeness": 0.5714,
     "opening_hours_raw": "Mo-Fr 09:00-18:00",
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0857,
     "hours_status": "osm",
@@ -102899,7 +103008,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -103063,7 +103172,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {
@@ -103145,7 +103254,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "unknown",
+    "fee_status": "default",
     "fees": []
   },
   {

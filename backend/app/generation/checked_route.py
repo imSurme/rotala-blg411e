@@ -76,6 +76,7 @@ def repair_or_own_route(
     required: set[int],
     deadline: float,
     clock: Callable[[], float] = time.monotonic,
+    arrange: Callable[[list[list[int]]], list[list[int]]] | None = None,
 ) -> RepairOutcome:
     """Repair the LLM's visits, or build and repair Rotala's own route without them.
 
@@ -84,8 +85,9 @@ def repair_or_own_route(
     usable answer came; an answer with a day that still does not fit after the repair is replaced
     by Rotala's own route too (Q-87). `candidates` are best first and `data` covers them and the
     visits; `required` are the places the route must keep (empty for a trip request). `deadline`
-    is a `clock()` value and bounds both repairs. Raises ValueError for an answer with another
-    number of days than `day_count`.
+    is a `clock()` value and bounds both repairs. `arrange`, if given, changes Rotala's own route
+    before its repair (a text edit puts additions on their named days, Q-91). Raises ValueError
+    for an answer with another number of days than `day_count`.
     """
     if visits_by_day is not None and len(visits_by_day) != day_count:
         raise ValueError(f"the answer has {len(visits_by_day)} days, the trip {day_count}")
@@ -118,7 +120,7 @@ def repair_or_own_route(
             required=sum(place in required for place in dict.fromkeys(candidates)),
             day_count=day_count,
         )
-    repair = repaired(own)
+    repair = repaired(own if arrange is None else arrange(own))
     route = repair.validation.route
     if route is None:
         days = {w.day for w in repair.validation.warnings if w.code == DAY_DOES_NOT_FIT and w.day}

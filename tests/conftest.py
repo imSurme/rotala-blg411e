@@ -21,6 +21,7 @@ test does not exist yet.
 import os
 import re
 import secrets
+import socket
 import uuid
 from collections.abc import Callable, Iterator
 from datetime import date, datetime
@@ -37,10 +38,63 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings, normalize_database_url
+from app.transit import client as transit_client
 
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "backend" / "alembic.ini"
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 TEST_DATABASE_NAME = re.compile(r"^[a-z0-9_]+_test$")
+
+# A developer's LLM settings must not decide a test's result or put a real key in
+# `Settings(_env_file=None)` (#27, NFR-13). This runs before any test module is imported. LiteLLM
+# loads the nearest `.env` into os.environ when it is imported, unless its mode is PRODUCTION;
+# variables exported in the shell are removed. A test that needs one sets it with monkeypatch.
+LLM_VARIABLES = {
+    "LLM_ROUTE_MODELS",
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
+    "PALM_API_KEY",
+    "GROQ_API_KEY",
+}
+os.environ["LITELLM_MODE"] = "PRODUCTION"
+for _name in [name for name in os.environ if name.upper() in LLM_VARIABLES]:
+    del os.environ[_name]
+
+# Tests never reach Google Routes (FR-69, #219): the key is set to empty, which beats a key in
+# `.env` (the environment wins over the dotenv file, and an empty key is no key), so the app's
+# effective setting is off; the client's transport is replaced with a guard, so even a client built
+# with a made-up key cannot open a connection (a proxy from the environment included); and a lookup
+# of a Google API host raises. A guard hit fails the test at teardown, even when it happened in a
+# worker thread whose error the code only logs. Provider tests pass a fake `post` or client.
+for _name in [name for name in os.environ if name.upper() == "GOOGLE_ROUTES_API_KEY"]:
+    del os.environ[_name]
+os.environ["GOOGLE_ROUTES_API_KEY"] = ""
+_GOOGLE_API_LOOKUPS: list[str] = []
+_getaddrinfo = socket.getaddrinfo
+
+
+def _no_google_api(host: Any, *args: Any, **kwargs: Any) -> Any:
+    name = host.decode() if isinstance(host, bytes) else str(host)
+    if name.lower().rstrip(".").endswith("googleapis.com"):
+        _GOOGLE_API_LOOKUPS.append(name)
+        raise RuntimeError(f"tests never call {name}")
+    return _getaddrinfo(host, *args, **kwargs)
+
+
+def _no_transit_transport(url: str, *_: Any) -> bytes:
+    _GOOGLE_API_LOOKUPS.append(url)
+    raise RuntimeError(f"tests never call {url}; pass a fake post or client")
+
+
+socket.getaddrinfo = _no_google_api
+transit_client.TRANSPORT = _no_transit_transport
+
+
+@pytest.fixture(autouse=True)
+def google_api_lookups() -> Iterator[list[str]]:
+    _GOOGLE_API_LOOKUPS.clear()
+    yield _GOOGLE_API_LOOKUPS
+    assert not _GOOGLE_API_LOOKUPS, f"a test tried to reach Google: {_GOOGLE_API_LOOKUPS}"
+
 
 # Generated for each run, never written in the code (no secrets in the repository, NFR-13).
 TEST_JWT_SECRET = secrets.token_urlsafe(48)
@@ -148,10 +202,14 @@ def db_session(engine: Engine) -> Iterator[Session]:
 
 @pytest.fixture
 def api_settings() -> Any:
-    """Settings with a known token secret; a developer's `.env` is ignored."""
+    """Settings with a known token secret; a developer's `.env` is ignored.
+
+    The extra minutes of a car ride (CR-08) are fixed at 0, so neither a value in the shell nor
+    another default changes the travel times the tests expect; a test that needs them sets them.
+    """
     from app.core.config import Settings
 
-    return Settings(_env_file=None, jwt_secret_key=TEST_JWT_SECRET)
+    return Settings(_env_file=None, jwt_secret_key=TEST_JWT_SECRET, car_ride_extra_minutes=0)
 
 
 @pytest.fixture

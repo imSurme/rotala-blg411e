@@ -17,25 +17,22 @@
 
 ## Change Log
 
-> **Owner:** All five members · **Cap:** 200 words · **Reviewer:** Each author’s reviewer in issue #163
-
 | Version | Date | Author(s) | Section(s) affected | Change type | Description of change |
 | --- | --- | --- | --- | --- | --- |
 | 0.1 | 2026-12-15 | Celil Aslan | All | Added | Document skeleton, component list and use case mapping |
 | 0.2 | 2026-12-16 | Deniz İnan Doğan | §3.1.3, §3.1.7, §3.2.10, §3.2.11, §3.3.3, DFD Updates | Added | CMP-03 and CMP-07 class diagrams, UC-09 and UC-10 sequences, updated Level 2 DFD for 1.0 |
 | 0.3 | 2026-12-16 | İbrahim Mert Sürme (with Claude) | §3.1.4, §3.2.4, §3.2.6, §3.2.12, §3.3.4, DFD Updates | Added | CMP-04 class diagrams, UC-03, UC-05 and UC-11 sequences, updated Level 2 DFD for 2.0 |
 | 0.4 | 2026-12-17 | Celil Aslan | §2, §3.1, §3.2 | Added | Integrated the 15 Dec draft of the architecture, CMP-02, CMP-06, CMP-08 and account flows |
-| 0.5 | 2026-12-17 | Celil Aslan | §2, CMP-06, UC-01 | Revised | Text edit status, dependencies, quota risk and CR-13, draft cleanup and registration retry |
-| 0.6 | 2026-12-19 | Celil Aslan (with Claude) | §2, CMP-02, CMP-06, CMP-08, UC-01, UC-02 | Revised | Seven diagrams redrawn, text updated to `c5fa52d` and Requirements Specification v1.12 |
-| 0.7 | 2026-12-19 | Mustafa Çağşak (with Claude) | §3.1.5, §3.2.7, §3.2.9, §3.3.1, §3.3.2, §3.3.5, DFD Updates | Added | CMP-05 operations and data types, UC-06 and UC-08 with sequences, DFD Level 0 and Level 1 notes and table, Level 2 table of 4.0 (repaired itinerary into 4.2), Level 1 flow D1 → 1.0 updated |
-| 0.8 | 2026-12-20 | Celil Aslan (with Gemini and Claude) | §2, §3.1.3–§3.1.6, §3.1.8, §3.2.1, §3.2.4, §3.2.6, §3.2.7, §3.2.13, §3.2.14, §3.3 | Updated | Aligned with `main` `c380d76` (CR-05, CR-06, CR-08, CR-10, CR-11, CR-15, #209); UC-13 (with DFD flows) and planned UC-14 added, UC-12 out of scope, stale planned markers removed, diagram labels enlarged |
-| 0.9 | 2026-12-20 | Hikmet Gültekin, Celil Aslan (with Claude) | §1, §2.1, §3.1, §3.1.1, §3.2.1, §3.2.5, §3.2.8, §3.2.14 | Added | Introduction, CMP-01 class diagrams, coverage matrix check, UC-04 and UC-07 with sequences (17 Dec), aligned with `main` `c380d76`; UC-14 card start day, Groq limit |
+| 0.5 | 2026-12-17 | Celil Aslan | §2, CMP-06, UC-01 | Updated | Text edit status, dependencies, quota risk and CR-13, draft cleanup and registration retry |
+| 0.6 | 2026-12-19 | Celil Aslan (with Claude) | §2, CMP-02, CMP-06, CMP-08, UC-01, UC-02 | Updated | Seven diagrams redrawn, text updated to `c5fa52d` and Requirements Specification v1.12 |
+| 0.7 | 2026-12-19 | Mustafa Çağşak (with Claude) | §3.1.5, §3.2.7, §3.2.9, §3.3.1, §3.3.2, §3.3.5, DFD Updates | Added | CMP-05 class diagrams, UC-06 and UC-08 sequences, DFD Level 0 and 1 notes, repaired itinerary in Level 2 of 4.0 |
+| 0.8 | 2026-12-20 | Celil Aslan (with Gemini and Claude) | §2, §3.1.3–§3.1.6, §3.1.8, §3.2.1, §3.2.4, §3.2.6, §3.2.7, §3.2.13, §3.2.14, §3.3 | Updated | Aligned with `main` `c380d76` (CR-05, CR-06, CR-08, CR-10, CR-11, CR-15, #209); UC-13 and planned UC-14 added |
+| 0.9 | 2026-12-20 | Hikmet Gültekin, Celil Aslan (with Claude) | §1, §2.1, §3.1, §3.1.1, §3.2.1, §3.2.5, §3.2.8, §3.2.14 | Added | Introduction, CMP-01 class diagrams, UC-04 and UC-07 sequences; UC-14 card start day, Groq limit |
+| 1.0 | 2026-12-20 | Celil Aslan (with Claude) | All, §3.3.1, §3.3.2 | Updated | Working notes removed, DFD notes extended, FR lists shortened |
 
 ---
 
 ## 1. Introduction
-
-> **Owner:** Hikmet · **Cap:** 200 words · **Reviewer:** Celil
 
 Rotala plans day-by-day trips in Istanbul. A large language model (LLM) only selects, orders and explains places from Rotala's own database and turns typed edit requests into structured changes. Deterministic code then checks and repairs the route against opening hours, fees, travel times and the budget. Travelers can edit, save and reopen their routes.
 
@@ -48,8 +45,6 @@ The design describes the code on `main`. Parts that are not merged yet are marke
 ## 2. System Architecture
 
 ### 2.1 System Architecture Diagram
-
-> **Owner:** Celil · **Cap:** 645 words · **Reviewer:** Mustafa
 
 <img src="images/design/architecture.png" alt="Rotala deployment and request paths" width="580">
 
@@ -65,7 +60,7 @@ We host the API and Neon in Frankfurt to reduce network delays on database queri
 
 | Service | What Rotala sends and receives | Limits and response |
 | --- | --- | --- |
-| Gemini and Groq (EI-01, EI-02) | LiteLLM sends preferences and candidates to a large language model (LLM) for ordered visits and explanations in the chosen language (CR-05, NFR-31). The text edit parser masks e-mail addresses and phone numbers before sending (NFR-15). | Measured free limits per day: 500 requests for 3.5 Flash Lite, 20 for 3.8 Flash (EI-01), 100 for Groq’s `openai/gpt-oss-120b` (checked 20 Dec; EI-02 still says 1,000). See R-08. |
+| Gemini and Groq (EI-01, EI-02) | LiteLLM sends preferences and candidates to a large language model (LLM) for ordered visits and explanations in the chosen language (CR-05, NFR-31). The text edit parser sends the request and route context, with e-mail addresses and phone numbers masked (NFR-15). | Measured free limits per day: 500 requests for 3.5 Flash Lite, 20 for 3.8 Flash (EI-01), 100 for Groq’s `openai/gpt-oss-120b` (checked 20 Dec; EI-02 still says 1,000). See R-08. |
 | OpenRouteService (EI-03) | The engine sends coordinates for walking and driving times. It caches times between places by direction and mode. | EI-03 allows 500 requests/day and 40/minute. `Settings` limits each request to 3,500 elements and 5 s by default, configures BR-11 straight-line fallback speeds/detour (#209), and holds `car_ride_extra_minutes` (default 0, CR-08). After transient failures, `distance.py` pauses calls for 60 s and Rotala flags estimated times. |
 | Google Routes (EI-09, UT-10) | CMP-06 sends a leg’s coordinates (including the accommodation) and departure time for transit suggestions (FR-69, CR-11). | Optional, informational and free-tier capped (NFR-26): 4 concurrent / 96 pending calls per process, 100/account/Istanbul day, 8 s deadline (5 s/call), 60 s pause on 429; memory cache < 24 h (10-min sweep). |
 | OpenStreetMap (EI-07, UT-09) | Leaflet requests visible map tiles and credits contributors (NFR-29). | The browser caches tiles. The list works without them. |
@@ -96,13 +91,11 @@ Design patterns:
 
 ### 2.2 Component (Package) Diagram
 
-> **Owner:** Celil · **Cap:** 440 words · **Reviewer:** Mustafa
-
 <img src="images/design/components.png" alt="Package imports and the browser interface" width="410">
 
 **Component diagram notes**
 
-The thick arrow is HTTPS. The other arrows are the 30 directed import dependencies at `c380d76`. An arrow at a group’s border stands for every component inside. Six pairs import each other, and dotted arrows mark the reverse direction. §2.1 shows external services. The API entry point contains `main.py` and `api/`. Shared support contains `core/`, `schemas/errors.py` and `schemas/dates.py`. Unqualified paths start under `backend/app/`.
+The thick arrow is HTTPS. The other arrows are the 30 directed import dependencies at `c380d76`. An arrow at a group’s border stands for every component inside. Six pairs import each other, and dotted arrows mark the reverse direction. The API entry point contains `main.py` and `api/`. Shared support contains `core/`, `schemas/errors.py` and `schemas/dates.py`. Unqualified paths start under `backend/app/`.
 
 `core/` logs requests without personal data (NFR-32). Its startup logger imports `ROUTE_MODELS` and `EDIT_MODELS` from CMP-04.
 
@@ -146,13 +139,9 @@ Only schema imports connect CMP-03 to 04 and 05, CMP-05 to 04, and CMP-06 to 03.
 
 ### 3.1 Class Diagrams
 
-> **Owner:** Hikmet · **Cap:** 40 words · **Reviewer:** Celil
-
 Each component has its own diagrams. `«utility»` marks a module of functions and `«React component»` a user interface component. `+` is public, `-` private and `?` optional or nullable. White boxes belong to another diagram.
 
 #### 3.1.1 CMP-01 — Web app
-
-> **Owner:** Hikmet · **Cap:** 120 words · **Reviewer:** Celil
 
 <img src="images/design/cmp-01-class.png" alt="CMP-01 pages and their main props" width="665">
 
@@ -164,9 +153,7 @@ Each component has its own diagrams. `«utility»` marks a module of functions a
 
 #### 3.1.2 CMP-02 — Accounts and administration
 
-> **Owner:** Celil · **Cap:** 120 words · **Reviewer:** Mustafa
-
-A «utility» is a module of functions without instances. White «router» boxes sit outside the component. Dashed arrows point to the code each box uses. A question mark allows `None`. The diagrams omit small helper schemas. `*` precedes keyword-only parameters.
+White «router» boxes sit outside the component. Dashed arrows point to the code each box uses. The diagrams omit small helper schemas. `*` precedes keyword-only parameters.
 
 `RegisterRequest`, `LoginRequest` and `AccountDeletionRequest` validate inputs. `LoginThrottle` limits attempts per e-mail and IP address. Restarting the process clears its counters. `auth.service` manages accounts and uses `auth.passwords` to hash and check passwords. `auth.tokens` signs and verifies the tokens that `TokenResponse` carries.
 
@@ -180,15 +167,11 @@ The API checks the user’s role before `admin.places` changes place availabilit
 
 #### 3.1.3 CMP-03 — Candidate selection and place search
 
-> **Owner:** Deniz · **Cap:** 120 words · **Reviewer:** İbrahim
-
 <img src="images/design/cmp-03-class.png" alt="CMP-03 class diagram" width="520">
 
 `CMP-03` groups three utilities (`candidates/selection.py`, `places/search.py`, `geo/istanbul.py`) and owns `schemas/candidate.py` and `schemas/place.py`. `CandidateSelection` queries active PostGIS places matching interests or `required_place_ids`, converts EUR fees via `Settings.eur_try_rate`, resolves districts and real `closed_weekdays`, filters `removed_place_ids` and mainland-trip islands, and ranks `CandidatePlace` records, 60 by default. Active required places always stay, even beyond 60, and count toward their district; other places are limited to `max_per_district` = 20 per district while other districts qualify (CR-10, #183). `select_candidates_for_route` enforces `user_id` ownership. `PlaceSearch` matches active places by folded name (`app.core.text.fold`) or main category, excluding route stops and reusing `resolve_district`. `IstanbulGeo` caches `istanbul_boundary.json` for database-free ray-casting in the trip request's accommodation check (`CMP-04`).
 
 #### 3.1.4 CMP-04 — Route generation and text edits (LLM)
-
-> **Owner:** İbrahim · **Cap:** 120 words · **Reviewer:** Deniz
 
 CMP-04 also holds `text_edits/`, `generation/route_inputs.py` (entry budget, day visit minutes, #189/Q-94) and `llm/areas.py` (`area_of`, shared with CMP-06). The first figure shows its operations, the next two its schema files (`trip.py`, `llm_route.py`, `llm_edit.py`, `text_edit.py`), `TripPreferences`, `RouteEdit` and `PlaceAddition`. `language` flows from requests into prompts (CR-05). Operations omit injected settings, session factory, `completion`, `started`, `now`, `deadline` and `clock`.
 
@@ -206,9 +189,7 @@ CMP-04 also holds `text_edits/`, `generation/route_inputs.py` (entry budget, day
 
 #### 3.1.5 CMP-05 — Route engine
 
-> **Owner:** Mustafa · **Cap:** 115 words · **Reviewer:** Celil
-
-Dashed arrows point to imported modules. `validate_route` builds each day (`build_timeline`; FR-30, FR-33, FR-37) and runs hours, cost and load checks (FR-34 to FR-36); `violations` counts failures. `load_place_data` reads place data and gets legs from `get_travel_matrix`, which reuses stored times, asks OpenRouteService for missing pairs and falls back to `StraightLine` (FR-31, FR-32, BR-11, #209). Island–mainland legs are always estimates; legs from the accommodation (`get_travel_from_point`) are never stored. `choose_leg` adds `car_ride_minutes` (default 0, CR-08, #208/#224). `split_total`, `lookup_fee` and `classify_visit` also serve CMP-06, and `lookup_fee` CMP-04. `repair_route` reorders (`reorder_day`, FR-38) and repairs toward FR-40 until its deadline (FR-39, BR-12); `correct` is planned (#52). `own_route` handles missing LLM answers (FR-26). `RouteStop.suggestion` carries `MealSuggestion` (CR-06, #220). Manual edits skip reordering and repair (FR-53).
+Dashed arrows point to imported modules. `validate_route` builds each day (`build_timeline`; FR-30, FR-33, FR-37) and runs hours, cost and load checks (FR-34 to FR-36); `violations` counts failures. `load_place_data` reads place data and gets legs from `get_travel_matrix`, which reuses stored times, asks OpenRouteService for missing or estimated pairs and falls back to `StraightLine` (FR-31, FR-32, BR-11, #209). Island–mainland legs are always estimates; legs from the accommodation (`get_travel_from_point`) are never stored. `choose_leg` adds `car_ride_minutes` (default 0, CR-08, #208/#224). `split_total`, `lookup_fee` and `classify_visit` also serve CMP-06, and `lookup_fee` CMP-04. `repair_route` reorders (`reorder_day`, FR-38) and repairs toward FR-40 until its deadline (FR-39, BR-12); `correct` is planned (#52). `own_route` handles missing LLM answers (FR-26). `RouteStop.suggestion` carries `MealSuggestion` (CR-06, #220). Manual edits skip reordering and repair (FR-53).
 
 <img src="images/design/cmp-05-class.png" alt="CMP-05 operations" width="680">
 
@@ -220,8 +201,6 @@ Dashed arrows point to imported modules. `validate_route` builds each day (`buil
 
 #### 3.1.6 CMP-06 — Saved routes and manual edits
 
-> **Owner:** Celil · **Cap:** 115 words · **Reviewer:** Mustafa
-
 `VisitAdd` and `VisitMove` validate additions and moves. The API locks the owner’s `models.Route` row and checks its version. `manual_edits.service` changes the `PlannedVisit` lists and recalculates a `schemas.Route` plan without reordering visits.
 
 `saved_routes.service` stores the plan and builds `StoredRoute` before commit. `replace_route_plan` also stores updated budget, day count and interests. `meals.suggestions` adds local dishes from the fixed EN/TR list in `meals/dishes.py` on read without storing them (CR-06, #220). `transit.service` queries Google through `TransitClient` after releasing the route lock (CR-11, EI-09); the diagram abridges minor fields of `StoredRoute`, `StoredTrip`, `StoredPlace`, `DayTotal`, `TransitLeg`, `TransitSuggestion` and omits `TransitLine` and tuning parameters. Route generation removes all accounts’ drafts unchanged for seven days, skipping locked rows (FR-64, BR-07).
@@ -230,15 +209,11 @@ Dashed arrows point to imported modules. `validate_route` builds each day (`buil
 
 #### 3.1.7 CMP-07 — Place data pipeline
 
-> **Owner:** Deniz · **Cap:** 120 words · **Reviewer:** İbrahim
-
 ![CMP-07 class diagram](images/design/cmp-07-class.png)
 
 `CMP-07` implements the four-stage offline pipeline in `data/scripts/`. `CollectPlaces` runs `OverpassCollector` (using `BoundingBox`, mirror fallback and dated caches) and `WikidataCollector` (batched SPARQL), audits Wikidata links, and writes `collected_places.json` and `coverage_report.json`. `CleanPlaces` filters to Istanbul's province polygon, deduplicates shared Wikidata IDs, parses OSM hours and fees, and overlays `verified_places.json` plus dual museum visitor fees. `LoadPlaces` upserts `CMP-08` `Place` tables in one transaction while preserving administrator deactivations and incomplete categories. `CheckGooglePlaces` queries Google Places through the `GooglePlacesLookup` interface (implemented by `GooglePlacesClient`) to check `cleaned_places.json` transiently without persisting Google data (`NFR-30`).
 
 #### 3.1.8 CMP-08 — Data model
-
-> **Owner:** Celil · **Cap:** 125 words · **Reviewer:** Mustafa
 
 Services write through SQLAlchemy and CMP-07 loads places. Diamonds mark rows that disappear when their owner is deleted. Plain arrows follow the other foreign keys. Each `Route` links interests through `RouteInterest` and orders visits and meals through `RouteStop`. Deleting a route preserves each `LlmCall` record without its route ID. The diagram abridges non-structural columns; `docs/design/DatabaseSchema.md` v1.7 (migration head `0005`) gives the full DDL.
 
@@ -252,24 +227,22 @@ Each `Place` has one main `Category`. `PlaceExtraCategory` adds other categories
 
 #### 3.2.1 Use Case Design Coverage Matrix
 
-> **Owner:** Hikmet · **Cap:** 250 words · **Reviewer:** Celil
-
 UC-01 to UC-11 are implemented core use cases. UC-13 (CR-11, #219) is a merged stretch feature. UC-14 (R16, #176) is approved and designed here but not merged (#221). UC-12 (reviews, #173) is optional and outside the scope of this design, so it has no section. The CR-12 meal repair (#226) is also planned.
 
 | Use case ID | Use case name | Related functional requirement ID(s) | Participating component ID(s) | Diagram reference |
 | --- | --- | --- | --- | --- |
 | UC-01 | Register an account | FR-08, FR-09, FR-10 | CMP-01, CMP-02, CMP-08 | <a href="#uc-01">§3.2.2</a> |
-| UC-02 | Log in and log out | FR-11, FR-12, FR-13, FR-14, FR-17 | CMP-01, CMP-02, CMP-08 | <a href="#uc-02">§3.2.3</a> |
+| UC-02 | Log in and log out | FR-11 to FR-14, FR-17 | CMP-01, CMP-02, CMP-08 | <a href="#uc-02">§3.2.3</a> |
 | UC-03 | Plan a trip route | FR-18 to FR-29, FR-64<br>FR-30 to FR-43 through UC-08 | CMP-01, CMP-02, CMP-03, CMP-04, CMP-05, CMP-06, CMP-08 | <a href="#uc-03">§3.2.4</a> |
-| UC-04 | View route and map | FR-54, FR-55, FR-56, FR-57, FR-58, FR-60 | CMP-01, CMP-02, CMP-05, CMP-06, CMP-08 | <a href="#uc-04">§3.2.5</a> |
-| UC-05 | Edit route in natural language | FR-23, FR-43, FR-44, FR-45, FR-46, FR-47, FR-48, FR-49, FR-63 | CMP-01, CMP-02, CMP-03, CMP-04, CMP-05, CMP-06, CMP-08 | <a href="#uc-05">§3.2.6</a> |
-| UC-06 | Edit route manually | FR-43, FR-50, FR-51, FR-52, FR-53, FR-63 | CMP-01, CMP-02, CMP-03, CMP-05, CMP-06, CMP-08 | <a href="#uc-06">§3.2.7</a> |
-| UC-07 | Save and manage routes | FR-15, FR-59, FR-60, FR-61, FR-62, FR-63, FR-64 | CMP-01, CMP-02, CMP-05, CMP-06, CMP-08 | <a href="#uc-07">§3.2.8</a> |
-| UC-08 | Validate and repair route | FR-30, FR-31, FR-32, FR-33, FR-34, FR-35, FR-36, FR-37, FR-38, FR-39, FR-40, FR-41, FR-42, FR-43 | CMP-03, CMP-04, CMP-05, CMP-08 | <a href="#uc-08">§3.2.9</a> |
+| UC-04 | View route and map | FR-54 to FR-58, FR-60 | CMP-01, CMP-02, CMP-05, CMP-06, CMP-08 | <a href="#uc-04">§3.2.5</a> |
+| UC-05 | Edit route in natural language | FR-23, FR-43 to FR-49, FR-63 | CMP-01, CMP-02, CMP-03, CMP-04, CMP-05, CMP-06, CMP-08 | <a href="#uc-05">§3.2.6</a> |
+| UC-06 | Edit route manually | FR-43, FR-50 to FR-53, FR-63 | CMP-01, CMP-02, CMP-03, CMP-05, CMP-06, CMP-08 | <a href="#uc-06">§3.2.7</a> |
+| UC-07 | Save and manage routes | FR-15, FR-59 to FR-64 | CMP-01, CMP-02, CMP-05, CMP-06, CMP-08 | <a href="#uc-07">§3.2.8</a> |
+| UC-08 | Validate and repair route | FR-30 to FR-43 | CMP-03, CMP-04, CMP-05, CMP-06, CMP-08 | <a href="#uc-08">§3.2.9</a> |
 | UC-09 | Collect and load place data | FR-01, FR-02, FR-04, FR-06, FR-65 | CMP-07, CMP-08 | <a href="#uc-09">§3.2.10</a> |
 | UC-10 | Verify place hours and fees | FR-03, FR-05, FR-07 | CMP-07, CMP-08 | <a href="#uc-10">§3.2.11</a> |
 | UC-11 | Administer places and LLM usage | FR-16, FR-60, FR-65, FR-66 | CMP-02, CMP-03, CMP-08 | <a href="#uc-11">§3.2.12</a> |
-| UC-13 | See public transport suggestions *(merged #219)* | FR-69 | CMP-01, CMP-02, CMP-06, CMP-08 | <a href="#uc-13">§3.2.13</a> |
+| UC-13 | See public transport suggestions | FR-69 | CMP-01, CMP-02, CMP-06, CMP-08 | <a href="#uc-13">§3.2.13</a> |
 | UC-14 | Get a museum card suggestion *(planned, #221)* | FR-05, FR-70 | CMP-01, CMP-04, CMP-05, CMP-06, CMP-08 | <a href="#uc-14">§3.2.14</a> |
 
 <div style="break-before: page"></div>
@@ -278,16 +251,14 @@ UC-01 to UC-11 are implemented core use cases. UC-13 (CR-11, #219) is a merged s
 
 #### 3.2.2 UC-01 — Register an account
 
-> **Owner:** Celil · **Cap:** 245 words · **Reviewer:** Mustafa
-
 | Field | Description |
 | --- | --- |
 | **Use case ID** | UC-01 |
 | **Use case name** | Register an account |
 | **Related Project Plan task(s)** | T-02 (WBS-2.2, WBS-2.3) |
 | **Related functional requirement(s)** | FR-08, FR-09, FR-10 |
-| **Actor(s)** | UT-01 — Guest (primary) |
-| **Participating components** | CMP-01 — Web app, CMP-02 — Accounts and administration, CMP-08 — Data model |
+| **Actor(s)** | UT-01 Guest (primary) |
+| **Participating components** | CMP-01 Web app, CMP-02 Accounts and administration, CMP-08 Data model |
 | **Pre-condition(s)** | The guest is signed out. |
 | **Post-condition(s)** | The traveler is signed in. |
 
@@ -322,16 +293,14 @@ The Requirements Specification calls this page “New trip”. The privacy notic
 
 #### 3.2.3 UC-02 — Log in and log out
 
-> **Owner:** Celil · **Cap:** 250 words · **Reviewer:** Mustafa
-
 | Field | Description |
 | --- | --- |
 | **Use case ID** | UC-02 |
 | **Use case name** | Log in and log out |
 | **Related Project Plan task(s)** | T-02 (WBS-2.2, WBS-2.3) |
-| **Related functional requirement(s)** | FR-11, FR-12, FR-13, FR-14, FR-17 |
-| **Actor(s)** | UT-01 — Guest<br>UT-02 — Traveler<br>UT-03 — Administrator |
-| **Participating components** | CMP-01 — Web app, CMP-02 — Accounts and administration, CMP-08 — Data model |
+| **Related functional requirement(s)** | FR-11 to FR-14, FR-17 |
+| **Actor(s)** | UT-01 Guest<br>UT-02 Traveler<br>UT-03 Administrator |
+| **Participating components** | CMP-01 Web app, CMP-02 Accounts and administration, CMP-08 Data model |
 | **Pre-condition(s)** | The account is active. |
 | **Post-condition(s)** | Login stores a token. Logout or deletion clears it. |
 
@@ -366,16 +335,14 @@ The Requirements Specification calls this page “New trip”. The privacy notic
 
 #### 3.2.4 UC-03 — Plan a trip route
 
-> **Owner:** İbrahim · **Cap:** 300 words · **Reviewer:** Deniz
-
 | Field | Description |
 | --- | --- |
 | **Use case ID** | UC-03 |
 | **Use case name** | Plan a trip route |
 | **Related Project Plan task(s)** | T-03 (WBS-3.1, WBS-3.2), T-04 (WBS-4.2 to WBS-4.4)<br>T-05 through UC-08 |
 | **Related functional requirement(s)** | FR-18 to FR-29, FR-64<br>FR-30 to FR-43 through UC-08 |
-| **Actor(s)** | UT-02 — Traveler (primary)<br>UT-05 — LLM provider, UT-06 — Routing service (secondary, through UC-08) |
-| **Participating components** | CMP-01 — Web app, CMP-02 — Accounts and administration, CMP-03 — Candidate selection and place search, CMP-04 — Route generation and text edits (LLM), CMP-05 — Route engine, CMP-06 — Saved routes and manual edits, CMP-08 — Data model |
+| **Actor(s)** | UT-02 Traveler (primary)<br>UT-05 LLM provider, UT-06 Routing service (secondary, through UC-08) |
+| **Participating components** | CMP-01 Web app, CMP-02 Accounts and administration, CMP-03 Candidate selection and place search, CMP-04 Route generation and text edits (LLM), CMP-05 Route engine, CMP-06 Saved routes and manual edits, CMP-08 Data model |
 | **Pre-condition(s)** | The traveler is logged in; active places exist. |
 | **Post-condition(s)** | A draft is stored with its LLM calls linked; after A1, A3, A7 or E1 no draft is. |
 
@@ -388,8 +355,6 @@ The Requirements Specification calls this page “New trip”. The privacy notic
 5. `repair_or_own_route` passes it to CMP-05 (UC-08).
 6. CMP-06's `create_draft` stores it, deleting expired drafts (FR-27, FR-64).
 7. CMP-04 links the LLM calls; the API returns 201.
-
-The accommodation map pick (#150) is merged (#165).
 
 **Alternative / exception flows**
 
@@ -419,16 +384,14 @@ The accommodation map pick (#150) is merged (#165).
 
 #### 3.2.5 UC-04 — View route and map
 
-> **Owner:** Hikmet · **Cap:** 190 words · **Reviewer:** Celil
-
 | Field | Description |
 | --- | --- |
 | **Use case ID** | UC-04 |
 | **Use case name** | View route and map |
 | **Related Project Plan task(s)** | T-08 (WBS-8.1, WBS-8.2) |
-| **Related functional requirement(s)** | FR-54, FR-55, FR-56, FR-57, FR-58, FR-60 |
-| **Actor(s)** | UT-02 — Traveler (primary)<br>UT-09 — Map tile server (secondary) |
-| **Participating components** | CMP-01 — Web app, CMP-02 — Accounts and administration, CMP-05 — Route engine, CMP-06 — Saved routes and manual edits, CMP-08 — Data model |
+| **Related functional requirement(s)** | FR-54 to FR-58, FR-60 |
+| **Actor(s)** | UT-02 Traveler (primary)<br>UT-09 Map tile server (secondary) |
+| **Participating components** | CMP-01 Web app, CMP-02 Accounts and administration, CMP-05 Route engine, CMP-06 Saved routes and manual edits, CMP-08 Data model |
 | **Pre-condition(s)** | The traveler is logged in and owns the route. |
 | **Post-condition(s)** | No data has changed. |
 
@@ -464,16 +427,14 @@ The accommodation map pick (#150) is merged (#165).
 
 #### 3.2.6 UC-05 — Edit route in natural language
 
-> **Owner:** İbrahim · **Cap:** 300 words · **Reviewer:** Deniz
-
 | Field | Description |
 | --- | --- |
 | **Use case ID** | UC-05 |
 | **Use case name** | Edit route in natural language |
 | **Related Project Plan task(s)** | T-06 (WBS-6.1 to WBS-6.3) |
-| **Related functional requirement(s)** | FR-23, FR-43, FR-44, FR-45, FR-46, FR-47, FR-48, FR-49, FR-63 |
-| **Actor(s)** | UT-02 — Traveler (primary)<br>UT-05 — LLM provider (secondary)<br>UT-06 — Routing service (through UC-08) |
-| **Participating components** | CMP-01 — Web app, CMP-02 — Accounts and administration, CMP-03 — Candidate selection and place search, CMP-04 — Route generation and text edits (LLM), CMP-05 — Route engine, CMP-06 — Saved routes and manual edits, CMP-08 — Data model |
+| **Related functional requirement(s)** | FR-23, FR-43 to FR-49, FR-63 |
+| **Actor(s)** | UT-02 Traveler (primary)<br>UT-05 LLM provider (secondary)<br>UT-06 Routing service (through UC-08) |
+| **Participating components** | CMP-01 Web app, CMP-02 Accounts and administration, CMP-03 Candidate selection and place search, CMP-04 Route generation and text edits (LLM), CMP-05 Route engine, CMP-06 Saved routes and manual edits, CMP-08 Data model |
 | **Pre-condition(s)** | The traveler has opened their route at its current version. |
 | **Post-condition(s)** | The route is stored at the next version, or stays unchanged. |
 
@@ -495,7 +456,7 @@ The accommodation map pick (#150) is merged (#165).
 
 **E1.** 409 for another version, 404 for another traveler's route.
 
-**E2.** 503; the edit still counts.
+**E2.** 503; the edit counts once an LLM call could start.
 
 The Specification has no flow for 429 (FR-29) or `unchanged`, also 200 (Q-84 to Q-86).
 
@@ -511,16 +472,14 @@ The Specification has no flow for 429 (FR-29) or `unchanged`, also 200 (Q-84 to 
 
 #### 3.2.7 UC-06 — Edit route manually
 
-> **Owner:** Mustafa · **Cap:** 270 words · **Reviewer:** Celil
-
 | Field | Description |
 | --- | --- |
 | **Use case ID** | UC-06 |
 | **Use case name** | Edit route manually |
 | **Related Project Plan task(s)** | T-07 (WBS-7.1, WBS-7.2) |
-| **Related functional requirement(s)** | FR-43, FR-50, FR-51, FR-52, FR-53, FR-63 |
-| **Actor(s)** | UT-02 — Traveler (primary)<br>UT-06 — Routing service (through UC-08) |
-| **Participating components** | CMP-01 — Web app, CMP-02 — Accounts and administration, CMP-03 — Candidate selection and place search, CMP-05 — Route engine, CMP-06 — Saved routes and manual edits, CMP-08 — Data model |
+| **Related functional requirement(s)** | FR-43, FR-50 to FR-53, FR-63 |
+| **Actor(s)** | UT-02 Traveler (primary)<br>UT-06 Routing service (through UC-08) |
+| **Participating components** | CMP-01 Web app, CMP-02 Accounts and administration, CMP-03 Candidate selection and place search, CMP-05 Route engine, CMP-06 Saved routes and manual edits, CMP-08 Data model |
 | **Pre-condition(s)** | The traveler's route is open at version v. |
 | **Post-condition(s)** | Version v + 1 in the traveler's order (FR-53, BR-10); additions required, removals excluded (BR-06). |
 
@@ -528,14 +487,14 @@ The Specification has no flow for 429 (FR-29) or `unchanged`, also 200 (Q-84 to 
 
 1. The traveler removes, moves or adds a visit (FR-50 to FR-52).
 2. For an addition, `GET /api/v1/places/search` (CMP-03) lists active places not in the route; the traveler picks one and a day.
-3. The Web app sends `DELETE …/visits/{place_id}?version=`, `POST …/move` or `POST …/visits` with `version`; the API's `lock_route_for_change` locks the owner's route.
+3. The Web app sends `DELETE …/visits/{place_id}?version=`, `POST …/visits/{place_id}/move` or `POST …/visits` with `version`; the API's `lock_route_for_change` locks the owner's route.
 4. CMP-06 applies the change, keeping planned costs and explanations (FR-43).
 5. `recalculate` rebuilds the days through CMP-05, without reordering or repair (UC-08 A2).
 6. `replace_route_plan`, `stored_route`, one commit: 200 (NFR-05).
 
 **Alternative / exception flows**
 
-**A1.** Closed visit or full day: a warning; the change stays.
+**A1.** Closed visit or overloaded day: a warning; the change stays. Adding to a day with 13 visits: 422 `day_full`.
 
 **A2.** No search result: the Web app says so.
 
@@ -561,16 +520,14 @@ The Specification has no flow for 429 (FR-29) or `unchanged`, also 200 (Q-84 to 
 
 #### 3.2.8 UC-07 — Save and manage routes
 
-> **Owner:** Hikmet · **Cap:** 190 words · **Reviewer:** Celil
-
 | Field | Description |
 | --- | --- |
 | **Use case ID** | UC-07 |
 | **Use case name** | Save and manage routes |
 | **Related Project Plan task(s)** | T-09 (WBS-9.1, WBS-9.2) |
-| **Related functional requirement(s)** | FR-15, FR-59, FR-60, FR-61, FR-62, FR-63, FR-64 |
-| **Actor(s)** | UT-02 — Traveler (primary) |
-| **Participating components** | CMP-01 — Web app, CMP-02 — Accounts and administration, CMP-05 — Route engine, CMP-06 — Saved routes and manual edits, CMP-08 — Data model |
+| **Related functional requirement(s)** | FR-15, FR-59 to FR-64 |
+| **Actor(s)** | UT-02 Traveler (primary) |
+| **Participating components** | CMP-01 Web app, CMP-02 Accounts and administration, CMP-05 Route engine, CMP-06 Saved routes and manual edits, CMP-08 Data model |
 | **Pre-condition(s)** | The traveler is logged in. |
 | **Post-condition(s)** | The route is saved, renamed or deleted. A1, E1, E2 and cancelling change nothing. |
 
@@ -612,16 +569,14 @@ Every request checks the token first (401); a change then checks owner and versi
 
 #### 3.2.9 UC-08 — Validate and repair route
 
-> **Owner:** Mustafa · **Cap:** 325 words · **Reviewer:** Celil
-
 | Field | Description |
 | --- | --- |
 | **Use case ID** | UC-08 |
 | **Use case name** | Validate and repair route |
 | **Related Project Plan task(s)** | T-05 (WBS-5.1 to WBS-5.3) |
-| **Related functional requirement(s)** | FR-30, FR-31, FR-32, FR-33, FR-34, FR-35, FR-36, FR-37, FR-38, FR-39, FR-40, FR-41, FR-42, FR-43 |
-| **Actor(s)** | No primary actor (included by UC-03, UC-05 and UC-06)<br>UT-06 — Routing service and UT-05 — LLM provider (secondary) |
-| **Participating components** | CMP-03 — Candidate selection and place search, CMP-04 — Route generation and text edits (LLM), CMP-05 — Route engine, CMP-06 — Saved routes and manual edits, CMP-08 — Data model |
+| **Related functional requirement(s)** | FR-30 to FR-43 |
+| **Actor(s)** | No primary actor (included by UC-03, UC-05 and UC-06)<br>UT-06 Routing service and UT-05 LLM provider (secondary) |
+| **Participating components** | CMP-03 Candidate selection and place search, CMP-04 Route generation and text edits (LLM), CMP-05 Route engine, CMP-06 Saved routes and manual edits, CMP-08 Data model |
 | **Pre-condition(s)** | Visits per day or none, candidates, required places, rules and a deadline. |
 | **Post-condition(s)** | Timeline, meals, totals and warnings agree on the best route by FR-40. |
 
@@ -665,16 +620,14 @@ Every request checks the token first (401); a change then checks owner and versi
 
 #### 3.2.10 UC-09 — Collect and load place data
 
-> **Owner:** Deniz · **Cap:** 190 words · **Reviewer:** İbrahim
-
 | Field | Description |
 | --- | --- |
 | **Use case ID** | UC-09 |
 | **Use case name** | Collect and load place data |
 | **Related Project Plan task(s)** | T-01 (WBS-1.1, WBS-1.2) |
 | **Related functional requirement(s)** | FR-01, FR-02, FR-04, FR-06, FR-65 |
-| **Actor(s)** | UT-04 — Data maintainer (primary)<br>UT-07 — Place data sources (secondary) |
-| **Participating components** | CMP-07 — Place data pipeline, CMP-08 — Data model |
+| **Actor(s)** | UT-04 Data maintainer (primary)<br>UT-07 Place data sources (secondary) |
+| **Participating components** | CMP-07 Place data pipeline, CMP-08 Data model |
 | **Pre-condition(s)** | Migrations applied; database credentials and network access available. |
 | **Post-condition(s)** | At least 300 active places span eight categories; incomplete categories keep active state (A1, A2); E1 leaves no partial place. |
 
@@ -699,16 +652,14 @@ UT-04 runs `collect_istanbul_places`, `run_clean_pipeline` and `run_load_pipelin
 
 #### 3.2.11 UC-10 — Verify place hours and fees
 
-> **Owner:** Deniz · **Cap:** 190 words · **Reviewer:** İbrahim
-
 | Field | Description |
 | --- | --- |
 | **Use case ID** | UC-10 |
 | **Use case name** | Verify place hours and fees |
 | **Related Project Plan task(s)** | T-01 (WBS-1.3, WBS-1.4) |
 | **Related functional requirement(s)** | FR-03, FR-05, FR-07 |
-| **Actor(s)** | UT-04 — Data maintainer (primary)<br>UT-08 — Google Places API (secondary) |
-| **Participating components** | CMP-07 — Place data pipeline, CMP-08 — Data model |
+| **Actor(s)** | UT-04 Data maintainer (primary)<br>UT-08 Google Places API (secondary) |
+| **Participating components** | CMP-07 Place data pipeline, CMP-08 Data model |
 | **Pre-condition(s)** | Places loaded (UC-09); top 100 ranked. |
 | **Post-condition(s)** | Top-100 hours and fees verified with source and date where an official page publishes them, else osm, default, synthetic (museums) or unknown; every active museum has both fees; no Google data stored. |
 
@@ -736,16 +687,14 @@ UT-04 edits `verified_places.json` from official sites; `CleanPlaces` applies it
 
 #### 3.2.12 UC-11 — Administer places and LLM usage
 
-> **Owner:** İbrahim · **Cap:** 190 words · **Reviewer:** Deniz
-
 | Field | Description |
 | --- | --- |
 | **Use case ID** | UC-11 |
 | **Use case name** | Administer places and LLM usage |
 | **Related Project Plan task(s)** | T-02 (WBS-2.2)<br>supports T-01 and T-11 |
 | **Related functional requirement(s)** | FR-16, FR-60, FR-65, FR-66 |
-| **Actor(s)** | UT-03 — Administrator (primary) |
-| **Participating components** | CMP-02 — Accounts and administration, CMP-03 — Candidate selection and place search, CMP-08 — Data model |
+| **Actor(s)** | UT-03 Administrator (primary) |
+| **Participating components** | CMP-02 Accounts and administration, CMP-03 Candidate selection and place search, CMP-08 Data model |
 | **Pre-condition(s)** | The caller has the role `admin` (BR-08). |
 | **Post-condition(s)** | The place's active state is changed; the usage summary holds no personal data. |
 
@@ -761,7 +710,7 @@ The search at step 1 needs the caller's route and excludes its visits.
 
 **Alternative / exception flows**
 
-**A1.** `?deactivated=true` lists deactivated places; `PATCH` reactivates (409 on a Wikidata conflict).
+**A1.** `?deactivated=true` lists admin-deactivated places; `PATCH` reactivates (409 on a Wikidata conflict).
 
 **A2.** Zeros; over 31 days: 422.
 
@@ -782,11 +731,11 @@ The search at step 1 needs the caller's route and excludes its visits.
 | Field | Description |
 | --- | --- |
 | **Use case ID** | UC-13 |
-| **Use case name** | See public transport suggestions *(merged #219, stretch feature)* |
+| **Use case name** | See public transport suggestions |
 | **Related Project Plan task(s)** | T-13 (WBS-13.1) |
 | **Related functional requirement(s)** | FR-69 (NFR-04, NFR-26) |
-| **Actor(s)** | UT-02 — Traveler (primary)<br>UT-10 — Google Routes (secondary, EI-09) |
-| **Participating components** | CMP-01 — Web app, CMP-02 — Accounts and administration, CMP-06 — Saved routes and manual edits, CMP-08 — Data model |
+| **Actor(s)** | UT-02 Traveler (primary)<br>UT-10 Google Routes (secondary, EI-09) |
+| **Participating components** | CMP-01 Web app, CMP-02 Accounts and administration, CMP-06 Saved routes and manual edits, CMP-08 Data model |
 | **Pre-condition(s)** | The traveler has opened their route (UC-04). |
 | **Post-condition(s)** | Route order, times, costs and warnings are unchanged; nothing is written to PostgreSQL. |
 
@@ -823,8 +772,8 @@ The search at step 1 needs the caller's route and excludes its visits.
 | **Use case name** | Get a museum card suggestion |
 | **Related Project Plan task(s)** | T-14 (WBS-14.1) |
 | **Related functional requirement(s)** | FR-05, FR-70 (NFR-28; extends UC-08) |
-| **Actor(s)** | No primary actor; the route’s content triggers it. UT-05 — LLM provider words the result only until CR-07 (A2). |
-| **Participating components** | CMP-01 — Web app, CMP-04 — Route generation and text edits (LLM), CMP-05 — Route engine, CMP-06 — Saved routes and manual edits, CMP-08 — Data model |
+| **Actor(s)** | No primary actor; the route’s content triggers it. UT-05 LLM provider words the result only until CR-07 (A2). |
+| **Participating components** | CMP-01 Web app, CMP-04 Route generation and text edits (LLM), CMP-05 Route engine, CMP-06 Saved routes and manual edits, CMP-08 Data model |
 | **Pre-condition(s)** | One card covers two or more visits, or a Turkish citizen’s route has a museum that accepts only the MüzeKart. The coverage is stored; a comparison also needs the card’s price, official source and check date. |
 | **Post-condition(s)** | The total cost and budget check use the cheaper option or the mandatory card. CMP-05 computes all amounts. |
 
@@ -867,17 +816,13 @@ The search at step 1 needs the caller's route and excludes its visits.
 
 #### 3.3.1 Level 0 — Context Diagram
 
-> **Owner:** Mustafa · **Cap:** 85 words · **Reviewer:** Celil
-
 ![DFD Level 0](images/design/dfd-level-0.png)
 
 **Diagram notes**
 
-Rotala exchanges data with ten external entities: the nine of Requirements Analysis §3.1 plus UT-10 Google Routes (§2.1, CR-11, #219). The correction prompt and corrected itinerary with UT-05 are planned (#52, §3.3.5).
+Process 0 is all of Rotala: web app, API, database and place data pipeline. On the left, guests log in or register, travelers plan, edit and view routes or delete accounts, administrators manage places and check LLM usage, and the maintainer runs the pipeline. On the right are the external services of §2.1. UT-10 Google Routes is new since Requirements Analysis §3.1 (CR-11, #219). The correction prompt and corrected itinerary with UT-05 are planned (#52, §3.3.5).
 
 #### 3.3.2 Level 1 — Main System Processes
-
-> **Owner:** Mustafa · **Cap:** 370 words · **Reviewer:** Celil
 
 <img src="images/design/dfd-level-1.png" alt="DFD Level 1" width="560">
 
@@ -886,8 +831,8 @@ Rotala exchanges data with ten external entities: the nine of Requirements Analy
 | Process ID | Process name | Input data flows | Output data flows | Related data store(s) | Related FR / UC ID(s) |
 | --- | --- | --- | --- | --- | --- |
 | 1.0 | Manage place data | Collection command, verified top-100 hours & fees, verification request (UT-04); raw places (UT-07); live hours (UT-08); category defaults & admin-deactivation flags | Load & coverage summary, hours discrepancy list (UT-04); place data query (UT-07); place lookup query (UT-08); upserted places | D1 | FR-01 to FR-07, FR-65; UC-09, UC-10 |
-| 2.0 | Plan route | Trip request (UT-02); proposed itinerary (UT-05); active places; daily usage; checked route (4.0) | Planning notice (UT-02); route prompt (UT-05); draft itinerary, candidates (4.0); draft route, expired-draft deletion; LLM call record | D1, D2, D3, D5 | FR-18 to FR-29, FR-64; UC-03 |
-| 3.0 | Edit route | Edit request (UT-02); parsed changes, proposed itinerary (UT-05); stored route; active places; daily usage; checked route (4.0) | Edit reply (UT-02); edit and route prompts (UT-05); edited itinerary, candidates (4.0); edited route; LLM call record | D1, D2, D3, D5 | FR-23, FR-29, FR-43 to FR-53, FR-63; UC-05, UC-06 |
+| 2.0 | Plan route | Trip request (UT-02); proposed itinerary (UT-05); active places; daily usage; checked route (4.0) | Planning notice (UT-02); route prompt (UT-05); draft itinerary, candidates (4.0); draft route, expired-draft deletion; daily usage; LLM call record | D1, D2, D3, D5 | FR-18 to FR-29, FR-64; UC-03 |
+| 3.0 | Edit route | Edit request (UT-02); parsed changes, proposed itinerary (UT-05); stored route; active places; daily usage; checked route (4.0) | Edit reply (UT-02); edit and route prompts (UT-05); edited itinerary, candidates (4.0); edited route; daily usage; LLM call record | D1, D2, D3, D5 | FR-23, FR-29, FR-43 to FR-53, FR-63; UC-05, UC-06 |
 | 4.0 | Validate and repair route | Itinerary, candidates (2.0, 3.0); hours, fees & visit times; cached travel times; walking and driving times (UT-06); corrected itinerary (UT-05) | Checked route (2.0, 3.0); travel time request (UT-06); new travel times; correction prompt (UT-05); LLM call record | D1, D4, D5 | FR-30 to FR-43; UC-08 |
 | 5.0 | Show and manage routes | Route request (UT-02); stored routes; place details; map tiles (UT-09); transit suggestions (UT-10) | Route view (UT-02); title and status, route deletion; tile request (UT-09); leg ends & departure time (UT-10) | D1, D2 | FR-54 to FR-62, FR-64, FR-69; UC-04, UC-07, UC-13 |
 | 6.0 | Manage accounts | Credentials (UT-01); account deletion request (UT-02); stored account | Access token or error (UT-01); deletion result (UT-02); new or deleted account; route deletion | D2, D3 | FR-08 to FR-14, FR-17; UC-01, UC-02 |
@@ -895,15 +840,13 @@ Rotala exchanges data with ten external entities: the nine of Requirements Analy
 
 **Diagram notes**
 
-Process 2.0 in the Requirements Analysis shows a planning notice. A successful `POST /api/v1/routes` also returns the full stored route.
+The external flows match Level 0. Process 2.0 in the Requirements Analysis shows a planning notice. A successful `POST /api/v1/routes` also returns the full stored route.
 
 Stores: D1 Places (five tables), D2 Routes (three tables), D3 Users, D4 Travel times, D5 LLM calls. Transit answers stay in memory only (< 24 h, never in D1–D5); local dish suggestions come from code on read (CR-06). 4.0's correction flows, including their LLM call record, are planned (#52).
 
 <div style="break-before: page"></div>
 
 #### 3.3.3 Level 2 — 1.0 Manage place data
-
-> **Owner:** Deniz · **Cap:** 230 words · **Reviewer:** İbrahim
 
 | Field | Description |
 | --- | --- |
@@ -927,8 +870,6 @@ Stores: D1 Places (five tables), D2 Routes (three tables), D3 Users, D4 Travel t
 Subprocess 1.4 reads `cleaned_places.json` from 1.2 (`Cleaned place hours`) rather than D1; Level 1 flow `D1 → 1.0` drops `Stored top-place hours` to balance.
 
 #### 3.3.4 Level 2 — 2.0 Plan route
-
-> **Owner:** İbrahim · **Cap:** 230 words · **Reviewer:** Deniz
 
 | Field | Description |
 | --- | --- |
@@ -955,8 +896,6 @@ Planning notice is a refusal (422, 429, 503) or, from 2.4, the stored route of t
 
 #### 3.3.5 Level 2 — 4.0 Validate and repair route
 
-> **Owner:** Mustafa · **Cap:** 225 words · **Reviewer:** Celil
-
 | Field | Description |
 | --- | --- |
 | **Parent process ID and name** | 4.0 Validate and repair route |
@@ -969,7 +908,7 @@ Planning notice is a refusal (422, 429, 503) or, from 2.4, the stored route of t
 
 | Subprocess ID | Subprocess name | Input data | Output data | Purpose |
 | --- | --- | --- | --- | --- |
-| 4.1 | Get travel times | Draft or edited itinerary, candidates; cached travel times; walking and driving times | Itinerary with leg times; travel time request; new travel times | Reuse D4, ask UT-06 for missing pairs, estimate the rest (FR-31, FR-32). |
+| 4.1 | Get travel times | Draft or edited itinerary, candidates; cached travel times; walking and driving times | Itinerary with leg times; travel time request; new travel times | Reuse D4, ask UT-06 for missing or estimated pairs, estimate the rest (FR-31, FR-32). |
 | 4.2 | Build timeline | Itinerary with leg times; repaired itinerary; hours, fees & visit times | Timed route | Choose walking or driving, place meals (FR-30, FR-33, FR-37). |
 | 4.3 | Check route | Timed route; hours, fees & visit times | Checked route; violations, candidates | Check hours, costs, load and day window (FR-34 to FR-36). |
 | 4.4 | Repair route | Violations, candidates; corrected itinerary | Repaired itinerary; correction prompt; LLM call record | Reorder, move, replace or remove visits; keep the best route (FR-38 to FR-40). |
@@ -979,8 +918,6 @@ Planning notice is a refusal (422, 429, 503) or, from 2.4, the stored route of t
 4.1 loads legs for visits and candidates once; 4.4 sends repaired itineraries to 4.2 without new travel times. Without a usable itinerary, 4.4 starts from `own_route` (FR-26). Corrections and their LLM call record are planned (#52); CR-12 meal repair (#226) is open and not shown. Manual edits stop at 4.3 (FR-53).
 
 #### DFD Updates from Requirements Analysis
-
-> **Owner:** All five members · **Cap:** 120 words · **Reviewer:** Each author’s reviewer in issue #163
 
 | Diagram / process affected | Change from Requirements Analysis | Reason for change | Related requirement or design component |
 | --- | --- | --- | --- |

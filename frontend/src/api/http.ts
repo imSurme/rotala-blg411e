@@ -1,7 +1,9 @@
 /** What the frontend's API calls share (WBS-2.3, WBS-3.2, WBS-9.2). */
+import { en } from '@/i18n/en'
 
-export const CONNECTION_FAILED = 'Rotala could not be reached. Check your connection and try again.'
-export const SOMETHING_WENT_WRONG = 'Something went wrong. Please try again.'
+// Messages are kept in English and shown with `messageText` (#175).
+export const CONNECTION_FAILED = en.messages.connectionFailed
+export const SOMETHING_WENT_WRONG = en.messages.somethingWentWrong
 
 /**
  * The address of an API path such as `/api/v1/auth/login`. A build with `VITE_API_BASE_URL`
@@ -16,12 +18,17 @@ export function apiUrl(path: string): string {
 
 /**
  * Sends a request to the API, with a JSON body when one is given and the access token when there
- * is one. Returns null when the API cannot be reached, so callers never handle a thrown error.
+ * is one. Returns null when the API cannot be reached or `signal` aborted the request, so callers
+ * never handle a thrown error.
  */
 export async function request(
   method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
   url: string,
-  { body, token = null }: { body?: unknown; token?: string | null } = {},
+  {
+    body,
+    token = null,
+    signal,
+  }: { body?: unknown; token?: string | null; signal?: AbortSignal } = {},
 ): Promise<Response | null> {
   const headers = new Headers()
   if (body !== undefined) headers.set('Content-Type', 'application/json')
@@ -31,6 +38,7 @@ export async function request(
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
     })
     return response instanceof Response ? response : null
   } catch {

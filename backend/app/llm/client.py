@@ -40,8 +40,15 @@ ROUTE_REASONING_EFFORT = "low"
 # of LLM_ROUTE_MODELS (#27): the recorded answers and the --edit check use exactly these two.
 EDIT_MODELS: tuple[str, ...] = ("gemini/gemini-3.5-flash-lite", "groq/openai/gpt-oss-120b")
 EDIT_REASONING_EFFORT = "low"
-# BR-12: confirmed by the measurements above; the first two models answer well within it.
-CALL_TIMEOUT_SECONDS = 10.0
+# BR-12, CR-15 (#216): a route call (generation and a text edit's regeneration) may take 15 s.
+# Gemini 3.8 Flash, first on staging and the demo (CR-13), took 8.8-12.6 s for 7-day trips on
+# #196 (18 Dec); with 15 s the calls still end 22 s after the request (REPAIR_SECONDS kept), so
+# Flash Lite has at most 7 s left after a 3.8 Flash timeout (it needs 2-3.3 s for 7 days).
+ROUTE_CALL_SECONDS = 15.0
+# BR-12, CR-15: an edit parsing call keeps 10 s. The parser's calls share EDIT_PARSE_SECONDS
+# (15 s, Q-63), so a longer call would leave no time for Groq after a hanging Flash Lite; both
+# answer in 1-3 s. Also the client's default, the shorter of the two limits.
+EDIT_CALL_SECONDS = 10.0
 # LiteLLM's own loggers write the request (prompt included) and the answer at DEBUG and INFO.
 LITELLM_LOGGERS = ("LiteLLM", "LiteLLM Router", "LiteLLM Proxy")
 
@@ -142,7 +149,7 @@ class LLMClient:
         api_keys: Mapping[str, str] | None = None,
         completion: Callable[..., Any] = litellm.completion,
         clock: Callable[[], float] = time.monotonic,
-        timeout: float = CALL_TIMEOUT_SECONDS,
+        timeout: float = EDIT_CALL_SECONDS,
         reasoning_effort: str | None = None,
     ) -> None:
         if not models:
@@ -155,6 +162,9 @@ class LLMClient:
         self._clock = clock
         self._timeout = timeout
         self._reasoning_effort = reasoning_effort
+        # Attempts `attempt` started; a text edit's parser and its regeneration share BR-12's
+        # three (Q-88).
+        self.attempts_started = 0
 
     def attempt[T](
         self,
@@ -170,6 +180,7 @@ class LLMClient:
         `deadline` is a `clock()` value: no call starts after it, and a call's timeout is cut to
         the time left (BR-12: Rotala's own ordering after 25 s).
         """
+        self.attempts_started += 1
         records: list[LLMCallRecord] = []
         try:
             return self._attempt(purpose, messages, parse, deadline, records)
@@ -258,13 +269,15 @@ def route_client(
 ) -> LLMClient:
     """The client for route generation and repair, with the API keys from the settings.
 
-    The chain is `LLM_ROUTE_MODELS` when it is set, else `ROUTE_MODELS` (FR-26, #27).
+    The chain is `LLM_ROUTE_MODELS` when it is set, else `ROUTE_MODELS` (FR-26, #27). Each call
+    may take `ROUTE_CALL_SECONDS` (BR-12, CR-15).
     """
     return LLMClient(
         settings.llm_route_models or ROUTE_MODELS,
         record,
         api_keys=_api_keys(settings),
         completion=completion,
+        timeout=ROUTE_CALL_SECONDS,
         reasoning_effort=ROUTE_REASONING_EFFORT,
     )
 
@@ -275,11 +288,15 @@ def edit_client(
     *,
     completion: Callable[..., Any] = litellm.completion,
 ) -> LLMClient:
-    """The client for edit parsing (WBS-6.1), with the API keys from the settings."""
+    """The client for edit parsing (WBS-6.1), with the API keys from the settings.
+
+    Each call may take `EDIT_CALL_SECONDS` (BR-12, CR-15).
+    """
     return LLMClient(
         EDIT_MODELS,
         record,
         api_keys=_api_keys(settings),
         completion=completion,
+        timeout=EDIT_CALL_SECONDS,
         reasoning_effort=EDIT_REASONING_EFFORT,
     )

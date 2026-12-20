@@ -1,7 +1,7 @@
 {
   "_meta": {
     "description": "Live-verified opening hours and entry fees for Istanbul landmarks and museums whose official pages publish them (WBS-1.3, #55, FR-03, FR-05).",
-    "last_updated_at": "2026-12-13",
+    "last_updated_at": "2026-12-17",
     "notes": "Only values explicitly shown on the linked official page are marked verified; last_entry_minute is set only when stated on the source page (Q-14b). Places without published official hours (mosques, open-air street monuments, sites under construction) remain osm or default with FR-42/BR-03 warnings, and unpublished fees remain default, unknown, or synthetic (museums, FR-05). Prices are recorded in published currency (EUR or TRY) per DatabaseSchema.md §3.1 Q-15."
   },
   "places": {
@@ -64,13 +64,15 @@
     },
     "way/335374188": {
       "name": "İstanbul Arkeoloji Müzeleri",
+      "visit_minutes": 120,
       "opening_hours": "Mo-Su 09:00-18:30",
       "last_entry_minute": 1050,
       "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=IAR01&DistId=IAR",
-      "hours_checked_at": "2026-11-24",
+      "hours_checked_at": "2026-12-15",
       "fee_status": "synthetic",
+      "notes": "Three-building complex on one 15 EUR foreign / MüzeKart citizen ticket: Archaeological Museum, Tiled Pavilion (Çinili Köşk), and Museum of Ancient Oriental Art (Eski Şark Eserleri Müzesi). Some sections/galleries are under temporary partial closure during ongoing restoration and display arrangements (official sources muze.gov.tr IAR01 and turkishmuseums.com/museum/detail/2066-istanbul-archaeological-museums/2066/4 disagree on the exact closure list). Opening hours 09:00-18:30 and 17:30 box-office cutoff reflect the current winter daytime schedule. visit_minutes=120 is an estimated highlights visit rather than a guaranteed duration covering all collections. Citizen fee stays on the FR-05 synthetic 100 TRY tier pending PO/R16 (#176): turkishmuseums.com displays a 200 TRY citizen ticket whereas DÖSİMM (dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html) lists MüzeKart eligibility (#167).",
       "fees": [
-        {"visitor_type": "foreign", "amount": 15.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html", "checked_at": "2026-11-24"},
+        {"visitor_type": "foreign", "amount": 15.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://muze.gov.tr/muze-detay?SectionId=IAR01&DistId=IAR", "checked_at": "2026-12-15"},
         {"visitor_type": "citizen", "amount": 100.0, "currency": "TRY", "is_synthetic": true}
       ]
     },
@@ -178,18 +180,6 @@
         {"visitor_type": "citizen", "amount": 250.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.muze500.com/tr/ziyaret.html", "checked_at": "2026-11-24"}
       ]
     },
-    "way/103339339": {
-      "name": "Çinili Köşk",
-      "opening_hours": "Mo-Su 09:00-18:30",
-      "last_entry_minute": 1050,
-      "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=IAR01&DistId=IAR",
-      "hours_checked_at": "2026-11-24",
-      "fee_status": "synthetic",
-      "fees": [
-        {"visitor_type": "foreign", "amount": 15.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html", "checked_at": "2026-11-24"},
-        {"visitor_type": "citizen", "amount": 120.0, "currency": "TRY", "is_synthetic": true}
-      ]
-    },
     "way/1041976901": {
       "name": "Miniatürk",
       "opening_hours": "Tu-Su 10:00-18:00",
@@ -206,8 +196,12 @@
       "opening_hours": "Mo-Fr 10:00-19:00; Sa-Su 10:00-20:00",
       "hours_source_url": "https://www.istanbulakvaryum.com/ziyaret-saatleri",
       "hours_checked_at": "2026-11-24",
-      "fee_status": "unknown",
-      "fees": []
+      "fee_status": "verified",
+      "notes": "Official online ticketing publishes separate Turkish citizen (/biletal, 1,000 TRY) and foreign visitor (/buyticket, 1,500 TRY) adult admission (#195).",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 1500.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.istanbulakvaryum.com/buyticket", "checked_at": "2026-12-17"},
+        {"visitor_type": "citizen", "amount": 1000.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.istanbulakvaryum.com/biletal", "checked_at": "2026-12-17"}
+      ]
     },
     "node/3386270532": {
       "name": "Galatasaray Müzesi",
@@ -234,11 +228,34 @@
     },
     "way/573564519": {
       "name": "İstanbul Oyuncak Müzesi",
+      "opening_hours": "Tu-Fr 10:00-18:00; Sa-Su 10:00-18:30",
+      "hours_source_url": "https://istanbuloyuncakmuzesi.com/pages/sss",
+      "hours_checked_at": "2026-12-16",
       "fee_status": "verified",
+      "notes": "Official FAQ (/pages/sss) and contact page (/pages/iletisim) publish Tue-Fri 10:00-18:00, Sat-Sun 10:00-18:30 (Monday closed); /pages/iletisim publishes adult admission at 350 TRY (Tam) and 420 TRY (Turist tam).",
       "fees": [
-        {"visitor_type": "foreign", "amount": 350.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbuloyuncakmuzesi.com/", "checked_at": "2026-11-24"},
-        {"visitor_type": "citizen", "amount": 350.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbuloyuncakmuzesi.com/", "checked_at": "2026-11-24"}
+        {"visitor_type": "foreign", "amount": 420.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbuloyuncakmuzesi.com/pages/iletisim", "checked_at": "2026-12-16"},
+        {"visitor_type": "citizen", "amount": 350.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://istanbuloyuncakmuzesi.com/pages/iletisim", "checked_at": "2026-12-16"}
       ]
+    },
+    "way/698165879": {
+      "name": "Atatürk Museum, Şişli",
+      "opening_hours": "Tu-Su 09:00-17:00",
+      "hours_source_url": "https://ataturkkitapligi.ibb.gov.tr/tr/Kitaplik/Muzelerimiz/Ataturk-Muzesi/2",
+      "hours_checked_at": "2026-12-16",
+      "fee_status": "verified",
+      "notes": "Official İBB Atatürk Kitaplığı museum page publishes Tue-Sun 09:00-17:00 (Monday closed) and free admission for all visitors.",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://ataturkkitapligi.ibb.gov.tr/tr/Kitaplik/Muzelerimiz/Ataturk-Muzesi/2", "checked_at": "2026-12-16"},
+        {"visitor_type": "citizen", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://ataturkkitapligi.ibb.gov.tr/tr/Kitaplik/Muzelerimiz/Ataturk-Muzesi/2", "checked_at": "2026-12-16"}
+      ]
+    },
+    "way/1508373585": {
+      "name": "İstanbul Havacılık Müzesi",
+      "opening_hours": "Tu-Fr 09:00-17:00; Sa-Su 10:00-18:00",
+      "hours_source_url": "https://okuldisiogrenme-cdn-large.eba.gov.tr/mekan-detay/istanbul-hava-kuvvetleri-muzesi-5611",
+      "hours_checked_at": "2026-12-16",
+      "notes": "Official MEB EBA page publishes Tue-Fri 09:00-17:00, Sat-Sun 10:00-18:00 (Monday closed) without publishing adult admission fees, so museum fees stay on the FR-05 synthetic tier (CR-02)."
     },
     "relation/4840435": {
       "name": "Zorlu Center",
@@ -257,18 +274,6 @@
       "fees": [
         {"visitor_type": "foreign", "amount": 280.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/7/Ihlamur-Kasri", "checked_at": "2026-11-24"},
         {"visitor_type": "citizen", "amount": 100.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/7/Ihlamur-Kasri", "checked_at": "2026-11-24"}
-      ]
-    },
-    "way/103339340": {
-      "name": "Eski Şark Eserleri Müzesi",
-      "opening_hours": "Mo-Su 09:00-18:30",
-      "last_entry_minute": 1050,
-      "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=IAR01&DistId=IAR",
-      "hours_checked_at": "2026-11-24",
-      "fee_status": "synthetic",
-      "fees": [
-        {"visitor_type": "foreign", "amount": 15.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html", "checked_at": "2026-11-24"},
-        {"visitor_type": "citizen", "amount": 100.0, "currency": "TRY", "is_synthetic": true}
       ]
     },
     "way/1112132469": {
@@ -442,6 +447,90 @@
         {"visitor_type": "foreign", "amount": 2250.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://yerebatansarnici.gov.tr/en/buy-ticket/", "checked_at": "2026-12-13"},
         {"visitor_type": "citizen", "amount": 100.0, "currency": "TRY", "is_synthetic": true}
       ]
+    },
+    "relation/7614527": {
+      "name": "Kariye Camii",
+      "fee_status": "verified",
+      "notes": "VGM visitor management plan published on Diyanet Haber sets 20 EUR foreign-visitor admission and free Turkish citizen worship entry; closed to tourist visits on Fridays and paused around prayer times, so visiting hours remain OSM (CR-02, #195).",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 20.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://diyanethaber.com.tr/kariye-camiinde-yabanci-ziyaretciler-icin-yeni-duzenleme-basladi", "checked_at": "2026-12-17"},
+        {"visitor_type": "citizen", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://diyanethaber.com.tr/kariye-camiinde-yabanci-ziyaretciler-icin-yeni-duzenleme-basladi", "checked_at": "2026-12-17"}
+      ]
+    },
+    "relation/13234926": {
+      "name": "Anadolu Hisarı",
+      "opening_hours": "Tu-Su 10:00-18:00",
+      "last_entry_minute": 1050,
+      "hours_source_url": "https://www.ibb.istanbul/icerik/ucret-tarifeleri-42797",
+      "hours_checked_at": "2026-12-17",
+      "fee_status": "verified",
+      "notes": "İBB 2026 Ücret Tarifesi publishes 570 TRY foreign and 160 TRY standard adult citizen admission (weekday 1 TRY citizen campaign also applies); open Tue-Sun 10:00-18:00 (closed Mon), box office closes 17:30 (#195).",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 570.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.ibb.istanbul/icerik/ucret-tarifeleri-42797", "checked_at": "2026-12-17"},
+        {"visitor_type": "citizen", "amount": 160.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.ibb.istanbul/icerik/ucret-tarifeleri-42797", "checked_at": "2026-12-17"}
+      ]
+    },
+    "way/412141123": {
+      "name": "Aydos (Aetos) Kalesi",
+      "opening_hours": "Tu-Fr 09:00-17:00; Sa-Su 09:00-19:00",
+      "hours_source_url": "https://aydoskalesi.sultanbeyli.bel.tr/",
+      "hours_checked_at": "2026-12-17",
+      "fee_status": "verified",
+      "notes": "Sultanbeyli Belediyesi official site publishes free admission for the castle and exhibition hall, open Tue-Fri 09:00-17:00 and Sat-Sun 09:00-19:00 (closed Mon); the surrounding Aydos Forest picnic area has a separate OGM entry fee (#195).",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://aydoskalesi.sultanbeyli.bel.tr/", "checked_at": "2026-12-17"},
+        {"visitor_type": "citizen", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://aydoskalesi.sultanbeyli.bel.tr/", "checked_at": "2026-12-17"}
+      ]
+    },
+    "way/520568808": {
+      "name": "Zeyrek Çinili Hamam",
+      "opening_hours": "Tu-Su 10:00-18:00",
+      "last_entry_minute": 1050,
+      "hours_source_url": "https://zeyrekcinilihamam.com/en/visit/",
+      "hours_checked_at": "2026-12-17",
+      "fee_status": "verified",
+      "notes": "Official visit page publishes museum + Byzantine Cistern admission at 250 TRY (free on Thursdays), open Tue-Sun 10:00-18:00 with last admission at 17:30 (closed Mon); hammam bath packages are priced separately (#195).",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 250.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://zeyrekcinilihamam.com/en/visit/", "checked_at": "2026-12-17"},
+        {"visitor_type": "citizen", "amount": 250.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://zeyrekcinilihamam.com/en/visit/", "checked_at": "2026-12-17"}
+      ]
+    },
+    "way/884165212": {
+      "name": "Perili Köşk",
+      "opening_hours": "Sa-Su 10:00-19:00",
+      "last_entry_minute": 1080,
+      "hours_source_url": "https://www.borusancontemporary.com/en/visit",
+      "hours_checked_at": "2026-12-17",
+      "fee_status": "verified",
+      "notes": "Borusan Contemporary official visit page publishes 350 TRY adult admission, open Sat-Sun 10:00-19:00 with last entry at 18:00 (closed Mon-Fri) (#195).",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 350.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.borusancontemporary.com/en/visit", "checked_at": "2026-12-17"},
+        {"visitor_type": "citizen", "amount": 350.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.borusancontemporary.com/en/visit", "checked_at": "2026-12-17"}
+      ]
+    },
+    "way/1035943038": {
+      "name": "Yedikule Zindanları",
+      "fee_status": "verified",
+      "notes": "50 TRY Turkish citizen / 400 TRY foreign visitor admission per seyahatdergisi.com (fatih.bel.tr publishes visiting hours without a fee page) (#195).",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 400.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://seyahatdergisi.com/mekan/yedikule-hisari/", "checked_at": "2026-12-17"},
+        {"visitor_type": "citizen", "amount": 50.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://seyahatdergisi.com/mekan/yedikule-hisari/", "checked_at": "2026-12-17"}
+      ]
+    },
+    "way/1033333873": {
+      "name": "Atatürk Kültür Merkezi",
+      "fee_status": "verified",
+      "notes": "Daytime sightseeing of the foyer, AKM Gallery, and library is free; concerts, opera, and theatre performances require separate per-event tickets (#195).",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://akmistanbul.gov.tr/", "checked_at": "2026-12-17"},
+        {"visitor_type": "citizen", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://akmistanbul.gov.tr/", "checked_at": "2026-12-17"}
+      ]
+    },
+    "node/5602054323": {
+      "name": "Çiçek Pasajı",
+      "fee_status": "default",
+      "notes": "Historic covered arcade off İstiklal Caddesi; walking through and sightseeing is free without a gate or ticket (food/drinks at restaurants inside are separate) (#195).",
+      "fees": []
     }
   }
 }

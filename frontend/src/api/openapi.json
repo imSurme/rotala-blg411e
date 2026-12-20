@@ -530,6 +530,182 @@
         }
       }
     },
+    "/api/v1/routes/{route_id}/text-edits": {
+      "post": {
+        "tags": [
+          "routes"
+        ],
+        "summary": "Edit a route with a sentence",
+        "description": "Apply an edit request typed as a sentence. Implements FR-23, FR-44 to FR-48, FR-63, BR-10,\nBR-13 (UC-05, Q-82 to Q-90).\n\nThe steps are in `app.text_edits.service.edit_route_by_text`.",
+        "operationId": "edit_by_text_api_v1_routes__route_id__text_edits_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "route_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Route Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TextEditRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What the sentence did: `applied` with the next version of the route, the changes (FR-48) and notices; `unchanged` with the notices that say why; `clarification` with a question and `options` to pick; `rejected` with the supported changes (FR-46). Notices, reasons and changes are codes, never texts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/TextEditApplied"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TextEditUnchanged"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TextEditClarification"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TextEditRejected"
+                    }
+                  ],
+                  "discriminator": {
+                    "propertyName": "status",
+                    "mapping": {
+                      "applied": "#/components/schemas/TextEditApplied",
+                      "unchanged": "#/components/schemas/TextEditUnchanged",
+                      "clarification": "#/components/schemas/TextEditClarification",
+                      "rejected": "#/components/schemas/TextEditRejected"
+                    }
+                  },
+                  "title": "Response Edit By Text Api V1 Routes  Route Id  Text Edits Post"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          },
+          "404": {
+            "description": "`{\"detail\": \"Route not found\"}`: no route with this id is yours"
+          },
+          "409": {
+            "description": "`{\"detail\": \"This route was changed elsewhere. Reload to see the latest version.\"}`: `version` is not the stored version; nothing is changed"
+          },
+          "422": {
+            "description": "An empty or too long `text` (at most 1,000 characters), a `version` below 1, or an unknown field (NFR-12)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The daily limit of text edits is reached (FR-29). The limit is the setting `TEXT_EDITS_PER_DAY`; with its default of 20: `{\"detail\": \"You have used your 20 text edits today. You can edit by text again after midnight, Istanbul time. Manual editing is still available.\"}`",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until midnight in Istanbul, when the count starts again",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`{\"detail\": \"Text editing is not available right now. You can still edit the route by hand, or try again in a few minutes.\"}`: no LLM provider answered the request (UC-05 E2), the call log could not be written (FR-28) or a database error (NFR-04). The route is unchanged; the edit is counted for the day once the first LLM call was due. Without a usable answer of the route LLM a regeneration uses Rotala's own route instead (FR-26, Q-88)"
+          }
+        }
+      }
+    },
+    "/api/v1/routes/{route_id}/transit": {
+      "get": {
+        "tags": [
+          "routes"
+        ],
+        "summary": "Public transport suggestions for the route's legs",
+        "description": "A Google Routes transit suggestion, or the reason there is none, for every leg between two\nvisits of one of the caller's routes. Implements FR-69 (R17, #177), NFR-04 and FR-15.\n\nInformation only: the route keeps its order, times, legs and costs, and nothing is stored.\nThe page asks after the route is shown, with the version it shows: another version than the\nstored one gets 409 before Google is asked, and the answer carries its version (#219 review).\nA day's first leg leaves the accommodation, whose position goes to Google (PO decision,\n18 Dec). Google failing, its limit, the account's daily number of requests or no key set is\nstill 200, with the leg's status as a notice and `available` false when no leg got an answer.\nNo browser or proxy keeps the answer. Reading changes neither the route's `version` nor\n`updated_at`.",
+        "operationId": "transit_suggestions_api_v1_routes__route_id__transit_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "route_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Route Id"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The version of the route on the page",
+              "title": "Version"
+            },
+            "description": "The version of the route on the page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouteTransit"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          },
+          "404": {
+            "description": "`{\"detail\": \"Route not found\"}`: no route with this id is yours"
+          },
+          "409": {
+            "description": "`{\"detail\": \"This route was changed elsewhere. Reload to see the latest version.\"}`: `version` is not the stored version; nothing is changed"
+          },
+          "422": {
+            "description": "`route_id` is not a UUID, or `version` is missing or not a positive integer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/routes/{route_id}/visits/{place_id}": {
       "delete": {
         "tags": [
@@ -1161,6 +1337,30 @@
         "title": "AdminPlace",
         "description": "A place after an administrator's change. Implements FR-65 (Q-34)."
       },
+      "Clarification": {
+        "properties": {
+          "original_request": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Original Request"
+          },
+          "question": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Question"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "original_request",
+          "question"
+        ],
+        "title": "Clarification",
+        "description": "The earlier request and the question Rotala asked about it, sent back by the frontend\nwith the traveler's answer, so the server keeps nothing between the two requests (BR-13, Q-62)."
+      },
       "CurrentFee": {
         "properties": {
           "amount_try": {
@@ -1556,6 +1756,30 @@
         ],
         "title": "LoginRequest"
       },
+      "MealSuggestion": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "name_en": {
+            "type": "string",
+            "title": "Name En"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "name_en"
+        ],
+        "title": "MealSuggestion",
+        "description": "A local dish for a meal break (CR-06, issue #178): never a restaurant, never a price. The\nnames are the Turkish one and the English one, like a place's `name` and `name_en`."
+      },
       "MyRoutes": {
         "properties": {
           "saved": {
@@ -1857,6 +2081,17 @@
               }
             ],
             "title": "Explanation"
+          },
+          "suggestion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MealSuggestion"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "On a lunch or dinner break of a stored route: a local dish that fits the area and the budget level, never a restaurant or a price; computed when the route is read, never stored (FR-37, CR-06)"
           }
         },
         "type": "object",
@@ -1916,6 +2151,34 @@
         ],
         "title": "RouteSummary",
         "description": "One row of \"My routes\", with the version a rename or deletion from the list sends."
+      },
+      "RouteTransit": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version",
+            "description": "The route's version the suggestions are for; the page drops an answer for another version than the one it shows"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available",
+            "description": "False when no key is set, or requests were needed and none got an answer; the page then says \"Transit information is not available\", unless a leg is `limit_reached`, whose notice it shows instead"
+          },
+          "legs": {
+            "items": {
+              "$ref": "#/components/schemas/TransitLeg"
+            },
+            "type": "array",
+            "title": "Legs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "available",
+          "legs"
+        ],
+        "title": "RouteTransit"
       },
       "RouteWarning": {
         "properties": {
@@ -2212,6 +2475,418 @@
         "title": "StoredTrip",
         "description": "The trip request the route was generated from, as stored with the route."
       },
+      "TextEditApplied": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "applied",
+            "title": "Status",
+            "default": "applied"
+          },
+          "route": {
+            "$ref": "#/components/schemas/StoredRoute"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/TextEditChange"
+            },
+            "type": "array",
+            "title": "Changes"
+          },
+          "notices": {
+            "items": {
+              "$ref": "#/components/schemas/TextEditNotice"
+            },
+            "type": "array",
+            "title": "Notices"
+          }
+        },
+        "type": "object",
+        "required": [
+          "route",
+          "changes",
+          "notices"
+        ],
+        "title": "TextEditApplied"
+      },
+      "TextEditChange": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "set_budget",
+              "set_category_weight",
+              "set_max_walking",
+              "set_day_count",
+              "add_place",
+              "remove_place"
+            ],
+            "title": "Type"
+          },
+          "budget_try": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Try"
+          },
+          "day_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day Count"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "museum",
+                  "palace",
+                  "historic",
+                  "place_of_worship",
+                  "viewpoint",
+                  "park",
+                  "market",
+                  "attraction"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight"
+          },
+          "minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minutes"
+          },
+          "place_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Id"
+          },
+          "place_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Name"
+          },
+          "day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "title": "TextEditChange",
+        "description": "One change the edit made (FR-48). Only the fields of its `type` are set:\n\n- `set_budget`: `budget_try`;\n- `set_day_count`: `day_count`;\n- `set_category_weight`: `category` and `weight` (0 none, 1 default, 2 more);\n- `set_max_walking`: `minutes`;\n- `add_place`: `place_id`, `place_name` and the `day` it is planned on;\n- `remove_place`: `place_id` and `place_name`."
+      },
+      "TextEditClarification": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "clarification",
+            "title": "Status",
+            "default": "clarification"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "llm",
+              "ambiguous_place",
+              "contradiction",
+              "all_interests_excluded",
+              "category_level",
+              "day_out_of_range",
+              "budget_not_positive",
+              "budget_too_high"
+            ],
+            "title": "Reason"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Options"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason",
+          "question",
+          "options"
+        ],
+        "title": "TextEditClarification",
+        "description": "Send the question back with the answer as `clarification` (Q-62); an option's label is\nsent as the answer's text."
+      },
+      "TextEditNotice": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "walking_limit_ignored",
+              "place_already_in_route",
+              "place_not_in_route",
+              "category_not_an_interest",
+              "last_visit_of_day",
+              "day_full",
+              "route_full",
+              "required_place_unavailable",
+              "day_does_not_fit",
+              "gaps_not_filled",
+              "too_few_places",
+              "required_places_do_not_fit",
+              "place_moved_to_another_day"
+            ],
+            "title": "Code"
+          },
+          "place_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Id"
+          },
+          "place_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Name"
+          },
+          "day": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "museum",
+                  "palace",
+                  "historic",
+                  "place_of_worship",
+                  "viewpoint",
+                  "park",
+                  "market",
+                  "attraction"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minutes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "TextEditNotice",
+        "description": "A part of the request that changed nothing, or a word about the result (BR-13, Q-82 to\nQ-92). `minutes` only for `walking_limit_ignored`."
+      },
+      "TextEditRejected": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "rejected",
+            "title": "Status",
+            "default": "rejected"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "unsupported",
+              "not_understood",
+              "unknown_place",
+              "ambiguous_place",
+              "days_out_of_range"
+            ],
+            "title": "Reason"
+          },
+          "place_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Name"
+          },
+          "supported_changes": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "set_budget",
+                "set_category_weight",
+                "set_max_walking",
+                "set_day_count",
+                "add_place",
+                "remove_place"
+              ]
+            },
+            "type": "array",
+            "title": "Supported Changes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason",
+          "supported_changes"
+        ],
+        "title": "TextEditRejected",
+        "description": "`place_name` for `unknown_place` and `ambiguous_place`, which offer the place search."
+      },
+      "TextEditRequest": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "The version the change is based on"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Text"
+          },
+          "clarification": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Clarification"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "tr"
+            ],
+            "title": "Language",
+            "description": "The language of the questions and of new explanations (CR-05); English if left out"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version",
+          "text"
+        ],
+        "title": "TextEditRequest",
+        "description": "A traveler's edit request for one of their routes. Implements FR-44, FR-49 (CR-05),\nFR-63, NFR-12."
+      },
+      "TextEditUnchanged": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "unchanged",
+            "title": "Status",
+            "default": "unchanged"
+          },
+          "notices": {
+            "items": {
+              "$ref": "#/components/schemas/TextEditNotice"
+            },
+            "type": "array",
+            "title": "Notices"
+          }
+        },
+        "type": "object",
+        "required": [
+          "notices"
+        ],
+        "title": "TextEditUnchanged"
+      },
       "TitleChange": {
         "properties": {
           "version": {
@@ -2263,6 +2938,251 @@
           "expires_in"
         ],
         "title": "TokenResponse"
+      },
+      "TransitLeg": {
+        "properties": {
+          "day_number": {
+            "type": "integer",
+            "title": "Day Number"
+          },
+          "from_place_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Place Id",
+            "description": "The visit the leg leaves; null for a day's first leg from the accommodation"
+          },
+          "to_place_id": {
+            "type": "integer",
+            "title": "To Place Id"
+          },
+          "to_position": {
+            "type": "integer",
+            "title": "To Position",
+            "description": "The `position` of the visit the leg arrives at"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "suggested",
+              "walking_shorter",
+              "no_transit",
+              "limit_reached",
+              "unavailable"
+            ],
+            "title": "Status",
+            "description": "`suggested`: see `suggestion`. Every other status is a short notice under the leg: `walking_shorter`: Google's answer has no ride, or on a walking leg is not shorter than the planned walk; `no_transit`: Google found no transit connection; `limit_reached`: Google's quota or rate limit is reached; `unavailable`: Google did not answer in time, failed, or no key is set"
+          },
+          "suggestion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TransitSuggestion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estimated": {
+            "type": "boolean",
+            "title": "Estimated",
+            "description": "True when Google could not be asked for the trip's date (it has passed, is within minutes, or is more than 100 days ahead): the suggestion is for the same weekday and time in the coming week, and the page says so"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day_number",
+          "from_place_id",
+          "to_place_id",
+          "to_position",
+          "status",
+          "suggestion",
+          "estimated"
+        ],
+        "title": "TransitLeg",
+        "description": "The leg from one visit to the next visit of the same day; meals are skipped."
+      },
+      "TransitLine": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name",
+            "description": "The short name (\"T1\", \"66\") or else the full name"
+          },
+          "vehicle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle",
+            "description": "Google's vehicle type, e.g. \"TRAM\", \"BUS\", \"FERRY\""
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color",
+            "description": "The line's color as #rrggbb, if Google has one"
+          },
+          "from_stop": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Stop",
+            "description": "Where to board, as on the signs"
+          },
+          "to_stop": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Stop",
+            "description": "Where to get off"
+          },
+          "stop_count": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop Count",
+            "description": "Stops ridden"
+          },
+          "minutes": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Minutes"
+          },
+          "path": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "array",
+            "title": "Path",
+            "description": "The ride's path on the map as [lat, lon] points"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "vehicle",
+          "color",
+          "from_stop",
+          "to_stop",
+          "stop_count",
+          "minutes",
+          "path"
+        ],
+        "title": "TransitLine",
+        "description": "One ride of a suggestion, e.g. T1 from Gülhane to Karaköy."
+      },
+      "TransitSuggestion": {
+        "properties": {
+          "minutes": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Minutes",
+            "description": "The whole trip, walking to and from the stops included"
+          },
+          "walking_minutes": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Walking Minutes"
+          },
+          "distance_meters": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance Meters"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/TransitLine"
+            },
+            "type": "array",
+            "title": "Lines",
+            "description": "The rides in order; empty means only walking"
+          },
+          "walks": {
+            "items": {
+              "items": {
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array",
+                "maxItems": 2,
+                "minItems": 2
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Walks",
+            "description": "The walks in order (to the first stop, between rides, from the last stop) as [lat, lon] points, so the map joins the places to the rides"
+          }
+        },
+        "type": "object",
+        "required": [
+          "minutes",
+          "walking_minutes",
+          "distance_meters",
+          "lines"
+        ],
+        "title": "TransitSuggestion"
       },
       "TripRequest": {
         "properties": {
@@ -2353,6 +3273,15 @@
                 "type": "null"
               }
             ]
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "tr"
+            ],
+            "title": "Language",
+            "description": "The language of the route's explanations (CR-05); English if left out"
           }
         },
         "additionalProperties": false,
@@ -2366,7 +3295,7 @@
           "interests"
         ],
         "title": "TripRequest",
-        "description": "A trip request. Implements FR-18, FR-19, NFR-12 and NFR-28 (Q-80)."
+        "description": "A trip request. Implements FR-18, FR-19, FR-24 (the language of the explanations,\nCR-05), NFR-12 and NFR-28 (Q-80)."
       },
       "VisitAdd": {
         "properties": {

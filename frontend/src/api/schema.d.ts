@@ -204,6 +204,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/routes/{route_id}/text-edits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Edit a route with a sentence
+         * @description Apply an edit request typed as a sentence. Implements FR-23, FR-44 to FR-48, FR-63, BR-10,
+         *     BR-13 (UC-05, Q-82 to Q-90).
+         *
+         *     The steps are in `app.text_edits.service.edit_route_by_text`.
+         */
+        post: operations["edit_by_text_api_v1_routes__route_id__text_edits_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/{route_id}/transit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Public transport suggestions for the route's legs
+         * @description A Google Routes transit suggestion, or the reason there is none, for every leg between two
+         *     visits of one of the caller's routes. Implements FR-69 (R17, #177), NFR-04 and FR-15.
+         *
+         *     Information only: the route keeps its order, times, legs and costs, and nothing is stored.
+         *     The page asks after the route is shown, with the version it shows: another version than the
+         *     stored one gets 409 before Google is asked, and the answer carries its version (#219 review).
+         *     A day's first leg leaves the accommodation, whose position goes to Google (PO decision,
+         *     18 Dec). Google failing, its limit, the account's daily number of requests or no key set is
+         *     still 200, with the leg's status as a notice and `available` false when no leg got an answer.
+         *     No browser or proxy keeps the answer. Reading changes neither the route's `version` nor
+         *     `updated_at`.
+         */
+        get: operations["transit_suggestions_api_v1_routes__route_id__transit_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routes/{route_id}/visits/{place_id}": {
         parameters: {
             query?: never;
@@ -408,6 +461,17 @@ export interface components {
             deactivated_by_admin_at: string | null;
         };
         /**
+         * Clarification
+         * @description The earlier request and the question Rotala asked about it, sent back by the frontend
+         *     with the traveler's answer, so the server keeps nothing between the two requests (BR-13, Q-62).
+         */
+        Clarification: {
+            /** Original Request */
+            original_request: string;
+            /** Question */
+            question: string;
+        };
+        /**
          * CurrentFee
          * @description The place's fee for the route's visitor type today (BR-01), with where it comes from.
          */
@@ -599,6 +663,19 @@ export interface components {
             password: string;
         };
         /**
+         * MealSuggestion
+         * @description A local dish for a meal break (CR-06, issue #178): never a restaurant, never a price. The
+         *     names are the Turkish one and the English one, like a place's `name` and `name_en`.
+         */
+        MealSuggestion: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Name En */
+            name_en: string;
+        };
+        /**
          * MyRoutes
          * @description The traveler's saved routes and drafts, each most recently changed first (FR-60).
          */
@@ -707,6 +784,8 @@ export interface components {
             cost_try?: string | null;
             /** Explanation */
             explanation?: string | null;
+            /** @description On a lunch or dinner break of a stored route: a local dish that fits the area and the budget level, never a restaurant or a price; computed when the route is read, never stored (FR-37, CR-06) */
+            suggestion?: components["schemas"]["MealSuggestion"] | null;
         };
         /**
          * RouteSummary
@@ -734,6 +813,21 @@ export interface components {
             updated_at: string;
             /** Version */
             version: number;
+        };
+        /** RouteTransit */
+        RouteTransit: {
+            /**
+             * Version
+             * @description The route's version the suggestions are for; the page drops an answer for another version than the one it shows
+             */
+            version: number;
+            /**
+             * Available
+             * @description False when no key is set, or requests were needed and none got an answer; the page then says "Transit information is not available", unless a leg is `limit_reached`, whose notice it shows instead
+             */
+            available: boolean;
+            /** Legs */
+            legs: components["schemas"]["TransitLeg"][];
         };
         /**
          * RouteWarning
@@ -862,6 +956,147 @@ export interface components {
             interests: ("museum" | "palace" | "historic" | "place_of_worship" | "viewpoint" | "park" | "market" | "attraction")[];
             accommodation: components["schemas"]["StoredAccommodation"] | null;
         };
+        /** TextEditApplied */
+        TextEditApplied: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "applied";
+            route: components["schemas"]["StoredRoute"];
+            /** Changes */
+            changes: components["schemas"]["TextEditChange"][];
+            /** Notices */
+            notices: components["schemas"]["TextEditNotice"][];
+        };
+        /**
+         * TextEditChange
+         * @description One change the edit made (FR-48). Only the fields of its `type` are set:
+         *
+         *     - `set_budget`: `budget_try`;
+         *     - `set_day_count`: `day_count`;
+         *     - `set_category_weight`: `category` and `weight` (0 none, 1 default, 2 more);
+         *     - `set_max_walking`: `minutes`;
+         *     - `add_place`: `place_id`, `place_name` and the `day` it is planned on;
+         *     - `remove_place`: `place_id` and `place_name`.
+         */
+        TextEditChange: {
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "set_budget" | "set_category_weight" | "set_max_walking" | "set_day_count" | "add_place" | "remove_place";
+            /** Budget Try */
+            budget_try?: string | null;
+            /** Day Count */
+            day_count?: number | null;
+            /** Category */
+            category?: ("museum" | "palace" | "historic" | "place_of_worship" | "viewpoint" | "park" | "market" | "attraction") | null;
+            /** Weight */
+            weight?: number | null;
+            /** Minutes */
+            minutes?: number | null;
+            /** Place Id */
+            place_id?: number | null;
+            /** Place Name */
+            place_name?: string | null;
+            /** Day */
+            day?: number | null;
+        };
+        /**
+         * TextEditClarification
+         * @description Send the question back with the answer as `clarification` (Q-62); an option's label is
+         *     sent as the answer's text.
+         */
+        TextEditClarification: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "clarification";
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "llm" | "ambiguous_place" | "contradiction" | "all_interests_excluded" | "category_level" | "day_out_of_range" | "budget_not_positive" | "budget_too_high";
+            /** Question */
+            question: string;
+            /** Options */
+            options: string[];
+        };
+        /**
+         * TextEditNotice
+         * @description A part of the request that changed nothing, or a word about the result (BR-13, Q-82 to
+         *     Q-92). `minutes` only for `walking_limit_ignored`.
+         */
+        TextEditNotice: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "walking_limit_ignored" | "place_already_in_route" | "place_not_in_route" | "category_not_an_interest" | "last_visit_of_day" | "day_full" | "route_full" | "required_place_unavailable" | "day_does_not_fit" | "gaps_not_filled" | "too_few_places" | "required_places_do_not_fit" | "place_moved_to_another_day";
+            /** Place Id */
+            place_id?: number | null;
+            /** Place Name */
+            place_name?: string | null;
+            /** Day */
+            day?: number | null;
+            /** Category */
+            category?: ("museum" | "palace" | "historic" | "place_of_worship" | "viewpoint" | "park" | "market" | "attraction") | null;
+            /** Minutes */
+            minutes?: number | null;
+        };
+        /**
+         * TextEditRejected
+         * @description `place_name` for `unknown_place` and `ambiguous_place`, which offer the place search.
+         */
+        TextEditRejected: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "rejected";
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "unsupported" | "not_understood" | "unknown_place" | "ambiguous_place" | "days_out_of_range";
+            /** Place Name */
+            place_name?: string | null;
+            /** Supported Changes */
+            supported_changes: ("set_budget" | "set_category_weight" | "set_max_walking" | "set_day_count" | "add_place" | "remove_place")[];
+        };
+        /**
+         * TextEditRequest
+         * @description A traveler's edit request for one of their routes. Implements FR-44, FR-49 (CR-05),
+         *     FR-63, NFR-12.
+         */
+        TextEditRequest: {
+            /**
+             * Version
+             * @description The version the change is based on
+             */
+            version: number;
+            /** Text */
+            text: string;
+            clarification?: components["schemas"]["Clarification"] | null;
+            /**
+             * Language
+             * @description The language of the questions and of new explanations (CR-05); English if left out
+             * @enum {string}
+             */
+            language?: "en" | "tr";
+        };
+        /** TextEditUnchanged */
+        TextEditUnchanged: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "unchanged";
+            /** Notices */
+            notices: components["schemas"]["TextEditNotice"][];
+        };
         /**
          * TitleChange
          * @description Save a draft under a title, or rename a saved route. Implements FR-59, FR-61 and BR-09.
@@ -893,8 +1128,112 @@ export interface components {
             expires_in: number;
         };
         /**
+         * TransitLeg
+         * @description The leg from one visit to the next visit of the same day; meals are skipped.
+         */
+        TransitLeg: {
+            /** Day Number */
+            day_number: number;
+            /**
+             * From Place Id
+             * @description The visit the leg leaves; null for a day's first leg from the accommodation
+             */
+            from_place_id: number | null;
+            /** To Place Id */
+            to_place_id: number;
+            /**
+             * To Position
+             * @description The `position` of the visit the leg arrives at
+             */
+            to_position: number;
+            /**
+             * Status
+             * @description `suggested`: see `suggestion`. Every other status is a short notice under the leg: `walking_shorter`: Google's answer has no ride, or on a walking leg is not shorter than the planned walk; `no_transit`: Google found no transit connection; `limit_reached`: Google's quota or rate limit is reached; `unavailable`: Google did not answer in time, failed, or no key is set
+             * @enum {string}
+             */
+            status: "suggested" | "walking_shorter" | "no_transit" | "limit_reached" | "unavailable";
+            suggestion: components["schemas"]["TransitSuggestion"] | null;
+            /**
+             * Estimated
+             * @description True when Google could not be asked for the trip's date (it has passed, is within minutes, or is more than 100 days ahead): the suggestion is for the same weekday and time in the coming week, and the page says so
+             */
+            estimated: boolean;
+        };
+        /**
+         * TransitLine
+         * @description One ride of a suggestion, e.g. T1 from Gülhane to Karaköy.
+         */
+        TransitLine: {
+            /**
+             * Name
+             * @description The short name ("T1", "66") or else the full name
+             */
+            name: string | null;
+            /**
+             * Vehicle
+             * @description Google's vehicle type, e.g. "TRAM", "BUS", "FERRY"
+             */
+            vehicle: string | null;
+            /**
+             * Color
+             * @description The line's color as #rrggbb, if Google has one
+             */
+            color: string | null;
+            /**
+             * From Stop
+             * @description Where to board, as on the signs
+             */
+            from_stop: string | null;
+            /**
+             * To Stop
+             * @description Where to get off
+             */
+            to_stop: string | null;
+            /**
+             * Stop Count
+             * @description Stops ridden
+             */
+            stop_count: number | null;
+            /** Minutes */
+            minutes: number;
+            /**
+             * Path
+             * @description The ride's path on the map as [lat, lon] points
+             */
+            path: [
+                number,
+                number
+            ][];
+        };
+        /** TransitSuggestion */
+        TransitSuggestion: {
+            /**
+             * Minutes
+             * @description The whole trip, walking to and from the stops included
+             */
+            minutes: number;
+            /** Walking Minutes */
+            walking_minutes: number;
+            /** Distance Meters */
+            distance_meters: number | null;
+            /**
+             * Lines
+             * @description The rides in order; empty means only walking
+             */
+            lines: components["schemas"]["TransitLine"][];
+            /**
+             * Walks
+             * @description The walks in order (to the first stop, between rides, from the last stop) as [lat, lon] points, so the map joins the places to the rides
+             */
+            walks?: [
+                number,
+                number
+            ][][];
+        };
+        /**
          * TripRequest
-         * @description A trip request. Implements FR-18, FR-19, NFR-12 and NFR-28 (Q-80).
+         * @description A trip request. Implements FR-18, FR-19, FR-24 (the language of the explanations,
+         *     CR-05), NFR-12 and NFR-28 (Q-80).
          */
         TripRequest: {
             /**
@@ -937,6 +1276,12 @@ export interface components {
              */
             interests: ("museum" | "palace" | "historic" | "place_of_worship" | "viewpoint" | "park" | "market" | "attraction")[];
             accommodation?: components["schemas"]["Accommodation"] | null;
+            /**
+             * Language
+             * @description The language of the route's explanations (CR-05); English if left out
+             * @enum {string}
+             */
+            language?: "en" | "tr";
         };
         /**
          * VisitAdd
@@ -1463,6 +1808,133 @@ export interface operations {
                 content?: never;
             };
             /** @description `route_id` is not a UUID or `place_id` not an integer from 1 to 2^63 - 1 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+        };
+    };
+    edit_by_text_api_v1_routes__route_id__text_edits_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                route_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TextEditRequest"];
+            };
+        };
+        responses: {
+            /** @description What the sentence did: `applied` with the next version of the route, the changes (FR-48) and notices; `unchanged` with the notices that say why; `clarification` with a question and `options` to pick; `rejected` with the supported changes (FR-46). Notices, reasons and changes are codes, never texts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TextEditApplied"] | components["schemas"]["TextEditUnchanged"] | components["schemas"]["TextEditClarification"] | components["schemas"]["TextEditRejected"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Route not found"}`: no route with this id is yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "This route was changed elsewhere. Reload to see the latest version."}`: `version` is not the stored version; nothing is changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An empty or too long `text` (at most 1,000 characters), a `version` below 1, or an unknown field (NFR-12) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+            /** @description The daily limit of text edits is reached (FR-29). The limit is the setting `TEXT_EDITS_PER_DAY`; with its default of 20: `{"detail": "You have used your 20 text edits today. You can edit by text again after midnight, Istanbul time. Manual editing is still available."}` */
+            429: {
+                headers: {
+                    /** @description Seconds until midnight in Istanbul, when the count starts again */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Text editing is not available right now. You can still edit the route by hand, or try again in a few minutes."}`: no LLM provider answered the request (UC-05 E2), the call log could not be written (FR-28) or a database error (NFR-04). The route is unchanged; the edit is counted for the day once the first LLM call was due. Without a usable answer of the route LLM a regeneration uses Rotala's own route instead (FR-26, Q-88) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    transit_suggestions_api_v1_routes__route_id__transit_get: {
+        parameters: {
+            query: {
+                /** @description The version of the route on the page */
+                version: number;
+            };
+            header?: never;
+            path: {
+                route_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteTransit"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Route not found"}`: no route with this id is yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "This route was changed elsewhere. Reload to see the latest version."}`: `version` is not the stored version; nothing is changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `route_id` is not a UUID, or `version` is missing or not a positive integer */
             422: {
                 headers: {
                     [name: string]: unknown;

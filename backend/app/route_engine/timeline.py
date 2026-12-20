@@ -24,7 +24,7 @@ FR-39). The day window's end and the daily load are checked in `load.py` (WBS-5.
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, time, timedelta
 from decimal import Decimal
 from typing import Any
@@ -66,6 +66,9 @@ class DayPlanTimes:
     dinner: MealWindow = MealWindow("Dinner", 18 * 60, 20 * 60)
     meal_minutes: int = 60
     walking_limit: int = 20
+    # CR-08 (#166): minutes added to every car ride for getting in and out; 0 until the staging
+    # test sets the value
+    car_ride_minutes: int = 0
 
 
 BR_11_TIMES = DayPlanTimes()
@@ -76,7 +79,8 @@ def _minute(value: time) -> int:
 
 
 def day_plan_times(settings: Settings) -> DayPlanTimes:
-    """The day window, meal windows, meal length and walking limit from the settings (BR-11)."""
+    """The day window, meal windows, meal length, walking limit and extra minutes per car ride
+    from the settings (BR-11, CR-08)."""
     return DayPlanTimes(
         day_start=_minute(settings.day_window_start),
         day_end=_minute(settings.day_window_end),
@@ -92,6 +96,7 @@ def day_plan_times(settings: Settings) -> DayPlanTimes:
         ),
         meal_minutes=settings.meal_minutes,
         walking_limit=settings.walking_limit_minutes,
+        car_ride_minutes=settings.car_ride_extra_minutes,
     )
 
 
@@ -118,11 +123,19 @@ def walking_limit(max_walking_minutes: int | None, limit: int = DayPlanTimes.wal
 
 
 def choose_leg(
-    walking: TravelEstimate, driving: TravelEstimate, limit: int
+    walking: TravelEstimate, driving: TravelEstimate, limit: int, car_ride_minutes: int = 0
 ) -> tuple[Mode, TravelEstimate]:
-    """Walk when walking takes at most `limit` minutes, otherwise drive. Implements FR-33."""
+    """Walk when walking takes at most `limit` minutes, otherwise drive. Implements FR-33, CR-08.
+
+    A car ride counts `car_ride_minutes` more for getting in and out (CR-08, #166); a walk does
+    not. Everything that compares or adds up legs goes through here, so the ordering, the repair,
+    the legs from the accommodation, both kinds of edit and the daily load use the same time.
+    """
     if walking.minutes <= limit:
         return "walking", walking
+    if car_ride_minutes:
+        extra = car_ride_minutes * 60
+        return "driving", replace(driving, duration_seconds=driving.duration_seconds + extra)
     return "driving", driving
 
 
@@ -155,7 +168,9 @@ class _DayPlan:
     score: tuple[bool | int, ...]
 
 
-def _legs(visits: Sequence[int], travel: TravelTimes, limit: int) -> tuple[list[_Leg], int]:
+def _legs(
+    visits: Sequence[int], travel: TravelTimes, limit: int, car_ride_minutes: int = 0
+) -> tuple[list[_Leg], int]:
     """The leg to each visit (none for the first one without an accommodation) and their sum."""
     legs: list[_Leg] = []
     total = 0
@@ -168,7 +183,7 @@ def _legs(visits: Sequence[int], travel: TravelTimes, limit: int) -> tuple[list[
             walking = travel.walking[(previous, place_id)]
             driving = travel.driving[(previous, place_id)]
         if walking is not None and driving is not None:
-            mode, leg = choose_leg(walking, driving, limit)
+            mode, leg = choose_leg(walking, driving, limit, car_ride_minutes)
             legs.append(_Leg(mode, leg.minutes, leg.estimated))
             total += leg.minutes
         else:
@@ -278,7 +293,7 @@ def _build_day(
     """
     if not visits:
         raise ValueError(f"day {day_number} has no visit; every day needs at least one (BR-04)")
-    legs, travel_total = _legs(visits, travel, limit)
+    legs, travel_total = _legs(visits, travel, limit, times.car_ride_minutes)
     best: _DayPlan | None = None
     first_slot = 0 if legs[0].minutes is not None else 1  # 0: at the accommodation
     for lunch in range(first_slot, len(visits) + 1):

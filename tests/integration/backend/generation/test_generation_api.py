@@ -32,6 +32,7 @@ from tests.integration.backend.generation.support import (
     candidate_ids,
     insert_place,
     insert_places,
+    prompt_data,
     rate_limited,
     route_from_prompt,
     share_sessions,
@@ -179,6 +180,50 @@ def test_only_candidates_are_sent_and_the_accommodation_never_is(
     assert "28.9768" not in sent
     assert traveler.email not in sent
     assert set(candidate_ids(messages)) == set(museums)
+    # #189: the visitor type, the budget amount, the places' coordinates and the distances to
+    # the accommodation stay out; the fee for the traveler, the area and the entry budget
+    # (15,000 - 3 * 2,500 mid-range estimates) are sent.
+    assert "foreign" not in sent
+    assert "15000" not in sent
+    assert "41.01" not in sent  # insert_place puts every place at latitude 41.01
+    assert "distance" not in sent
+    for sent_candidate in prompt_data(messages)["candidates"]:
+        assert {"area", "fee_try"} <= set(sent_candidate)
+    assert "within 7500 TL" in messages[0]["content"]
+
+
+@pytest.mark.usefixtures("museums")
+@pytest.mark.parametrize(
+    ("language", "name"),
+    [pytest.param(None, "English", id="default"), pytest.param("tr", "Turkish", id="turkish")],
+)
+def test_the_explanations_are_asked_for_in_the_travelers_language(
+    app: FastAPI, api_client: TestClient, headers: dict[str, str], language: str | None, name: str
+) -> None:
+    """CR-05 (#202), FR-24: only the explanation rule names the language; it is not sent as data
+    and not stored with the route."""
+    llm = ScriptedLLM(route_from_prompt(per_day=2))
+    use_llm(app, llm)
+
+    response = plan(api_client, headers, **({} if language is None else {"language": language}))
+
+    assert response.status_code == 201
+    [(_, messages)] = llm.calls
+    assert f"write an explanation in {name} of at most" in messages[0]["content"]
+    assert "language" not in messages[1]["content"]
+    assert "language" not in response.json()["trip"]
+
+
+def test_another_language_gets_422_without_an_llm_call(
+    app: FastAPI, api_client: TestClient, headers: dict[str, str]
+) -> None:
+    llm = ScriptedLLM(route_from_prompt(per_day=2))
+    use_llm(app, llm)
+
+    response = plan(api_client, headers, language="de")
+
+    assert response.status_code == 422
+    assert llm.calls == []
 
 
 @pytest.mark.usefixtures("museums")

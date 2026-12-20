@@ -3,6 +3,10 @@
 The prompt carries the request (already masked, NFR-15) and the route's places with their days, so
 that the LLM can name a place of the route by its ID. The budget, the interests and the saved edits
 stay out of it: relative amounts and the BR-13 checks are done by the parser.
+
+Its questions and their options are written in the language the traveler chose (CR-05, #202,
+FR-49): only the rule on the questions' language changes, so the English prompt and its
+recordings stay as measured. The language is not sent as data.
 """
 
 import json
@@ -10,7 +14,8 @@ from collections.abc import Collection
 from decimal import Decimal
 from typing import Annotated, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic_core import PydanticCustomError
 
 from app.llm.prompts import strip_code_fence
 from app.schemas.candidate import RouteConstraints
@@ -24,12 +29,23 @@ from app.schemas.llm_edit import (
     RemovePlace,
 )
 from app.schemas.llm_route import MAX_DAYS, PlaceId
-from app.schemas.trip import CategoryCode  # defined once there (Q-56)
+from app.schemas.trip import CategoryCode, Language  # defined once there (Q-56)
 
 MAX_REQUEST_LENGTH = 1000  # the edit box's limit is WBS-6.2/6.3; this keeps the prompt small
 
+
+def _no_nul(text: str) -> str:
+    # PostgreSQL text cannot hold U+0000, and a NUL is no part of a request: a 422 before the
+    # count, as for a route title (Deniz, #164).
+    if "\x00" in text:
+        raise PydanticCustomError("string_contains_nul", "The text cannot contain a NUL character")
+    return text
+
+
 RequestText = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_REQUEST_LENGTH)
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_REQUEST_LENGTH),
+    AfterValidator(_no_nul),
 ]
 _CATEGORIES = ", ".join(get_args(CategoryCode))
 
@@ -78,7 +94,18 @@ class EditRouteContext(BaseModel):
     places: list[RoutePlace] = Field(default_factory=list)
 
 
-_SYSTEM_MESSAGE = f"""You read a traveler's edit request for a sightseeing route in Istanbul \
+# The rule on the questions' language (Q-72, changed by CR-05): English stays as measured.
+_QUESTION_LANGUAGE: dict[Language, str] = {
+    "en": "always in English, even if the request is in Turkish.",
+    "tr": (
+        'always in Turkish, addressing the traveler as "sen", even if the request is in English; '
+        "if it has options, write them in Turkish too."
+    ),
+}
+
+
+def _system_message(language: Language) -> str:
+    return f"""You read a traveler's edit request for a sightseeing route in Istanbul \
 planned by the Rotala app and write down the changes it asks for. You never compute or check \
 anything yourself.
 Supported changes (at most {MAX_CHANGES}; one request may contain several):
@@ -109,7 +136,7 @@ never leave a part out.
 value as its own change; never choose one.
 - If a supported change has no value ("make it cheaper", "less walking", "10% cheaper") or the \
 request is unclear, ask one short clarification question of at most {MAX_QUESTION_LENGTH} \
-characters, always in English, even if the request is in Turkish.
+characters, {_QUESTION_LANGUAGE[language]}
 - A question may have "options": at most {MAX_OPTIONS} options of at most {MAX_OPTION_LENGTH} \
 characters each, the answers the traveler can pick. Offer options only when the answer is one of \
 a few choices; never for numbers (a budget, minutes or days). Otherwise leave "options" out.
@@ -132,6 +159,9 @@ Answer with JSON only, in one of these formats:
 {{"kind": "unsupported"}}"""
 
 
+_SYSTEM_MESSAGES = {language: _system_message(language) for language in get_args(Language)}
+
+
 def _place_data(place: RoutePlace) -> dict[str, object]:
     data: dict[str, object] = {"id": place.place_id, "name": place.name}
     if place.name_en and place.name_en != place.name:
@@ -141,11 +171,14 @@ def _place_data(place: RoutePlace) -> dict[str, object]:
     return data
 
 
-def build_edit_messages(request: EditRequest, route: EditRouteContext) -> list[dict[str, str]]:
+def build_edit_messages(
+    request: EditRequest, route: EditRouteContext, *, language: Language = "en"
+) -> list[dict[str, str]]:
     """Chat messages that ask the LLM for an `LLMEditAnswer`.
 
-    Implements FR-45, FR-46 (questions in English, with options, Q-72, Q-73; a kind of place that
-    fits several route places is asked about, UI-05), FR-49 (English and Turkish requests),
+    Implements FR-45, FR-46 (questions with options in the traveler's language, Q-72 changed by
+    CR-05, Q-73; a kind of place that fits several route places is asked about, UI-05), FR-49
+    (English and Turkish requests),
     NFR-14 (the request only as JSON data in the user message) and NFR-15 (no budget,
     accommodation or account data; the caller masks the text first).
     """
@@ -159,7 +192,7 @@ def build_edit_messages(request: EditRequest, route: EditRouteContext) -> list[d
         data["question"] = request.clarification.question
         data["answer"] = request.text
     return [
-        {"role": "system", "content": _SYSTEM_MESSAGE},
+        {"role": "system", "content": _SYSTEM_MESSAGES[language]},
         {"role": "user", "content": json.dumps(data, ensure_ascii=False, separators=(",", ":"))},
     ]
 

@@ -24,7 +24,7 @@ Travel and tourism. The key users are individual travelers (tourists and locals)
 
 ### In-Scope
 * **Trip request:** city (Istanbul), days, budget and budget level, interests, pace, optional accommodation location.
-* **Place database:** collect Istanbul places from OpenStreetMap (Overpass API) and Wikidata, with the Google Places API used to fill gaps such as opening hours; store location, category, hours and fees; complete missing details for popular places by hand.
+* **Place database:** collect Istanbul places from OpenStreetMap (Overpass API) and Wikidata, with the Google Places API used to fill gaps such as opening hours (the Google Routes API is used only for the optional public transport suggestions next to a route, CR-11); store location, category, hours and fees; complete missing details for popular places by hand.
 * **Route generation:** the LLM selects and orders candidate places into days, with short explanations and meal breaks.
 * **Validation and optimization:** check budget, opening hours, distance and daily load; reorder stops with heuristics (nearest neighbor, 2-opt) and repair violations.
 * **Natural-language editing:** a fixed set of request types (budget, category, walking amount, days, add or remove a place) turned into constraint changes; unclear requests get a clarification question.
@@ -50,6 +50,7 @@ Travel and tourism. The key users are individual travelers (tourists and locals)
 * SQLAlchemy ORM, Alembic migrations
 * JWT authentication with role-based authorization
 * OpenRouteService (walking and driving times)
+* Google Routes API (optional public transport suggestions, information only; CR-11)
 * pytest
 * Docker, Docker Compose
 * GitHub Actions (CI/CD)

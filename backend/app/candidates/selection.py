@@ -6,8 +6,10 @@ Issue #26, Q-38, Q-59, and DatabaseSchema.md §3.3, §3.7(b)-(c), §4.2:
   chosen interests with a weight above zero across `places.category_code` and
   `place_extra_categories.category_code` (Q-13, FR-22).
 - Ranks all qualifying places city-wide by the FR-22 score (popularity, closeness to
-  `accommodation_location` via PostGIS `ST_Distance`, and `category_weights`) and takes the top 60
-  without radius tier cutoffs.
+  `accommodation_location` via PostGIS `ST_Distance`, and `category_weights`), applies a two-pass
+  per-district soft cap (`max_per_district`, default 20) so one dense district (e.g. Fatih) does
+  not crowd out other districts, and backfills remaining slots up to `max_candidates` (60) in
+  score order without radius tier cutoffs.
 - Resolves `district` (from OSM address segments scanned from the end with word boundaries, or
   WGS84 coordinates across Istanbul's 39 districts) so the LLM can disambiguate identically named
   places and group nearby stops on the same day (WBS-4.3, FR-24).
@@ -21,8 +23,9 @@ Issue #26, Q-38, Q-59, and DatabaseSchema.md §3.3, §3.7(b)-(c), §4.2:
   and never returns `removed_place_ids` (FR-23, BR-06).
 - Enforces mandatory `user_id` route ownership on route queries (FR-15, DatabaseSchema.md §4.2),
   converts EUR fees to TRY in SQL using `Settings.eur_try_rate` read at call time (BR-01, NFR-28),
-  and suppresses `categories.default_fee_try` when `places.fee_status = 'unknown'` and no matching
-  `place_fees` row exists (FR-04, FR-35, BR-01, Q-59).
+  resolves `places.fee_status = 'default'` to `COALESCE(categories.default_fee_try, 0.00)` for
+  gateless open-air monuments (CR-14, #195), and suppresses `categories.default_fee_try` when
+  `places.fee_status = 'unknown'` and no matching `place_fees` row exists (FR-04, FR-35, Q-59).
 """
 
 from __future__ import annotations
@@ -305,7 +308,10 @@ SELECT
      WHERE f.place_id = p.id AND f.visitor_type IN (:visitor_type, 'standard')
      ORDER BY f.visitor_type = 'standard'
      LIMIT 1),
-    CASE WHEN p.fee_status <> 'unknown' THEN c.default_fee_try END  -- Q-59
+    CASE
+      WHEN p.fee_status = 'default' THEN COALESCE(c.default_fee_try, CAST(0.00 AS numeric(10, 2)))
+      WHEN p.fee_status <> 'unknown' THEN c.default_fee_try
+    END  -- Q-59, CR-14
   ) AS estimated_fee_try,
   p.fee_status,
   p.hours_status,
@@ -598,8 +604,11 @@ def rank_and_select_candidates(
     """Filter, rank city-wide by the FR-22 score, and select up to 60 candidates (FR-22, FR-23).
 
     Implements T-04 (WBS-4.2): ranks all qualifying places across Istanbul together without
-    radius tiers, preserves every active required place (even outside interests or beyond 60),
-    and excludes removed places and mainland-trip Princes' Islands places (Q-38).
+    radius tiers, applies a two-pass per-district soft cap (`max_per_district`, default 20)
+    with overflow backfill in score order so no single district crowds out the rest of the city,
+    preserves every active required place (even outside interests or beyond 60, counting them
+    toward their district's cap for extra slots), and excludes removed places and mainland-trip
+    Princes' Islands places (Q-38).
     """
     removed_ids = set(params.constraints.removed_place_ids)
     required_ids = set(params.constraints.required_place_ids)
@@ -680,8 +689,31 @@ def rank_and_select_candidates(
     required_candidates.sort(key=_sort_key)
     qualifying_candidates.sort(key=_sort_key)
 
-    selected = [*required_candidates, *qualifying_candidates]
-    return selected[: max(params.max_candidates, len(required_candidates))]
+    slots = max(params.max_candidates - len(required_candidates), 0)
+    if slots == 0:
+        return list(required_candidates)
+
+    district_counts: dict[str, int] = {}
+    for req in required_candidates:
+        district_counts[req.district] = district_counts.get(req.district, 0) + 1
+
+    primary: list[CandidatePlace] = []
+    overflow: list[CandidatePlace] = []
+    for candidate in qualifying_candidates:
+        count = district_counts.get(candidate.district, 0)
+        if count < params.max_per_district:
+            primary.append(candidate)
+            district_counts[candidate.district] = count + 1
+            if len(primary) == slots:
+                break
+        else:
+            overflow.append(candidate)
+
+    if len(primary) < slots and overflow:
+        primary.extend(overflow[: slots - len(primary)])
+        primary.sort(key=_sort_key)
+
+    return [*required_candidates, *primary]
 
 
 def select_candidates(

@@ -14,6 +14,12 @@ and in #71).
 - DELETE /api/v1/routes/{route_id}?version=  delete a saved route or a draft (FR-62); 204.
 - GET /api/v1/routes/{route_id}/places/{place_id}  a visit with its place's current details
   (FR-55, #115).
+- POST /api/v1/routes/{route_id}/text-edits  `{"version", "text", "clarification"}`: an edit
+  request in a sentence (FR-44 to FR-48, WBS-6.2); 200 with a `status` (`applied`, `unchanged`,
+  `clarification`, `rejected`), 429 at the daily limit of text edits (FR-29), 503 when no LLM
+  provider answers (UC-05 E2).
+- GET /api/v1/routes/{route_id}/transit?version=  information-only public transport suggestions
+  for the legs between visits from Google Routes (FR-69, R17 #177); the route never changes.
 
 One endpoint takes the trip request and generates the route (Q-55, answered by İbrahim on
 18 Nov), so a request is checked once and sent once. Another user's route gets the same 404 as
@@ -47,6 +53,7 @@ from app.generation.service import (
     get_route_completion,
     get_session_factory,
 )
+from app.route_engine.distance import Coordinate
 from app.saved_routes.service import (
     delete_route,
     list_routes,
@@ -55,7 +62,19 @@ from app.saved_routes.service import (
     visit_details,
 )
 from app.schemas.stored_route import MyRoutes, StoredRoute, TitleChange, VisitDetails
+from app.schemas.text_edit import TextEditRequest, TextEditResult
+from app.schemas.transit import RouteTransit
 from app.schemas.trip import TripRequest
+from app.text_edits.service import TEXT_EDITING_UNAVAILABLE, edit_route_by_text
+from app.transit.client import TransitClient
+from app.transit.service import (
+    TransitCache,
+    TransitCalls,
+    get_transit_cache,
+    get_transit_calls,
+    get_transit_client,
+    suggest_transit,
+)
 
 router = APIRouter(
     prefix="/routes",
@@ -137,7 +156,7 @@ def plan_route(
     The checks run in `TripRequest` before this function is called, so only a valid request
     reaches it. The steps are in `app.generation.service.generate_route`.
     """
-    started = time.monotonic()  # BR-12: the LLM calls and the repair end 25 s after this (Q-77)
+    started = time.monotonic()  # BR-12: the repair ends 25 s after this, the LLM calls 3 s earlier
     return generate_route(
         db,
         user,
@@ -271,3 +290,129 @@ def visit_of_place(
         return visit_details(db, route, place_id, settings.eur_try_rate)
     except LookupError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=PLACE_NOT_FOUND) from None
+
+
+@router.post(
+    "/{route_id}/text-edits",
+    summary="Edit a route with a sentence",
+    response_description="What the sentence did: `applied` with the next version of the route, "
+    "the changes (FR-48) and notices; `unchanged` with the notices that say why; "
+    "`clarification` with a question and `options` to pick; `rejected` with the supported "
+    "changes (FR-46). Notices, reasons and changes are codes, never texts",
+    responses={
+        **_NOT_FOUND,
+        **_CHANGED,
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
+            "An empty or too long `text` (at most 1,000 characters), a `version` below 1, or an "
+            "unknown field (NFR-12)"
+        ),
+        status.HTTP_429_TOO_MANY_REQUESTS: {
+            "description": "The daily limit of text edits is reached (FR-29). The limit is the "
+            'setting `TEXT_EDITS_PER_DAY`; with its default of 20: `{"detail": "You have used '
+            "your 20 text edits today. You can edit by text again after midnight, Istanbul time. "
+            'Manual editing is still available."}`',
+            "headers": {
+                "Retry-After": {
+                    "description": "Seconds until midnight in Istanbul, when the count starts "
+                    "again",
+                    "schema": {"type": "integer", "minimum": 1},
+                }
+            },
+        },
+        status.HTTP_503_SERVICE_UNAVAILABLE: {
+            "description": f'`{{"detail": "{TEXT_EDITING_UNAVAILABLE}"}}`: no LLM provider '
+            "answered the request (UC-05 E2), the call log could not be written (FR-28) or a "
+            "database error (NFR-04). The route is unchanged; the edit is counted for the day "
+            "once the first LLM call was due. Without a usable answer of the route LLM a "
+            "regeneration uses Rotala's own route instead (FR-26, Q-88)"
+        },
+    },
+)
+def edit_by_text(
+    route_id: uuid.UUID,
+    body: TextEditRequest,
+    user: CurrentUser,
+    db: DbSession,
+    settings: AppSettings,
+    sessions: Annotated[SessionFactory, Depends(get_session_factory)],
+    completion: Annotated[Completion, Depends(get_route_completion)],
+) -> TextEditResult:
+    """Apply an edit request typed as a sentence. Implements FR-23, FR-44 to FR-48, FR-63, BR-10,
+    BR-13 (UC-05, Q-82 to Q-90).
+
+    The steps are in `app.text_edits.service.edit_route_by_text`.
+    """
+    started = time.monotonic()  # BR-12: the repair ends 25 s after this, the LLM calls 3 s earlier
+    return edit_route_by_text(
+        db,
+        user,
+        route_id,
+        body,
+        settings=settings,
+        sessions=sessions,
+        completion=completion,
+        started=started,
+        now=clock.utcnow(),
+    )
+
+
+@router.get(
+    "/{route_id}/transit",
+    summary="Public transport suggestions for the route's legs",
+    responses={
+        **_NOT_FOUND,
+        **_CHANGED,
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
+            "`route_id` is not a UUID, or `version` is missing or not a positive integer"
+        ),
+    },
+)
+def transit_suggestions(
+    route_id: uuid.UUID,
+    version: Annotated[int, Query(ge=1, description="The version of the route on the page")],
+    response: Response,
+    user: CurrentUser,
+    db: DbSession,
+    settings: AppSettings,
+    client: Annotated[TransitClient | None, Depends(get_transit_client)],
+    cache: Annotated[TransitCache, Depends(get_transit_cache)],
+    calls: Annotated[TransitCalls, Depends(get_transit_calls)],
+) -> RouteTransit:
+    """A Google Routes transit suggestion, or the reason there is none, for every leg between two
+    visits of one of the caller's routes. Implements FR-69 (R17, #177), NFR-04 and FR-15.
+
+    Information only: the route keeps its order, times, legs and costs, and nothing is stored.
+    The page asks after the route is shown, with the version it shows: another version than the
+    stored one gets 409 before Google is asked, and the answer carries its version (#219 review).
+    A day's first leg leaves the accommodation, whose position goes to Google (PO decision,
+    18 Dec). Google failing, its limit, the account's daily number of requests or no key set is
+    still 200, with the leg's status as a notice and `available` false when no leg got an answer.
+    No browser or proxy keeps the answer. Reading changes neither the route's `version` nor
+    `updated_at`.
+    """
+    route = get_owned_route_or_404(db, route_id, user, lock_for_reading=True)
+    if route.version != version:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=ROUTE_CHANGED)
+    stored = stored_route(db, route)
+    # Ends the read lock: Google may take seconds, and a change must not wait for it (FR-63).
+    db.commit()
+    response.headers["Cache-Control"] = "private, no-store"
+    places = {
+        place_id: Coordinate(lat=place.lat, lon=place.lon)
+        for place_id, place in stored.places.items()
+    }
+    # The accommodation goes to Google for the day's first leg (PO decision, 18 Dec).
+    stay = stored.trip.accommodation
+    return suggest_transit(
+        stored.route.days,
+        stored.trip.start_date,
+        places,
+        client=client,
+        cache=cache,
+        now=clock.utcnow(),
+        version=version,
+        accommodation=(None if stay is None else Coordinate(lat=stay.lat, lon=stay.lon)),
+        calls=calls,
+        account=user.id,
+        day_start=settings.day_window_start.hour * 60 + settings.day_window_start.minute,
+    )

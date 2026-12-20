@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import re
 from datetime import date
@@ -137,8 +138,6 @@ def test_verified_entries_and_top100_places_have_honest_hours_and_fees() -> None
     for osm_key, expected_citizen_try in (
         (("way", 23236783), 100.0),
         (("way", 335374188), 100.0),
-        (("way", 103339339), 120.0),
-        (("way", 103339340), 100.0),
         (("node", 5113500256), 100.0),
         (("relation", 7318154), 100.0),
         (("node", 5113620695), 100.0),
@@ -154,6 +153,12 @@ def test_verified_entries_and_top100_places_have_honest_hours_and_fees() -> None
         assert dosim_fees["citizen"]["source_url"] is None
         assert dosim_fees["citizen"]["checked_at"] is None
 
+    # Issue #167 (Q-54): Archaeology Museums complex gets 120-min estimated highlights visit;
+    # Çinili Köşk (way/103339339) and Eski Şark Eserleri Müzesi (way/103339340) are inactive.
+    assert by_osm[("way", 335374188)]["visit_minutes"] == 120
+    assert ("way", 103339339) not in by_osm
+    assert ("way", 103339340) not in by_osm
+
     trump_avm = by_osm[("way", 163629174)]
     assert trump_avm["hours_status"] == "osm"
     assert trump_avm["hours_source_url"] is None
@@ -164,9 +169,33 @@ def test_verified_entries_and_top100_places_have_honest_hours_and_fees() -> None
     assert zorlu["fee_status"] == "default"
     assert zorlu["fees"] == []
 
+    # PR #190 review (FR-03): 3 newly-entered Top-100 museums at cutoff 0.5484
     oyuncak = by_osm[("way", 573564519)]
-    assert oyuncak["hours_status"] == "osm"
+    assert oyuncak["hours_status"] == "verified"
+    assert oyuncak["hours_source_url"] == "https://istanbuloyuncakmuzesi.com/pages/sss"
+    assert oyuncak["hours_checked_at"] == "2026-12-16"
     assert oyuncak["fee_status"] == "verified"
+    oyuncak_fees = {f["visitor_type"]: f["amount"] for f in oyuncak["fees"]}
+    assert oyuncak_fees == {"foreign": 420.0, "citizen": 350.0}
+
+    ataturk_sisli = by_osm[("way", 698165879)]
+    assert ataturk_sisli["hours_status"] == "verified"
+    assert ataturk_sisli["hours_checked_at"] == "2026-12-16"
+    assert ataturk_sisli["fee_status"] == "verified"
+    ataturk_fees = {f["visitor_type"]: f["amount"] for f in ataturk_sisli["fees"]}
+    assert ataturk_fees == {"foreign": 0.0, "citizen": 0.0}
+
+    aviation = by_osm[("way", 1508373585)]
+    assert aviation["hours_status"] == "verified"
+    assert aviation["hours_checked_at"] == "2026-12-16"
+    assert aviation["fee_status"] == "synthetic"
+    aviation_fees = {f["visitor_type"]: f for f in aviation["fees"]}
+    assert aviation_fees["foreign"]["is_synthetic"] is True
+    assert aviation_fees["citizen"]["is_synthetic"] is True
+
+    # Artifact must match re-applying verified_places.json through apply_verified_and_museum_data
+    reapplied = apply_verified_and_museum_data(copy.deepcopy(places), verified_raw)
+    assert reapplied == places
 
 
 def test_all_active_museums_have_foreign_and_citizen_fees_per_fr05() -> None:
@@ -325,6 +354,11 @@ def test_apply_verified_validation_and_loader_date_parsing() -> None:
     }
     invalid_cases = [
         ({**base_entry, "hours_source_url": "https://maps.google.com/place"}, "hours_source_url"),
+        ({**base_entry, "visit_minutes": 0}, "visit_minutes must be in 1..32767"),
+        ({**base_entry, "visit_minutes": -15}, "visit_minutes must be in 1..32767"),
+        ({**base_entry, "visit_minutes": 32768}, "visit_minutes must be in 1..32767"),
+        ({**base_entry, "visit_minutes": True}, "Invalid visit_minutes"),
+        ({**base_entry, "visit_minutes": "120"}, "Invalid visit_minutes"),
         ({**base_entry, "opening_hours": "by appointment"}, "no intervals"),
         ({**base_entry, "last_entry_minute": 1100}, "last_entry_minute"),
         ({**base_entry, "fee_status": "bogus"}, "fee_status"),
@@ -358,6 +392,10 @@ def test_apply_verified_validation_and_loader_date_parsing() -> None:
     for bad_entry, pattern in invalid_cases:
         with pytest.raises(ValueError, match=pattern):
             apply_verified_and_museum_data([dict(sample_place)], {"way/100": bad_entry})
+
+    valid_place = dict(sample_place)
+    apply_verified_and_museum_data([valid_place], {"way/100": {**base_entry, "visit_minutes": 120}})
+    assert valid_place["visit_minutes"] == 120
 
     # Reject synthetic fee_status or synthetic fee rows on non-museum places (FR-03, FR-05)
     non_museum = dict(sample_place, category_code="historic")
@@ -524,3 +562,59 @@ def test_apply_verified_validation_and_loader_date_parsing() -> None:
         if len(c.args) > 1 and isinstance(c.args[1], list) and "amount" in c.args[1][0]
     )
     assert fee_batch[0]["checked_at"] == date(2026, 11, 18)
+
+
+def test_cr14_verified_venues_and_gateless_monuments_match_cleaned_dataset() -> None:
+    """CR-14 (#195): 8 verified venues match verified_places.json; gated sites stay unknown."""
+    verified_doc = json.loads(VERIFIED_PLACES_PATH.read_text(encoding="utf-8"))
+    verified_places = verified_doc["places"]
+    cleaned = json.loads(CLEANED_PLACES_PATH.read_text(encoding="utf-8"))
+    by_key = {f"{p['osm_type']}/{p['osm_id']}": p for p in cleaned}
+
+    expected_verified = {
+        "relation/7614527": (20.0, "EUR", 0.0, "TRY", None),
+        "relation/13234926": (570.0, "TRY", 160.0, "TRY", 1050),
+        "way/315607041": (1500.0, "TRY", 1000.0, "TRY", None),
+        "way/412141123": (0.0, "TRY", 0.0, "TRY", None),
+        "way/520568808": (250.0, "TRY", 250.0, "TRY", 1050),
+        "way/884165212": (350.0, "TRY", 350.0, "TRY", 1080),
+        "way/1035943038": (400.0, "TRY", 50.0, "TRY", None),
+        "way/1033333873": (0.0, "TRY", 0.0, "TRY", None),
+    }
+    for key, (f_amt, f_cur, c_amt, c_cur, last_entry) in expected_verified.items():
+        v_entry = verified_places[key]
+        c_entry = by_key[key]
+        assert c_entry["is_active"] is True
+        assert c_entry["fee_status"] == "verified"
+        assert c_entry["fees"] == v_entry["fees"]
+        fees_by_type = {f["visitor_type"]: f for f in c_entry["fees"]}
+        assert fees_by_type["foreign"]["amount"] == f_amt
+        assert fees_by_type["foreign"]["currency"] == f_cur
+        assert fees_by_type["citizen"]["amount"] == c_amt
+        assert fees_by_type["citizen"]["currency"] == c_cur
+        for fee_row in c_entry["fees"]:
+            assert fee_row["is_synthetic"] is False
+            assert fee_row["source_url"].startswith("https://")
+            assert fee_row["checked_at"] == "2026-12-17"
+        if last_entry is not None:
+            assert c_entry["hours_status"] == "verified"
+            assert all(
+                iv["last_entry_minute"] == last_entry for iv in c_entry["opening_hours_intervals"]
+            )
+
+    # Kariye keeps OSM hours; Akvaryum preserves previously verified hours
+    assert by_key["relation/7614527"]["hours_status"] == "osm"
+    assert by_key["way/315607041"]["hours_status"] == "verified"
+    assert by_key["way/315607041"]["hours_checked_at"] == "2026-11-24"
+
+    # Gateless open-air monuments are default with no fee rows; gated Top-100 sites stay unknown
+    assert by_key["relation/4473230"]["fee_status"] == "default"
+    assert by_key["relation/4473230"]["fees"] == []
+    assert by_key["way/1120852417"]["fee_status"] == "default"
+    assert by_key["way/1120852417"]["fees"] == []
+    assert by_key["node/5602054323"]["fee_status"] == "default"
+    assert by_key["node/5602054323"]["fees"] == []
+    assert by_key["way/151790453"]["is_active"] is False
+    assert by_key["relation/4297528"]["is_active"] is False
+    assert by_key["way/722961117"]["fee_status"] == "unknown"
+    assert by_key["way/722961117"]["fees"] == []

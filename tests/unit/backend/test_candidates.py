@@ -11,8 +11,9 @@ Covers:
   opening hours (`'verified'` or `'osm'`), never from `'default'` or `'unknown'`.
 - Prompt candidate dictionary conversion (`to_prompt_candidate_dict`, WBS-4.3 compatibility).
 - Matching traveler interests against both `category_code` and `extra_categories` (Q-13, FR-22).
-- City-wide FR-22 ranking without radius tiers: ranking all qualifying places together and taking
-  the top 60 while preserving every active required place (`FR-23`) and excluding removed places,
+- City-wide FR-22 ranking without radius tiers: ranking all qualifying places together with a
+  two-pass per-district soft cap (`max_per_district`, default 20) and overflow backfill up to
+  60 while preserving every active required place (`FR-23`) and excluding removed places,
   Princes' Islands on mainland trips (`Q-38`), and unverified "Korugan" bunker ruins.
 - Mandatory `user_id` route ownership check (`FR-15`) and dynamic `Settings.eur_try_rate` lookup
   at call time (`BR-01`, `NFR-28`).
@@ -87,9 +88,14 @@ def test_candidate_schema_reuses_shared_trip_types() -> None:
 
 
 def test_candidate_query_sql_suppresses_category_default_for_unknown_fee_status() -> None:
-    # Q-59 (FR-04, FR-35, BR-01): fee_status = 'unknown' must stay NULL, not c.default_fee_try.
+    # Q-59 + CR-14 (FR-04, FR-35, BR-01): fee_status = 'default' resolves to
+    # COALESCE(c.default_fee_try, 0.00) while fee_status = 'unknown' stays NULL.
     normalized_sql = " ".join(CANDIDATE_QUERY_SQL.split())
-    assert "CASE WHEN p.fee_status <> 'unknown' THEN c.default_fee_try END" in normalized_sql
+    assert (
+        "CASE WHEN p.fee_status = 'default' THEN COALESCE(c.default_fee_try, "
+        "CAST(0.00 AS numeric(10, 2))) WHEN p.fee_status <> 'unknown' THEN c.default_fee_try END"
+        in normalized_sql
+    )
 
     records = [
         _make_record(
@@ -158,6 +164,13 @@ def test_candidate_query_params_validation() -> None:
 
     with pytest.raises(ValidationError):
         CandidateQueryParams(interests=["museum"], eur_try_rate=Decimal("0"))
+
+    assert CandidateQueryParams(interests=["museum"]).max_per_district == 20
+    for bad_cap in (0, -1, 101, 20.5, True, "20"):
+        with pytest.raises(ValidationError):
+            CandidateQueryParams.model_validate(
+                {"interests": ["museum"], "max_per_district": bad_cap}
+            )
 
 
 def test_resolve_district_from_address_and_coordinates() -> None:
@@ -543,6 +556,174 @@ def test_ranking_fewer_than_30_qualifying_uses_all_of_them() -> None:
     params = CandidateQueryParams(interests=["museum"], max_candidates=60)
     selected = rank_and_select_candidates(records, params)
     assert len(selected) == 14
+
+
+def test_rank_and_select_candidates_caps_district_and_backfills_overflow() -> None:
+    # FR-22: two-pass per-district soft cap prevents Fatih from crowding out other districts
+    # while backfilling overflow in score order whenever other districts cannot fill max_candidates.
+    fatih = [
+        _make_record(
+            i,
+            name=f"Fatih {i}",
+            address="Fatih",
+            lat=41.0086,
+            lon=28.9802,
+            popularity_score=round(0.99 - i * 0.01, 4),
+        )
+        for i in range(1, 31)
+    ]
+    beyoglu = [
+        _make_record(
+            100 + i,
+            name=f"Beyoglu {i}",
+            address="Beyoğlu",
+            lat=41.0303,
+            lon=28.9754,
+            popularity_score=round(0.65 - i * 0.01, 4),
+        )
+        for i in range(1, 21)
+    ]
+    kadikoy = [
+        _make_record(
+            200 + i,
+            name=f"Kadikoy {i}",
+            address="Kadıköy",
+            lat=40.9900,
+            lon=29.0250,
+            popularity_score=round(0.40 - i * 0.01, 4),
+        )
+        for i in range(1, 21)
+    ]
+
+    # Exact fill without backfill: 20 Fatih + 20 Beyoğlu + 20 Kadıköy (Fatih #21..#30 excluded)
+    params = CandidateQueryParams(interests=["museum"], max_candidates=60)
+    selected = rank_and_select_candidates([*fatih, *beyoglu, *kadikoy], params)
+    assert len(selected) == 60
+    by_district: dict[str, list[CandidatePlace]] = {}
+    for c in selected:
+        by_district.setdefault(c.district, []).append(c)
+    assert len(by_district["Fatih"]) == 20
+    assert len(by_district["Beyoğlu"]) == 20
+    assert len(by_district["Kadıköy"]) == 20
+    assert [c.id for c in by_district["Fatih"]] == list(range(1, 21))
+    assert [c.score for c in selected] == sorted((c.score for c in selected), reverse=True)
+
+    # Overflow backfill: 30 Fatih + 10 Kadıköy with max_candidates=35 -> 20 Fatih + 10 Kadıköy
+    # in pass 1, plus 5 backfilled Fatih (#21..#25) in pass 2, returned in descending score order.
+    backfill_params = CandidateQueryParams(
+        interests=["museum"], max_candidates=35, max_per_district=20
+    )
+    backfilled = rank_and_select_candidates([*fatih, *kadikoy[:10]], backfill_params)
+    assert len(backfilled) == 35
+    assert sum(1 for c in backfilled if c.district == "Fatih") == 25
+    assert sum(1 for c in backfilled if c.district == "Kadıköy") == 10
+    assert [c.id for c in backfilled if c.district == "Fatih"] == list(range(1, 26))
+    assert [c.score for c in backfilled] == sorted((c.score for c in backfilled), reverse=True)
+
+    # Single district only: still returns full top 60 without shrinking below max_candidates
+    fatih_70 = [
+        _make_record(
+            i,
+            name=f"Fatih Only {i}",
+            address="Fatih",
+            lat=41.0086,
+            lon=28.9802,
+            popularity_score=round(0.99 - i * 0.005, 4),
+        )
+        for i in range(1, 71)
+    ]
+    single_district = rank_and_select_candidates(fatih_70, params)
+    assert len(single_district) == 60
+    assert [c.id for c in single_district] == list(range(1, 61))
+
+
+def test_rank_and_select_candidates_district_cap_respects_required_places() -> None:
+    # FR-23: required places are never dropped by max_per_district and count toward their
+    # district's cap so extra slots favor other districts.
+    fatih = [
+        _make_record(
+            i,
+            name=f"Fatih {i}",
+            address="Fatih",
+            lat=41.0086,
+            lon=28.9802,
+            popularity_score=round(0.95 - i * 0.05, 4),
+        )
+        for i in range(1, 6)
+    ]
+    beyoglu = [
+        _make_record(
+            10 + i,
+            name=f"Beyoglu {i}",
+            address="Beyoğlu",
+            lat=41.0303,
+            lon=28.9754,
+            popularity_score=round(0.50 - i * 0.05, 4),
+        )
+        for i in range(1, 4)
+    ]
+    kadikoy = [
+        _make_record(
+            20 + i,
+            name=f"Kadikoy {i}",
+            address="Kadıköy",
+            lat=40.9900,
+            lon=29.0250,
+            popularity_score=round(0.30 - i * 0.05, 4),
+        )
+        for i in range(1, 4)
+    ]
+
+    # 3 required in Fatih > max_per_district=2: all 3 required stay, remaining 2 go to Beyoğlu.
+    params = CandidateQueryParams(
+        interests=["museum"],
+        constraints=RouteConstraints(required_place_ids=[1, 2, 3]),
+        max_candidates=5,
+        max_per_district=2,
+    )
+    selected = rank_and_select_candidates([*fatih, *beyoglu, *kadikoy], params)
+    assert [c.id for c in selected] == [1, 2, 3, 11, 12]
+    assert [c.is_required for c in selected[:3]] == [True, True, True]
+
+    # 1 required in Fatih with max_per_district=2, max_candidates=5 -> 1 extra Fatih + 2 Beyoğlu
+    # + 1 Kadıköy (total 5: 2 Fatih, 2 Beyoğlu, 1 Kadıköy).
+    params_one_req = CandidateQueryParams(
+        interests=["museum"],
+        constraints=RouteConstraints(required_place_ids=[1]),
+        max_candidates=5,
+        max_per_district=2,
+    )
+    selected_one = rank_and_select_candidates([*fatih, *beyoglu, *kadikoy], params_one_req)
+    assert [c.id for c in selected_one] == [1, 2, 11, 12, 21]
+
+    # Required places saturate Fatih AND other districts have too few places -> overflow backfills.
+    params_req_backfill = CandidateQueryParams(
+        interests=["museum"],
+        constraints=RouteConstraints(required_place_ids=[1, 2]),
+        max_candidates=5,
+        max_per_district=2,
+    )
+    selected_req_bf = rank_and_select_candidates([*fatih, beyoglu[0]], params_req_backfill)
+    assert [c.id for c in selected_req_bf] == [1, 2, 3, 4, 11]
+
+    # Exact slots == 0 boundary (len(required) == max_candidates) and max_per_district == 1.
+    params_exact_req = CandidateQueryParams(
+        interests=["museum"],
+        constraints=RouteConstraints(required_place_ids=[1, 2]),
+        max_candidates=2,
+        max_per_district=1,
+    )
+    assert [c.id for c in rank_and_select_candidates([*fatih, *beyoglu], params_exact_req)] == [
+        1,
+        2,
+    ]
+
+    params_cap_one = CandidateQueryParams(
+        interests=["museum"], max_candidates=3, max_per_district=1
+    )
+    assert [
+        c.id for c in rank_and_select_candidates([*fatih, *beyoglu, *kadikoy], params_cap_one)
+    ] == [1, 11, 21]
 
 
 def test_select_candidates_and_for_route_require_user_id_and_read_eur_rate_dynamically(
