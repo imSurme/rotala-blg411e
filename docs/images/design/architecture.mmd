@@ -1,0 +1,58 @@
+---
+config:
+  layout: elk
+  flowchart:
+    useMaxWidth: false
+    padding: 8
+    nodeSpacing: 14
+    rankSpacing: 24
+  themeVariables:
+    fontSize: 22px
+  themeCSS: ".flowchart-link { stroke-width: 1.6px !important; }"
+---
+flowchart LR
+    subgraph browser["Browser"]
+        Web["CMP-01<br/>Web app"]
+        Docs["API docs<br/>(administrator)"]
+    end
+    subgraph pc["Maintainer’s computer"]
+        Pipe["CMP-07<br/>Data pipeline"]
+    end
+    subgraph render["Render"]
+        Files["Static site,<br/>CDN"]
+        subgraph service["Web service, Frankfurt"]
+            API["API<br/>entry point"]
+            subgraph svc["Services"]
+                C4["CMP-04<br/>Generation"]
+                C5["CMP-05<br/>Route engine"]
+                C6["CMP-06<br/>Saved routes"]
+                C2["CMP-02<br/>Accounts"]
+                C3["CMP-03<br/>Places"]
+            end
+            Data["CMP-08<br/>Data model"]
+        end
+    end
+    subgraph neon["Neon, Frankfurt"]
+        DB[("PostgreSQL,<br/>PostGIS")]
+    end
+    OSM["OpenStreet-<br/>Map tiles"]
+    LLM["Gemini,<br/>Groq"]
+    ORS["OpenRoute-<br/>Service"]
+    GR["Google<br/>Routes"]
+    OV["Overpass,<br/>Wikidata"]
+    GP["Google<br/>Places"]
+    Web --> OSM
+    Web --> Files
+    Web --> API
+    Docs --> API
+    API --> svc
+    svc --> Data
+    Pipe --> OV
+    Pipe --> GP
+    C4 --> LLM
+    C5 --> ORS
+    C6 --> GR
+    Data --> DB
+    Pipe --> DB
+    classDef ext fill:#fff,stroke:#666,stroke-dasharray:5 3
+    class OSM,LLM,ORS,GR,OV,GP ext

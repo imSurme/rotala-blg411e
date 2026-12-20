@@ -24,8 +24,7 @@ sequenceDiagram
     participant E as CMP-05
     participant S as CMP-06
     participant L as LLM provider
-    U->>W: Trip values
-    Note over U: Map pick:<br/>planned #35;150
+    U->>W: Trip values, language
     W->>A: POST /api/v1/routes
     break A1, E2
         A-->>W: 422 field errors, 401
@@ -43,7 +42,7 @@ sequenceDiagram
     E-->>G: PlaceData
     G->>G: Count, own commit (FR-29)
     G->>G: generate_llm_route(trip, candidates, client)
-    loop A4, A5: at most 3 attempts in 22 s (BR-12, Q-77)
+    loop A4, A5: max 3 tries, until 22 s, 15 s/call (BR-12, CR-15)
         G->>L: Route prompt, no personal data
         L-->>G: LLMRoute or error
     end

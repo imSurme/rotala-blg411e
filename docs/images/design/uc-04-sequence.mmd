@@ -1,6 +1,7 @@
 ---
 config:
   sequence:
+    useMaxWidth: false
     mirrorActors: false
     width: 88
     height: 28
@@ -25,17 +26,15 @@ sequenceDiagram
     participant D as PostgreSQL
     participant T as Map tiles
     U->>W: Open a route
-    W->>W: openRoute(id, token)
     W->>A: GET /api/v1/routes/{route_id}
-    A->>C: decode_access_token(token, secret)
+    A->>C: decode_access_token
     break E2 no valid token
         A-->>W: 401
-        W-->>U: Log in, then same route
+        W-->>U: Log in, same route
     end
     A->>D: Read own route, share lock
-    break E1 missing or not owned
+    break E1 not own route
         A-->>W: 404 Route not found
-        W-->>U: Route not found
     end
     A->>S: stored_route(db, route)
     S->>D: Read stops and places
@@ -53,16 +52,24 @@ sequenceDiagram
     end
     opt Another day
         U->>W: Select day
-        W->>W: dayPoints(route, day)
-        W-->>U: That day, no API call
+        W-->>U: That day, no route request
     end
-    opt Select a visit (planned #35;147)
+    opt Select a visit
         U->>W: Select visit
         W->>A: GET …/{route_id}/places/{place_id}
+        A->>C: Token, E2 as above
+        A->>D: Read own route, share lock
+        break E1 not own route
+            A-->>W: 404 Route not found
+        end
         A->>S: visit_details(db, route, …)
-        S->>D: Read visit and place
-        S->>E: classify_visit(), lookup_fee()
-        E-->>S: Hours status, Fee
+        S->>D: Read visit
+        break E1 place not in this route
+            A-->>W: 404 Place not found in this route
+        end
+        S->>D: Read place
+        S->>E: Hours, fee, visit status
+        E-->>S: Fee, hours status
         S-->>A: VisitDetails
         A-->>W: 200 VisitDetails
         W-->>U: Visit details

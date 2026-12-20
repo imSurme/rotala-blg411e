@@ -1,12 +1,18 @@
 ---
 config:
-  layout: dagre
-  htmlLabels: false
+  layout: elk
+  elk:
+    nodePlacementStrategy: SIMPLE
+  fontSize: 40
+  state:
+    useMaxWidth: false
   class:
-    padding: 7
+    padding: 5
     nodeSpacing: 10
-    rankSpacing: 36
-  themeCSS: ".edgeTerminals, .edgeTerminals * { font-size: 18px !important; }"
+    rankSpacing: 34
+  themeVariables:
+    fontSize: 26px
+  themeCSS: ".members-group div, .methods-group div { white-space: pre !important; text-align: left !important; } .text div { line-height: 1.2 !important; } .text foreignObject { transform-box: fill-box; } .members-group foreignObject, .methods-group foreignObject { transform: translateY(calc(50% - 11.6px)); } .label-group foreignObject, .annotation-group foreignObject { transform: translateY(7px); } .members-group, .methods-group { transform-box: fill-box; } .annotation-group:first-child ~ .members-group, .annotation-group:first-child ~ .methods-group { translate: -50% 0; } .edgeTerminals, .edgeTerminals * { font-size: 26px !important; } .relation { stroke-width: 2px !important; } .edge-pattern-dashed { stroke-dasharray: 8 6 !important; }"
 ---
 classDiagram
     direction LR
@@ -16,50 +22,107 @@ classDiagram
     class RouteView {
         <<React component>>
     }
-    style App fill:#fff,stroke:#6A5ACD
-    style RouteView fill:#fff,stroke:#6A5ACD
+    class VisitDialog {
+        <<React component>>
+    }
+    class AddVisit {
+        <<React component>>
+    }
+    class accounts["api/auth, api/account, api/trips"] {
+        <<utility>>
+        +logIn(email: string,#10;    password: string) AuthResult
+        +register(email: string,#10;    password: string) AuthResult
+        +deleteAccount(password: string,#10;    token: string | null) SubmitResult
+        +submitTripRequest(request: TripRequest,#10;    token: string | null) PlanResult
+    }
+    class saved["api/savedRoutes"] {
+        <<utility>>
+        +listRoutes(token: string | null) RoutesResult
+        +openRoute(id: string,#10;    token: string | null) RouteResult
+        +saveDraft(route: StoredRoute,#10;    title: string, token: string | null) RouteResult
+        +renameRoute(route: RouteSummary,#10;    title: string, token: string | null) SubmitResult
+        +deleteRoute(route: RouteSummary,#10;    token: string | null) SubmitResult
+    }
     class session["auth/session"] {
         <<utility>>
-        +useSession() Session?
-        +saveSession(token:string, expiresInSeconds:number, email:string) Session?
+        +useSession() Session | null
+        +currentSession() Session | null
+        +saveSession(token: string,#10;    expiresInSeconds: number,#10;    email: string) Session | null
         +clearSession() void
-        +withSession(send:Function) object
+        +withSession~T~(send: Function)#10;    Promise~SessionAnswer~T~~
     }
-    class Session {
-        +string token
-        +string userId
-        +string email
-        +number expiresAt
-    }
-    class api["api/*"] {
+    class edits["api/textEdits, api/transit"] {
         <<utility>>
-        +logIn(email:string, password:string) AuthResult
-        +register(email:string, password:string) AuthResult
-        +deleteAccount(password:string, token:string?) SubmitResult
-        +submitTripRequest(request:TripRequest, token:string?) PlanResult
-        +listRoutes(token:string?) RoutesResult
-        +openRoute(id:string, token:string?) RouteResult
-        +saveDraft(route:StoredRoute, title:string, token:string?) RouteResult
-        +renameRoute(route:RouteSummary, title:string, token:string?) SubmitResult
-        +deleteRoute(route:RouteSummary, token:string?) SubmitResult
+        +editByText(route: StoredRoute,#10;    sentence: TextEditSentence) Result~TextEditResult~
+        +getTransit(route: StoredRoute,#10;    signal?: AbortSignal) Result~RouteTransit~
     }
-    class SubmitResult {
-        +boolean ok
-        +FieldErrors fieldErrors
-        +string? message
-        +boolean? loginNeeded
-        +boolean? conflict
-        +boolean? notFound
+    class visits["api/visits"] {
+        <<utility>>
+        +getVisit(route: StoredRoute,#10;    id: number) Result~VisitDetails~
+        +searchPlaces(route: StoredRoute,#10;    filter: #123;q#125; | #123;category#125;) Result~PlaceSearchResult~
+        +changeVisit(route: StoredRoute,#10;    edit: Change) Result~StoredRoute~
     }
     class helpers["routes/mapPoints, routes/warnings"] {
         <<utility>>
-        +dayPoints(route:StoredRoute, dayNumber:number) MapPoints
-        +warningText(warning:RouteWarning, context:object) string
+        +dayPoints(route: StoredRoute,#10;    dayNumber: number) MapPoints
+        +warningText(warning: RouteWarning,#10;    context?: object) string
     }
-    class MapPoints
+    class SubmitSuccess["SubmitResult: success"] {
+        +ok: true
+        +routeId?: string | null
+    }
+    class SubmitFailure["SubmitResult: failure"] {
+        +ok: false
+        +fieldErrors: FieldErrors
+        +message?: string
+        +loginNeeded?: boolean
+        +conflict?: boolean
+        +notFound?: boolean
+    }
+    class Session {
+        +token: string
+        +userId: string
+        +email: string
+        +expiresAt: number
+    }
+    class SessionAnswer~T~ {
+        +result: T
+        +current: boolean
+    }
+    class ResultSuccess["Result#lt;T#gt;: success"] {
+        +ok: true
+        +data: T
+    }
+    class Problem["Result: Problem"] {
+        +ok: false
+        +message: string
+        +reload: boolean
+    }
+    class MapPoints {
+        +visits: Visit[]
+        +accommodation:#10;    StoredAccommodation | null
+        +line: LatLon[]
+    }
+    style App fill:#fff,stroke:#6A5ACD
+    style RouteView fill:#fff,stroke:#6A5ACD
+    style VisitDialog fill:#fff,stroke:#6A5ACD
+    style AddVisit fill:#fff,stroke:#6A5ACD
+    App ..> accounts
+    App ..> saved
     App ..> session
-    App ..> api
-    session ..> "0..1" Session
-    api ..> SubmitResult
+    RouteView ..> edits
+    RouteView ..> visits
     RouteView ..> helpers
+    VisitDialog ..> visits
+    AddVisit ..> visits
+    accounts ..> SubmitSuccess
+    accounts ..> SubmitFailure
+    saved ..> SubmitSuccess
+    saved ..> SubmitFailure
+    session ..> Session
+    session ..> SessionAnswer
+    edits ..> ResultSuccess
+    edits ..> Problem
+    visits ..> ResultSuccess
+    visits ..> Problem
     helpers ..> MapPoints

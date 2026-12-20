@@ -1,0 +1,63 @@
+---
+config:
+  sequence:
+    mirrorActors: false
+    width: 72
+    height: 32
+    actorMargin: 2
+    boxMargin: 6
+    boxTextMargin: 6
+    messageMargin: 5
+    diagramMarginX: 8
+    diagramMarginY: 6
+    actorFontSize: 18
+    messageFontSize: 18
+    noteFontSize: 18
+  themeCSS: ".messageText { transform: translateY(-10px); } .sectionTitle { font-size: 18px !important; } .sectionTitle, .loopText { transform: translateY(10px); } .sectionTitle, .messageText, .loopText, .loopText tspan { paint-order: stroke; stroke: white !important; stroke-width: 4px !important; stroke-linejoin: round; } .labelText, .loopText, .loopText tspan { font-size: 18px !important; }"
+---
+sequenceDiagram
+    actor U as Traveler
+    participant W as Web app
+    participant A as API
+    participant C as CMP-02
+    participant S as CMP-06
+    participant D as PostgreSQL
+    participant G as Google Routes
+    Note over U,W: Route shown (UC-04)
+    W->>A: GET …/{route_id}/transit?version=N
+    A->>C: decode_access_token
+    break E1 no valid token
+        A-->>W: 401
+    end
+    A->>D: Read own route, share lock
+    break E1 missing, not owned, old version
+        A-->>W: 404 or 409 ROUTE_CHANGED
+    end
+    A->>S: stored_route(db, route)
+    S-->>A: StoredRoute
+    A->>D: Commit (release read lock)
+    A->>S: suggest_transit(days, …)
+    alt E1 no API key
+        S-->>A: available = false
+    else API key set (8 s deadline)
+        opt A2 cached or running call
+            S->>S: Reuse or wait, not counted
+        end
+        loop Other legs (4 at once)
+            alt A1 limit, queue, pause, deadline
+                S->>S: Notice, no call
+            else call allowed
+                S->>G: computeRoutes (5 s)
+                alt answered
+                    G-->>S: Ride, walk or none
+                    S->>S: Cache < 24 h
+                else A1 failed
+                    G-->>S: 429 or error
+                    S->>S: Notice, 429 pauses 60 s
+                end
+            end
+        end
+        S-->>A: RouteTransit
+    end
+    A-->>W: 200 RouteTransit, no-store
+    W-->>U: Lines and paths, or notices
