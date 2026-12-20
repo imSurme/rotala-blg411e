@@ -39,9 +39,9 @@ from app.text_edits import service as service_module
 pytestmark = pytest.mark.integration
 
 NOW = datetime(2026, 12, 18, 9, 0, tzinfo=UTC)
-MAIN = "gemini/gemini-3.8-flash"
-SECOND = "gemini/gemini-3.5-flash-lite"
-FALLBACK = "groq/openai/gpt-oss-120b"
+MAIN = "gemini/gemini-3.5-flash-lite"
+SECOND = "groq/openai/gpt-oss-120b"
+FALLBACK = "gemini/gemini-3.8-flash"
 DINNER: dict[str, Any] = {"kind": "meal", "label": "Dinner", "cost_try": Decimal("500.00")}
 KEYS = ("topkapi", "hagia_sophia", "galata", "spice_bazaar", "suleymaniye_mosque", "archaeology")
 
