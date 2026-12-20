@@ -3,12 +3,14 @@ config:
   layout: elk
   elk:
     nodePlacementStrategy: SIMPLE
+  state:
+    useMaxWidth: false
   htmlLabels: false
   class:
     diagramPadding: 3
-    padding: 6
-    nodeSpacing: 14
-    rankSpacing: 26
+    padding: 5
+    nodeSpacing: 5
+    rankSpacing: 14
   themeCSS: ".members-group { letter-spacing: -0.3px; } .edgeTerminals, .edgeTerminals * { font-size: 18px !important; }"
 ---
 classDiagram
@@ -24,9 +26,9 @@ classDiagram
         +Language language
     }
     class Accommodation {
-        +float lat
-        +float lon
-        +str? name
+        +Coordinate lat
+        +Coordinate lon
+        +AccommodationName? name
     }
     class TripPreferences["llm.prompts.TripPreferences"] {
         +date start_date
@@ -43,7 +45,7 @@ classDiagram
         +list[LLMDay] days
     }
     class LLMDay {
-        +int day_number
+        +StrictInt day_number
         +list[LLMStop] stops
     }
     class LLMStop {
@@ -98,54 +100,7 @@ classDiagram
         +PlaceId place_id
         +int? day
     }
-    class TextEditRequest {
-        +StrictInt version
-        +RequestText text
-        +Clarification? clarification
-        +Language language
-    }
-    class TextEditResult {
-        <<union>>
-        +Literal status
-    }
-    class TextEditApplied {
-        +StoredRoute route
-        +list[TextEditChange] changes
-        +list[TextEditNotice] notices
-    }
-    class TextEditUnchanged {
-        +list[TextEditNotice] notices
-    }
-    class TextEditClarification {
-        +ClarificationReason reason
-        +str question
-        +list[str] options
-    }
-    class TextEditRejected {
-        +RejectionReason reason
-        +str? place_name
-        +list[ChangeType] supported_changes
-    }
-    class TextEditChange {
-        +ChangeType type
-        +Decimal? budget_try
-        +int? day_count
-        +CategoryCode? category
-        +CategoryWeight? weight
-        +int? minutes
-        +int? place_id
-        +str? place_name
-        +int? day
-    }
-    class TextEditNotice {
-        +NoticeCode code
-        +int? place_id
-        +str? place_name
-        +int? day
-        +CategoryCode? category
-        +int? minutes
-    }
-    TripRequest "1" *-- "0..1" Accommodation : accommodation
+    Accommodation "0..1" --* "1" TripRequest : accommodation
     LLMRoute "1" *-- "1..7" LLMDay
     LLMDay "1" *-- "1..13" LLMStop
     LLMEditAnswer "1" *-- "0..8" EditChange
@@ -156,10 +111,3 @@ classDiagram
     EditChange <|-- AddPlace
     EditChange <|-- RemovePlace
     RouteEdit "1" *-- "0..*" PlaceAddition
-    TextEditResult <|-- TextEditApplied
-    TextEditResult <|-- TextEditUnchanged
-    TextEditResult <|-- TextEditClarification
-    TextEditResult <|-- TextEditRejected
-    TextEditApplied "1" *-- "0..*" TextEditChange : changes
-    TextEditApplied "1" *-- "0..*" TextEditNotice : notices
-    TextEditUnchanged "1" *-- "0..*" TextEditNotice : notices

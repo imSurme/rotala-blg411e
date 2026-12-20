@@ -29,7 +29,7 @@
 | 0.5 | 2026-12-17 | Celil Aslan | §2, CMP-06, UC-01 | Revised | Text edit status, dependencies, quota risk and CR-13, draft cleanup and registration retry |
 | 0.6 | 2026-12-19 | Celil Aslan (with Claude) | §2, CMP-02, CMP-06, CMP-08, UC-01, UC-02 | Revised | Seven diagrams redrawn, text updated to `c5fa52d` and Requirements Specification v1.12 |
 | 0.7 | 2026-12-19 | Mustafa Çağşak (with Claude) | §3.1.5, §3.2.7, §3.2.9, §3.3.1, §3.3.2, §3.3.5, DFD Updates | Added | CMP-05 operations and data types, UC-06 and UC-08 with sequences, DFD Level 0 and Level 1 notes and table, Level 2 table of 4.0 (repaired itinerary into 4.2), Level 1 flow D1 → 1.0 updated |
-| 0.8 | 2026-12-20 | Celil Aslan (with Gemini and Claude) | §2, §3.1.3–§3.1.6, §3.1.8, §3.2.1, §3.2.4, §3.2.6, §3.2.7, §3.2.13, §3.2.14, §3.3 | Updated | Draft integration pass to `main` `c380d76`: CR-05, CR-06, CR-08, CR-10, CR-11 (UC-13, DFD Level 0/1), CR-15, #209, UC-14 planned design (#221), UC-12 out of scope, larger diagram labels, stale planned markers removed |
+| 0.8 | 2026-12-20 | Celil Aslan (with Gemini and Claude) | §2, §3.1.3–§3.1.6, §3.1.8, §3.2.1, §3.2.4, §3.2.6, §3.2.7, §3.2.13, §3.2.14, §3.3 | Updated | Aligned with `main` `c380d76` (CR-05, CR-06, CR-08, CR-10, CR-11, CR-15, #209); UC-13 (with DFD flows) and planned UC-14 added, UC-12 out of scope, stale planned markers removed, diagram labels enlarged |
 
 ---
 
@@ -170,7 +170,7 @@ The API checks the user’s role before `admin.places` changes place availabilit
 
 > **Owner:** Deniz · **Cap:** 120 words · **Reviewer:** İbrahim
 
-![CMP-03 class diagram](images/design/cmp-03-class.png)
+<img src="images/design/cmp-03-class.png" alt="CMP-03 class diagram" width="520">
 
 `CMP-03` groups three utilities (`candidates/selection.py`, `places/search.py`, `geo/istanbul.py`) and owns `schemas/candidate.py` and `schemas/place.py`. `CandidateSelection` queries active PostGIS places matching interests or `required_place_ids`, converts EUR fees via `Settings.eur_try_rate`, resolves districts and real `closed_weekdays`, filters `removed_place_ids` and mainland-trip islands, and ranks `CandidatePlace` records, 60 by default. Active required places always stay, even beyond 60, and count toward their district; other places are limited to `max_per_district` = 20 per district while other districts qualify (CR-10, #183). `select_candidates_for_route` enforces `user_id` ownership. `PlaceSearch` matches active places by folded name (`app.core.text.fold`) or main category, excluding route stops and reusing `resolve_district`. `IstanbulGeo` caches `istanbul_boundary.json` for database-free ray-casting in the trip request's accommodation check (`CMP-04`).
 
@@ -178,7 +178,7 @@ The API checks the user’s role before `admin.places` changes place availabilit
 
 > **Owner:** İbrahim · **Cap:** 120 words · **Reviewer:** Deniz
 
-CMP-04 also holds `text_edits/`, `generation/route_inputs.py` (entry budget, day visit minutes, #189/Q-94) and `llm/areas.py` (`area_of`, shared with CMP-06). The first figure shows its operations, the second its schema files (`trip.py`, `llm_route.py`, `llm_edit.py`, `text_edit.py`), `TripPreferences`, `RouteEdit` and `PlaceAddition`. `language` flows from requests into prompts (CR-05). Operations omit injected settings, session factory, `completion`, `started`, `now`, `deadline` and `clock`.
+CMP-04 also holds `text_edits/`, `generation/route_inputs.py` (entry budget, day visit minutes, #189/Q-94) and `llm/areas.py` (`area_of`, shared with CMP-06). The first figure shows its operations, the next two its schema files (`trip.py`, `llm_route.py`, `llm_edit.py`, `text_edit.py`), `TripPreferences`, `RouteEdit` and `PlaceAddition`. `language` flows from requests into prompts (CR-05). Operations omit injected settings, session factory, `completion`, `started`, `now`, `deadline` and `clock`.
 
 `LLMClient.attempt` tries chain models in order (`15 s` route, `10 s` edit parse; BR-12, CR-15) and returns `ok`, `invalid_output` or `no_provider`. `DbCallRecorder` commits each attempt's `llm_calls` row (FR-28). `generate_llm_route` and `parse_edit` retry invalid answers twice; `repair_or_own_route` delegates to CMP-05.
 
@@ -186,7 +186,9 @@ CMP-04 also holds `text_edits/`, `generation/route_inputs.py` (entry budget, day
 
 ![CMP-04 operations](images/design/cmp-04-class.png)
 
-![CMP-04 schemas](images/design/cmp-04-class-schemas.png)
+<img src="images/design/cmp-04-class-schemas.png" alt="CMP-04 trip, LLM route and LLM edit schemas" width="655">
+
+<img src="images/design/cmp-04-class-text-edit.png" alt="CMP-04 text edit schemas" width="655">
 
 <div style="break-before: page"></div>
 
@@ -200,7 +202,7 @@ Dashed arrows point to imported modules. `validate_route` builds each day (`buil
 
 <div style="break-before: page"></div>
 
-<img src="images/design/cmp-05-class-types.png" alt="CMP-05 data types" width="680">
+<img src="images/design/cmp-05-class-types.png" alt="CMP-05 data types" width="545">
 
 <div style="break-before: page"></div>
 
@@ -742,7 +744,7 @@ The search at step 1 needs the caller's route and excludes its visits.
 
 1. `RouteView` shows the route first, then calls `GET /api/v1/routes/{route_id}/transit?version=N` (CR-11).
 2. The API checks the token (CMP-02), loads the owner’s route with a read lock, verifies `version`, calls `stored_route`, and commits to release the lock before calling Google.
-3. `suggest_transit` builds each leg (from the accommodation or previous visit to each visit, skipping meals) and asks `TransitCalls` under one 8 s deadline (4 concurrent, 96 pending, 100/account/Istanbul day, 5 s/call).
+3. `suggest_transit` builds each leg (from the accommodation or previous visit to each visit, skipping meals) and asks `TransitCalls` under one 8 s deadline, within the limits of §2.1.
 4. The API returns `200 RouteTransit` with `Cache-Control: private, no-store`. The UI shows lines, stops, duration, colored paths (`"via Google"`) and a browser-only Google Maps directions link.
 
 **Alternative / exception flows**
@@ -768,34 +770,38 @@ The search at step 1 needs the caller's route and excludes its visits.
 | Field | Description |
 | --- | --- |
 | **Use case ID** | UC-14 |
-| **Use case name** | Get a museum card suggestion *(approved as R16, not merged)* |
+| **Use case name** | Get a museum card suggestion |
 | **Related Project Plan task(s)** | T-14 (WBS-14.1) |
 | **Related functional requirement(s)** | FR-05, FR-70 (NFR-28; extends UC-08) |
-| **Actor(s)** | No primary actor; the route’s content triggers it. FR-70 names UT-05 — LLM provider for the wording only (see the decisions below). |
+| **Actor(s)** | No primary actor; the route’s content triggers it. UT-05 — LLM provider words the result only until CR-07 (A2). |
 | **Participating components** | CMP-01 — Web app, CMP-04 — Route generation and text edits (LLM), CMP-05 — Route engine, CMP-06 — Saved routes and manual edits, CMP-08 — Data model |
-| **Pre-condition(s)** | The route has two or more visits that one museum card covers; the card’s price and coverage are stored. |
-| **Post-condition(s)** | The total cost and budget check use the cheaper option. The amounts come from CMP-05, never from the LLM. |
+| **Pre-condition(s)** | One card covers two or more visits, or a Turkish citizen’s route has a museum that accepts only the MüzeKart. The coverage is stored; a comparison also needs the card’s price, official source and check date. |
+| **Post-condition(s)** | The total cost and budget check use the cheaper option or the mandatory card. CMP-05 computes all amounts. |
 
 **Main success flow (planned)**
 
-1. At UC-08’s total cost step, `check_costs` calls `price_admissions` with the planned visits and fees.
-2. `price_admissions` applies shared tickets (#167), adds up the single tickets for the visitor type and compares them with the card option: the card price plus any lost shared ticket or partly covered admission. Only verified fees count.
-3. The cheaper option enters the total and the budget check. A card is charged on the day of its first entry.
-4. CMP-06 stores the result with the route as a versioned JSONB snapshot, so edits and reloads keep the planned prices. The web app shows the chosen option and the saving.
+1. At UC-08’s total cost step, `check_costs` calls `price_admissions`.
+2. It applies shared tickets (#167), adds up the single tickets for the visitor type and, for two or more covered visits, compares them with the card option: the card price plus any lost shared ticket or partly covered admission. Only verified fees count.
+3. The cheaper option, or the mandatory card (A3), enters the total and the budget check. A card is charged on the day of its first entry.
+4. CMP-06 stores the result as a versioned JSONB snapshot, so edits and reloads keep the planned prices. The web app shows the option, any saving, and the card price with its official source and check date.
 
 **Alternative / exception flows (planned)**
 
 **A1.** Single tickets cost the same or less: the route keeps them and says so.
 
-**A2.** Without an LLM answer, a fixed sentence shows the same numbers (until CR-07).
+**A2.** Under today’s FR-70, a fixed sentence replaces a failed LLM answer. CR-07 removes the LLM call, so the text is always fixed.
 
-**E1.** Card data is missing: the comparison is skipped and the route uses single tickets.
+**A3.** Even one museum that accepts only the MüzeKart adds one MüzeKart at its official price, without single tickets there and without a claimed saving.
 
-**Product Owner decisions (#176, #221; CR-07 not merged yet)**
+**E1.** Card data is missing, or the card covers fewer than two visits: no comparison, single tickets.
+
+**E2.** The mandatory card has no official price, or a card-only visit is after its last entry time: that visit counts as an unknown fee, and the total reads “at least …” (FR-35).
+
+**Product Owner decisions (#176, #221; CR-07 not merged)**
 
 - The MuseumPass covers five calendar days in Istanbul time and ends at midnight after day five. It starts at the first visit entered with the card in the card option, even one a shared ticket could cover.
-- The Basilica Cistern is an ordinary covered place in the comparison, not a mandatory card place.
-- Fixed text states the result without an LLM call; FR-70 keeps the LLM wording until CR-07.
+- The Basilica Cistern is an ordinary covered place, not card-only.
+- A late card-only visit does not stop the comparison of the other visits. Repairing a closed visit comes before avoiding a late card-only visit.
 
 **Still open:** the final verified coverage list, the card line on the route page and switching the feature on in production.
 
@@ -817,7 +823,7 @@ The search at step 1 needs the caller's route and excludes its visits.
 
 **Diagram notes**
 
-Rotala exchanges data with ten external entities: the nine of Requirements Analysis §3.1 (guests, travelers, administrators, data maintainer, LLM provider, routing service, map tile server, place data sources and Google Places) plus UT-10 Google Routes (EI-09, CR-11, #219), which receives leg coordinates (including the accommodation) and departure times and returns transit suggestions. The correction prompt and corrected itinerary with UT-05 are planned (#52, §3.3.5).
+Rotala exchanges data with ten external entities: the nine of Requirements Analysis §3.1 plus UT-10 Google Routes (§2.1, CR-11, #219). The correction prompt and corrected itinerary with UT-05 are planned (#52, §3.3.5).
 
 #### 3.3.2 Level 1 — Main System Processes
 

@@ -1,6 +1,6 @@
 # Design diagrams
 
-Keep each editable source beside its PNG here. Use the names in `docs/DesignSpec.md`. The 31 figures (once PR #199 merges) comprise `architecture`, `components`, eleven class drawings (`cmp-01-class`, `cmp-01-class-support`, `cmp-02-class`, `cmp-03-class`, `cmp-04-class`, `cmp-04-class-schemas`, `cmp-05-class`, `cmp-05-class-types`, `cmp-06-class`, `cmp-07-class`, `cmp-08-class`), thirteen sequence drawings (`uc-01-sequence` through `uc-11-sequence`, plus `uc-13-sequence` and the planned `uc-14-sequence`) and five `dfd-level-*` drawings.
+Keep each editable source beside its PNG here. Use the names in `docs/DesignSpec.md`. The 32 figures (once PR #199 merges) comprise `architecture`, `components`, twelve class drawings (`cmp-01-class`, `cmp-01-class-support`, `cmp-02-class`, `cmp-03-class`, `cmp-04-class`, `cmp-04-class-schemas`, `cmp-04-class-text-edit`, `cmp-05-class`, `cmp-05-class-types`, `cmp-06-class`, `cmp-07-class`, `cmp-08-class`), thirteen sequence drawings (`uc-01-sequence` through `uc-11-sequence`, plus `uc-13-sequence` and the planned `uc-14-sequence`) and five `dfd-level-*` drawings.
 
 ## Mermaid
 

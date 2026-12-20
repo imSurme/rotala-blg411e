@@ -5,16 +5,16 @@ config:
     nodePlacementStrategy: SIMPLE
     layeringStrategy: COFFMAN_GRAHAM
     layeringLayerBound: 4
+  fontSize: 40
   state:
     useMaxWidth: false
   class:
-    diagramPadding: 8
-    padding: 8
-    nodeSpacing: 22
-    rankSpacing: 32
+    padding: 5
+    nodeSpacing: 8
+    rankSpacing: 24
   themeVariables:
-    fontSize: 22px
-  themeCSS: ".members-group div, .methods-group div { white-space: pre !important; text-align: left !important; } .label-group foreignObject { overflow: visible !important; } .edge-pattern-dashed { stroke-dasharray: 6 5 !important; } .edgeTerminals, .edgeTerminals * { font-size: 20px !important; }"
+    fontSize: 26px
+  themeCSS: ".members-group div, .methods-group div { white-space: pre !important; text-align: left !important; } .text div { line-height: 1.2 !important; } .text foreignObject { transform-box: fill-box; } .members-group foreignObject, .methods-group foreignObject { transform: translateY(calc(50% - 11.6px)); } .label-group foreignObject, .annotation-group foreignObject { transform: translateY(7px); } .members-group, .methods-group { transform-box: fill-box; } .annotation-group:first-child ~ .members-group, .annotation-group:first-child ~ .methods-group { translate: -50% 0; } .edgeTerminals, .edgeTerminals * { font-size: 26px !important; } .relation { stroke-width: 2px !important; } .edge-pattern-dashed { stroke-dasharray: 8 6 !important; }"
 ---
 classDiagram
     direction TB
@@ -49,8 +49,8 @@ classDiagram
         +duration_seconds: int
         +distance_meters: int
         +source: Source
-        +«property» minutes: int
-        +«property» estimated: bool
+        +«property»#10;    minutes: int
+        +«property»#10;    estimated: bool
     }
     class DayPlanTimes["timeline.DayPlanTimes"] {
         +day_start: int
@@ -63,34 +63,34 @@ classDiagram
     }
     class Validation["validate.Validation"] {
         +route: Route?
-        +warnings: list[RouteWarning]
+        +warnings:#10;    list[RouteWarning]
         +total_try: Decimal?
         +complete: bool
-        +«property» violations: int
+        +«property»#10;    violations: int
     }
     class Repair["repair.Repair"] {
-        +visits_by_day: list[list[int]]
+        +visits_by_day:#10;    list[list[int]]
         +validation: Validation
         +llm_calls: int
     }
     class Route["schemas.route.Route"] {
         +days: list[RouteDay]
         +total_cost_try: Money
-        +total_travel_minutes: int
-        +warnings: list[RouteWarning]
+        +total_travel_minutes:#10;    StrictInt
+        +warnings:#10;    list[RouteWarning]
     }
     class RouteDay["schemas.route.RouteDay"] {
-        +day_number: int
+        +day_number: StrictInt
         +stops: list[RouteStop]
     }
     class RouteStop["schemas.route.RouteStop"] {
-        +position: int
+        +position: StrictInt
         +kind: visit | meal
         +place_id: PlaceId?
         +label: Label?
         +arrival_minute: Minute
         +departure_minute: Minute
-        +travel_minutes_from_previous: int?
+        +travel_minutes_from_previous: StrictInt?
         +travel_mode: walking | driving?
         +cost_try: Money?
         +explanation: Explanation?
@@ -103,8 +103,8 @@ classDiagram
     }
     class RouteWarning["schemas.route.RouteWarning"] {
         +code: WarningCode
-        +day: int?
-        +position: int?
+        +day: StrictInt?
+        +position: StrictInt?
     }
     PlaceData "1" *-- "1" TravelTimes
     TravelTimes "1" o-- "0..*" TravelEstimate

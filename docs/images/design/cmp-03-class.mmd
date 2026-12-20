@@ -1,12 +1,29 @@
+---
+config:
+  layout: elk
+  elk:
+    nodePlacementStrategy: SIMPLE
+    layeringStrategy: COFFMAN_GRAHAM
+    layeringLayerBound: 2
+  fontSize: 40
+  state:
+    useMaxWidth: false
+  class:
+    padding: 6
+  themeVariables:
+    fontSize: 26px
+  themeCSS: ".members-group div, .methods-group div { white-space: pre !important; text-align: left !important; } .text div { line-height: 1.2 !important; } .text foreignObject { transform-box: fill-box; } .members-group foreignObject, .methods-group foreignObject { transform: translateY(calc(50% - 11.6px)); } .label-group foreignObject, .annotation-group foreignObject { transform: translateY(7px); } .members-group, .methods-group { transform-box: fill-box; } .annotation-group:first-child ~ .members-group, .annotation-group:first-child ~ .methods-group { translate: -50% 0; } .edgeTerminals, .edgeTerminals * { font-size: 26px !important; } .relation { stroke-width: 2px !important; } .edge-pattern-dashed { stroke-dasharray: 8 6 !important; }"
+---
 classDiagram
+    direction TB
     class CandidateSelection {
         <<utility>>
-        +select_candidates_for_route(session: Session, route_id: UUID, user_id: UUID) list~CandidatePlace~
-        +select_candidates(session: Session, params: CandidateQueryParams) list~CandidatePlace~
-        +rank_and_select_candidates(records: Sequence~Mapping~, params: CandidateQueryParams) list~CandidatePlace~
-        +resolve_closed_weekdays(hours_status: str | None, open_weekdays: Sequence~int~ | None) list~WeekdayName~
+        +select_candidates_for_route(session: Session,#10;    route_id: UUID, *, user_id: UUID, ...) list~CandidatePlace~
+        +select_candidates(session: Session,#10;    params: CandidateQueryParams) list~CandidatePlace~
+        +rank_and_select_candidates(records: Sequence~Mapping~,#10;    params: CandidateQueryParams) list~CandidatePlace~
+        +resolve_closed_weekdays(hours_status: str | None,#10;    open_weekdays: Sequence~int~ | None) list~WeekdayName~
         +to_prompt_candidate_dict(candidate: CandidatePlace) dict~str, Any~
-        +resolve_district(address: str | None, lat: float, lon: float) str
+        +resolve_district(address: str | None,#10;    lat: float, lon: float) str
         +is_princes_island(lat: float, lon: float) bool
     }
 
@@ -57,8 +74,8 @@ classDiagram
     class PlaceSearch {
         <<utility>>
         +DEFAULT_LIMIT: int
-        +find_places_by_category(session: Session, category: str, limit: int, exclude_ids: Collection~int~) list~PlaceMatch~
-        +find_places_by_name(session: Session, text: str, limit: int, exclude_ids: Collection~int~) list~PlaceMatch~
+        +find_places_by_category(session: Session, category: str,#10;    limit: int, exclude_ids: Collection~int~) list~PlaceMatch~
+        +find_places_by_name(session: Session, text: str,#10;    limit: int, exclude_ids: Collection~int~) list~PlaceMatch~
     }
 
     class PlaceMatch {
