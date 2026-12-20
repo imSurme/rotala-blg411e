@@ -27,7 +27,9 @@ repaired (FR-53); the caller does not call this module for them.
   ends.
 - **Admission pricing (#176, #167):** a card or a shared ticket can make other steps help the
   budget, see `_admission_neighbors`. A step for the budget never adds an unknown fee, because the
-  total would only look smaller.
+  total would only look smaller. Another step, or the reordering, may make a card-only visit too
+  late for its card when that ends a violation (FR-40 before FR-35, #221); a budget excess that
+  only the lost price hides still counts as one, see `_Search._rank`.
 - **BR-04:** a day keeps at least one visit and gets at most 13; a place appears once.
 - **LLM corrections (BR-12):** when violations remain, `correct` may be asked, at most twice, for
   new visits per day; it gets the seconds left. An answer that comes back after the deadline, or
@@ -133,7 +135,7 @@ def repair_route(
             break
         if _usable(answer, len(visits_by_day), allowed):
             found = search.repair(search.evaluate(answer))  # type: ignore[arg-type]
-            if found.key < best.key:
+            if search._rank(best, found) < search._rank(best, best):
                 best = found
     return Repair(best.visits, best.validation, calls)
 
@@ -229,6 +231,24 @@ class _Search:
         key = (route is None, -scheduled, validation.violations, travel)
         return _State(days, validation, key)
 
+    def _rank(self, before: _State, after: _State) -> tuple[bool, int, int, bool, int]:
+        """FR-40's order of goals for a route made from `before`, with FR-35's rule for lost prices.
+
+        A budget excess that only a lost price hides still counts as a violation. Among routes
+        with as many violations, one that hides an excess or makes a card-only visit unpriced
+        comes last: ending a violation is worth an unknown price, shorter travel is not (#221,
+        20 Dec). The order depends on `before`: compare only ranks with the same `before`.
+        """
+        no_route, missing, violations, travel = after.key
+        hidden = _hides_excess(before, after, self.rules.budget_try)
+        return (
+            no_route,
+            missing,
+            violations + hidden,
+            hidden or not _unpriced_card_visits(after) <= _unpriced_card_visits(before),
+            travel,
+        )
+
     def evaluate(self, visits: Sequence[Sequence[int]]) -> _State:
         """The state of the visits after reordering each day (FR-38), unless that is worse."""
         return self._reordered(self.state(visits))
@@ -254,18 +274,7 @@ class _Search:
         if not self.time_left():
             return plain
         reordered = self.state(order)
-        return (
-            reordered
-            if reordered.key <= plain.key
-            and (
-                plain.validation.route is None
-                or (
-                    _unpriced_card_visits(reordered) <= _unpriced_card_visits(plain)
-                    and not _hides_excess(plain, reordered)
-                )
-            )
-            else plain
-        )
+        return reordered if self._rank(plain, reordered) <= self._rank(plain, plain) else plain
 
     # --- the repair loop ----------------------------------------------------------------------
 
@@ -289,17 +298,16 @@ class _Search:
                 best = state
         if self.spare is not None:
             spare = self._reordered(self.spare)  # FR-38, like every route taken
-            if spare.key < best.key:
+            if self._rank(best, spare) < self._rank(best, best):
                 best = spare
         return best
 
-    def _keep(self, checked: Sequence[_State]) -> None:
+    def _keep(self, state: _State, checked: Sequence[_State]) -> None:
         """Remember the best checked route as the spare (FR-40). Only for routes made by moves and
         replacements: a visit is never removed only to save travel. They are compared as checked,
         and only the spare is reordered: reordering each of them would take too long (BR-12)."""
-        for n in checked:
-            if self.spare is None or n.key < self.spare.key:
-                self.spare = n
+        known = [*checked] if self.spare is None else [self.spare, *checked]
+        self.spare = min(known, key=lambda n: self._rank(state, n), default=None)
 
     def _step(self, state: _State, kind: Kind, *, shorter: bool = False) -> _State | None:
         """The best single step of one kind that gives fewer violations (FR-40 among them).
@@ -316,14 +324,14 @@ class _Search:
         )
         checked = list(self._states(visits, state))
         if kind != "remove":  # a move or replacement may be kept for its travel alone (FR-40)
-            self._keep(checked)
+            self._keep(state, checked)
+        now = self._rank(state, state)
         better = [
-            n
-            for n in checked
-            if n.key[:3] < state.key[:3]
-            or (shorter and n.key[:3] == state.key[:3] and n.key[3] < state.key[3])
+            (rank, i, n)
+            for i, n in enumerate(checked)
+            if (rank := self._rank(state, n))[:3] < now[:3] or (shorter and rank < now)
         ]
-        return min(better, key=lambda n: n.key) if better else None
+        return min(better, key=lambda b: b[:2])[2] if better else None
 
     def _shrink(self, state: _State, kinds: Sequence[Kind]) -> _State | None:
         """Make one budget, load or day-window violation smaller until it is gone."""
@@ -334,7 +342,7 @@ class _Search:
             while True:
                 size = _size(warning, current, self.rules)
                 if size is None:  # the violation is gone, also when the time is up now
-                    return current if current.key[:3] < state.key[:3] else None
+                    return current if self._rank(state, current)[:3] < state.key[:3] else None
                 if not self.time_left():
                     break
                 step = self._smaller(current, warning, size, kinds)
@@ -352,11 +360,11 @@ class _Search:
             neighbors = ((warning, days) for days in self._neighbors(state, warning, kind))
             checked = list(self._states(neighbors, state))
             if "remove" not in kinds:
-                self._keep(checked)
+                self._keep(state, checked)
             # no other violation may come in: while the violation is there, no more violations
             # than now; once it is gone, fewer
             smaller = [
-                (after, n.key, i, n)
+                (after, rank, i, n)
                 for i, n in enumerate(checked)
                 if n.validation.route is not None
                 and (
@@ -364,7 +372,8 @@ class _Search:
                     or after < size
                     or (after == size and _card_plateau(warning, state, n))
                 )
-                and (n.key[:3] < state.key[:3] if after is None else n.key[:3] <= state.key[:3])
+                and (rank := self._rank(state, n))
+                and (rank[:3] < state.key[:3] if after is None else rank[:3] <= state.key[:3])
             ]
             if smaller:
                 # gone first, then the smallest violation, then FR-40, then the first found
@@ -375,9 +384,10 @@ class _Search:
         self, visits: Iterator[tuple[RouteWarning, Days]], original: _State
     ) -> Iterator[_State]:
         """Check each proposed route once. A step for the budget may not add an unknown fee: the
-        total would only look smaller (FR-35, FR-39)."""
+        total would only look smaller (FR-35, FR-39). The other steps may, when they end a
+        violation (`_rank`)."""
         seen: set[tuple[tuple[int, ...], ...]] = set()
-        unpriced, unknown = _unpriced_card_visits(original), _unknown_admissions(original)
+        unknown = _unknown_costs(original)
         for warning, days in visits:
             if not self.time_left():
                 return
@@ -385,13 +395,8 @@ class _Search:
             if frozen in seen:
                 continue
             candidate = self.state(days)
-            if original.validation.route is not None:
-                if warning.code == BUDGET_EXCEEDED and not (
-                    _unknown_admissions(candidate) <= unknown
-                ):
-                    continue  # another violation may still propose this route
-                if not _unpriced_card_visits(candidate) <= unpriced:
-                    continue
+            if warning.code == BUDGET_EXCEEDED and not _unknown_costs(candidate) <= unknown:
+                continue  # another violation may still propose this route
             seen.add(frozen)
             yield candidate
 
@@ -583,7 +588,7 @@ class _Search:
 
 
 def _unpriced_card_visits(state: _State) -> set[int]:
-    """Do not resolve a violation by turning a known payment into an unknown (FR-35, FR-39)."""
+    """The card-only visits that the card cannot pay, so their admission is unknown (FR-35)."""
     route = state.validation.route
     pricing = route.admission_pricing if route else None
     if pricing is None or not pricing.mandatory:
@@ -593,26 +598,43 @@ def _unpriced_card_visits(state: _State) -> set[int]:
     }
 
 
-def _unknown_admissions(state: _State) -> set[int]:
-    """The visits whose admission or extra charge is unknown; their cost is not in the total."""
+def _unknown_costs(state: _State) -> set[tuple[int, str]]:
+    """The admissions and extra charges with an unknown price; they are not in the total."""
     route = state.validation.route
     pricing = route.admission_pricing if route else None
     if pricing is None:
         return set()
-    return {
-        v.place_id
+    admissions = {
+        (v.place_id, "admission") for v in pricing.visits if v.effective_admission_try is None
+    }
+    return admissions | {
+        (v.place_id, f"extra {extra.code}")
         for v in pricing.visits
-        if v.effective_admission_try is None
-        or any(extra.quote.amount_try is None for extra in v.additional_charges)
+        for extra in v.additional_charges
+        if extra.quote.amount_try is None
     }
 
 
-def _hides_excess(before: _State, after: _State) -> bool:
-    """Whether the budget is met only because a known payment became unknown (FR-35)."""
+def _hides_excess(before: _State, after: _State, budget: Decimal) -> bool:
+    """Whether the budget may be met only because a price became unknown (FR-35).
+
+    When only card-only visits lost their price, the lost payment is the card, and only if no
+    other visit still buys it. The size of any other unknown price cannot be told.
+    """
+    if not _over_budget(before) or _over_budget(after):
+        return False
+    lost = _unknown_costs(after) - _unknown_costs(before)
+    old, new = before.validation.route, after.validation.route
+    if not lost or old is None or new is None:
+        return False
+    if old.admission_pricing is None or new.admission_pricing is None:  # pragma: no cover
+        return False  # one set of rules prices both routes
+    bought = old.admission_pricing.purchase
+    if bought is None or not lost <= {(p, "admission") for p in _unpriced_card_visits(after)}:
+        return True
     return (
-        _over_budget(before)
-        and not _over_budget(after)
-        and not _unknown_admissions(after) <= _unknown_admissions(before)
+        new.admission_pricing.purchase is None
+        and new.total_cost_try + bought.quote.price_try > budget
     )
 
 

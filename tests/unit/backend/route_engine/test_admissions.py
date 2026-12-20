@@ -286,14 +286,81 @@ def test_night_and_venue_cutoff_preserve_tickets_and_leave_mandatory_admission_u
         ("node", 5): Coverage(source=SOURCE),
     }
     result = price(visits, tariff=catalog(coverage, price="300"))
-    assert result.purchase is None
     assert result.mandatory
-    assert result.comparison is None
     assert not result.total.complete
-    assert [v.effective_admission_try for v in result.visits] == [1200, 1000, 900, None, 900]
+    # The late card-only visit 4 stays unknown; 1 and 5 are still compared (#221, 20 Dec).
+    assert result.purchase.covered_place_ids == (1, 5)
+    assert result.comparison.verified_saving_try == D("1800")
+    assert [v.effective_admission_try for v in result.visits] == [0, 1000, 900, None, 0]
     optional = price(visits[:3] + visits[4:], tariff=catalog(coverage, price="300"))
     assert optional.purchase.covered_place_ids == (1, 5)
     assert optional.comparison.verified_saving_try == D("1800")
+
+
+def two_museums_and_a_late_card_only_visit():
+    """İbrahim's example on #221: museums for 2,100 TL and a card-only visit after its cutoff."""
+    visits = [visit(1, "1100"), visit(2, "1000"), visit(3, "100", minutes=300)]
+    coverage = {
+        ("node", 1): Coverage(source=SOURCE),
+        ("node", 2): Coverage(source=SOURCE),
+        ("node", 3): Coverage("mandatory", source=SOURCE, latest_entry_minute=840),
+    }
+    return visits, coverage
+
+
+def test_a_late_card_only_visit_does_not_hide_the_comparison_of_the_others():
+    """FR-35, FR-70: "at least 2,100 TL" would be wrong, because the card costs 300 TL."""
+    visits, coverage = two_museums_and_a_late_card_only_visit()
+    result = price(visits, tariff=catalog(coverage, price="300"))
+    assert result.selected_option == "card"
+    assert result.purchase.covered_place_ids == (1, 2)
+    assert result.comparison.verified_single_tickets_try == D("2100")
+    assert result.comparison.verified_saving_try == D("1800")
+    assert [v.admission for v in result.visits] == ["card", "card", "unknown"]
+    assert [v.requires_card for v in result.visits] == [False, False, True]
+    assert result.total.known_try == D("475")  # the card and 7 days of transport
+    assert not result.total.complete  # only visit 3 is unknown
+    assert result.explanation.code == "card_cheaper"
+    assert result.explanation.verified_saving_try == D("1800")
+
+
+def test_a_late_card_only_visit_leaves_cheaper_single_tickets_as_they_are():
+    visits, coverage = two_museums_and_a_late_card_only_visit()
+    result = price(visits, tariff=catalog(coverage, price="2100"))
+    assert result.selected_option == "single_tickets"
+    assert result.comparison.verified_saving_try is None
+    assert [v.effective_admission_try for v in result.visits] == [1100, 1000, None]
+    assert not result.total.complete
+    assert result.explanation.code == "single_tickets"
+
+
+def test_a_late_card_only_visit_without_a_comparison_is_explained_as_unpriced():
+    visits, coverage = two_museums_and_a_late_card_only_visit()
+    result = price(visits[1:], tariff=catalog(coverage, price="300"))
+    assert result.purchase is None
+    assert result.comparison is None
+    assert [v.effective_admission_try for v in result.visits] == [1000, None]
+    assert result.explanation.code == "mandatory_card_unpriced"
+
+
+def test_a_card_only_visit_in_time_still_needs_the_card_when_another_is_late():
+    visits, coverage = two_museums_and_a_late_card_only_visit()
+    coverage[("node", 2)] = Coverage("mandatory", source=SOURCE)
+    result = price(visits, tariff=catalog(coverage, price="3000"))
+    assert result.purchase.covered_place_ids == (1, 2)
+    assert result.comparison is None
+    assert [v.effective_admission_try for v in result.visits] == [0, 0, None]
+    assert result.explanation.code == "mandatory_card"
+
+
+def test_the_cards_days_include_a_card_only_visit_in_time():
+    """The card's 5 days would start at place 1 on day 1, but place 3 on day 7 needs the card."""
+    visits, coverage = two_museums_and_a_late_card_only_visit()
+    visits[2] = visit(3, "100", day=7)
+    result = price(visits, tariff=catalog(coverage, price="300"))
+    assert result.purchase.charge_day == 7
+    assert result.purchase.covered_place_ids == (3,)
+    assert [v.effective_admission_try for v in result.visits] == [1100, 1000, 0]
 
 
 @pytest.mark.parametrize("card_price", ["300", "3000"])

@@ -22,16 +22,29 @@ are integrated. [PO review](https://github.com/imSurme/rotala-blg411e/pull/221#p
    inclusive. Night Museology arrivals from 19:00 onward and visits after the entry cutoff
    retain their single ticket and contribute no saving. An arrival after midnight belongs to the
    trip day that it ends, so it counts as a night arrival. A confirmed card-only visit without
-   eligible admission or a priced card stays in the itinerary with an unknown admission.
-   Budget repair cannot count losing known mandatory admission as a saving. A step for the
-   budget also never adds a visit or a charge with an unknown price, because the total would
-   only look smaller. Repair of a closed visit or a long day may still choose such a place.
+   eligible admission or a priced card stays in the itinerary with an unknown admission. Only
+   that visit makes the total "at least" (FR-35). The other visits are still compared as in
+   point 3. With two museums of 1,100 TL and 1,000 TL, a 300 TL card and a late card-only visit,
+   the route buys the card and shows at least 300 TL for admissions instead of at least 2,100 TL.
+   Repair puts fewer violations before a known price (FR-40 before FR-35, PO and Mustafa on
+   [#221](https://github.com/imSurme/rotala-blg411e/pull/221), 20 December):
+   - A step for the budget never makes a card-only visit unpriced and never adds a visit or a
+     charge with an unknown price, because the total would only look smaller.
+   - A step for a closed visit or a long day, and the reordering of a day, may make a card-only
+     visit late when that ends the violation. The visit then has an unknown admission, and the
+     route gets "budget check incomplete" or "budget exceeded".
+   - A budget excess that disappears only because a price became unknown still counts as a
+     violation when a route is compared with the one it was made from, also for an LLM
+     correction. Among the routes that one step compares, with equally many violations, one that
+     keeps the price wins, also when its travel time is longer.
 3. Optional comparison requires two covered visits and a positive verified ticket subtotal.
    Equal prices choose single tickets. The engine compares the relevant verified amounts,
-   including the cost of any lost shared ticket. A genuinely card-only visit can require one
-   card without a comparison. Basilica Cistern has a citizen single-ticket option and belongs
-   in ordinary comparison once its tariff is ready. Unresolved coverage leaves the original
-   admission price in the budget and contributes no saving.
+   including the cost of any lost shared ticket. A genuinely card-only visit that the card opens
+   requires one card without a comparison. When every card-only visit is late or at night, the
+   card is optional for the other visits and the comparison decides. Basilica Cistern has a
+   citizen single-ticket option and belongs in ordinary comparison once its tariff is ready.
+   Unresolved coverage leaves the original admission price in the budget and contributes no
+   saving.
 4. Catalog extras use independent quotes. Set `included_in_original_fee` only when verified data
    identifies that component in the original quote. The engine leaves the quoted amount intact,
    deducts that component from effective admission, and charges the component once in either
@@ -73,6 +86,10 @@ more violations at the deadline. Time a 7-day repair on the deployment before en
   and date from `purchase.quote.source` or `comparison.card_quote.source`. Compare on
   `verified_single_tickets_try` and `verified_card_option_try` and show a saving only when
   `verified_saving_try` has a value. Monetary amounts serialize as Decimal strings.
+- `mandatory: true` means that the route has a card-only visit. It can come with a `comparison`
+  and the codes `card_cheaper` or `single_tickets` when that visit is too late for the card. Show
+  the visit with `requires_card: true` and no `effective_admission_try` as "unknown", and the
+  total as "at least" because `total.complete` is `false`.
 
 ### Example explanation payloads with test tariffs
 
@@ -89,8 +106,9 @@ A card wins the comparison.
 }
 ```
 
-A required card cannot be priced for the itinerary. The accompanying snapshot has
-`purchase: null`, `mandatory: true`, and `total.complete: false`.
+A required card cannot be priced for the itinerary, or the only card-only visits are too late for
+the card and there is nothing else to compare. The accompanying snapshot has `purchase: null`,
+`mandatory: true`, and `total.complete: false`.
 
 ```json
 {

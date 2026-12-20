@@ -215,9 +215,13 @@ def _window(
     policy: CardPolicy,
     mandatory: set[int],
 ) -> tuple[CardWindow | None, dict[int, Coverage]]:
-    """Start at the card option's first actual scan, including formerly shared visits."""
-    if mandatory and mandatory.isdisjoint(eligible):
-        return None, {}
+    """Start at the card option's first actual scan, including formerly shared visits.
+
+    A card-only visit that the card cannot open (night, cutoff) does not stop the comparison of
+    the other visits (FR-35, FR-70). When a card-only visit is in time, the first window with
+    one is taken; another card-only visit may still be outside it.
+    """
+    required = mandatory & eligible.keys()
     ordered = sorted(
         (v for v in visits if v.place_id in eligible),
         key=lambda visit: (visit.arrival, visit.day_number, visit.position),
@@ -237,7 +241,7 @@ def _window(
             or place_id not in shared_parents
             or shared_parents[place_id] in in_window
         }
-        if first.place_id not in coverage or (mandatory and mandatory.isdisjoint(coverage)):
+        if first.place_id not in coverage or (required and required.isdisjoint(coverage)):
             continue
         return CardWindow(
             valid_from=first.arrival,
@@ -293,7 +297,7 @@ def _explanation(
 ) -> PricingExplanation | None:
     if card_code is None:
         return None
-    if mandatory:
+    if mandatory and comparison is None:
         return PricingExplanation(
             code="mandatory_card" if purchase else "mandatory_card_unpriced",
             card_code=card_code,
@@ -382,12 +386,14 @@ def price_admissions(
             if (rule := rules.get(visit.place_id))
             and _eligible(visit, amounts[visit.place_id], rule, policy)
         }
+        # Only a card-only visit that the card opens makes the card obligatory (PO, 20 Dec, #221).
+        card_needed = not mandatory.isdisjoint(eligible)
         window, coverage = _window(visits, eligible, parents, policy, mandatory)
         if window:
             card = _admissions(visits, amounts, parents, mandatory, coverage)
-            if not mandatory:
+            if not card_needed:
                 comparison = _comparison(selected, card, quote, window)
-            if mandatory or (comparison and comparison.verified_saving_try is not None):
+            if card_needed or (comparison and comparison.verified_saving_try is not None):
                 selected = card
                 purchase = CardPurchase(quote=quote, **window.model_dump())
     days, total = _totals(selected, transport_per_day_try, meal_per_day_try or {}, purchase)

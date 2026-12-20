@@ -7,9 +7,10 @@ FR-40's order of goals.
 """
 
 import math
+import time
 from collections.abc import Sequence
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from itertools import count
 from typing import Any
@@ -34,11 +35,12 @@ from app.route_engine.validate import PlaceData, TripRules, validate_route
 from app.route_engine.warning_codes import (
     BUDGET_BELOW_ESTIMATES,
     BUDGET_EXCEEDED,
+    BUDGET_INCOMPLETE,
     DAY_OVERLOADED,
     DAY_WINDOW_EXCEEDED,
     PLACE_CLOSED,
 )
-from app.schemas.admission_pricing import SourceEvidence
+from app.schemas.admission_pricing import AdditionalCharge, FeeQuote, SourceEvidence
 from app.schemas.route import RouteWarning
 
 SATURDAY = date(2026, 12, 26)  # day 1; day 2 is a Sunday
@@ -271,6 +273,219 @@ def test_a_closed_visit_may_still_be_replaced_by_one_with_an_unknown_fee() -> No
     r = replace(rules(), admission_catalog=card_catalog("5000", [3]))
     repaired = repair_route([[1, 2]], d, r, required={1}, candidates=[3])
     assert places(repaired) == [1, 3]
+
+
+# Place 9 opens on Sundays 09:00-10:30 only; place 1 is card-only with its last entry at 10:00.
+SUNDAY_MORNING = PlaceHours("verified", "museum", (OpeningInterval(6, 540, 630),))
+LAST_ENTRY_10 = {"mode": "mandatory", "latest_entry_minute": 600}
+
+
+def closed_or_late(budget: str = "100000.00", **kwargs: Any) -> tuple[PlaceData, TripRules]:
+    """Place 9 can only come first on a Sunday, and place 1 is then too late for its card."""
+    fees = {1: covered_fee(1, "100")} | kwargs.pop("fees", {})
+    d = data([1, 2, 3, 9], hours={9: SUNDAY_MORNING}, fees=fees, **kwargs)
+    return d, replace(rules(budget), admission_catalog=card_catalog("300", [1], **LAST_ENTRY_10))
+
+
+def unpriced(result: Repair) -> set[int]:
+    route = result.validation.route
+    assert route is not None
+    assert route.admission_pricing is not None
+    visits = route.admission_pricing.visits
+    return {v.place_id for v in visits if v.effective_admission_try is None}
+
+
+def test_a_closed_visit_moves_to_its_open_day_although_a_card_only_visit_is_then_late() -> None:
+    """FR-40 before FR-35 (Mustafa's review of #221): fewer violations win over a known price."""
+    d, r = closed_or_late()
+    repaired = repair_route([[2, 9], [1]], d, r, required={1, 2, 9}, candidates=[])
+    assert repaired.visits_by_day == [[2], [9, 1]]
+    assert repaired.validation.violations == 0
+    assert unpriced(repaired) == {1}
+    assert BUDGET_INCOMPLETE in codes(repaired)
+
+
+def test_a_closed_visit_moves_inside_its_day_although_a_card_only_visit_is_then_late() -> None:
+    """The same inside one day (Mustafa's second case): [1, 9] must become [9, 1] (FR-40)."""
+    d, r = closed_or_late()
+    r = replace(r, start_date=SATURDAY + timedelta(days=1))
+    repaired = repair_route([[1, 9]], d, r, required={1, 9}, candidates=[])
+    assert repaired.visits_by_day == [[9, 1]]
+    assert repaired.validation.violations == 0
+    assert unpriced(repaired) == {1}
+
+
+def test_a_closed_visit_is_fixed_also_when_the_lost_price_hides_a_budget_excess() -> None:
+    """Both violations go, but only one is hidden: the closed visit is really open now."""
+    d, r = closed_or_late("5000")  # the estimates alone; the card costs 300
+    repaired = repair_route([[2, 9], [1]], d, r, required={1, 2, 9}, candidates=[])
+    assert repaired.visits_by_day == [[2], [9, 1]]
+    assert repaired.validation.violations == 0
+    assert BUDGET_INCOMPLETE in codes(repaired)
+
+
+def test_a_step_for_a_closed_visit_does_not_only_hide_the_budget_excess() -> None:
+    """Place 9 is closed on both days. Moving it before place 1 would make place 1 late and lose
+    the card's price, so the budget excess would disappear although nothing is repaired (FR-35)."""
+    d, r = closed_or_late("5000")
+    d = replace(d, hours={**d.hours, 9: MONDAY_ONLY})
+    repaired = repair_route([[2, 9], [1]], d, r, required={1, 2, 9}, candidates=[])
+    assert codes(repaired) >= {PLACE_CLOSED, BUDGET_EXCEEDED}
+    assert unpriced(repaired) == set()
+    assert repaired.validation.complete
+
+
+def with_legs(d: PlaceData, legs: dict[tuple[int, int], int]) -> PlaceData:
+    changed = {pair: leg(minutes) for pair, minutes in legs.items()}
+    travel = TravelTimes(
+        walking={**d.travel.walking, **changed}, driving={**d.travel.driving, **changed}
+    )
+    return replace(d, travel=travel)
+
+
+def test_a_closed_visit_is_fixed_without_losing_a_price_when_that_is_possible() -> None:
+    """Place 9 also fits on Monday, where no card-only visit comes after it. Sunday has less
+    travel, but travel alone does not pay for an unknown price."""
+    d, r = closed_or_late()
+    mornings = PlaceHours("verified", "museum", tuple(OpeningInterval(w, 540, 630) for w in (6, 0)))
+    d = replace(with_legs(d, {(9, 1): 5, (9, 3): 15}), hours={**d.hours, 9: mornings})
+    repaired = repair_route([[2, 9], [1], [3]], d, r, required={1, 2, 3, 9}, candidates=[])
+    assert repaired.visits_by_day == [[2], [1], [9, 3]]
+    assert repaired.validation.violations == 0
+    assert repaired.validation.complete
+
+
+def test_the_reordering_itself_fixes_a_closed_visit_although_a_card_only_visit_is_then_late() -> (
+    None
+):
+    """The shorter order is taken before any repair step, so also when no time is left for one."""
+    d, r = closed_or_late()
+    r = replace(r, start_date=SATURDAY + timedelta(days=1))
+    search = repair_module._Search(
+        with_legs(d, {(9, 1): 5}), r, {1, 9}, [], math.inf, time.monotonic
+    )
+    assert search.evaluate([[1, 9]]).visits == [[9, 1]]
+
+
+def test_the_reordering_does_not_lose_a_price_only_to_shorten_travel() -> None:
+    d, r = closed_or_late()
+    repaired = repair_route([[1, 2]], with_legs(d, {(2, 1): 5}), r, required={1, 2}, candidates=[])
+    assert repaired.visits_by_day == [[1, 2]]
+    assert repaired.validation.complete
+
+
+def test_a_route_that_only_hides_the_budget_excess_is_not_kept_as_the_best() -> None:
+    """The only move puts place 9, closed all day, before place 1 (FR-35, FR-40)."""
+    d, r = closed_or_late("2500")
+    d = replace(d, hours={**d.hours, 9: MONDAY_ONLY})
+    r = replace(r, start_date=SATURDAY + timedelta(days=1))
+    repaired = repair_route([[1, 9]], d, r, required={1, 9}, candidates=[])
+    assert repaired.visits_by_day == [[1, 9]]
+    assert codes(repaired) >= {PLACE_CLOSED, BUDGET_EXCEEDED}
+
+
+@pytest.mark.parametrize("extra_unknown", [False, True])
+def test_step_by_step_a_budget_repair_does_not_gain_from_a_lost_card_price(
+    extra_unknown: bool,
+) -> None:
+    """Candidate 3 takes two hours, so place 1 would miss its last entry and the 3,000 TL card
+    would leave the total: the largest saving of one step, but not a real one."""
+    fees = {p: fee("600") for p in (2, 4, 6)} | {1: covered_fee(1, "100")}
+    d = data(range(1, 9), fees=fees, minutes={3: 120})
+    catalog = card_catalog("3000", [1], mode="mandatory", latest_entry_minute=630)
+    if extra_unknown:
+        catalog = with_unknown_boat(catalog, 1)
+    r = replace(rules("2500"), admission_catalog=catalog)
+    repaired = repair_route([[2, 1, 4, 6]], d, r, required=set(), candidates=[3, 5, 7, 8])
+    assert repaired.validation.violations == 0
+    assert 1 not in places(repaired)
+    assert repaired.validation.complete
+
+
+def test_step_by_step_a_budget_repair_does_not_uncover_an_unknown_fee() -> None:
+    """Removing place 2 saves the most in one step, but then place 4's fee is unknown."""
+    fees = {2: covered_fee(2, "900"), 3: covered_fee(3, "900"), 4: covered_fee(4, None)}
+    d = data(range(1, 7), fees=fees | {5: fee("500"), 6: fee("500")})
+    r = replace(rules("4200"), admission_catalog=card_catalog("1700", [2, 3, 4]))
+    repaired = repair_route([[1, 2, 3, 4, 5, 6]], d, r, required={1, 3, 4}, candidates=[])
+    assert places(repaired) == [1, 2, 3, 4]
+    assert repaired.validation.violations == 0
+    assert repaired.validation.complete
+
+
+def with_unknown_boat(catalog: AdmissionCatalog, place_id: int) -> AdmissionCatalog:
+    """The catalog with an extra charge without a price, so the place has an unknown cost anyway."""
+    boat = AdditionalCharge(code="boat", quote=FeeQuote(amount_try=None, status="unknown"))
+    return replace(catalog, additional_charges={"foreign": {("node", place_id): (boat,)}})
+
+
+def test_an_unknown_extra_charge_does_not_mask_a_lost_card_price() -> None:
+    """Place 1's boat has no price, so its cost is incomplete from the start; losing the card's
+    price as well still only hides the excess (Codex's review)."""
+    d, r = closed_or_late("5000")
+    assert r.admission_catalog is not None
+    r = replace(r, admission_catalog=with_unknown_boat(r.admission_catalog, 1))
+    d = replace(d, hours={**d.hours, 9: MONDAY_ONLY})
+    repaired = repair_route([[2, 9], [1]], d, r, required={1, 2, 9}, candidates=[])
+    assert codes(repaired) >= {PLACE_CLOSED, BUDGET_EXCEEDED}
+    assert unpriced(repaired) == set()
+
+
+def test_a_real_saving_is_not_taken_for_a_hidden_excess() -> None:
+    """Place 2 (900 TL) is replaced by the longer, free place 3, so place 1 is late. The card is
+    still bought for places 4 and 5, so no known payment is lost and the budget is really met."""
+    fees = {1: covered_fee(1, "100"), 2: fee("900")} | {p: covered_fee(p, "900") for p in (4, 5)}
+    d = data(range(1, 6), fees=fees, minutes={3: 120})
+    card = card_catalog("300", [1, 4, 5]).cards["foreign"]
+    late = replace(card.coverage[("node", 1)], mode="mandatory", latest_entry_minute=630)
+    catalog = AdmissionCatalog(
+        cards={"foreign": replace(card, coverage={**card.coverage, ("node", 1): late})}
+    )
+    r = replace(rules("3000"), admission_catalog=catalog)
+    search = repair_module._Search(d, r, set(), [], math.inf, time.monotonic)
+    before, after = search.state([[2, 1, 4, 5]]), search.state([[3, 1, 4, 5]])
+    assert before.validation.total_try == Decimal("3700")
+    assert after.validation.total_try == Decimal("2800")
+    assert search._rank(before, after)[:3] == (False, 0, 0)
+
+
+@pytest.mark.parametrize(("budget", "hidden"), [("5300", 0), ("5299", 1)])
+def test_a_lost_card_price_hides_an_excess_only_when_it_would_break_the_budget(
+    budget: str, hidden: int
+) -> None:
+    """Place 2 (900 TL) goes too, so the total is 5,000 TL, and 5,300 TL with the lost card."""
+    d, r = closed_or_late(budget, fees={2: fee("900")})
+    search = repair_module._Search(d, r, set(), [3], math.inf, time.monotonic)
+    before, after = search.state([[2, 9], [1]]), search.state([[3], [9, 1]])
+    assert before.validation.total_try == Decimal("6200")
+    assert after.validation.total_try == Decimal("5000")
+    assert after.validation.violations == 0
+    assert search._rank(before, after)[2] == hidden
+
+
+def test_shorter_travel_does_not_pay_for_a_hidden_budget_excess() -> None:
+    """Candidate 4 is as closed as place 9 and its fee is unknown: nothing is repaired, so the
+    five minutes less travel do not count (Gemini's review)."""
+    fees = {1: fee("2000"), 9: fee("1000"), 4: covered_fee(4, None)}
+    d = data([1, 2, 4, 9], hours={4: MONDAY_ONLY, 9: MONDAY_ONLY}, fees=fees)
+    r = replace(rules("7500"), admission_catalog=card_catalog("300", []))
+    search = repair_module._Search(
+        with_legs(d, {(2, 4): 5}), r, {1, 2}, [4], math.inf, time.monotonic
+    )
+    before, after = search.state([[1], [2, 9]]), search.state([[1], [2, 4]])
+    assert after.key < before.key  # one violation fewer, but only because the fee is unknown
+    assert search._rank(before, before) < search._rank(before, after)
+
+
+def test_an_llm_correction_that_only_hides_the_budget_excess_is_not_kept() -> None:
+    d, r = closed_or_late("2500")
+    d = replace(d, hours={**d.hours, 9: MONDAY_ONLY})
+    r = replace(r, start_date=SATURDAY + timedelta(days=1))
+    repaired = repair_route(
+        [[1, 9]], d, r, required={1, 9}, candidates=[], correct=lambda *_: [[9, 1]]
+    )
+    assert repaired.llm_calls == 2
+    assert repaired.visits_by_day == [[1, 9]]
 
 
 def repair_work(
