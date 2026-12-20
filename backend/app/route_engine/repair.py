@@ -48,8 +48,8 @@ repaired (FR-53); the caller does not call this module for them.
   2 s on a laptop (28 Nov). A day is built once per repair (`DayCache`) for all the routes it
   validates; the reordering builds each day as day 1, so days 2 and later are built once more.
 
-Required places that cannot be scheduled at all (FR-41) are reported in WBS-5.3d, once the route
-format has a place reference in warnings (Q-37).
+Required places that cannot be scheduled at all (FR-41) are named after an edit by
+`route_engine.required` (Q-37), not here: the repair never removes a required place.
 """
 
 import time

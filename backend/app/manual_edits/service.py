@@ -314,6 +314,8 @@ def recalculate(
     for stored in map(route_format.RouteWarning.model_validate, route.warnings):
         if stored.code in RECALCULATED_CODES or stored.position is not None or stored in computed:
             continue
+        if stored.place_id in visits:  # FR-41: a required place left out is in the route again
+            continue
         computed.append(stored)  # kept: a code this edit does not compute, without a position
     warnings = sorted(computed, key=_warning_order)
     return route_format.Route(
