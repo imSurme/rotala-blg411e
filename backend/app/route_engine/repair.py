@@ -175,9 +175,10 @@ class _Search:
         self.deadline = deadline
         self.clock = clock
         self.cache: DayCache = {}
-        # the best route by FR-40 among those checked by a move or a replacement, also when the
-        # step was not taken, so that it is not lost (reviews of #95); see `_keep`
-        self.spare: _State | None = None
+        # the shortest route per `(no_route, -scheduled, violations, meals)` bucket among those
+        # checked by a move or a replacement, also when the step was not taken, so that a shorter
+        # route with a worse meal cannot hide a valid one (reviews of #95, #226); see `_keep`
+        self.spares: dict[tuple[bool, int, int, int], _State] = {}
 
     def time_left(self) -> bool:
         return self.clock() < self.deadline
@@ -230,10 +231,10 @@ class _Search:
         if not self.time_left():
             return plain
         reordered = self.state(order)
-        if reordered.key <= plain.key:
+        if reordered.key <= plain.key and not _added_day_meal(plain, reordered):
             return reordered
         # one day's order may be worse (a meal outside its window, CR-12): try the days one by one
-        # so that it does not stop the others (review of #226)
+        # so that it does not stop the others or trade a late meal between days (review of #226)
         best = plain
         for index, visits in enumerate(order):
             if visits == best.visits[index]:
@@ -243,13 +244,13 @@ class _Search:
             tried = self.state([visits if i == index else d for i, d in enumerate(best.visits)])
             if tried.key <= best.key:
                 best = tried
-        return best
+        return best if best.key <= reordered.key else reordered
 
     # --- the repair loop ----------------------------------------------------------------------
 
     def repair(self, start: _State) -> _State:
         state = best = start
-        self.spare = None  # an earlier repair has compared its own (LLM corrections)
+        self.spares = {}  # an earlier repair has compared its own (LLM corrections)
         while state.validation.violations > 0 and self.time_left():
             found = (
                 self._step(state, "move")
@@ -265,8 +266,13 @@ class _Search:
             state = self._reordered(found)  # `found` is checked already
             if state.key < best.key:
                 best = state
-        if self.spare is not None:
-            spare = self._reordered(self.spare)  # FR-38, like every route taken
+        eligible = [
+            s
+            for s in self.spares.values()
+            if s.key[:3] < best.key[:3] or (s.key[:3] == best.key[:3] and s.key[3] <= best.key[3])
+        ]
+        if eligible:
+            spare = self._reordered(min(eligible, key=_travel_first))  # FR-38, like every route
             if _better_without_a_meal(spare, best):
                 best = spare
         return self._meals(best)
@@ -302,20 +308,26 @@ class _Search:
             ]
             if not better:
                 break
-            moved = self._reordered(min(better, key=lambda n: n.key))
+            plain = min(better, key=lambda n: n.key)
+            moved = self._reordered(plain)
+            if not (_violations(moved) <= _violations(state)):
+                moved = plain
             if moved.key >= state.key:  # pragma: no cover - reordering never makes it worse
                 break
             state = moved
         return state
 
     def _keep(self, checked: Sequence[_State]) -> None:
-        """Remember the best checked route as the spare (FR-40). Only for routes made by moves and
-        replacements: a visit is never removed only to save travel. They are compared as checked,
-        and only the spare is reordered: reordering each of them would take too long (BR-12). The
-        travel comes before the meals here, as the spare is kept for its travel (CR-12)."""
+        """Remember the shortest checked route per `(no_route, -scheduled, violations, meals)`
+        bucket (FR-40). Only for routes made by moves and replacements: a visit is never removed
+        only to save travel. They are compared as checked, and only the chosen spare is reordered:
+        reordering each of them would take too long (BR-12). Keeping one per bucket stops a
+        shorter route with a worse meal from hiding a valid shorter route (re-review of #226)."""
         for n in checked:
-            if self.spare is None or _travel_first(n) < _travel_first(self.spare):
-                self.spare = n
+            bucket = n.key[:4]
+            kept = self.spares.get(bucket)
+            if kept is None or n.key[4] < kept.key[4]:
+                self.spares[bucket] = n
 
     def _step(self, state: _State, kind: Kind, *, shorter: bool = False) -> _State | None:
         """The best single step of one kind that gives fewer violations (FR-40 among them).
@@ -512,6 +524,20 @@ def _violations(state: _State) -> set[tuple[str, int | None]]:
         else:
             found.add((w.code, w.day))
     return found
+
+
+def _day_meals(state: _State) -> dict[int, int]:
+    counts: dict[int, int] = {}
+    for w in state.validation.warnings:
+        if w.code == MEAL_OUTSIDE_WINDOW and w.day:
+            counts[w.day] = counts.get(w.day, 0) + 1
+    return counts
+
+
+def _added_day_meal(before: _State, after: _State) -> bool:
+    """Whether reordering added a meal outside its window on any day (re-review of #226)."""
+    old = _day_meals(before)
+    return any(count > old.get(day, 0) for day, count in _day_meals(after).items())
 
 
 def _travel_first(state: _State) -> tuple[bool, int, int, int, int]:
