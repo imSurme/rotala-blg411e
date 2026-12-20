@@ -119,6 +119,15 @@ Feature: Validation, optimization and repair
     And it is still one of her required places
     And she is told that "Museum B" is currently not available
 
+  @SC-01 @US-15 @FR-39 @FR-40
+  Scenario: A full day gives a visit to a day with room so that lunch is in its window
+    Given day 2 has visits until after 14:00, so lunch can only start after its window
+    And day 1 has room and one of day 2's places is open on day 1
+    When the route is repaired
+    Then that place is planned on day 1
+    And lunch on day 2 starts inside its window
+    And no visit is removed
+
   @SC-01 @US-13 @FR-33 @FR-36
   Scenario: A car ride counts the extra minutes
     Given a leg that is too long to walk and takes 12 minutes by car

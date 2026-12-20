@@ -28,6 +28,7 @@ from app.route_engine.warning_codes import (
     BUDGET_EXCEEDED,
     DAY_OVERLOADED,
     DAY_WINDOW_EXCEEDED,
+    MEAL_OUTSIDE_WINDOW,
     PLACE_CLOSED,
 )
 from app.schemas.route import RouteWarning
@@ -909,3 +910,265 @@ def test_a_kept_route_is_not_reordered_again_after_a_correction(
     assert again
     assert all(set(visits) == {1, 4} for visits in again)
     assert result.visits_by_day == [[3, 1]]
+
+
+# --- CR-12 (#185): meal breaks outside their windows ------------------------------------------
+
+# Sunday (day 2): place 3 is open 09:00-14:40 only and takes 180 minutes. After place 2
+# (09:00-11:30) it runs 11:40-14:40, so lunch can only start at 14:40, after its window
+# (12:00-14:00): lunch before place 3 would close it. Alone on its day, place 3 runs
+# 09:00-12:00 and lunch is at 12:00. Place 1 is far from 2 (30 minutes), so moving 2 to day 1
+# makes the travel longer.
+UNTIL_1440_ON_SUNDAY = PlaceHours("verified", "museum", (OpeningInterval(6, 540, 880),))
+UNTIL_1440 = PlaceHours("verified", "museum", tuple(OpeningInterval(d, 540, 880) for d in range(7)))
+
+
+def late_lunch(
+    *, place_2: PlaceHours = OPEN, place_3: PlaceHours = UNTIL_1440_ON_SUNDAY
+) -> PlaceData:
+    minutes = {(1, 2): 30, (1, 3): 30, (2, 3): 10, (1, 4): 10, (2, 4): 10, (3, 4): 10}
+    legs = {
+        (a, b): leg(0 if a == b else minutes[min(a, b), max(a, b)])
+        for a in (1, 2, 3, 4)
+        for b in (1, 2, 3, 4)
+    }
+    return PlaceData(
+        hours={1: OPEN, 2: place_2, 3: place_3, 4: OPEN},
+        fees=dict.fromkeys((1, 2, 3, 4), fee("0.00")),
+        visit_minutes={1: 60, 2: 150, 3: 180, 4: 60},
+        travel=TravelTimes(walking=legs, driving=legs),
+    )
+
+
+def meals_outside(result: Repair) -> int:
+    return sum(w.code == MEAL_OUTSIDE_WINDOW for w in result.validation.warnings)
+
+
+def test_the_late_lunch_example_has_no_violation_but_a_meal_outside_its_window() -> None:
+    """The starting point of CR-12: without the meal step the repair would not start at all."""
+    route = repair_module.validate_route([[1], [2, 3]], late_lunch(), rules())
+
+    assert route.violations == 0
+    assert [(w.code, w.day) for w in route.warnings] == [(MEAL_OUTSIDE_WINDOW, 2)]
+
+
+def test_a_meal_outside_its_window_moves_a_visit_to_a_day_with_room() -> None:
+    """@SC-01 "A full day gives a visit to a day with room so that lunch is in its window"
+    (CR-12): FR-40 puts fewer meals outside their windows before a shorter travel."""
+    result = repair_route([[1], [2, 3]], late_lunch(), rules(), required=set(), candidates=[4])
+
+    assert meals_outside(result) == 0
+    assert result.validation.violations == 0
+    assert 2 in result.visits_by_day[0]
+    assert result.visits_by_day[1] == [3]
+    assert places(result) == [1, 2, 3]  # no visit removed or replaced
+    assert result.validation.route is not None
+    assert result.validation.route.total_travel_minutes == 30  # longer than the 10 before
+
+
+def test_the_meal_step_never_adds_a_violation() -> None:
+    """Place 2 is open on Sundays only: on day 1 it would be closed, so it stays (CR-12)."""
+    d = late_lunch(place_2=SUNDAY_ONLY)
+
+    result = repair_route([[1], [2, 3]], d, rules(), required=set(), candidates=[4])
+
+    assert result.validation.violations == 0
+    assert result.visits_by_day == [[1], [2, 3]]
+    assert meals_outside(result) == 1
+
+
+def test_the_meal_step_never_removes_or_replaces_a_visit() -> None:
+    """One day only: no move can help, and removing or replacing place 2 would. Both stay."""
+    d = late_lunch(place_3=UNTIL_1440)
+
+    result = repair_route([[2, 3]], d, rules(), required=set(), candidates=[1, 4])
+
+    assert places(result) == [2, 3]
+    assert meals_outside(result) == 1
+
+
+def test_the_meal_step_keeps_the_required_places_scheduled() -> None:
+    """A move for a meal may not leave a required place out of the timeline (CR-12)."""
+    result = repair_route([[1], [2, 3]], late_lunch(), rules(), required={2, 3}, candidates=[])
+
+    assert result.validation.route is not None
+    planned = {s.place_id for day in result.validation.route.days for s in day.stops}
+    assert {2, 3} <= planned
+    assert meals_outside(result) == 0
+
+
+def test_the_meal_step_ends_by_the_deadline() -> None:
+    """BR-12, Q-77: after the deadline no move for a meal is checked."""
+    ticks = count()
+
+    result = repair_route(
+        [[1], [2, 3]],
+        late_lunch(),
+        rules(),
+        required=set(),
+        candidates=[],
+        deadline=1,
+        clock=lambda: next(ticks),
+    )
+
+    assert result.visits_by_day == [[1], [2, 3]]
+    assert meals_outside(result) == 1
+
+
+def test_a_meal_move_never_trades_one_violation_for_another() -> None:
+    """Review of #226: day 2 is 20 minutes over its load either way. Moving place 2 to day 1
+    would bring lunch into its window but close place 2 (Sundays only): the overload would only
+    be traded for a closed visit, so the move is not taken (CR-12)."""
+    d = late_lunch(place_2=SUNDAY_ONLY)
+
+    result = repair_route(
+        [[1], [2, 3]], d, rules(load_limit=320), required={1, 2, 3}, candidates=[]
+    )
+
+    assert PLACE_CLOSED not in codes(result)
+    assert result.visits_by_day == [[1], [2, 3]]
+    assert DAY_OVERLOADED in codes(result)
+
+
+def test_a_late_meal_on_one_day_does_not_stop_the_reordering_of_the_others() -> None:
+    """Review of #226 (FR-38, FR-40): day 1's shorter orders make lunch late, so day 1 keeps its
+    order (50 minutes); day 2 is still reordered, from 60 minutes to 35."""
+    pairs = {
+        (2, 3): 10, (2, 6): 40, (3, 6): 5,
+        (7, 8): 30, (8, 9): 30, (7, 9): 5,
+    }  # fmt: skip
+    ids = (2, 3, 6, 7, 8, 9)
+    legs = {
+        (a, b): leg(0 if a == b else pairs.get((min(a, b), max(a, b)), 60))
+        for a in ids
+        for b in ids
+    }
+    d = PlaceData(
+        hours={p: UNTIL_1440 if p == 3 else OPEN for p in ids},
+        fees=dict.fromkeys(ids, fee("0.00")),
+        visit_minutes={2: 150, 3: 180, 6: 150, 7: 60, 8: 60, 9: 60},
+        travel=TravelTimes(walking=legs, driving=legs),
+    )
+
+    result = repair_route(
+        [[3, 2, 6], [7, 8, 9]], d, rules(load_limit=600), required=set(), candidates=[]
+    )
+
+    assert meals_outside(result) == 0
+    assert result.visits_by_day[0] == [3, 2, 6]
+    assert result.visits_by_day[1] != [7, 8, 9]
+    assert travel_minutes(result) == 50 + 35  # day 2: 60 minutes before
+
+
+def test_a_meal_move_whose_reordering_trades_violations_keeps_the_unreordered_move() -> None:
+    """Re-review of #226 (CR-12): reordering day 2 after moving place 2 to day 1 would turn
+    DAY_OVERLOADED into DAY_WINDOW_EXCEEDED (same count 1, shorter travel), so `_meals` must
+    reject the reordering and keep the unreordered move instead."""
+    short = {(5, 4), (4, 3), (5, 3), (1, 2), (2, 1), (4, 2)}
+    ids = (1, 2, 3, 4, 5)
+    legs = {(a, b): leg(0 if a == b else 10 if (a, b) in short else 50) for a in ids for b in ids}
+    d = PlaceData(
+        hours={
+            1: OPEN,
+            2: PlaceHours(
+                "verified",
+                "museum",
+                (OpeningInterval(5, 0, 1440), OpeningInterval(6, 1080, 1225)),
+            ),
+            3: SUNDAY_ONLY,
+            4: PlaceHours("verified", "museum", (OpeningInterval(6, 780, 1410),)),
+            5: SUNDAY_ONLY,
+        },
+        fees=dict.fromkeys(ids, fee("0.00")),
+        visit_minutes={1: 30, 2: 70, 3: 180, 4: 270, 5: 30},
+        travel=TravelTimes(walking=legs, driving=legs),
+    )
+
+    result = repair_route(
+        [[1], [5, 3, 4, 2]], d, rules(load_limit=520), required={1, 2, 3, 4, 5}, candidates=[]
+    )
+
+    assert DAY_WINDOW_EXCEEDED not in codes(result)
+    assert DAY_OVERLOADED in codes(result)
+    assert meals_outside(result) == 0
+    assert result.visits_by_day == [[2, 1], [5, 3, 4]]
+    assert places(result) == [1, 2, 3, 4, 5]
+
+
+def test_a_joint_reorder_does_not_keep_a_day_whose_shorter_order_makes_a_meal_late() -> None:
+    """Re-review of #226 (FR-38, FR-40): day 1's shorter order adds a late meal while day 2's
+    shorter order removes one. Accepting both together leaves 1 late meal; trying the days one
+    by one keeps day 1's order and reorders day 2, leaving 0 late meals."""
+    pairs = {
+        (2, 3): 10, (2, 6): 40, (3, 6): 5,
+        (7, 8): 30, (8, 9): 30, (7, 9): 5,
+    }  # fmt: skip
+    ids = (2, 3, 6, 7, 8, 9)
+    legs = {
+        (a, b): leg(0 if a == b else pairs.get((min(a, b), max(a, b)), 60))
+        for a in ids
+        for b in ids
+    }
+    d = PlaceData(
+        hours={
+            p: UNTIL_1440
+            if p == 3
+            else PlaceHours(
+                "verified", "museum", tuple(OpeningInterval(x, 540, 900) for x in range(7))
+            )
+            if p == 8
+            else OPEN
+            for p in ids
+        },
+        fees=dict.fromkeys(ids, fee("0.00")),
+        visit_minutes={2: 150, 3: 180, 6: 150, 7: 150, 8: 180, 9: 60},
+        travel=TravelTimes(walking=legs, driving=legs),
+    )
+    search = repair_module._Search(d, rules(load_limit=600), set(), [], math.inf, lambda: 0.0)
+    plain = search.state([[3, 2, 6], [7, 8, 9]])
+    assert plain.key[3] == 1  # day 2's lunch is late before reordering
+
+    reordered = search._reordered(plain)
+
+    assert reordered.key[3] == 0
+    assert reordered.visits[0] == [3, 2, 6]
+    assert reordered.visits[1] != [7, 8, 9]
+
+
+def test_a_shorter_spare_with_a_late_meal_does_not_hide_a_valid_shorter_spare(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Re-review of #226 (FR-40): a spare candidate with shorter travel and a worse meal must not
+    overwrite a slightly slower spare that keeps meals within their windows."""
+    d = late_lunch()
+    r = rules(load_limit=600)
+    search = repair_module._Search(d, r, set(), [], math.inf, lambda: 0.0)
+    base_state = search.state([[1], [2, 3]])
+    start = repair_module._State([[1], [2, 3]], base_state.validation, (False, 0, 1, 0, 100))
+    good_spare = repair_module._State([[1], [2, 3]], base_state.validation, (False, 0, 1, 0, 85))
+    bad_meal = repair_module._State([[1], [2, 3]], base_state.validation, (False, 0, 1, 1, 80))
+
+    kept_once = False
+
+    def fake_step(self: Any, *args: Any, **kwargs: Any) -> None:
+        nonlocal kept_once
+        if not kept_once:
+            kept_once = True
+            self._keep([good_spare, bad_meal])
+        return None
+
+    monkeypatch.setattr(repair_module._Search, "_step", fake_step)
+    monkeypatch.setattr(repair_module._Search, "_shrink", lambda *a, **kw: None)
+    monkeypatch.setattr(repair_module._Search, "_reordered", lambda self, s: s)
+    # Trigger the loop once (violations > 0) without running real neighbor search.
+    fake_validation = repair_module.Validation(
+        base_state.validation.route,
+        [RouteWarning(code=DAY_OVERLOADED, day=1)],
+        base_state.validation.total_try,
+        True,
+    )
+    loop_start = repair_module._State(start.visits, fake_validation, start.key)
+
+    result = search.repair(loop_start)
+
+    assert result.key == (False, 0, 1, 0, 85)

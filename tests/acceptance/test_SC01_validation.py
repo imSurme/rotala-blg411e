@@ -40,6 +40,7 @@ from app.route_engine.warning_codes import (
     BUDGET_INCOMPLETE,
     DAY_OVERLOADED,
     HOURS_UNKNOWN,
+    MEAL_OUTSIDE_WINDOW,
     PLACE_CLOSED,
 )
 from app.schemas.route import Route, RouteWarning
@@ -416,6 +417,46 @@ def _deadline() -> float:
 
 
 # --- CR-08 (#166): extra minutes for every car ride ------------------------------------------
+
+
+def test_SC01_a_full_day_gives_a_visit_to_a_day_with_room_so_that_lunch_is_in_its_window(
+    db_session: Session, make_place: Callable[..., int], mid_range: Settings
+) -> None:
+    """CR-12 (#185): the repair moves a visit for a meal break, even without a violation."""
+    open_all_day = [(weekday, 0, 1440, None) for weekday in range(7)]
+    stroll = make_place("Park", "park", hours_status="osm", hours=open_all_day, visit_minutes=60)
+    walk = make_place("Garden", "park", hours_status="osm", hours=open_all_day, visit_minutes=150)
+    # Wednesday only, 09:00-14:40: after the garden it ends at about 14:30, and lunch before it
+    # would close it
+    museum = make_place(
+        "Museum", "museum", hours_status="osm", hours=[(2, 540, 880, None)], visit_minutes=180
+    )
+    # Given day 2 has visits until after 14:00, so lunch can only start after its window
+    planned = [[stroll], [walk, museum]]
+    data = load_place_data(
+        db_session, [stroll, walk, museum], ors=None, straight_line=BR_11_STRAIGHT_LINE
+    )
+    rules = elenas_rules(mid_range)
+    before = validate_route(planned, data, rules)
+    assert before.violations == 0
+    assert (MEAL_OUTSIDE_WINDOW, 2) in {(w.code, w.day) for w in before.warnings}
+    # And day 1 has room and one of day 2's places is open on day 1 (the garden)
+
+    # When the route is repaired
+    result = repair_route(planned, data, rules, required=set(), candidates=[], deadline=_deadline())
+
+    # Then that place is planned on day 1
+    assert walk in result.visits_by_day[0]
+    # And lunch on day 2 starts inside its window
+    route = result.validation.route
+    assert route is not None
+    lunch = next(s for s in route.days[1].stops if s.label == "Lunch")
+    assert (
+        rules.times.lunch.earliest_start <= lunch.arrival_minute <= rules.times.lunch.latest_start
+    )
+    assert MEAL_OUTSIDE_WINDOW not in {w.code for w in result.validation.warnings}
+    # And no visit is removed
+    assert sorted(p for day in result.visits_by_day for p in day) == sorted([stroll, walk, museum])
 
 
 def test_SC01_a_car_ride_counts_the_extra_minutes(
