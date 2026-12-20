@@ -35,13 +35,14 @@ ROUTE_MODELS: tuple[str, ...] = (
 # Choosing and ordering candidates needs little reasoning; "low" cut Groq's latency and tokens to
 # about a third in the same measurements. LiteLLM maps it to Gemini 3's thinking level.
 ROUTE_REASONING_EFFORT = "low"
-# BR-12, CR-16: text edits and conversational assistant use Gemini 3.8 Flash first for stronger
-# multi-turn reasoning and multi-action edits, falling back to Flash Lite and Groq (measured live
-# median ~2.3 s, well inside EDIT_CALL_SECONDS). Configurable via `LLM_EDIT_MODELS`.
+# BR-12, CR-16: free-tier default matches ROUTE_MODELS (Flash Lite first for fast free-tier
+# local runs, Groq fallback, 3.8 Flash last resort). Staging and the demo (paid Gemini tier,
+# CR-13) set `LLM_EDIT_MODELS` with `gemini/gemini-3.8-flash` first (measured 109/114, 1.79 s
+# median, 43 output tokens).
 EDIT_MODELS: tuple[str, ...] = (
-    "gemini/gemini-3.8-flash",
     "gemini/gemini-3.5-flash-lite",
     "groq/openai/gpt-oss-120b",
+    "gemini/gemini-3.8-flash",
 )
 EDIT_REASONING_EFFORT = "low"
 # BR-12, CR-15 (#216): a route call (generation and a text edit's regeneration) may take 15 s.

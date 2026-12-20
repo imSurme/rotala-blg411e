@@ -836,12 +836,13 @@ def test_edit_chain_uses_llm_edit_models_when_set(monkeypatch, recorder) -> None
     assert fake.models == ["gemini/gemini-3.8-flash", "gemini/gemini-3.5-flash-lite"]
 
 
-def test_edit_models_are_flash_then_flash_lite_then_groq() -> None:
-    # WBS-6.1 (#56), CR-16, BR-12: edits use 3.8 Flash first, then Flash Lite and Groq fallback.
+def test_edit_models_match_the_free_tier_chain() -> None:
+    # WBS-6.1 (#56), CR-16, BR-12: free-tier default matches ROUTE_MODELS (Flash Lite, Groq,
+    # 3.8 Flash); staging and the demo put 3.8 Flash first via LLM_EDIT_MODELS.
     assert EDIT_MODELS == (
-        "gemini/gemini-3.8-flash",
         "gemini/gemini-3.5-flash-lite",
         "groq/openai/gpt-oss-120b",
+        "gemini/gemini-3.8-flash",
     )
 
 
@@ -849,15 +850,15 @@ def test_edit_client_uses_the_edit_chain_keys_and_reasoning(recorder, records) -
     settings = Settings(
         _env_file=None, gemini_api_key=SecretStr("g-secret"), groq_api_key=SecretStr("q-secret")
     )
-    flash, lite, groq = EDIT_MODELS
-    fake = FakeCompletion({flash: rate_limit, lite: rate_limit, groq: rate_limit})
+    lite, groq, flash = EDIT_MODELS
+    fake = FakeCompletion({lite: rate_limit, groq: rate_limit, flash: rate_limit})
 
     client = edit_client(settings, recorder, completion=fake)
     result = client.attempt("edit_parse", MESSAGES, parse_route_answer)
 
     assert result.status == "no_provider"
     assert fake.models == list(EDIT_MODELS)
-    assert [c["api_key"] for c in fake.calls] == ["g-secret", "g-secret", "q-secret"]
+    assert [c["api_key"] for c in fake.calls] == ["g-secret", "q-secret", "g-secret"]
     assert {c["reasoning_effort"] for c in fake.calls} == {EDIT_REASONING_EFFORT}
     assert [c["timeout"] for c in fake.calls] == [EDIT_CALL_SECONDS] * 3  # CR-15 (#216)
     assert {r.purpose for r in records} == {"edit_parse"}
