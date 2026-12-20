@@ -498,6 +498,65 @@ def test_other_trip_lengths_recorded_separately_from_nfr01() -> None:
     assert any(line.startswith("NFR-01 other lengths: 2 recorded") for line in lines)
 
 
+def test_partial_manual_group_cannot_pass() -> None:
+    api = FakeApi()
+    api.search_places = []
+
+    result = run(api, rounds=2)
+
+    lines = perf.verdicts(result)
+    assert "NFR-03: 12 of 12 within 2 s (target 95%, expected 16): INCOMPLETE" in lines
+    assert "NFR-03 manual: 4 of 4 within 2 s (target 95%, expected 8): INCOMPLETE" in lines
+    assert not perf._all_passed(lines, aborted=False)
+
+
+@pytest.mark.parametrize(
+    "route",
+    [
+        None,
+        {"id": "r-1", "version": 2, "route": {"days": []}},
+        {"id": "r-1", "version": 1, "route": {"days": [{}]}},
+        {"id": "r-1", "version": 3, "route": {"days": [{}]}},
+        {"id": "another-route", "version": 2, "route": {"days": [{}]}},
+    ],
+)
+def test_applied_edit_requires_next_version_of_same_route(route: Any) -> None:
+    api = FakeApi()
+    api.override_bodies["edit"] = {"status": "applied", "route": route}
+
+    result = run(api, trips=trips(1), edits=edits(1), rounds=1)
+
+    edit = next(t for t in result.timings if t.group == "NFR-02")
+    assert edit.edit_status == "applied"
+    assert not edit.ok
+    assert edit.error == "invalid_payload"
+
+
+def test_failed_warm_up_invalidates_otherwise_passing_run(tmp_path: Path) -> None:
+    api = FakeApi()
+    api.warm_up_status = 503
+
+    result = run(api)
+    lines = perf.verdicts(result)
+
+    assert all(line.endswith("PASS") for line in lines[:4])
+    assert "Warm-up: FAILED (measurement invalid)" in lines
+    assert not perf._all_passed(lines, aborted=False)
+
+    out = tmp_path / "failed-warm-up.json"
+    perf.write_results(out, result, api_url="https://rotala-api.onrender.com")
+    assert json.loads(out.read_text(encoding="utf-8"))["status"] == "incomplete"
+
+
+def test_short_fixed_sample_sets_cannot_pass() -> None:
+    result = run(FakeApi(), trips=trips(18), edits=edits(18), rounds=1)
+
+    lines = perf.verdicts(result)
+    assert "NFR-01: 18 of 18 within 30 s (target 18, expected 20): INCOMPLETE" in lines
+    assert "NFR-02: 18 of 18 within 30 s (target 18, expected 20): INCOMPLETE" in lines
+    assert not perf._all_passed(lines, aborted=False)
+
+
 def test_the_verdicts_use_the_targets_of_the_requirements() -> None:
     fast = run(FakeApi())
     slow = run(FakeApi({"generate": 31.0, "other": 2.5}))

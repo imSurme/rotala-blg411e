@@ -45,6 +45,7 @@ TIMEOUT = 60.0  # seconds; a slower answer counts as failed
 GENERATION_SECONDS = 30.0  # NFR-01, NFR-02
 OTHER_SECONDS = 2.0  # NFR-03
 FALLBACK_WARNING = "EXPLANATIONS_UNAVAILABLE"  # FR-26
+WARM_UP_FAILED = "Warm-up: FAILED (measurement invalid)"
 EDIT_STATUSES = frozenset({"applied", "unchanged", "clarification", "rejected"})
 # Explicit allowlist so no secret or credential can ever be recorded under configuration metadata.
 ALLOWED_CONFIG_KEYS = frozenset(
@@ -170,9 +171,16 @@ def _is_valid_route(body: Any) -> bool:
         return False
     version = body.get("version")
     route = body.get("route")
-    if not isinstance(version, int) or isinstance(version, bool):
+    if not isinstance(version, int) or isinstance(version, bool) or version < 1:
         return False
-    return isinstance(route, dict) and isinstance(route.get("days"), list)
+    if not isinstance(body.get("id"), str) or not body["id"]:
+        return False
+    return isinstance(route, dict) and isinstance(route.get("days"), list) and bool(route["days"])
+
+
+def _is_next_route(body: Any, route_id: str, version: int) -> bool:
+    """An applied edit must return the same route at its next version (BR-10, FR-63)."""
+    return _is_valid_route(body) and body.get("id") == route_id and body["version"] == version + 1
 
 
 def _has_fallback(route_body: Any) -> bool:
@@ -265,16 +273,16 @@ def measure(
     result = MeasurementResult(
         sample_dates=sample_dates,
         expected_counts={
-            "NFR-01": three_day_count,
-            "NFR-02": len(normalized_edits),
+            "NFR-01": max(20, three_day_count),
+            "NFR-02": max(20, len(normalized_edits)),
+            "NFR-03": rounds * 8,
+            "NFR-03 manual": rounds * 4,
         },
     )
 
     def abort(label: str) -> LimitReachedError:
         result.aborted = True
         result.aborted_at = label
-        result.expected_counts.setdefault("NFR-03", rounds * 6)
-        result.expected_counts.setdefault("NFR-03 manual", rounds * 2)
         return LimitReachedError(label, result)
 
     def timed(
@@ -386,7 +394,9 @@ def measure(
             payload["language"] = edit["language"]
 
         def eval_edit(
-            reply: Reply, expected_statuses: tuple[str, ...] = expected
+            reply: Reply,
+            expected_statuses: tuple[str, ...] = expected,
+            before_version: int = version,
         ) -> tuple[bool, str | None, bool, str | None]:
             if reply.error is not None:
                 return False, None, False, reply.error
@@ -395,6 +405,10 @@ def measure(
             edit_status = _safe_edit_status(reply.body)
             if edit_status is None:
                 return False, None, False, "invalid_payload"
+            if edit_status == "applied" and not _is_next_route(
+                reply.body.get("route"), route_id, before_version
+            ):
+                return False, edit_status, False, "invalid_payload"
             fallback = edit_status == "applied" and _has_fallback(reply.body.get("route"))
             if edit_status not in expected_statuses:
                 return False, edit_status, fallback, "unexpected_edit_status"
@@ -418,7 +432,7 @@ def measure(
             reply.status == 200
             and reply.error is None
             and _safe_edit_status(reply.body) == "applied"
-            and _is_valid_route(reply.body.get("route"))
+            and _is_next_route(reply.body.get("route"), route_id, version)
         ):
             route = reply.body["route"]
             version = route["version"]
@@ -585,6 +599,9 @@ def verdicts(source: MeasurementResult | Sequence[Timing]) -> list[str]:
             + ("PASS" if passed else "FAIL")
         )
 
+    if isinstance(source, MeasurementResult) and source.warm_up.get("ok") is False:
+        lines.append(WARM_UP_FAILED)
+
     other_lengths = [t for t in timings if t.group == "NFR-01 other"]
     if other_lengths:
         details = ", ".join(f"{t.label}={t.seconds:.2f}s" for t in other_lengths)
@@ -608,13 +625,17 @@ def _verdict_status(lines: Sequence[str], *, aborted: bool) -> str:
     if aborted:
         return "aborted"
     core = [line for line in lines if any(line.startswith(f"{g}:") for g in TARGETS)]
-    if len(core) < len(TARGETS) or any(line.endswith("INCOMPLETE") for line in core):
+    if (
+        WARM_UP_FAILED in lines
+        or len(core) < len(TARGETS)
+        or any(line.endswith("INCOMPLETE") for line in core)
+    ):
         return "incomplete"
     return "complete"
 
 
 def _all_passed(lines: Sequence[str], *, aborted: bool) -> bool:
-    if aborted:
+    if aborted or WARM_UP_FAILED in lines:
         return False
     core = [line for line in lines if any(line.startswith(f"{g}:") for g in TARGETS)]
     return len(core) == len(TARGETS) and all(line.endswith("PASS") for line in core)
@@ -648,6 +669,7 @@ def write_results(
         "configuration": dict(configuration or {}),
         "warm_up": dict(result.warm_up),
         "sample_dates": list(result.sample_dates),
+        "expected_counts": dict(result.expected_counts),
         "fallback_summary": fallback_summary(result.timings),
         "verdicts": lines,
         "timings": [asdict(t) for t in result.timings],

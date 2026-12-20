@@ -39,7 +39,7 @@ Optional non-3-day trip samples can be supplied with `--other-trips <file.json>`
 and recorded under `NFR-01 other`, separately from NFR-01's 3-day acceptance calculation. Only
 allowlisted non-secret configuration keys are accepted by `--config`.
 
-The script sends one untimed warm-up generation (a failed warm-up is recorded without crashing),
+The script sends one untimed warm-up generation (a failed warm-up invalidates the overall run),
 then the 20 trips (NFR-01), the 20 edits (NFR-02) and `--rounds` (default 5, must be >= 1) rounds
 of other requests (NFR-03: reading a route, the route list, a place search, a place's details)
 together with manual edits (move down/up on the first day with at least two visits, and add/remove
@@ -47,8 +47,8 @@ when place search returns a candidate). NFR-03 evaluates all other requests incl
 and `NFR-03 manual` also evaluates manual edits on their own.
 
 - Each NFR-02 request records `http_status`, `edit_status` and whether the outcome matched
-  `expected_statuses` (not just HTTP 2xx). Only an `applied` edit with a valid route advances the
-  tracked route version.
+  `expected_statuses` (not just HTTP 2xx). An `applied` edit must return the same route at the
+  next version to count as successful and advance the tracked route version.
 - A failed GET preserves the latest known route version; a failed initial move skips the reverse
   move; a failed manual add skips the remove. Malformed JSON responses are recorded safely as
   `malformed_json`.
@@ -56,7 +56,9 @@ and `NFR-03 manual` also evaluates manual edits on their own.
   summarized separately under `fallback_summary`.
 - A 429 stops the run, writes partial results marked `"status": "aborted"` with `"aborted": true`
   and `aborted_at`, and exits nonzero. Missing measurement groups are reported as `INCOMPLETE` and
-  also return a nonzero exit code.
+  also return a nonzero exit code. The expected counts are recorded in the JSON: 20 fixed trips,
+  20 fixed edits, eight other requests per round (including four manual edits). A partial group
+  cannot pass by measuring only the requests that could be sent.
 - Output and results JSON never contain the e-mail address, password, token, raw error text or
   response body.
 
