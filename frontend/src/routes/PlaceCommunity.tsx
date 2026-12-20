@@ -89,7 +89,9 @@ export function PlaceCommunity({ placeId }: { placeId: number }) {
     const seq = ++pubSeq.current
     setRefreshError(null)
     const currentLimit =
-      reviews.status === 'ready' ? Math.max(PAGE_SIZE, reviews.data.reviews.length) : PAGE_SIZE
+      reviews.status === 'ready'
+        ? Math.min(50, Math.max(PAGE_SIZE, reviews.data.reviews.length))
+        : PAGE_SIZE
     const res = await getPlaceReviews(placeId, currentLimit, 0)
     if (!mounted.current || seq !== pubSeq.current) return
     if (res.ok) setReviews({ status: 'ready', data: res.data })
@@ -142,8 +144,9 @@ export function PlaceCommunity({ placeId }: { placeId: number }) {
     setLoadingMore(true)
     setRefreshError(null)
     const res = await getPlaceReviews(placeId, PAGE_SIZE, reviews.data.reviews.length)
-    if (!mounted.current || seq !== pubSeq.current) return
+    if (!mounted.current) return
     setLoadingMore(false)
+    if (seq !== pubSeq.current) return
     if (!res.ok) {
       setRefreshError(res.message)
       return

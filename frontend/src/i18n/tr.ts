@@ -77,6 +77,7 @@ export const tr: Texts = {
     adminDeletion: 'Yönetici hesapları uygulamadan değil, kurulum komutuyla silinir',
     placeNotFound: 'Yer bulunamadı',
     reviewNotFound: 'Değerlendirme bulunamadı',
+    commentNul: 'Yorum geçersiz bir karakter (NUL) içeremez',
     required: 'Bu alan zorunlu',
     integer: 'Bir tam sayı gir',
     decimal: 'Geçerli bir sayı gir',

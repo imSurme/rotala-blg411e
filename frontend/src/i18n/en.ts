@@ -88,6 +88,7 @@ const apiMessages = {
   adminDeletion: 'Administrator accounts are removed with the setup command, not through the app',
   placeNotFound: 'Place not found',
   reviewNotFound: 'Review not found',
+  commentNul: 'The comment cannot contain a NUL character',
 }
 /** The texts of the API's validation library (Pydantic) that the forms can cause. */
 const validationMessages = {
