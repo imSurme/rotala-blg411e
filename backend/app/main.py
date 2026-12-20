@@ -14,7 +14,6 @@ from app.api.routes import (
     account,
     admin,
     auth,
-    favorites,
     health,
     places,
     reviews,
@@ -60,7 +59,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(visits.router, prefix=API_V1_PREFIX)
     app.include_router(places.router, prefix=API_V1_PREFIX)
     app.include_router(reviews.router, prefix=API_V1_PREFIX)
-    app.include_router(favorites.router, prefix=API_V1_PREFIX)
     app.include_router(admin.router, prefix=API_V1_PREFIX)
     return app
 

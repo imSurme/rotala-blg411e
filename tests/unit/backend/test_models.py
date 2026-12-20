@@ -14,7 +14,6 @@ TABLES = {
     "place_opening_hours",
     "place_fees",
     "place_reviews",
-    "place_favorites",
     "users",
     "routes",
     "route_interests",

@@ -1,9 +1,8 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { saveSession, logOutEverywhere } from '@/auth/session'
-import { FavoritesPage } from '@/routes/FavoritesPage'
+import { logOutEverywhere, saveSession } from '@/auth/session'
 import { PlaceCommunity } from '@/routes/PlaceCommunity'
 import { fakeToken } from './fakeToken'
 
@@ -14,7 +13,7 @@ function jsonResponse(body: unknown, status = 200) {
   })
 }
 
-describe('PlaceCommunity (reviews & favorites)', () => {
+describe('PlaceCommunity (reviews, #173)', () => {
   beforeEach(() => {
     saveSession(fakeToken('u-1'), 3600, 'traveler@example.com')
   })
@@ -24,8 +23,8 @@ describe('PlaceCommunity (reviews & favorites)', () => {
     vi.restoreAllMocks()
   })
 
-  it('shows average rating, renders markup as plain text, and toggles favorites', async () => {
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+  it('shows average rating, renders markup as plain text, and includes accessible star roles', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input)
       const method = init?.method ?? 'GET'
       if (url.includes('/places/42/reviews/me') && method === 'GET') {
@@ -58,29 +57,15 @@ describe('PlaceCommunity (reviews & favorites)', () => {
           ],
         })
       }
-      if (url.endsWith('/api/v1/favorites') && method === 'GET') {
-        return jsonResponse({ favorites: [] })
-      }
-      if (url.endsWith('/api/v1/favorites/42') && method === 'PUT') {
-        return jsonResponse({ place_id: 42, is_favorite: true })
-      }
       return jsonResponse({ detail: 'Unexpected' }, 500)
     })
 
-    const user = userEvent.setup()
     render(<PlaceCommunity placeId={42} />)
 
     expect(await screen.findByText(/4\.5 · 2 reviews/i)).toBeInTheDocument()
     const body = screen.getByText('<b>Great view</b>')
     expect(body.querySelector('b')).toBeNull()
-
-    const favButton = screen.getByRole('button', { name: /add to favorites/i })
-    await user.click(favButton)
-    await waitFor(() => expect(favButton).toHaveAttribute('aria-pressed', 'true'))
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining('/api/v1/favorites/42'),
-      expect.objectContaining({ method: 'PUT' }),
-    )
+    expect(screen.getByRole('img', { name: '5 stars' })).toBeInTheDocument()
   })
 
   it('preserves unsent review text when submission fails', async () => {
@@ -103,9 +88,6 @@ describe('PlaceCommunity (reviews & favorites)', () => {
           reviews: [],
         })
       }
-      if (url.endsWith('/api/v1/favorites') && method === 'GET') {
-        return jsonResponse({ favorites: [] })
-      }
       return jsonResponse({}, 404)
     })
 
@@ -120,40 +102,6 @@ describe('PlaceCommunity (reviews & favorites)', () => {
 
     expect(await screen.findByRole('alert')).toBeInTheDocument()
     expect(box).toHaveValue('Keep this draft text')
-  })
-
-  it('lists and removes saved favorites on FavoritesPage', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-      const url = String(input)
-      const method = init?.method ?? 'GET'
-      if (url.endsWith('/api/v1/favorites') && method === 'GET') {
-        return jsonResponse({
-          favorites: [
-            {
-              place_id: 7,
-              name: 'Galata Kulesi',
-              name_en: 'Galata Tower',
-              category_code: 'viewpoint',
-              description: 'Historic tower',
-              lat: 41.0256,
-              lon: 28.9744,
-              created_at: '2026-12-19T10:00:00Z',
-            },
-          ],
-        })
-      }
-      if (url.endsWith('/api/v1/favorites/7') && method === 'DELETE') {
-        return jsonResponse({ place_id: 7, is_favorite: false })
-      }
-      return jsonResponse({}, 404)
-    })
-
-    const user = userEvent.setup()
-    render(<FavoritesPage />)
-
-    expect(await screen.findByText('Galata Tower')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /remove from favorites/i }))
-    expect(await screen.findByText(/no favorite places yet/i)).toBeInTheDocument()
   })
 
   it('disables review form when GET /reviews/me fails so an old review cannot be overwritten', async () => {
@@ -182,9 +130,6 @@ describe('PlaceCommunity (reviews & favorites)', () => {
           ],
         })
       }
-      if (url.endsWith('/api/v1/favorites') && method === 'GET') {
-        return jsonResponse({ detail: 'Service unavailable' }, 503)
-      }
       return jsonResponse({}, 404)
     })
 
@@ -192,11 +137,53 @@ describe('PlaceCommunity (reviews & favorites)', () => {
 
     expect(await screen.findByRole('button', { name: /post review/i })).toBeDisabled()
     expect(screen.getByRole('textbox')).toBeDisabled()
-    expect(screen.getByRole('button', { name: /add to favorites/i })).toBeDisabled()
-    expect(screen.getByRole('img', { name: '5 stars' })).toBeInTheDocument()
   })
 
-  it('loads additional reviews with Show more when review_count exceeds the first page', async () => {
+  it('shows only own review with Delete review on a deactivated place (Q-96 f)', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      if (url.includes('/places/99/reviews/me') && method === 'GET') {
+        return jsonResponse({
+          place_id: 99,
+          review: {
+            id: 12,
+            author_label: 'Traveler',
+            rating: 4,
+            comment: 'Old visit',
+            created_at: '2026-12-18T10:00:00Z',
+            updated_at: '2026-12-18T10:00:00Z',
+          },
+        })
+      }
+      if (url.includes('/places/99/reviews/me') && method === 'DELETE') {
+        return jsonResponse({ place_id: 99, review_count: 0, average_rating: null })
+      }
+      return jsonResponse({ detail: 'Place not found' }, 404)
+    })
+
+    const user = userEvent.setup()
+    render(<PlaceCommunity placeId={99} isActive={false} />)
+
+    expect(await screen.findByText('Old visit')).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    await user.click(screen.getByRole('button', { name: /delete review/i }))
+    expect(await screen.findByText(/your review has been deleted/i)).toBeInTheDocument()
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      expect.stringMatching(/\/places\/99\/reviews\?/),
+      expect.anything(),
+    )
+  })
+
+  it('loads additional reviews with Show more and hides it once fewer than 20 items return', async () => {
+    const page1 = Array.from({ length: 20 }, (_, i) => ({
+      id: 21 - i,
+      author_label: 'Traveler',
+      rating: 5,
+      comment: `Review ${21 - i}`,
+      created_at: '2026-12-19T10:00:00Z',
+      updated_at: '2026-12-19T10:00:00Z',
+    }))
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input)
       const method = init?.method ?? 'GET'
@@ -204,27 +191,26 @@ describe('PlaceCommunity (reviews & favorites)', () => {
         return jsonResponse({ place_id: 42, review: null })
       }
       if (url.includes('/places/42/reviews') && method === 'GET') {
-        const isPage2 = url.includes('offset=1')
+        const isPage2 = url.includes('offset=20')
         return jsonResponse({
           place_id: 42,
           place_name: 'Pierre Loti',
           place_name_en: 'Pierre Loti Hill',
-          review_count: 2,
+          review_count: 25,
           average_rating: 4.5,
-          reviews: [
-            {
-              id: isPage2 ? 1 : 2,
-              author_label: 'Traveler',
-              rating: isPage2 ? 4 : 5,
-              comment: isPage2 ? 'Older review' : 'Newer review',
-              created_at: isPage2 ? '2026-12-18T10:00:00Z' : '2026-12-19T10:00:00Z',
-              updated_at: isPage2 ? '2026-12-18T10:00:00Z' : '2026-12-19T10:00:00Z',
-            },
-          ],
+          reviews: isPage2
+            ? [
+                {
+                  id: 1,
+                  author_label: 'Traveler',
+                  rating: 4,
+                  comment: 'Oldest review',
+                  created_at: '2026-12-18T10:00:00Z',
+                  updated_at: '2026-12-18T10:00:00Z',
+                },
+              ]
+            : page1,
         })
-      }
-      if (url.endsWith('/api/v1/favorites') && method === 'GET') {
-        return jsonResponse({ favorites: [] })
       }
       return jsonResponse({}, 404)
     })
@@ -232,9 +218,10 @@ describe('PlaceCommunity (reviews & favorites)', () => {
     const user = userEvent.setup()
     render(<PlaceCommunity placeId={42} />)
 
-    expect(await screen.findByText('Newer review')).toBeInTheDocument()
+    expect(await screen.findByText('Review 21')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /show more/i }))
-    expect(await screen.findByText('Older review')).toBeInTheDocument()
-    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('offset=1'), expect.anything())
+    expect(await screen.findByText('Oldest review')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /show more/i })).toBeNull()
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('offset=20'), expect.anything())
   })
 })

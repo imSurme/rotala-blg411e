@@ -1,8 +1,9 @@
-"""Request and response schemas for place reviews (FR-67, FR-68, #173) and favorite places."""
+"""Request and response schemas for place reviews (WBS-12.1, FR-67, FR-68, #173)."""
 
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
+from pydantic_core import PydanticCustomError
 
 REVIEW_COMMENT_MAX_LENGTH = 1000
 NEUTRAL_AUTHOR_LABEL = "Traveler"
@@ -30,7 +31,9 @@ class ReviewUpsertRequest(BaseModel):
         if value is None:
             return None
         if "\x00" in value:
-            raise ValueError("The comment cannot contain a NUL character")
+            raise PydanticCustomError(
+                "string_contains_nul", "The comment cannot contain a NUL character"
+            )
         trimmed = value.strip()
         return trimmed if trimmed else None
 
@@ -73,29 +76,3 @@ class PlaceReviewMutationResponse(PlaceReviewSummary):
     """Returned after creating or updating the signed-in traveler's review."""
 
     review: PublicReviewItem
-
-
-class FavoritePlaceItem(BaseModel):
-    """One active place saved in the signed-in traveler's favorites."""
-
-    place_id: int
-    name: str
-    name_en: str | None = None
-    category_code: str
-    description: str | None = None
-    lat: float
-    lon: float
-    created_at: datetime
-
-
-class FavoriteListResponse(BaseModel):
-    """The signed-in traveler's favorite places, newest first."""
-
-    favorites: list[FavoritePlaceItem]
-
-
-class FavoriteStatusResponse(BaseModel):
-    """Current favorite state of one place for the signed-in traveler."""
-
-    place_id: int
-    is_favorite: bool

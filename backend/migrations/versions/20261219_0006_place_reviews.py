@@ -1,8 +1,8 @@
-"""Add place_reviews (FR-67, FR-68, #173) and place_favorites tables.
+"""Add place_reviews table (WBS-12.1, FR-67, FR-68, #173).
 
-Additive migration: introduces two independent tables referencing `places` and `users` with
-ON DELETE CASCADE so account deletion removes both reviews and favorites cleanly. The previous
-release keeps working while this migration runs (CONTRIBUTING §6).
+Additive migration: introduces `place_reviews` referencing `places` and `users` with
+ON DELETE CASCADE so account deletion removes reviews cleanly (FR-17). The previous release keeps
+working while this migration runs (CONTRIBUTING §6).
 
 Revision ID: 0006
 Revises: 0005
@@ -67,36 +67,8 @@ def upgrade() -> None:
         " FOR EACH ROW WHEN (OLD.* IS DISTINCT FROM NEW.*) EXECUTE FUNCTION set_updated_at()"
     )
 
-    op.create_table(
-        "place_favorites",
-        sa.Column("user_id", sa.Uuid(), nullable=False),
-        sa.Column("place_id", sa.BigInteger(), nullable=False),
-        sa.Column(
-            "created_at",
-            sa.DateTime(timezone=True),
-            server_default=sa.text("now()"),
-            nullable=False,
-        ),
-        sa.PrimaryKeyConstraint("user_id", "place_id", name="pk_place_favorites"),
-        sa.ForeignKeyConstraint(
-            ["user_id"],
-            ["users.id"],
-            name="fk_place_favorites_user_id_users",
-            ondelete="CASCADE",
-        ),
-        sa.ForeignKeyConstraint(
-            ["place_id"],
-            ["places.id"],
-            name="fk_place_favorites_place_id_places",
-            ondelete="CASCADE",
-        ),
-    )
-    op.create_index("ix_place_favorites_place", "place_favorites", ["place_id"])
-
 
 def downgrade() -> None:
-    op.drop_index("ix_place_favorites_place", table_name="place_favorites")
-    op.drop_table("place_favorites")
     op.execute("DROP TRIGGER IF EXISTS trg_place_reviews_updated_at ON place_reviews")
     op.drop_index("ix_place_reviews_user", table_name="place_reviews")
     op.drop_index("ix_place_reviews_place", table_name="place_reviews")

@@ -93,7 +93,7 @@ export function VisitDialog({ route, id, close, reload }: Props & { id: number }
             {detail.current_fee.assumed_free && ' · ' + t.visit.assumedFree}
           </p>
           <Link url={detail.current_fee.source_url} label={t.visit.priceSource} />
-          <PlaceCommunity placeId={id} />
+          <PlaceCommunity placeId={id} isActive={place.is_active} />
         </div>
       )}
       <p className="hint">

@@ -9,11 +9,8 @@ export type PlaceReviews = Models['PlaceReviewsResponse']
 export type MyReview = Models['MyReviewResponse']
 export type ReviewMutation = Models['PlaceReviewMutationResponse']
 export type ReviewSummary = Models['PlaceReviewSummary']
-export type FavoritePlace = Models['FavoritePlaceItem']
-export type FavoriteList = Models['FavoriteListResponse']
-export type FavoriteStatus = Models['FavoriteStatusResponse']
 
-export type CommunityError = { ok: false; message: string; loginNeeded?: boolean }
+export type CommunityError = { ok: false; message: string; status?: number; loginNeeded?: boolean }
 export type CommunityResult<T> = { ok: true; data: T } | CommunityError
 
 async function sendPublic<T>(
@@ -24,7 +21,7 @@ async function sendPublic<T>(
   if (!res) return { ok: false, message: CONNECTION_FAILED }
   const value = await readJson(res)
   if (res.ok && value && valid(value as T)) return { ok: true, data: value as T }
-  return { ok: false, message: detailMessage(value) }
+  return { ok: false, status: res.status, message: detailMessage(value) }
 }
 
 async function sendAuth<T>(
@@ -41,6 +38,7 @@ async function sendAuth<T>(
     const field = (value as { detail?: { msg?: unknown }[] } | null)?.detail?.[0]?.msg
     return {
       ok: false as const,
+      status: res.status,
       loginNeeded: res.status === 401,
       message: res.status === 422 && typeof field === 'string' ? field : detailMessage(value),
     }
@@ -78,25 +76,5 @@ export function deleteMyReview(placeId: number) {
     'DELETE',
     `/api/v1/places/${placeId}/reviews/me`,
     (v) => v.place_id === placeId && typeof v.review_count === 'number',
-  )
-}
-
-export function listFavorites() {
-  return sendAuth<FavoriteList>('GET', '/api/v1/favorites', (v) => Array.isArray(v.favorites))
-}
-
-export function addFavorite(placeId: number) {
-  return sendAuth<FavoriteStatus>(
-    'PUT',
-    `/api/v1/favorites/${placeId}`,
-    (v) => v.place_id === placeId && v.is_favorite === true,
-  )
-}
-
-export function removeFavorite(placeId: number) {
-  return sendAuth<FavoriteStatus>(
-    'DELETE',
-    `/api/v1/favorites/${placeId}`,
-    (v) => v.place_id === placeId && v.is_favorite === false,
   )
 }

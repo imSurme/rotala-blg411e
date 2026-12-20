@@ -44,8 +44,9 @@ def test_review_normalizes_blank_comment_to_none() -> None:
 
 
 def test_review_rejects_nul_character_in_comment() -> None:
-    with pytest.raises(ValidationError, match="NUL"):
+    with pytest.raises(ValidationError) as exc_info:
         ReviewUpsertRequest(rating=4, comment="Good\x00place")
+    assert exc_info.value.errors()[0]["msg"] == "The comment cannot contain a NUL character"
 
 
 def test_review_rejects_extra_owner_fields() -> None:
