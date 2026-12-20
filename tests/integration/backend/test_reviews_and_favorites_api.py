@@ -147,15 +147,23 @@ def test_review_validation_ownership_and_no_log_leak(
     )
     assert bad_owner.status_code == 422
 
-    # Invalid ratings and >1000 chars rejected without changing average
+    # Invalid ratings, NUL char, and >1000 chars rejected without changing average
     for payload in [
         {"rating": 0},
         {"rating": 6},
         {"rating": 4.5},
+        {"rating": 5, "comment": "bad\x00comment"},
         {"rating": 5, "comment": "ğ" * (REVIEW_COMMENT_MAX_LENGTH + 1)},
     ]:
         bad = api_client.put(f"{PLACES}/{place}/reviews/me", headers=bob_h, json=payload)
         assert bad.status_code == 422
+
+    # Oversized BIGINT path/query params return 422 instead of 500
+    too_big = 2**63
+    assert api_client.get(f"{PLACES}/{too_big}/reviews").status_code == 422
+    assert (
+        api_client.get(f"{PLACES}/{place}/reviews", params={"offset": too_big}).status_code == 422
+    )
 
     # Repeated upserts by same user produce exactly one row
     for rating in (1, 5, 4):
@@ -208,7 +216,15 @@ def test_inactive_place_and_favorites_lifecycle_and_account_delete_cascade(
     assert [f["place_id"] for f in alice_favs] == [active_place]
     assert api_client.get(FAVORITES, headers=bob_h).json()["favorites"] == []
 
-    # Add a review too, then delete account -> both review and favorite cascade away
+    # Remove favorite (idempotent)
+    removed = api_client.delete(f"{FAVORITES}/{active_place}", headers=alice_h)
+    assert removed.status_code == 200
+    assert removed.json() == {"place_id": active_place, "is_favorite": False}
+    assert api_client.delete(f"{FAVORITES}/{active_place}", headers=alice_h).status_code == 200
+    assert api_client.get(FAVORITES, headers=alice_h).json()["favorites"] == []
+
+    # Re-add favorite and add a review too, then delete account -> both cascade away
+    assert api_client.put(f"{FAVORITES}/{active_place}", headers=alice_h).status_code == 200
     assert (
         api_client.put(
             f"{PLACES}/{active_place}/reviews/me", headers=alice_h, json={"rating": 5}

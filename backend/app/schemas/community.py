@@ -29,6 +29,8 @@ class ReviewUpsertRequest(BaseModel):
     def _normalize_comment(cls, value: str | None) -> str | None:
         if value is None:
             return None
+        if "\x00" in value:
+            raise ValueError("The comment cannot contain a NUL character")
         trimmed = value.strip()
         return trimmed if trimmed else None
 

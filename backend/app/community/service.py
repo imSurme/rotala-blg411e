@@ -113,14 +113,14 @@ def upsert_my_review(
     row = db.scalars(stmt).one()
     db.flush()
     review_count, average_rating = _review_aggregates(db, place.id)
-    db.commit()
-    db.refresh(row)
-    return PlaceReviewMutationResponse(
+    response = PlaceReviewMutationResponse(
         place_id=place.id,
         review_count=review_count,
         average_rating=average_rating,
         review=_review_item(row),
     )
+    db.commit()
+    return response
 
 
 def delete_my_review(db: Session, user: User, place_id: int) -> PlaceReviewSummary:

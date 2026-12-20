@@ -43,6 +43,11 @@ def test_review_normalizes_blank_comment_to_none() -> None:
     assert req.comment is None
 
 
+def test_review_rejects_nul_character_in_comment() -> None:
+    with pytest.raises(ValidationError, match="NUL"):
+        ReviewUpsertRequest(rating=4, comment="Good\x00place")
+
+
 def test_review_rejects_extra_owner_fields() -> None:
     with pytest.raises(ValidationError):
         ReviewUpsertRequest.model_validate({"rating": 4, "user_id": "someone-else"})

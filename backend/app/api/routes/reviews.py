@@ -29,6 +29,7 @@ from app.schemas.community import (
     PlaceReviewSummary,
     ReviewUpsertRequest,
 )
+from app.schemas.manual_edit import BIGINT_MAX
 
 router = APIRouter(prefix="/places", tags=["reviews"])
 
@@ -56,10 +57,10 @@ PLACE_NOT_FOUND_RESPONSE = {
     },
 )
 def read_place_reviews(
-    place_id: Annotated[int, Path(ge=1, description="Place identifier")],
+    place_id: Annotated[int, Path(ge=1, le=BIGINT_MAX, description="Place identifier")],
     db: DbSession,
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=BIGINT_MAX)] = 0,
 ) -> PlaceReviewsResponse:
     """Return total count, overall average rating and newest reviews for an active place."""
     return list_place_reviews(db, place_id, limit=limit, offset=offset)
@@ -75,7 +76,7 @@ def read_place_reviews(
     },
 )
 def read_my_review(
-    place_id: Annotated[int, Path(ge=1, description="Place identifier")],
+    place_id: Annotated[int, Path(ge=1, le=BIGINT_MAX, description="Place identifier")],
     user: CurrentUser,
     db: DbSession,
 ) -> MyReviewResponse:
@@ -95,7 +96,7 @@ def read_my_review(
     },
 )
 def save_my_review(
-    place_id: Annotated[int, Path(ge=1, description="Place identifier")],
+    place_id: Annotated[int, Path(ge=1, le=BIGINT_MAX, description="Place identifier")],
     body: ReviewUpsertRequest,
     user: CurrentUser,
     db: DbSession,
@@ -117,7 +118,7 @@ def save_my_review(
     },
 )
 def remove_my_review(
-    place_id: Annotated[int, Path(ge=1, description="Place identifier")],
+    place_id: Annotated[int, Path(ge=1, le=BIGINT_MAX, description="Place identifier")],
     user: CurrentUser,
     db: DbSession,
 ) -> PlaceReviewSummary:

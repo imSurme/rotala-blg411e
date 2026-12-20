@@ -13,6 +13,7 @@ from app.api.deps import NOT_AUTHENTICATED, CurrentUser, DbSession
 from app.api.errors import field_error_response
 from app.community import PLACE_NOT_FOUND, add_favorite, list_favorites, remove_favorite
 from app.schemas.community import FavoriteListResponse, FavoriteStatusResponse
+from app.schemas.manual_edit import BIGINT_MAX
 
 router = APIRouter(
     prefix="/favorites",
@@ -45,7 +46,7 @@ def get_favorites(user: CurrentUser, db: DbSession) -> FavoriteListResponse:
     },
 )
 def put_favorite(
-    place_id: Annotated[int, Path(ge=1, description="Place identifier")],
+    place_id: Annotated[int, Path(ge=1, le=BIGINT_MAX, description="Place identifier")],
     user: CurrentUser,
     db: DbSession,
 ) -> FavoriteStatusResponse:
@@ -61,7 +62,7 @@ def put_favorite(
     },
 )
 def delete_favorite(
-    place_id: Annotated[int, Path(ge=1, description="Place identifier")],
+    place_id: Annotated[int, Path(ge=1, le=BIGINT_MAX, description="Place identifier")],
     user: CurrentUser,
     db: DbSession,
 ) -> FavoriteStatusResponse:

@@ -20,7 +20,7 @@ pytestmark = pytest.mark.integration
 PLACES = "/api/v1/places"
 
 
-def test_sc10_anyone_can_read_reviews(
+def test_SC10_anyone_can_read_reviews(
     api_client: TestClient,
     db_session: Session,
     make_user: Callable[..., User],
@@ -48,7 +48,7 @@ def test_sc10_anyone_can_read_reviews(
     assert sorted(r["rating"] for r in body["reviews"]) == [4, 5]
 
 
-def test_sc10_writing_a_review_needs_a_login(
+def test_SC10_writing_a_review_needs_a_login(
     api_client: TestClient,
     db_session: Session,
 ) -> None:

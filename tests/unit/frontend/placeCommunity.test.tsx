@@ -155,4 +155,86 @@ describe('PlaceCommunity (reviews & favorites)', () => {
     await user.click(screen.getByRole('button', { name: /remove from favorites/i }))
     expect(await screen.findByText(/no favorite places yet/i)).toBeInTheDocument()
   })
+
+  it('disables review form when GET /reviews/me fails so an old review cannot be overwritten', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      if (url.includes('/places/42/reviews/me') && method === 'GET') {
+        return jsonResponse({ detail: 'Service unavailable' }, 503)
+      }
+      if (url.includes('/places/42/reviews') && method === 'GET') {
+        return jsonResponse({
+          place_id: 42,
+          place_name: 'Pierre Loti',
+          place_name_en: 'Pierre Loti Hill',
+          review_count: 1,
+          average_rating: 4.5,
+          reviews: [
+            {
+              id: 1,
+              author_label: 'Traveler',
+              rating: 5,
+              comment: 'Existing',
+              created_at: '2026-12-19T10:00:00Z',
+              updated_at: '2026-12-19T10:00:00Z',
+            },
+          ],
+        })
+      }
+      if (url.endsWith('/api/v1/favorites') && method === 'GET') {
+        return jsonResponse({ detail: 'Service unavailable' }, 503)
+      }
+      return jsonResponse({}, 404)
+    })
+
+    render(<PlaceCommunity placeId={42} />)
+
+    expect(await screen.findByRole('button', { name: /post review/i })).toBeDisabled()
+    expect(screen.getByRole('textbox')).toBeDisabled()
+    expect(screen.getByRole('button', { name: /add to favorites/i })).toBeDisabled()
+    expect(screen.getByRole('img', { name: '5 stars' })).toBeInTheDocument()
+  })
+
+  it('loads additional reviews with Show more when review_count exceeds the first page', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input)
+      const method = init?.method ?? 'GET'
+      if (url.includes('/places/42/reviews/me') && method === 'GET') {
+        return jsonResponse({ place_id: 42, review: null })
+      }
+      if (url.includes('/places/42/reviews') && method === 'GET') {
+        const isPage2 = url.includes('offset=1')
+        return jsonResponse({
+          place_id: 42,
+          place_name: 'Pierre Loti',
+          place_name_en: 'Pierre Loti Hill',
+          review_count: 2,
+          average_rating: 4.5,
+          reviews: [
+            {
+              id: isPage2 ? 1 : 2,
+              author_label: 'Traveler',
+              rating: isPage2 ? 4 : 5,
+              comment: isPage2 ? 'Older review' : 'Newer review',
+              created_at: isPage2 ? '2026-12-18T10:00:00Z' : '2026-12-19T10:00:00Z',
+              updated_at: isPage2 ? '2026-12-18T10:00:00Z' : '2026-12-19T10:00:00Z',
+            },
+          ],
+        })
+      }
+      if (url.endsWith('/api/v1/favorites') && method === 'GET') {
+        return jsonResponse({ favorites: [] })
+      }
+      return jsonResponse({}, 404)
+    })
+
+    const user = userEvent.setup()
+    render(<PlaceCommunity placeId={42} />)
+
+    expect(await screen.findByText('Newer review')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /show more/i }))
+    expect(await screen.findByText('Older review')).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('offset=1'), expect.anything())
+  })
 })

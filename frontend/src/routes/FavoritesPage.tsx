@@ -20,7 +20,7 @@ export function FavoritesPage() {
     setActionError(null)
     const res = await listFavorites()
     if (res.ok) setState({ status: 'ready', items: res.data.favorites })
-    else if (!res.loginNeeded) setState({ status: 'failed', message: res.message })
+    else setState({ status: 'failed', message: res.message })
   }, [])
 
   useEffect(() => {

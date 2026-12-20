@@ -172,11 +172,12 @@ export const en = {
     passwordRules: '8 to 128 characters. Common passwords are not accepted.',
     privacyTitle: 'Privacy notice',
     privacy: [
-      'The Rotala project team (BLG 411E course project, Istanbul Technical University) is the data controller. To give you an account and keep your routes, we store the e-mail address and the routes you enter, including where you stay, a hash of your password (never the password itself), your role and the time of your last login.',
+      'The Rotala project team (BLG 411E course project, Istanbul Technical University) is the data controller. To give you an account and keep your routes, we store the e-mail address and the routes you enter, including where you stay, a hash of your password (never the password itself), your role, the time of your last login, any favorite places you save, and any star ratings or reviews you post.',
+      'Your e-mail address, routes, accommodation and favorites are private to your account. Review ratings and review text are public under the neutral label "Traveler" (without your e-mail address or account ID) and are never sent to AI providers or written to application logs.',
       'The legal basis is KVKK Article 5(2)(c): we need this data to provide the account and the trip planning you ask for, so we do not ask for a separate consent.',
       'This data is stored on servers in Germany (Render and Neon). Your e-mail address, your account and your accommodation are never sent to the AI providers (Google Gemini, Groq); text you type as an edit request is, with e-mail addresses and phone numbers masked.',
       "When you open a route, the positions of its legs, including where you stay, and the planned departure times are sent to Google Routes to look up public transport. Google's answers are kept for up to a day in the server's memory, so reopening a route does not ask again, and never written to the database. \"Open in Google Maps\" opens google.com with the two ends of a leg, which can be where you stay.",
-      'Under KVKK Article 11 you can ask what we store about you and have it corrected or deleted. You can delete your account and all your routes at any time under Account, with your password.',
+      'Under KVKK Article 11 you can ask what we store about you and have it corrected or deleted. You can delete your account, your routes, your favorites and your reviews at any time under Account, with your password.',
     ],
   },
 
@@ -563,6 +564,7 @@ export const en = {
     deleted: 'Your review has been deleted.',
     chooseRating: 'Select a star rating from 1 to 5.',
     authorLabel: 'Traveler',
+    showMore: 'Show more',
   },
   favorites: {
     heading: 'My favorites',
