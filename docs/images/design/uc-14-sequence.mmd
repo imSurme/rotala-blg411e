@@ -1,0 +1,53 @@
+---
+config:
+  sequence:
+    mirrorActors: false
+    width: 72
+    height: 32
+    actorMargin: 2
+    boxMargin: 6
+    boxTextMargin: 6
+    messageMargin: 5
+    diagramMarginX: 8
+    diagramMarginY: 6
+    actorFontSize: 18
+    messageFontSize: 18
+    noteFontSize: 18
+  themeCSS: ".messageText { transform: translateY(-10px); } .sectionTitle { font-size: 18px !important; } .sectionTitle, .loopText { transform: translateY(10px); } .sectionTitle, .messageText, .loopText, .loopText tspan { paint-order: stroke; stroke: white !important; stroke-width: 4px !important; stroke-linejoin: round; } .labelText, .loopText, .loopText tspan { font-size: 18px !important; }"
+---
+sequenceDiagram
+    actor U as Traveler
+    participant W as Web app
+    participant A as API
+    participant G as CMP-04
+    participant E as CMP-05
+    participant S as CMP-06
+    participant D as PostgreSQL
+    Note over U,D: Planned (#35;221, not merged), edits price the same way
+    U->>W: Trip values (UC-03)
+    W->>A: POST /api/v1/routes
+    A->>G: generate_route(db, user, trip)
+    G->>E: repair_route (UC-08)
+    loop Every checked route
+        E->>E: check_costs
+        E->>E: price_admissions(visits, …)
+        alt A3 card-only, price known
+            E->>E: Card price, no saving
+        else E2 card-only, no price or too late
+            E->>E: Unknown fee, at least …
+        else E1 no data, or under 2 visits
+            E->>E: Single tickets
+        else A1 tickets cost the same or less
+            E->>E: Single tickets in the total
+        else Card option is cheaper
+            E->>E: Card price on its first day
+        end
+        E->>E: Budget check with the total
+    end
+    E-->>G: Repair with admission_pricing
+    G->>S: create_draft(db, user, trip, plan)
+    S->>D: Route and JSONB snapshot
+    S-->>G: StoredRoute
+    G-->>A: StoredRoute
+    A-->>W: 201 StoredRoute
+    W-->>U: Option, any saving,<br/>price, source, date

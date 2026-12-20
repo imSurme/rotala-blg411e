@@ -22,7 +22,6 @@
 | Version | Date | Author(s) | Section(s) affected | Change type | Description of change |
 | --- | --- | --- | --- | --- | --- |
 | 0.1 | 2026-12-15 | Celil Aslan | All | Added | Document skeleton, component list and use case mapping |
-|  |  | Mustafa Çağşak |  |  |  |
 |  |  | Hikmet Gültekin |  |  |  |
 | 0.2 | 2026-12-16 | Deniz İnan Doğan | §3.1.3, §3.1.7, §3.2.10, §3.2.11, §3.3.3, DFD Updates | Added | CMP-03 and CMP-07 class diagrams, UC-09 and UC-10 sequences, updated Level 2 DFD for 1.0 |
 | 0.3 | 2026-12-16 | İbrahim Mert Sürme (with Claude) | §3.1.4, §3.2.4, §3.2.6, §3.2.12, §3.3.4, DFD Updates | Added | CMP-04 class diagrams, UC-03, UC-05 and UC-11 sequences, updated Level 2 DFD for 2.0 |
@@ -30,6 +29,7 @@
 | 0.5 | 2026-12-17 | Celil Aslan | §2, CMP-06, UC-01 | Revised | Text edit status, dependencies, quota risk and CR-13, draft cleanup and registration retry |
 | 0.6 | 2026-12-19 | Celil Aslan (with Claude) | §2, CMP-02, CMP-06, CMP-08, UC-01, UC-02 | Revised | Seven diagrams redrawn, text updated to `c5fa52d` and Requirements Specification v1.12 |
 | 0.7 | 2026-12-19 | Mustafa Çağşak (with Claude) | §3.1.5, §3.2.7, §3.2.9, §3.3.1, §3.3.2, §3.3.5, DFD Updates | Added | CMP-05 operations and data types, UC-06 and UC-08 with sequences, DFD Level 0 and Level 1 notes and table, Level 2 table of 4.0 (repaired itinerary into 4.2), Level 1 flow D1 → 1.0 updated |
+| 0.8 | 2026-12-20 | Celil Aslan (with Gemini and Claude) | §2, §3.1.3–§3.1.6, §3.1.8, §3.2.1, §3.2.4, §3.2.6, §3.2.7, §3.2.13, §3.2.14, §3.3 | Updated | Aligned with `main` `c380d76` (CR-05, CR-06, CR-08, CR-10, CR-11, CR-15, #209); UC-13 (with DFD flows) and planned UC-14 added, UC-12 out of scope, stale planned markers removed, diagram labels enlarged |
 
 ---
 
@@ -61,12 +61,12 @@ We host the API and Neon in Frankfurt to reduce network delays on database queri
 
 | Service | What Rotala sends and receives | Limits and response |
 | --- | --- | --- |
-| Gemini and Groq | LiteLLM sends preferences and candidates to a large language model (LLM) for ordered visits and explanations. The text edit parser masks e-mail addresses and phone numbers before sending (NFR-15). | Measured free limits per day: 500 requests for 3.5 Flash Lite, 20 for 3.8 Flash (EI-01), 1,000 for Groq (EI-02). [Groq’s table](https://console.groq.com/docs/rate-limits) lists 100 for `openai/gpt-oss-120b` (17 Dec). Confirm before the demo (R-08). |
-| OpenRouteService | The engine sends coordinates for walking and driving times. It caches times between places by direction and mode. | EI-03 allows 500 requests/day and 40/minute. `Settings` limits each request to 3,500 elements and 5 s by default. After transient failures, `distance.py` pauses calls for 60 s and Rotala flags estimated times. |
-| Google Routes | CMP-06 sends a leg’s coordinates and departure time for transit suggestions (FR-69). | Optional and informational. Answers stay in memory for at most 24 h. |
-| OpenStreetMap | Leaflet requests visible map tiles and credits contributors (NFR-29). | The browser caches tiles. The list works without them. |
-| Overpass and Wikidata | The pipeline collects OpenStreetMap features and adds Wikidata facts through SPARQL. | It caches responses and delays retries. |
-| Google Places | The maintainer checks opening hours and business status for 100 places by default. | The script lists unchecked places when quota runs out. Rotala stores no Google content (NFR-30). |
+| Gemini and Groq (EI-01, EI-02) | LiteLLM sends preferences and candidates to a large language model (LLM) for ordered visits and explanations in the chosen language (CR-05, NFR-31). The text edit parser masks e-mail addresses and phone numbers before sending (NFR-15). | Measured free limits per day: 500 requests for 3.5 Flash Lite, 20 for 3.8 Flash (EI-01), 1,000 for Groq (EI-02). [Groq’s table](https://console.groq.com/docs/rate-limits) lists 100 for `openai/gpt-oss-120b` (17 Dec). Confirm before the demo (R-08). |
+| OpenRouteService (EI-03) | The engine sends coordinates for walking and driving times. It caches times between places by direction and mode. | EI-03 allows 500 requests/day and 40/minute. `Settings` limits each request to 3,500 elements and 5 s by default, configures BR-11 straight-line fallback speeds/detour (#209), and holds `car_ride_extra_minutes` (default 0, CR-08). After transient failures, `distance.py` pauses calls for 60 s and Rotala flags estimated times. |
+| Google Routes (EI-09, UT-10) | CMP-06 sends a leg’s coordinates (including the accommodation) and departure time for transit suggestions (FR-69, CR-11). | Optional, informational and free-tier capped (NFR-26): 4 concurrent / 96 pending calls per process, 100/account/Istanbul day, 8 s deadline (5 s/call), 60 s pause on 429; memory cache < 24 h (10-min sweep). |
+| OpenStreetMap (EI-07, UT-09) | Leaflet requests visible map tiles and credits contributors (NFR-29). | The browser caches tiles. The list works without them. |
+| Overpass and Wikidata (EI-04, EI-05, UT-07) | The pipeline collects OpenStreetMap features and adds Wikidata facts through SPARQL. | It caches responses and delays retries. |
+| Google Places (EI-06, UT-08) | The maintainer checks opening hours and business status for 100 places by default. | The script lists unchecked places when quota runs out. Rotala stores no Google content (NFR-30). |
 
 **System architecture notes**
 
@@ -75,10 +75,10 @@ Rotala is a modular layered monolith. Routers validate REST requests, services a
 **Architectural decisions and constraints**
 
 - **Correctness (NFR-14, NFR-27).** The LLM selects places from our database. Prompts omit account and accommodation data. Python rejects unknown or repeated IDs, checks for 1–13 visits per day and repairs schedules using stored hours and fees. LLM correction remains planned (#52).
-- **Time and cost (NFR-01, NFR-04, NFR-26).** Generation defaults to Flash Lite, Groq, then Flash. Text edits use the first two. Route calls time out after 15 s and edit parsing after 10 s, with two retries for invalid answers (BR-12). Without a usable answer, Rotala orders visits itself, without explanations. The 25 s budget reserves 3 s for repair. Preparation taking 22 s returns 503 without using the traveler’s five-per-day allowance. Staging and the demo start with Flash on a capped paid tier (CR-13). Everything else uses free tiers.
-- **Security (NFR-07, NFR-10, FR-15).** Rotala stores Argon2id password hashes and signs 60-minute access tokens. The API checks ownership in every traveler route query and returns 404 for another owner’s route. Each protected request reads the account, so deletion takes effect immediately.
+- **Time and cost (NFR-01, NFR-04, NFR-26).** Generation defaults to 3.5 Flash Lite, Groq, then 3.8 Flash. The text edit parser uses the first two; regeneration uses the route chain with the attempts left. Route calls time out after 15 s and edit parsing after 10 s, with two retries for invalid answers (BR-12, CR-15). Without a usable answer, Rotala orders visits itself, without explanations. The 25 s budget reserves 3 s for repair. Preparation taking 22 s returns 503 without using the traveler’s five-per-day allowance. Staging and the demo start with 3.8 Flash on a capped paid tier (CR-13). Everything else uses free tiers.
+- **Security and localization (NFR-07, NFR-10, NFR-31, FR-15).** Rotala stores Argon2id password hashes and signs 60-minute access tokens. The API checks ownership in every traveler route query and returns 404 for another owner’s route. Each protected request reads the account, so deletion takes effect immediately. Travelers pick English or Turkish in the browser; amounts stay in TL and times in 24-hour Istanbul time (CR-05, #201, #204, #213).
 - **Concurrent writes (NFR-05, BR-10).** `lock_route_for_change` locks the route before comparing versions. Writers wait for commit or rollback. A stale version returns 409 and requires reloading.
-- **Availability (NFR-06).** [Render Free](https://render.com/docs/free) sleeps after 15 idle minutes and Neon after about five. On staging, page load sends `GET /health/ready` to wake both (Q-93). We run `scripts/warm_up.py` ten minutes before the demo and keep Docker Compose available locally.
+- **Availability (NFR-06, EI-08).** [Render Free](https://render.com/docs/free) sleeps after 15 idle minutes and Neon after about five. On staging, page load sends `GET /health/ready` to wake both (Q-93). We run `scripts/warm_up.py` ten minutes before the demo and keep Docker Compose available locally.
 
 Design patterns:
 
@@ -98,7 +98,7 @@ Design patterns:
 
 **Component diagram notes**
 
-The thick arrow is HTTPS. The other arrows are the 30 directed import dependencies at `c5fa52d`. An arrow at a group’s border stands for every component inside. Six pairs import each other, and dotted arrows mark the reverse direction. §2.1 shows external services. The API entry point contains `main.py` and `api/`. Shared support contains `core/`, `schemas/errors.py` and `schemas/dates.py`. Unqualified paths start under `backend/app/`.
+The thick arrow is HTTPS. The other arrows are the 30 directed import dependencies at `c380d76`. An arrow at a group’s border stands for every component inside. Six pairs import each other, and dotted arrows mark the reverse direction. §2.1 shows external services. The API entry point contains `main.py` and `api/`. Shared support contains `core/`, `schemas/errors.py` and `schemas/dates.py`. Unqualified paths start under `backend/app/`.
 
 `core/` logs requests without personal data (NFR-32). Its startup logger imports `ROUTE_MODELS` and `EDIT_MODELS` from CMP-04.
 
@@ -108,7 +108,7 @@ This table maps components to code and Project Plan tasks.
 
 | ID | Component | Code on main | Plan task |
 | --- | --- | --- | --- |
-| CMP-01 | Web app | `frontend/src/` | T-02, T-03, T-06–T-09 |
+| CMP-01 | Web app | `frontend/src/` | T-02, T-03, T-06–T-09, T-13 |
 | CMP-02 | Accounts and administration | `auth/`, `admin/` | T-02 |
 | CMP-03 | Candidate selection and place search | `candidates/`, `places/`, `geo/` | T-03, T-04, T-07 |
 | CMP-04 | Route generation and text edits (LLM) | `generation/`, `llm/`, `text_edits/` | T-04, T-06 |
@@ -126,7 +126,7 @@ Dependencies use component numbers.
 | CMP-01 | Collect trips and display routes | Forms, JSON, tiles | Requests, lists, maps | React pages | API, OpenStreetMap |
 | CMP-02 | Authenticate and administer | Credentials, place state, dates | User, place, usage report | `authenticate`, `set_place_active`, `llm_usage` | 08, Shared support |
 | CMP-03 | Find and rank places | Interests, name or category | Candidates, matches | `select_candidates`, `find_places_by_name` | 04, 05, CMP-08 (SQL), Shared support |
-| CMP-04 | Generate drafts and apply text edits | Trip or edit text | Draft or edit result | `generate_route`, `edit_route_by_text` | API, 03, 05, 06, 08, Shared support, Gemini, Groq |
+| CMP-04 | Generate drafts and apply text edits | Trip or edit text, language | Draft or edit result | `generate_route`, `edit_route_by_text` | API, 03, 05, 06, 08, Shared support, Gemini, Groq |
 | CMP-05 | Time, price and check visits | Ordered IDs, rules, place data | Schedule, costs, warnings | `build_timeline`, `repair_route` | 03, 04, 08, Shared support, OpenRouteService |
 | CMP-06 | Store and amend itineraries, suggest dishes and transit | Route or change | Summaries, plans, transit legs | `stored_route`, `recalculate`, `suggest_transit` | 03, 04, 05, 08, Shared support, Google Routes |
 | CMP-07 | Prepare place data | Source records, manual corrections | Places, discrepancies | Python scripts | 08, Overpass, Wikidata, Google Places |
@@ -170,23 +170,25 @@ The API checks the user’s role before `admin.places` changes place availabilit
 
 > **Owner:** Deniz · **Cap:** 120 words · **Reviewer:** İbrahim
 
-![CMP-03 class diagram](images/design/cmp-03-class.png)
+<img src="images/design/cmp-03-class.png" alt="CMP-03 class diagram" width="520">
 
-`CMP-03` groups three utilities (`candidates/selection.py`, `places/search.py`, `geo/istanbul.py`) and owns `schemas/candidate.py` and `schemas/place.py`. `CandidateSelection` queries active PostGIS places matching interests or `required_place_ids`, converts EUR fees via `Settings.eur_try_rate`, resolves districts and real `closed_weekdays`, filters `removed_place_ids` and mainland-trip islands, and ranks up to 60 `CandidatePlace` records city-wide (plus active required places; planned #183: at most 20 per district while other districts qualify; `select_candidates_for_route` enforces `user_id` ownership). `PlaceSearch` matches active places by folded name (`app.core.text.fold`) or main category, excluding route stops and reusing `resolve_district`. `IstanbulGeo` caches `istanbul_boundary.json` for database-free ray-casting in the trip request's accommodation check (`CMP-04`).
+`CMP-03` groups three utilities (`candidates/selection.py`, `places/search.py`, `geo/istanbul.py`) and owns `schemas/candidate.py` and `schemas/place.py`. `CandidateSelection` queries active PostGIS places matching interests or `required_place_ids`, converts EUR fees via `Settings.eur_try_rate`, resolves districts and real `closed_weekdays`, filters `removed_place_ids` and mainland-trip islands, and ranks `CandidatePlace` records, 60 by default. Active required places always stay, even beyond 60, and count toward their district; other places are limited to `max_per_district` = 20 per district while other districts qualify (CR-10, #183). `select_candidates_for_route` enforces `user_id` ownership. `PlaceSearch` matches active places by folded name (`app.core.text.fold`) or main category, excluding route stops and reusing `resolve_district`. `IstanbulGeo` caches `istanbul_boundary.json` for database-free ray-casting in the trip request's accommodation check (`CMP-04`).
 
 #### 3.1.4 CMP-04 — Route generation and text edits (LLM)
 
 > **Owner:** İbrahim · **Cap:** 120 words · **Reviewer:** Deniz
 
-CMP-04 also holds `text_edits/`. The first figure shows its operations, the second its schema files (`trip.py`, `llm_route.py`, `llm_edit.py`, `text_edit.py`), the prompt's `TripPreferences` and the parser's `RouteEdit` and `PlaceAddition`. Operations list domain parameters without defaults; the injected settings, session factory, `completion`, `started`, `now`, `deadline` and `clock` are left out.
+CMP-04 also holds `text_edits/`, `generation/route_inputs.py` (entry budget, day visit minutes, #189/Q-94) and `llm/areas.py` (`area_of`, shared with CMP-06). The first figure shows its operations, the next two its schema files (`trip.py`, `llm_route.py`, `llm_edit.py`, `text_edit.py`), `TripPreferences`, `RouteEdit` and `PlaceAddition`. `language` flows from requests into prompts (CR-05). Operations omit injected settings, session factory, `completion`, `started`, `now`, `deadline` and `clock`.
 
-`LLMClient.attempt` tries the models of a chain in order and returns `ok`, `invalid_output` or `no_provider`. `DbCallRecorder`, the client's `CallRecorder`, commits each attempt's `llm_calls` rows (FR-28). `generate_llm_route` and `parse_edit` send an invalid answer back with its error, at most twice (BR-12). `repair_or_own_route` hands the answer, or Rotala's own ordering, to CMP-05.
+`LLMClient.attempt` tries chain models in order (`15 s` route, `10 s` edit parse; BR-12, CR-15) and returns `ok`, `invalid_output` or `no_provider`. `DbCallRecorder` commits each attempt's `llm_calls` row (FR-28). `generate_llm_route` and `parse_edit` retry invalid answers twice; `repair_or_own_route` delegates to CMP-05.
 
 <div style="break-before: page"></div>
 
 ![CMP-04 operations](images/design/cmp-04-class.png)
 
-![CMP-04 schemas](images/design/cmp-04-class-schemas.png)
+<img src="images/design/cmp-04-class-schemas.png" alt="CMP-04 trip, LLM route and LLM edit schemas" width="655">
+
+<img src="images/design/cmp-04-class-text-edit.png" alt="CMP-04 text edit schemas" width="655">
 
 <div style="break-before: page"></div>
 
@@ -194,13 +196,13 @@ CMP-04 also holds `text_edits/`. The first figure shows its operations, the seco
 
 > **Owner:** Mustafa · **Cap:** 115 words · **Reviewer:** Celil
 
-Dashed arrows point to imported modules. `validate_route` builds each day (`build_timeline`; FR-30, FR-33, FR-37) and runs the hours, cost and load checks (FR-34 to FR-36); the `violations` property counts failures. `load_place_data` reads hours, fees, visit times and legs; `get_travel_matrix` reuses stored ORS times and estimates the rest (FR-31, FR-32). `repair_route` reorders each day (`reorder_day`, FR-38), then moves, replaces or removes visits until no violation remains or the deadline passes, keeping the best route by FR-40 (FR-39, BR-12). `own_route` orders the candidates without a usable LLM answer (FR-26). Manual edits get legs, timeline and checks, never reordering or repair (FR-53).
+Dashed arrows point to imported modules. `validate_route` builds each day (`build_timeline`; FR-30, FR-33, FR-37) and runs hours, cost and load checks (FR-34 to FR-36); `violations` counts failures. `load_place_data` reads place data and gets legs from `get_travel_matrix`, which reuses stored times, asks OpenRouteService for missing pairs and falls back to `StraightLine` (FR-31, FR-32, BR-11, #209). Island–mainland legs are always estimates; legs from the accommodation (`get_travel_from_point`) are never stored. `choose_leg` adds `car_ride_minutes` (default 0, CR-08, #208/#224). `split_total`, `lookup_fee` and `classify_visit` also serve CMP-06, and `lookup_fee` CMP-04. `repair_route` reorders (`reorder_day`, FR-38) and repairs toward FR-40 until its deadline (FR-39, BR-12); `correct` is planned (#52). `own_route` handles missing LLM answers (FR-26). `RouteStop.suggestion` carries `MealSuggestion` (CR-06, #220). Manual edits skip reordering and repair (FR-53).
 
-<img src="images/design/cmp-05-class.png" alt="CMP-05 operations" width="600">
+<img src="images/design/cmp-05-class.png" alt="CMP-05 operations" width="680">
 
 <div style="break-before: page"></div>
 
-<img src="images/design/cmp-05-class-types.png" alt="CMP-05 data types" width="560">
+<img src="images/design/cmp-05-class-types.png" alt="CMP-05 data types" width="545">
 
 <div style="break-before: page"></div>
 
@@ -210,7 +212,7 @@ Dashed arrows point to imported modules. `validate_route` builds each day (`buil
 
 `VisitAdd` and `VisitMove` validate additions and moves. The API locks the owner’s `models.Route` row and checks its version. `manual_edits.service` changes the `PlannedVisit` lists and recalculates a `schemas.Route` plan without reordering visits.
 
-`saved_routes.service` stores the plan and builds `StoredRoute` before commit. `replace_route_plan` also stores the budget, day count and interests a text edit changes. `meals.suggestions` adds dishes on reading without storing them. `transit.service` queries Google through `TransitClient` after the API releases the route lock. The diagram omits its tuning parameters. Generating a route removes all accounts’ drafts unchanged for seven days, skipping rows another request is changing (FR-64, BR-07).
+`saved_routes.service` stores the plan and builds `StoredRoute` before commit. `replace_route_plan` also stores updated budget, day count and interests. `meals.suggestions` adds local dishes from the fixed EN/TR list in `meals/dishes.py` on read without storing them (CR-06, #220). `transit.service` queries Google through `TransitClient` after releasing the route lock (CR-11, EI-09); the diagram abridges minor fields of `StoredRoute`, `StoredTrip`, `StoredPlace`, `DayTotal`, `TransitLeg`, `TransitSuggestion` and omits `TransitLine` and tuning parameters. Route generation removes all accounts’ drafts unchanged for seven days, skipping locked rows (FR-64, BR-07).
 
 <img src="images/design/cmp-06-class.png" alt="CMP-06 Saved routes and manual edits" width="680">
 
@@ -226,7 +228,7 @@ Dashed arrows point to imported modules. `validate_route` builds each day (`buil
 
 > **Owner:** Celil · **Cap:** 125 words · **Reviewer:** Mustafa
 
-Services write through SQLAlchemy and CMP-07 loads places. Diamonds mark rows that disappear when their owner is deleted. Plain arrows follow the other foreign keys. Each `Route` links interests through `RouteInterest` and orders visits and meals through `RouteStop`. Deleting a route preserves each `LlmCall` record without its route ID.
+Services write through SQLAlchemy and CMP-07 loads places. Diamonds mark rows that disappear when their owner is deleted. Plain arrows follow the other foreign keys. Each `Route` links interests through `RouteInterest` and orders visits and meals through `RouteStop`. Deleting a route preserves each `LlmCall` record without its route ID. The diagram abridges non-structural columns; `docs/design/DatabaseSchema.md` v1.7 (migration head `0005`) gives the full DDL.
 
 Each `Place` has one main `Category`. `PlaceExtraCategory` adds other categories. `PlaceOpeningHours` records opening intervals and `PlaceFee` stores at most one price per visitor type. A visit references a place and prevents deletion. A meal has no place. `TravelTime` records direction and mode. Deleting either place also deletes the travel time. It has no diamond because neither place owns it alone.
 
@@ -240,7 +242,7 @@ Each `Place` has one main `Category`. `PlaceExtraCategory` adds other categories
 
 > **Owner:** Hikmet · **Cap:** 250 words · **Reviewer:** Celil
 
-The Product Owner excluded optional UC-12 to UC-14 from the Requirements Analysis. This matrix follows that scope.
+UC-01 to UC-11 are implemented core use cases. UC-13 (CR-11, #219) is a merged stretch feature. UC-14 (R16, #176) is approved and designed here but not merged (#221). UC-12 (reviews, #173) is optional and outside the scope of this design, so it has no section. The CR-12 meal repair (#226) is also planned.
 
 | Use case ID | Use case name | Related functional requirement ID(s) | Participating component ID(s) | Diagram reference |
 | --- | --- | --- | --- | --- |
@@ -255,6 +257,8 @@ The Product Owner excluded optional UC-12 to UC-14 from the Requirements Analysi
 | UC-09 | Collect and load place data | FR-01, FR-02, FR-04, FR-06, FR-65 | CMP-07, CMP-08 | <a href="#uc-09">§3.2.10</a> |
 | UC-10 | Verify place hours and fees | FR-03, FR-05, FR-07 | CMP-07, CMP-08 | <a href="#uc-10">§3.2.11</a> |
 | UC-11 | Administer places and LLM usage | FR-16, FR-60, FR-65, FR-66 | CMP-02, CMP-03, CMP-08 | <a href="#uc-11">§3.2.12</a> |
+| UC-13 | See public transport suggestions *(merged #219)* | FR-69 | CMP-01, CMP-02, CMP-06, CMP-08 | <a href="#uc-13">§3.2.13</a> |
+| UC-14 | Get a museum card suggestion *(planned, #221)* | FR-05, FR-70 | CMP-01, CMP-04, CMP-05, CMP-06, CMP-08 | <a href="#uc-14">§3.2.14</a> |
 
 <div style="break-before: page"></div>
 
@@ -365,27 +369,27 @@ The Requirements Specification calls this page “New trip”. The privacy notic
 
 **Main success flow**
 
-1. `POST /api/v1/routes` carries the form; the API validates it (FR-19).
+1. `POST /api/v1/routes` carries the form and optional `language` (CR-05); the API validates it (FR-19).
 2. CMP-04 checks the daily count; CMP-03 selects candidates (FR-22, FR-23).
 3. CMP-05 loads place data; the generation counts (FR-29).
-4. `generate_llm_route` sends the prompt without personal data and checks the answer (FR-24, FR-25).
+4. `generate_llm_route` sends entry budget, visit minutes, areas (#189, Q-94), explanation language (CR-05) and no personal data, then checks the answer (FR-24, FR-25).
 5. `repair_or_own_route` passes it to CMP-05 (UC-08).
 6. CMP-06's `create_draft` stores it, deleting expired drafts (FR-27, FR-64).
 7. CMP-04 links the LLM calls; the API returns 201.
 
-The map pick (#150) is planned.
+The accommodation map pick (#150) is merged (#165).
 
 **Alternative / exception flows**
 
 **A1, E2.** 422 names invalid fields; 401 asks to log in.
 
-**A2.** All matches are used.
+**A2.** With fewer than 30 matches, all are used.
 
 **A3.** 422 `too_few_places`, before any LLM call.
 
-**A4, A5.** Invalid answers return with their error; failing models pass to the next. At most 3 attempts in 22 s (BR-12, Q-77).
+**A4, A5.** Invalid answers return with their error; failing models pass to the next. At most 3 attempts in 22 s, 15 s per call (BR-12, CR-15, Q-77).
 
-**A6.** CMP-05 orders the candidates, without explanations (FR-26).
+**A6.** CMP-05 orders the candidates, without explanations (FR-26), also when a day of the LLM’s route still does not fit after repair (Q-87).
 
 **A7.** 429 with `Retry-After`.
 
@@ -447,13 +451,11 @@ Stop details and the transport estimate in the web app are planned under #147.
 
 **Main success flow**
 
-1. `POST /api/v1/routes/{route_id}/text-edits` carries `version` and `text`.
+1. `POST /api/v1/routes/{route_id}/text-edits` carries `version`, `text`, and optional `clarification` and `language` (CR-05).
 2. CMP-04 locks the route, checks the version and daily count, and counts the edit (FR-29).
-3. `parse_edit` masks e-mail addresses and phone numbers (NFR-15) and returns a `RouteEdit` (FR-45).
-4. A category weight or more days calls `regenerate`, which keeps the required places and, unless a weight rises, places of still-wanted categories (Q-82); other changes call `apply_without_llm`. Both repair through CMP-05 (UC-08).
+3. `parse_edit` masks e-mail addresses and phone numbers (NFR-15) and returns a `RouteEdit` (FR-45, 10 s/call, CR-15).
+4. A category weight or more days calls `regenerate` (15 s/call, CR-15) with the attempts and time left. It keeps required places and, unless a weight rises or drops to one, places of still-wanted categories (Q-82). Other changes call `apply_without_llm`, which repairs if a check fails (UC-08).
 5. CMP-06 stores the next version (BR-10); the API returns 200 `applied` with `changes` (FR-48).
-
-The edit box (#149) is planned.
 
 **Alternative / exception flows**
 
@@ -473,7 +475,7 @@ The Specification has no flow for 429 (FR-29) or `unchanged`, also 200 (Q-84 to 
 
 **Sequence diagram**
 
-![UC-05 text edit sequence](images/design/uc-05-sequence.png)
+<img src="images/design/uc-05-sequence.png" alt="UC-05 text edit sequence" width="520">
 
 <div style="break-before: page"></div>
 
@@ -723,6 +725,94 @@ The search at step 1 needs the caller's route and excludes its visits.
 
 <div style="break-before: page"></div>
 
+<a id="uc-13"></a>
+
+#### 3.2.13 UC-13 — See public transport suggestions
+
+| Field | Description |
+| --- | --- |
+| **Use case ID** | UC-13 |
+| **Use case name** | See public transport suggestions *(merged #219, stretch feature)* |
+| **Related Project Plan task(s)** | T-13 (WBS-13.1) |
+| **Related functional requirement(s)** | FR-69 (NFR-04, NFR-26) |
+| **Actor(s)** | UT-02 — Traveler (primary)<br>UT-10 — Google Routes (secondary, EI-09) |
+| **Participating components** | CMP-01 — Web app, CMP-02 — Accounts and administration, CMP-06 — Saved routes and manual edits, CMP-08 — Data model |
+| **Pre-condition(s)** | The traveler has opened their route (UC-04). |
+| **Post-condition(s)** | Route order, times, costs and warnings are unchanged; nothing is written to PostgreSQL. |
+
+**Main success flow**
+
+1. `RouteView` shows the route first, then calls `GET /api/v1/routes/{route_id}/transit?version=N` (CR-11).
+2. The API checks the token (CMP-02), loads the owner’s route with a read lock, verifies `version`, calls `stored_route`, and commits to release the lock before calling Google.
+3. `suggest_transit` builds each leg (from the accommodation or previous visit to each visit, skipping meals) and asks `TransitCalls` under one 8 s deadline, within the limits of §2.1.
+4. The API returns `200 RouteTransit` with `Cache-Control: private, no-store`. The UI shows lines, stops, duration, colored paths (`"via Google"`) and a browser-only Google Maps directions link.
+
+**Alternative / exception flows**
+
+**A1.** Per-leg notice: `walking_shorter`, `no_transit`, `limit_reached` (incl. 60 s pause after 429) or `unavailable` (full queue, deadline or error).
+
+**A2.** Cache hit (`23 h 50 min`, 10-min sweep) or shared in-flight call skips Google and the account count. Departures outside now + 5 min to + 100 days shift by whole weeks and set `estimated`.
+
+**E1.** `200` with `available: false` when the key is missing, or when calls were needed and none was answered. Wrong token/owner/version returns `401`/`404`/`409` before calling Google.
+
+<div style="break-before: page"></div>
+
+**Sequence diagram**
+
+<img src="images/design/uc-13-sequence.png" alt="UC-13 public transport suggestions sequence" width="580">
+
+<div style="break-before: page"></div>
+
+<a id="uc-14"></a>
+
+#### 3.2.14 UC-14 — Get a museum card suggestion *(planned, #221)*
+
+| Field | Description |
+| --- | --- |
+| **Use case ID** | UC-14 |
+| **Use case name** | Get a museum card suggestion |
+| **Related Project Plan task(s)** | T-14 (WBS-14.1) |
+| **Related functional requirement(s)** | FR-05, FR-70 (NFR-28; extends UC-08) |
+| **Actor(s)** | No primary actor; the route’s content triggers it. UT-05 — LLM provider words the result only until CR-07 (A2). |
+| **Participating components** | CMP-01 — Web app, CMP-04 — Route generation and text edits (LLM), CMP-05 — Route engine, CMP-06 — Saved routes and manual edits, CMP-08 — Data model |
+| **Pre-condition(s)** | One card covers two or more visits, or a Turkish citizen’s route has a museum that accepts only the MüzeKart. The coverage is stored; a comparison also needs the card’s price, official source and check date. |
+| **Post-condition(s)** | The total cost and budget check use the cheaper option or the mandatory card. CMP-05 computes all amounts. |
+
+**Main success flow (planned)**
+
+1. At UC-08’s total cost step, `check_costs` calls `price_admissions`.
+2. It applies shared tickets (#167), adds up the single tickets for the visitor type and, for two or more covered visits, compares them with the card option: the card price plus any lost shared ticket or partly covered admission. Only verified fees count.
+3. The cheaper option, or the mandatory card (A3), enters the total and the budget check. A card is charged on the day of its first entry.
+4. CMP-06 stores the result as a versioned JSONB snapshot, so edits and reloads keep the planned prices. The web app shows the option, any saving, and the card price with its official source and check date.
+
+**Alternative / exception flows (planned)**
+
+**A1.** Single tickets cost the same or less: the route keeps them and says so.
+
+**A2.** Under today’s FR-70, a fixed sentence replaces a failed LLM answer. CR-07 removes the LLM call, so the text is always fixed.
+
+**A3.** Even one museum that accepts only the MüzeKart adds one MüzeKart at its official price, without single tickets there and without a claimed saving.
+
+**E1.** Card data is missing, or the card covers fewer than two visits: no comparison, single tickets.
+
+**E2.** The mandatory card has no official price, or a card-only visit is after its last entry time: that visit counts as an unknown fee, and the total reads “at least …” (FR-35).
+
+**Product Owner decisions (#176, #221; CR-07 not merged)**
+
+- The MuseumPass covers five calendar days in Istanbul time and ends at midnight after day five. It starts at the first visit entered with the card in the card option, even one a shared ticket could cover.
+- The Basilica Cistern is an ordinary covered place, not card-only.
+- A late card-only visit does not stop the comparison of the other visits. Repairing a closed visit comes before avoiding a late card-only visit.
+
+**Still open:** the final verified coverage list, the card line on the route page and switching the feature on in production.
+
+<div style="break-before: page"></div>
+
+**Sequence diagram (planned, #221)**
+
+![UC-14 planned museum card sequence](images/design/uc-14-sequence.png)
+
+<div style="break-before: page"></div>
+
 ### 3.3 Data Flow Diagram
 
 #### 3.3.1 Level 0 — Context Diagram
@@ -733,7 +823,7 @@ The search at step 1 needs the caller's route and excludes its visits.
 
 **Diagram notes**
 
-Rotala exchanges data with the nine external entities of the Requirements Analysis §3.1: guests, travelers and administrators send requests and get replies; the data maintainer runs collection and verification; the LLM provider, the routing service, the map tile server, the place data sources and Google Places answer Rotala's requests. The correction prompt and corrected itinerary with UT-05 are drawn but not used yet (planned under #52, §3.3.5).
+Rotala exchanges data with ten external entities: the nine of Requirements Analysis §3.1 plus UT-10 Google Routes (§2.1, CR-11, #219). The correction prompt and corrected itinerary with UT-05 are planned (#52, §3.3.5).
 
 #### 3.3.2 Level 1 — Main System Processes
 
@@ -749,7 +839,7 @@ Rotala exchanges data with the nine external entities of the Requirements Analys
 | 2.0 | Plan route | Trip request (UT-02); proposed itinerary (UT-05); active places; daily usage; checked route (4.0) | Planning notice (UT-02); route prompt (UT-05); draft itinerary, candidates (4.0); draft route, expired-draft deletion; LLM call record | D1, D2, D3, D5 | FR-18 to FR-29, FR-64; UC-03 |
 | 3.0 | Edit route | Edit request (UT-02); parsed changes, proposed itinerary (UT-05); stored route; active places; daily usage; checked route (4.0) | Edit reply (UT-02); edit and route prompts (UT-05); edited itinerary, candidates (4.0); edited route; LLM call record | D1, D2, D3, D5 | FR-23, FR-29, FR-43 to FR-53, FR-63; UC-05, UC-06 |
 | 4.0 | Validate and repair route | Itinerary, candidates (2.0, 3.0); hours, fees & visit times; cached travel times; walking and driving times (UT-06); corrected itinerary (UT-05) | Checked route (2.0, 3.0); travel time request (UT-06); new travel times; correction prompt (UT-05); LLM call record | D1, D4, D5 | FR-30 to FR-43; UC-08 |
-| 5.0 | Show and manage routes | Route request (UT-02); stored routes; place details; map tiles (UT-09) | Route view (UT-02); title and status, route deletion; tile request (UT-09) | D1, D2 | FR-54 to FR-62, FR-64; UC-04, UC-07 |
+| 5.0 | Show and manage routes | Route request (UT-02); stored routes; place details; map tiles (UT-09); transit suggestions (UT-10) | Route view (UT-02); title and status, route deletion; tile request (UT-09); leg ends & departure time (UT-10) | D1, D2 | FR-54 to FR-62, FR-64, FR-69; UC-04, UC-07, UC-13 |
 | 6.0 | Manage accounts | Credentials (UT-01); account deletion request (UT-02); stored account | Access token or error (UT-01); deletion result (UT-02); new or deleted account; route deletion | D2, D3 | FR-08 to FR-14, FR-17; UC-01, UC-02 |
 | 7.0 | Administer places and LLM usage | Admin request (UT-03); places by name or status; LLM call records | Admin reply (UT-03); place status change | D1, D5 | FR-16, FR-60, FR-65, FR-66; UC-11 |
 
@@ -757,7 +847,7 @@ Rotala exchanges data with the nine external entities of the Requirements Analys
 
 Process 2.0 in the Requirements Analysis shows a planning notice. A successful `POST /api/v1/routes` also returns the full stored route.
 
-Stores: D1 Places (five tables), D2 Routes (three tables), D3 Users, D4 Travel times, D5 LLM calls. 4.0's correction flows are planned (#52).
+Stores: D1 Places (five tables), D2 Routes (three tables), D3 Users, D4 Travel times, D5 LLM calls. Transit answers stay in memory only (< 24 h, never in D1–D5); local dish suggestions come from code on read (CR-06). 4.0's correction flows, including their LLM call record, are planned (#52).
 
 <div style="break-before: page"></div>
 
@@ -784,7 +874,7 @@ Stores: D1 Places (five tables), D2 Routes (three tables), D3 Users, D4 Travel t
 
 **Diagram notes**
 
-Subprocess 1.4 reads `cleaned_places.json` from 1.2 (`Cleaned place hours`) rather than D1; Level 1 flow `D1 → 1.0` should drop `Stored top-place hours` to balance.
+Subprocess 1.4 reads `cleaned_places.json` from 1.2 (`Cleaned place hours`) rather than D1; Level 1 flow `D1 → 1.0` drops `Stored top-place hours` to balance.
 
 #### 3.3.4 Level 2 — 2.0 Plan route
 
@@ -836,7 +926,7 @@ Planning notice is a refusal (422, 429, 503) or, from 2.4, the stored route of t
 
 **Diagram notes**
 
-4.1 loads legs for visits and candidates once; 4.4 sends repaired itineraries to 4.2 without new travel times. Without a usable itinerary, 4.4 starts from `own_route` (FR-26). Corrections are planned (#52). Manual edits stop at 4.3 (FR-53).
+4.1 loads legs for visits and candidates once; 4.4 sends repaired itineraries to 4.2 without new travel times. Without a usable itinerary, 4.4 starts from `own_route` (FR-26). Corrections and their LLM call record are planned (#52); CR-12 meal repair (#226) is open and not shown. Manual edits stop at 4.3 (FR-53).
 
 #### DFD Updates from Requirements Analysis
 
@@ -844,8 +934,8 @@ Planning notice is a refusal (422, 429, 503) or, from 2.4, the stored route of t
 
 | Diagram / process affected | Change from Requirements Analysis | Reason for change | Related requirement or design component |
 | --- | --- | --- | --- |
-| Level 0 | None |  |  |
-| Level 1 | Dropped *stored top-place hours* | Balances §3.3.3 | FR-07 |
+| Level 0 | Added UT-10 Google Routes | Information-only transit suggestions merged (#219) | CR-11, FR-69, EI-09, UC-13, CMP-06 |
+| Level 1 | Dropped *stored top-place hours*; added UT-10 on 5.0 | Balances §3.3.3; transit stays in memory only | FR-07, FR-69, EI-09, UC-13 |
 | Level 2 · 1.0 | Replaced `D1 → 1.4` with `1.2 → 1.4` (`Cleaned place hours`) | `check_google_places.py` reads `cleaned_places.json` from 1.2; drop flow on Level 1 | FR-07, NFR-30, CMP-07 |
 | Level 2 · 2.0 | Added `2.4 → D5` and `2.4 → Traveler` | The code links the LLM calls to the stored draft and returns it with 201 | FR-27, FR-28, CMP-04, CMP-06 |
 | Level 2 · 4.0 | *Repaired itinerary* into 4.2 | Reuses loaded legs | FR-39 |

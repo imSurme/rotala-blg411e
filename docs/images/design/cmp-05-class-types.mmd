@@ -4,25 +4,27 @@ config:
   elk:
     nodePlacementStrategy: SIMPLE
     layeringStrategy: COFFMAN_GRAHAM
-    layeringLayerBound: 8
-  htmlLabels: false
-  fontSize: 11
+    layeringLayerBound: 4
+  fontSize: 40
+  state:
+    useMaxWidth: false
   class:
-    diagramPadding: 3
-    padding: 6
-    nodeSpacing: 14
-    rankSpacing: 26
-  themeCSS: ".edge-pattern-dashed { stroke-dasharray: 3 3 !important; } .methods-group { letter-spacing: -0.9px; word-spacing: -2px; } .members-group { letter-spacing: -0.3px; } .edgeTerminals, .edgeTerminals * { font-size: 18px !important; }"
+    padding: 5
+    nodeSpacing: 8
+    rankSpacing: 24
+  themeVariables:
+    fontSize: 26px
+  themeCSS: ".members-group div, .methods-group div { white-space: pre !important; text-align: left !important; } .text div { line-height: 1.2 !important; } .text foreignObject { transform-box: fill-box; } .members-group foreignObject, .methods-group foreignObject { transform: translateY(calc(50% - 11.6px)); } .label-group foreignObject, .annotation-group foreignObject { transform: translateY(7px); } .members-group, .methods-group { transform-box: fill-box; } .annotation-group:first-child ~ .members-group, .annotation-group:first-child ~ .methods-group { translate: -50% 0; } .edgeTerminals, .edgeTerminals * { font-size: 26px !important; } .relation { stroke-width: 2px !important; } .edge-pattern-dashed { stroke-dasharray: 8 6 !important; }"
 ---
 classDiagram
     direction TB
-    class PlaceData["validate. PlaceData"] {
+    class PlaceData["validate.PlaceData"] {
         +hours: Mapping[int, PlaceHours]
         +fees: Mapping[int, PlaceFees]
         +visit_minutes: Mapping[int, int]
         +travel: TravelTimes
     }
-    class TripRules["validate. TripRules"] {
+    class TripRules["validate.TripRules"] {
         +start_date: date
         +visitor_type: VisitorType
         +budget_try: Decimal
@@ -30,22 +32,27 @@ classDiagram
         +eur_try_rate: Decimal
         +load_limit: int
         +times: DayPlanTimes
-        +max_walking_minutes: int | None
+        +max_walking_minutes: int?
     }
-    class TravelTimes["timeline. TravelTimes"] {
+    class StraightLine["distance.StraightLine"] {
+        +detour: float
+        +walking_kmh: float
+        +driving_kmh: float
+    }
+    class TravelTimes["timeline.TravelTimes"] {
         +walking: Mapping[tuple[int, int], TravelEstimate]
         +driving: Mapping[tuple[int, int], TravelEstimate]
         +walking_from_start: Mapping[int, TravelEstimate]
         +driving_from_start: Mapping[int, TravelEstimate]
     }
-    class TravelEstimate["distance. TravelEstimate"] {
+    class TravelEstimate["distance.TravelEstimate"] {
         +duration_seconds: int
         +distance_meters: int
         +source: Source
-        +«property» minutes: int
-        +«property» estimated: bool
+        +«property»#10;    minutes: int
+        +«property»#10;    estimated: bool
     }
-    class DayPlanTimes["timeline. DayPlanTimes"] {
+    class DayPlanTimes["timeline.DayPlanTimes"] {
         +day_start: int
         +day_end: int
         +lunch: MealWindow
@@ -54,49 +61,55 @@ classDiagram
         +walking_limit: int
         +car_ride_minutes: int
     }
-    class Validation["validate. Validation"] {
-        +route: Route | None
-        +warnings: list[RouteWarning]
-        +total_try: Decimal | None
+    class Validation["validate.Validation"] {
+        +route: Route?
+        +warnings:#10;    list[RouteWarning]
+        +total_try: Decimal?
         +complete: bool
-        +«property» violations: int
+        +«property»#10;    violations: int
     }
-    class Repair["repair. Repair"] {
-        +visits_by_day: list[list[int]]
+    class Repair["repair.Repair"] {
+        +visits_by_day:#10;    list[list[int]]
         +validation: Validation
         +llm_calls: int
     }
-    class Route["schemas.route. Route"] {
+    class Route["schemas.route.Route"] {
         +days: list[RouteDay]
         +total_cost_try: Money
-        +total_travel_minutes: int
-        +warnings: list[RouteWarning]
+        +total_travel_minutes:#10;    StrictInt
+        +warnings:#10;    list[RouteWarning]
     }
-    class RouteDay["schemas.route. RouteDay"] {
-        +day_number: int
+    class RouteDay["schemas.route.RouteDay"] {
+        +day_number: StrictInt
         +stops: list[RouteStop]
     }
-    class RouteStop["schemas.route. RouteStop"] {
-        +position: int
+    class RouteStop["schemas.route.RouteStop"] {
+        +position: StrictInt
         +kind: visit | meal
-        +place_id: PlaceId | None
-        +label: Label | None
+        +place_id: PlaceId?
+        +label: Label?
         +arrival_minute: Minute
         +departure_minute: Minute
-        +travel_minutes_from_previous: int | None
-        +travel_mode: walking | driving | None
-        +cost_try: Money | None
-        +explanation: Explanation | None
-        +suggestion: MealSuggestion | None
+        +travel_minutes_from_previous: StrictInt?
+        +travel_mode: walking | driving?
+        +cost_try: Money?
+        +explanation: Explanation?
+        +suggestion: MealSuggestion?
     }
-    class RouteWarning["schemas.route. RouteWarning"] {
+    class MealSuggestion["schemas.route.MealSuggestion"] {
+        +code: str
+        +name: str
+        +name_en: str
+    }
+    class RouteWarning["schemas.route.RouteWarning"] {
         +code: WarningCode
-        +day: int | None
-        +position: int | None
+        +day: StrictInt?
+        +position: StrictInt?
     }
     PlaceData "1" *-- "1" TravelTimes
     TravelTimes "1" o-- "0..*" TravelEstimate
     TripRules "1" *-- "1" DayPlanTimes
     Route "1" *-- "1..7" RouteDay
     RouteDay "1" *-- "1..15" RouteStop
+    RouteStop "1" *-- "0..1" MealSuggestion
     Route "1" *-- "0..*" RouteWarning
