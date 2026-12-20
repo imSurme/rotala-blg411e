@@ -1,4 +1,4 @@
-"""Unit tests for place review and favorite schemas (FR-67, FR-68, #173)."""
+"""Unit tests for place review schemas (FR-67, FR-68, #173)."""
 
 from datetime import UTC, datetime
 

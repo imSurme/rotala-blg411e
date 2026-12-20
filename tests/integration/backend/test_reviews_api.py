@@ -1,16 +1,20 @@
 """Integration tests for place reviews (WBS-12.1, FR-67, FR-68, #173)."""
 
 import logging
-from collections.abc import Callable
+import uuid
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import Engine, select, text
 from sqlalchemy.orm import Session
 from tests.integration.backend.saved_routes.route_data import add_place
 
 from app.candidates.selection import select_candidates_for_route
+from app.db.session import get_db
+from app.main import create_app
 from app.models import Place, PlaceReview, User
 from app.schemas.community import NEUTRAL_AUTHOR_LABEL, REVIEW_COMMENT_MAX_LENGTH
 
@@ -230,37 +234,63 @@ def test_inactive_place_delete_own_review_and_account_delete_cascade(
 
 
 def test_concurrent_creates_and_save_against_delete_never_500(
-    api_client: TestClient,
-    db_session: Session,
-    make_user: Callable[..., User],
+    engine: Engine,
+    api_settings: Any,
     issue_token: Callable[..., str],
 ) -> None:
-    """Simultaneous creates keep one row; parallel saves and deletes never return 500 (#173)."""
-    place = add_place(db_session, "Süleymaniye", name_en="Suleymaniye Mosque")
-    user = make_user("race-review@example.com")
+    """One session per request on committed data: simultaneous creates keep one row, and parallel
+    saves against deletes never return 500 (#173)."""
+    with Session(engine, expire_on_commit=False) as db:
+        user = User(
+            email=f"race-review-{uuid.uuid4().hex[:12]}@example.com",
+            password_hash="not a hash",  # noqa: S106 - never logs in
+        )
+        db.add(user)
+        db.flush()
+        place_id = add_place(db, "Süleymaniye", name_en="Suleymaniye Mosque")
+        db.commit()
+
+    app = create_app(api_settings)
+
+    def one_session_per_request() -> Iterator[Session]:
+        with Session(engine, autoflush=False, expire_on_commit=False) as session:
+            yield session
+
+    app.dependency_overrides[get_db] = one_session_per_request
     headers = _auth(user, issue_token)
 
-    def create(i: int) -> int:
-        res = api_client.put(
-            f"{PLACES}/{place}/reviews/me",
-            headers=headers,
-            json={"rating": (i % 5) + 1, "comment": f"Run {i}"},
-        )
-        return res.status_code
+    try:
+        with TestClient(app, raise_server_exceptions=False) as client:
 
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        statuses = list(pool.map(create, range(10)))
-    assert all(code == 200 for code in statuses)
-    rows = db_session.scalars(select(PlaceReview).where(PlaceReview.place_id == place)).all()
-    assert len(rows) == 1
+            def create(i: int) -> int:
+                res = client.put(
+                    f"{PLACES}/{place_id}/reviews/me",
+                    headers=headers,
+                    json={"rating": (i % 5) + 1, "comment": f"Run {i}"},
+                )
+                return res.status_code
 
-    def save_or_delete(i: int) -> int:
-        if i % 2 == 0:
-            return api_client.put(
-                f"{PLACES}/{place}/reviews/me", headers=headers, json={"rating": 5}
-            ).status_code
-        return api_client.delete(f"{PLACES}/{place}/reviews/me", headers=headers).status_code
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                statuses = list(pool.map(create, range(10)))
+            assert all(code == 200 for code in statuses)
 
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        mixed = list(pool.map(save_or_delete, range(20)))
-    assert all(code in (200, 404) for code in mixed)
+            with Session(engine) as check_db:
+                rows = check_db.scalars(
+                    select(PlaceReview).where(PlaceReview.place_id == place_id)
+                ).all()
+                assert len(rows) == 1
+
+            def save_or_delete(i: int) -> int:
+                if i % 2 == 0:
+                    return client.put(
+                        f"{PLACES}/{place_id}/reviews/me", headers=headers, json={"rating": 5}
+                    ).status_code
+                return client.delete(f"{PLACES}/{place_id}/reviews/me", headers=headers).status_code
+
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                mixed = list(pool.map(save_or_delete, range(20)))
+            assert all(code in (200, 404) for code in mixed)
+    finally:
+        with engine.begin() as connection:
+            connection.execute(text("DELETE FROM users WHERE id = :id"), {"id": user.id})
+            connection.execute(text("DELETE FROM places WHERE id = :id"), {"id": place_id})
