@@ -111,8 +111,9 @@ def save_my_review(
     responses={
         **AUTH_REQUIRED_RESPONSE,
         status.HTTP_404_NOT_FOUND: {
-            "description": f'`{{"detail": "{PLACE_NOT_FOUND}"}}` or '
-            f'`{{"detail": "{REVIEW_NOT_FOUND}"}}`'
+            "description": (
+                f'`{{"detail": "{REVIEW_NOT_FOUND}"}}`: no review by this user for the place'
+            )
         },
         status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response("Invalid `place_id`"),
     },
@@ -122,5 +123,5 @@ def remove_my_review(
     user: CurrentUser,
     db: DbSession,
 ) -> PlaceReviewSummary:
-    """Delete the signed-in traveler's review and return the refreshed rating summary."""
+    """Delete the signed-in traveler's review (allowed even if the place was deactivated; Q-96)."""
     return delete_my_review(db, user, place_id)

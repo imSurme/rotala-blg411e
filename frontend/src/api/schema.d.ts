@@ -394,7 +394,7 @@ export interface paths {
         post?: never;
         /**
          * Delete the signed-in traveler's review for a place
-         * @description Delete the signed-in traveler's review and return the refreshed rating summary.
+         * @description Delete the signed-in traveler's review (allowed even if the place was deactivated; Q-96).
          */
         delete: operations["remove_my_review_api_v1_places__place_id__reviews_me_delete"];
         options?: never;
@@ -2563,7 +2563,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description `{"detail": "Place not found"}` or `{"detail": "Review not found"}` */
+            /** @description `{"detail": "Review not found"}`: no review by this user for the place */
             404: {
                 headers: {
                     [name: string]: unknown;

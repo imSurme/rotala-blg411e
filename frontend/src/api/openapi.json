@@ -1255,7 +1255,7 @@
           "reviews"
         ],
         "summary": "Delete the signed-in traveler's review for a place",
-        "description": "Delete the signed-in traveler's review and return the refreshed rating summary.",
+        "description": "Delete the signed-in traveler's review (allowed even if the place was deactivated; Q-96).",
         "operationId": "remove_my_review_api_v1_places__place_id__reviews_me_delete",
         "security": [
           {
@@ -1292,7 +1292,7 @@
             "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
           },
           "404": {
-            "description": "`{\"detail\": \"Place not found\"}` or `{\"detail\": \"Review not found\"}`"
+            "description": "`{\"detail\": \"Review not found\"}`: no review by this user for the place"
           },
           "422": {
             "description": "Invalid `place_id`",

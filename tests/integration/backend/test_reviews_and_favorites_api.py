@@ -192,7 +192,18 @@ def test_inactive_place_and_favorites_lifecycle_and_account_delete_cascade(
     alice_h = _auth(alice, issue_token)
     bob_h = _auth(bob, issue_token)
 
-    # Inactive place -> 404 for reviews and favorites
+    # Inactive place -> 404 for public reads, posting/editing reviews, and adding favorites,
+    # but a traveler can still delete their own existing review (Q-96 / FR-17)
+    db_session.get(Place, inactive_place).is_active = True  # type: ignore[union-attr]
+    db_session.flush()
+    assert (
+        api_client.put(
+            f"{PLACES}/{inactive_place}/reviews/me", headers=alice_h, json={"rating": 4}
+        ).status_code
+        == 200
+    )
+    db_session.get(Place, inactive_place).is_active = False  # type: ignore[union-attr]
+    db_session.flush()
     assert api_client.get(f"{PLACES}/{inactive_place}/reviews").status_code == 404
     assert (
         api_client.put(
@@ -201,6 +212,14 @@ def test_inactive_place_and_favorites_lifecycle_and_account_delete_cascade(
         == 404
     )
     assert api_client.put(f"{FAVORITES}/{inactive_place}", headers=alice_h).status_code == 404
+    assert (
+        api_client.delete(f"{PLACES}/{inactive_place}/reviews/me", headers=alice_h).status_code
+        == 200
+    )
+    assert (
+        db_session.scalars(select(PlaceReview).where(PlaceReview.place_id == inactive_place)).all()
+        == []
+    )
 
     # Guest favorites -> 401
     assert api_client.get(FAVORITES).status_code == 401

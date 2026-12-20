@@ -124,23 +124,23 @@ def upsert_my_review(
 
 
 def delete_my_review(db: Session, user: User, place_id: int) -> PlaceReviewSummary:
-    """Delete only the signed-in traveler's review for an active place."""
-    place = _active_place_or_404(db, place_id)
+    """Delete only the signed-in traveler's own review, including on a deactivated place (Q-96)."""
     deleted_id = db.scalar(
         delete(PlaceReview)
-        .where(PlaceReview.place_id == place.id, PlaceReview.user_id == user.id)
+        .where(PlaceReview.place_id == place_id, PlaceReview.user_id == user.id)
         .returning(PlaceReview.id)
     )
     if deleted_id is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=REVIEW_NOT_FOUND)
     db.flush()
-    review_count, average_rating = _review_aggregates(db, place.id)
-    db.commit()
-    return PlaceReviewSummary(
-        place_id=place.id,
+    review_count, average_rating = _review_aggregates(db, place_id)
+    response = PlaceReviewSummary(
+        place_id=place_id,
         review_count=review_count,
         average_rating=average_rating,
     )
+    db.commit()
+    return response
 
 
 def list_favorites(db: Session, user_id: uuid.UUID) -> FavoriteListResponse:
