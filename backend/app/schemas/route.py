@@ -24,7 +24,7 @@ from pydantic import (
 
 from app.schemas.llm_route import MAX_DAYS, PlaceId
 
-MAX_STOPS_PER_DAY = 15
+MAX_STOPS_PER_DAY = 17  # 13 visits (BR-04) + 2 meal breaks + up to 2 accommodation stops (CR-16)
 # Minutes after midnight of the trip day; above 1440 is the next night (Q-09a in the schema).
 MAX_MINUTE = 2880
 MAX_LABEL_LENGTH = 200
@@ -54,7 +54,7 @@ class MealSuggestion(BaseModel):
 
 class RouteStop(BaseModel):
     position: Annotated[StrictInt, Field(ge=1)]
-    kind: Literal["visit", "meal"]
+    kind: Literal["visit", "meal", "accommodation"]
     place_id: PlaceId | None = None
     label: Label | None = None
     arrival_minute: Minute
@@ -74,9 +74,9 @@ class RouteStop(BaseModel):
     def _check_stop(self) -> Self:
         if self.kind == "visit" and self.place_id is None:
             raise ValueError("a visit needs a place_id")
-        if self.kind == "meal" and self.place_id is not None:
-            raise ValueError("a meal has no place_id")
-        if self.kind == "visit" and self.suggestion is not None:
+        if self.kind != "visit" and self.place_id is not None:
+            raise ValueError(f"a {self.kind} has no place_id")
+        if self.kind != "meal" and self.suggestion is not None:
             raise ValueError("only a meal has a suggestion")
         if self.arrival_minute > self.departure_minute:
             raise ValueError(

@@ -17,13 +17,21 @@ from app.schemas.llm_edit import (
     MAX_OPTIONS,
     MAX_PLACE_TEXT_LENGTH,
     MAX_QUESTION_LENGTH,
+    MAX_REPLY_LENGTH,
+    MAX_SUGGESTED_PLACES,
     AddPlace,
     LLMEditAnswer,
+    MovePlace,
     RemovePlace,
+    ReplacePlace,
+    SetAccommodationStop,
     SetBudget,
+    SetBudgetLevel,
     SetCategoryWeight,
     SetDayCount,
     SetMaxWalking,
+    SetPace,
+    SwapDays,
 )
 
 
@@ -36,7 +44,7 @@ def changes(*items: dict[str, Any]) -> LLMEditAnswer:
 
 
 def test_every_change_type_is_parsed_into_its_model() -> None:
-    result = changes(
+    first = changes(
         {"type": "set_budget", "amount_try": 2600},
         {"type": "set_category_weight", "category": "museum", "level": "none"},
         {"type": "set_max_walking", "minutes": 10},
@@ -44,8 +52,21 @@ def test_every_change_type_is_parsed_into_its_model() -> None:
         {"type": "add_place", "place_name": "Galata Tower", "day": 1},
         {"type": "remove_place", "place_name": "Topkapı Palace", "place_id": 7},
     )
+    second = changes(
+        {"type": "move_place", "place_name": "Topkapı Palace", "place_id": 7, "target_day": 2},
+        {"type": "swap_days", "day_a": 1, "day_b": 2},
+        {
+            "type": "replace_place",
+            "remove_place_name": "Galata Tower",
+            "remove_place_id": 8,
+            "indoor": True,
+        },
+        {"type": "set_pace", "pace": "relaxed"},
+        {"type": "set_budget_level", "budget_level": "economy"},
+        {"type": "set_accommodation_stop", "enabled": True, "when": "midday", "minutes": 60},
+    )
 
-    assert [type(c) for c in result.changes] == [
+    assert [type(c) for c in first.changes] == [
         SetBudget,
         SetCategoryWeight,
         SetMaxWalking,
@@ -53,7 +74,30 @@ def test_every_change_type_is_parsed_into_its_model() -> None:
         AddPlace,
         RemovePlace,
     ]
-    assert result.changes[0] == SetBudget(type="set_budget", amount_try=Decimal("2600"))
+    assert [type(c) for c in second.changes] == [
+        MovePlace,
+        SwapDays,
+        ReplacePlace,
+        SetPace,
+        SetBudgetLevel,
+        SetAccommodationStop,
+    ]
+    assert first.changes[0] == SetBudget(type="set_budget", amount_try=Decimal("2600"))
+
+
+def test_reply_answer_with_suggested_places_and_options() -> None:
+    result = answer(
+        kind="reply",
+        reply="  Try an indoor museum today.  ",
+        suggested_place_ids=[104, 105],
+        options=["Add Archaeology Museums"],
+    )
+
+    assert result.reply == "Try an indoor museum today."
+    assert result.suggested_place_ids == [104, 105]
+    assert result.options == ["Add Archaeology Museums"]
+    assert MAX_REPLY_LENGTH == 800
+    assert MAX_SUGGESTED_PLACES == 4
 
 
 def test_clarification_and_unsupported_answers() -> None:
@@ -147,7 +191,26 @@ def test_number_of_changes_is_limited() -> None:
         {"type": "add_place", "place_name": "Galata Tower", "place_id": 0},
         {"type": "add_place", "place_name": "Galata Tower", "place_id": "7"},
         {"type": "remove_place", "place_name": "Galata Tower", "day": 1},
-        {"type": "set_pace", "pace": "relaxed"},
+        {"type": "book_hotel", "stars": 5},
+        {"type": "set_pace", "pace": "turbo"},
+        {"type": "set_budget_level", "budget_level": "luxury"},
+        {"type": "set_accommodation_stop", "enabled": True, "when": "morning"},
+        {"type": "set_day_hours"},
+        {"type": "set_day_hours", "start_time": "25:00"},
+        {"type": "set_day_hours", "start_time": "10:60"},
+        {"type": "set_day_hours", "end_time": "evening"},
+        {"type": "set_visit_duration", "place_name": "", "minutes": 60},
+        {"type": "set_visit_duration", "place_name": "Topkapı Palace", "minutes": 0},
+        {"type": "set_visit_duration", "place_name": "Topkapı Palace", "minutes": -30},
+        {"type": "set_visitor_type", "visitor_type": "student"},
+        {"type": "set_start_date"},
+        {"type": "set_start_date", "start_date": "2099-05-10", "shift_days": 7},
+        {"type": "set_start_date", "shift_days": 0},
+        {"type": "set_start_date", "start_date": "next-week"},
+        {"type": "set_transit_modes", "modes": ["HELICOPTER"]},
+        {"type": "set_meal_times"},
+        {"type": "set_meal_times", "lunch_time": "noon"},
+        {"type": "set_meal_times", "meal_minutes": 0},
         {"type": "set_budget", "amount_try": 2600, "fee_of_galata": 0},
     ],
 )
@@ -164,9 +227,11 @@ def test_values_the_parser_must_answer_are_not_rejected_by_the_schema() -> None:
         {"type": "set_day_count", "change": -5},
         {"type": "add_place", "place_name": "Galata Tower", "day": 9},
         {"type": "add_place", "place_name": "Galata Tower", "day": 0},  # Q-61, #57 review
+        {"type": "set_day_hours", "start_time": "03:00"},
+        {"type": "set_visit_duration", "place_name": "Topkapı Palace", "minutes": 600},
     )
 
-    assert len(result.changes) == 5
+    assert len(result.changes) == 7
 
 
 def test_relative_budget_may_be_negative() -> None:

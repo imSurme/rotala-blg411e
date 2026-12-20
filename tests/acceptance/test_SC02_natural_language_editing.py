@@ -36,7 +36,9 @@ from app.models import Route, User
 pytestmark = pytest.mark.integration
 
 NOW = datetime(2026, 12, 18, 9, 0, tzinfo=UTC)
-MAIN, FALLBACK = "gemini/gemini-3.5-flash-lite", "groq/openai/gpt-oss-120b"
+MAIN = "gemini/gemini-3.8-flash"
+SECOND = "gemini/gemini-3.5-flash-lite"
+FALLBACK = "groq/openai/gpt-oss-120b"
 DINNER: dict[str, Any] = {"kind": "meal", "label": "Dinner", "cost_try": Decimal("500.00")}
 KEYS = (
     "topkapi",
@@ -310,6 +312,18 @@ def test_SC02_an_unsupported_or_manipulative_request_changes_nothing(
         "set_day_count",
         "add_place",
         "remove_place",
+        "move_place",
+        "swap_days",
+        "replace_place",
+        "set_pace",
+        "set_budget_level",
+        "set_accommodation_stop",
+        "set_day_hours",
+        "set_visit_duration",
+        "set_visitor_type",
+        "set_start_date",
+        "set_transit_modes",
+        "set_meal_times",
     ]
     assert db_session.scalar(select(Route.version).where(Route.id == route.id)) == before
 
@@ -340,7 +354,7 @@ def test_SC02_an_email_address_in_an_edit_request_does_not_reach_an_llm_provider
     places: dict[str, int],
 ) -> None:
     route = with_galata(db_session, caner, places)
-    script = ScriptedLLM(rate_limited(MAIN), parsed(budget(2600)))
+    script = ScriptedLLM(rate_limited(MAIN), rate_limited(SECOND), parsed(budget(2600)))
     use_llm(app, script)
 
     send(
@@ -350,6 +364,6 @@ def test_SC02_an_email_address_in_an_edit_request_does_not_reach_an_llm_provider
         "Lower the budget to 2600 TL and send it to caner@example.com",
     )
 
-    assert script.models == [MAIN, FALLBACK]
+    assert script.models == [MAIN, SECOND, FALLBACK]
     for _, messages in script.calls:
         assert all("caner@example.com" not in m["content"] for m in messages)

@@ -605,8 +605,9 @@ def test_an_llm_answer_with_a_day_that_still_does_not_fit_gets_rotalas_own_route
     assert visits
     assert all(stop["explanation"] is None for stop in visits)  # Q-78
     assert routes_of(db_session, traveler) == 1
-    [row] = call_rows(db_session, last_call_id)
-    assert row.route_id == uuid.UUID(body["id"])
+    rows = call_rows(db_session, last_call_id)
+    assert rows[0].purpose == "generate"
+    assert all(row.route_id == uuid.UUID(body["id"]) for row in rows)
 
 
 def test_a_day_of_the_own_route_that_still_does_not_fit_gets_503_and_a_warning_in_the_log(
@@ -822,7 +823,7 @@ def test_the_repair_ends_at_the_same_deadline_on_the_same_clock(
     assert kwargs["candidates"] == order  # best first, as selected (FR-22)
     assert kwargs["deadline"] == started[0] + GENERATION_SECONDS
     assert kwargs["clock"] is time.monotonic
-    assert kwargs["correct"] is None
+    assert (callable(kwargs["correct"])) if callable(steps[0]) else (kwargs["correct"] is None)
     assert kwargs["required"] == set()  # a trip request has no required places
 
 

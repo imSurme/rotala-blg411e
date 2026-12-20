@@ -61,6 +61,7 @@ from app.saved_routes.service import (
     stored_route,
     visit_details,
 )
+from app.schemas.candidate import RouteConstraints
 from app.schemas.stored_route import MyRoutes, StoredRoute, TitleChange, VisitDetails
 from app.schemas.text_edit import TextEditRequest, TextEditResult
 from app.schemas.transit import RouteTransit
@@ -294,11 +295,12 @@ def visit_of_place(
 
 @router.post(
     "/{route_id}/text-edits",
-    summary="Edit a route with a sentence",
-    response_description="What the sentence did: `applied` with the next version of the route, "
-    "the changes (FR-48) and notices; `unchanged` with the notices that say why; "
-    "`clarification` with a question and `options` to pick; `rejected` with the supported "
-    "changes (FR-46). Notices, reasons and changes are codes, never texts",
+    summary="Chat with Rotala AI or edit a route in natural language",
+    response_description="What the message did: `applied` with the next version of the route, "
+    "the changes (FR-48), notices and optional `reply`; `unchanged` with the notices that say "
+    "why; `reply` with a grounded conversational reply, verified `suggested_places` from our "
+    "database and quick follow-up `options` (CR-16); `clarification` with a question and "
+    "`options` to pick (FR-46); `rejected` with the supported changes (FR-46).",
     responses={
         **_NOT_FOUND,
         **_CHANGED,
@@ -308,9 +310,9 @@ def visit_of_place(
         ),
         status.HTTP_429_TOO_MANY_REQUESTS: {
             "description": "The daily limit of text edits is reached (FR-29). The limit is the "
-            'setting `TEXT_EDITS_PER_DAY`; with its default of 20: `{"detail": "You have used '
-            "your 20 text edits today. You can edit by text again after midnight, Istanbul time. "
-            'Manual editing is still available."}`',
+            "setting `TEXT_EDITS_PER_DAY`; with its default of 50: "
+            '`{"detail": "You have used your 50 text edits today. You can edit by text again '
+            'after midnight, Istanbul time. Manual editing is still available."}`',
             "headers": {
                 "Retry-After": {
                     "description": "Seconds until midnight in Istanbul, when the count starts "
@@ -394,6 +396,9 @@ def transit_suggestions(
     if route.version != version:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=ROUTE_CHANGED)
     stored = stored_route(db, route)
+    route_constraints = RouteConstraints.model_validate(route.constraints)
+    custom_day_start = route_constraints.day_start_minute
+    allowed_transit_modes = route_constraints.transit_modes
     # Ends the read lock: Google may take seconds, and a change must not wait for it (FR-63).
     db.commit()
     response.headers["Cache-Control"] = "private, no-store"
@@ -403,6 +408,7 @@ def transit_suggestions(
     }
     # The accommodation goes to Google for the day's first leg (PO decision, 18 Dec).
     stay = stored.trip.accommodation
+    default_day_start = settings.day_window_start.hour * 60 + settings.day_window_start.minute
     return suggest_transit(
         stored.route.days,
         stored.trip.start_date,
@@ -414,5 +420,6 @@ def transit_suggestions(
         accommodation=(None if stay is None else Coordinate(lat=stay.lat, lon=stay.lon)),
         calls=calls,
         account=user.id,
-        day_start=settings.day_window_start.hour * 60 + settings.day_window_start.minute,
+        day_start=default_day_start if custom_day_start is None else custom_day_start,
+        allowed_modes=allowed_transit_modes,
     )

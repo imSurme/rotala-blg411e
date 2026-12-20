@@ -357,4 +357,22 @@ describe('the start date (FR-19, #179)', () => {
     expect(startDate()).toHaveAccessibleDescription(message)
     expect(startDate()).toHaveValue('1993-05-01')
   })
+
+  it('sends transport_mode when the traveler chooses public transport (CR-16)', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi
+      .fn<(r: TripRequest) => Promise<SubmitResult>>()
+      .mockResolvedValue({ ok: true })
+    render(<TripForm onSubmit={onSubmit} />)
+
+    await fillValidForm(user)
+    await user.click(screen.getByLabelText('Public transport'))
+    await user.click(screen.getByRole('button', { name: 'Plan my trip' }))
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        transport_mode: 'transit',
+      }),
+    )
+  })
 })

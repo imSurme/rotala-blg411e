@@ -78,7 +78,7 @@ it('locks duplicate requests and keeps the original text after a connection fail
   await user.dblClick(button)
   expect(submit).toHaveBeenCalledTimes(1)
   expect(button).toBeDisabled()
-  expect(screen.getByRole('status')).toHaveTextContent('Updating your trip')
+  expect(screen.getByRole('status')).toHaveTextContent('Rotala AI is thinking')
   expect(document.querySelector('.ai-edges')).toHaveAttribute('aria-hidden', 'true')
   fail()
   expect(await screen.findByRole('alert')).toHaveTextContent('Try again')

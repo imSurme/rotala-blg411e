@@ -312,7 +312,7 @@ it('sends a sentence to the API and keeps the manual buttons locked meanwhile (F
   await user.click(screen.getByRole('button', { name: 'Apply change' }))
 
   expect(fetcher.mock.calls[0][0]).toBe('/api/v1/routes/' + STORED.id + '/text-edits')
-  expect(screen.getByText('Updating your trip…')).toBeVisible()
+  expect(screen.getByText('Rotala AI is thinking…')).toBeVisible()
   expect(screen.getByRole('button', { name: 'Remove Topkapı Palace' })).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Add a place' })).toBeDisabled()
 

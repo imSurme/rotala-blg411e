@@ -4,17 +4,25 @@ import { createPortal } from 'react-dom'
 import {
   ArrowUpIcon,
   BankIcon,
+  CheckIcon,
   CoinsIcon,
   PersonSimpleWalkIcon,
+  PlusIcon,
   SparkleIcon,
   XIcon,
 } from '@phosphor-icons/react'
 import type { StoredRoute } from '@/api/savedRoutes'
 import { quickEdits } from './quickEdits'
-import { messageText, useTexts } from '@/i18n'
+import { messageText, placeName, useTexts } from '@/i18n'
 import { en } from '@/i18n/en'
 
-import { MAX_SENTENCE, type TextEditResult, type TextEditSentence } from '@/api/textEdits'
+import {
+  MAX_SENTENCE,
+  type ChatTurn,
+  type SuggestedPlace,
+  type TextEditResult,
+  type TextEditSentence,
+} from '@/api/textEdits'
 import type { Problem, Result } from '@/api/visits'
 import { changeText, noticeText, rejectionText, supportedText } from './textEditCopy'
 
@@ -29,9 +37,17 @@ interface Props {
   onReload: () => void
   /** Opens the place search for a place the sentence could not name exactly (FR-46). */
   onFindPlace: (name: string) => void
+  /** Adds a DB-verified suggested place directly via the manual add endpoint (FR-52, CR-16). */
+  onAddPlace?: (place: SuggestedPlace) => void
+  /** Day currently open on screen (1..day_count), so "today" / "bugün" resolves to it (CR-16). */
+  activeDay?: number
+  /** Incremented by RouteView after a manual edit so stale clarifications clear without losing chat history. */
+  externalEdit?: number
   locked?: boolean
   onBusy?: (busy: boolean) => void
 }
+
+const MAX_HISTORY_TURNS = 8
 
 const QUICK_EDIT_ICONS = {
   walking: PersonSimpleWalkIcon,
@@ -39,9 +55,31 @@ const QUICK_EDIT_ICONS = {
   budget: CoinsIcon,
 } as const
 
+/** Summarize an assistant response into plain text for subsequent multi-turn context (CR-16). */
+function assistantSummary(result: TextEditResult): string {
+  switch (result.status) {
+    case 'reply':
+      return result.reply
+    case 'clarification':
+      return result.question
+    case 'applied':
+      return (
+        result.reply ||
+        result.changes.map(changeText).join(' ') ||
+        result.notices.map(noticeText).join(' ') ||
+        en.editor.updated
+      )
+    case 'unchanged':
+      return result.reply || result.notices.map(noticeText).join(' ') || en.editor.nothingChanged
+    case 'rejected':
+      return rejectionText(result)
+  }
+}
+
 /**
- * FR-44 to FR-49, NFR-15. One sentence changes the route. Only an `applied` answer changes what is
- * on the page; a question is kept in memory for this version of this route only (BR-13).
+ * FR-44 to FR-49, NFR-15, CR-16. Multi-turn Rotala AI assistant and natural-language route editor.
+ * Keeps conversation turns in browser memory only (never stored on the server); only an `applied`
+ * answer updates the stored route version.
  */
 export function TextEditor({
   route,
@@ -49,16 +87,22 @@ export function TextEditor({
   onApply,
   onReload,
   onFindPlace,
+  onAddPlace,
+  activeDay,
+  externalEdit,
   locked,
   onBusy,
 }: Props) {
   const t = useTexts()
   const [text, write] = useState(''),
     [answer, reply] = useState('')
+  const [asked, setAsked] = useState('')
   const [result, setResult] = useState<TextEditResult>()
+  const [history, setHistory] = useState<ChatTurn[]>([])
   const [pending, setPending] = useState(false)
   const busy = useRef(false)
   const input = useRef<HTMLInputElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
   const edges = useRef<HTMLDivElement>(null)
   const host = useRef<HTMLFormElement>(null)
   const [expanded, expand] = useState(false)
@@ -90,9 +134,25 @@ export function TextEditor({
       frame?.style.removeProperty('height')
     }
   }, [expanded])
+
+  useEffect(() => {
+    if (panel.current) panel.current.scrollTop = panel.current.scrollHeight
+  }, [history, result, pending])
+
+  const lastExternalEdit = useRef(externalEdit)
+  useEffect(() => {
+    if (externalEdit === lastExternalEdit.current) return
+    lastExternalEdit.current = externalEdit
+    setProblem(undefined)
+    setAsked('')
+    reply('')
+    setResult((prev) => (prev?.status === 'clarification' ? undefined : prev))
+  }, [externalEdit])
+
   const question = result?.status === 'clarification' ? result : null
   const [problem, setProblem] = useState<Problem>()
   const disabled = pending || locked
+
   async function run(value: string) {
     const sentence = value.trim()
     if (busy.current || locked || !sentence) return
@@ -103,23 +163,42 @@ export function TextEditor({
     onBusy?.(true)
     setProblem(undefined)
     try {
-      const next = await submit(
-        route,
-        question
-          ? {
-              text: sentence,
-              clarification: { original_request: text.trim(), question: question.question },
-            }
-          : { text: sentence },
-      )
+      const dayContext = activeDay != null ? { active_day: activeDay } : {}
+      const payload: TextEditSentence = question
+        ? {
+            text: sentence,
+            clarification: {
+              original_request: asked || text.trim() || sentence,
+              question: question.question,
+            },
+            ...dayContext,
+          }
+        : history.length > 0
+          ? { text: sentence, history: history.slice(-MAX_HISTORY_TURNS), ...dayContext }
+          : { text: sentence, ...dayContext }
+      const next = await submit(route, payload)
       if (!next.ok) {
         setProblem(next)
         return
       }
+      if (next.data.status === 'clarification') {
+        setAsked((prev) => (question ? prev || sentence : sentence))
+      } else {
+        setAsked('')
+      }
       if (next.data.status === 'applied') {
         onApply(next.data.route)
         write('')
+      } else if (next.data.status === 'reply') {
+        write('')
       }
+      setHistory((prev) =>
+        [
+          ...prev,
+          { role: 'user' as const, text: sentence },
+          { role: 'assistant' as const, text: assistantSummary(next.data).slice(0, MAX_SENTENCE) },
+        ].slice(-MAX_HISTORY_TURNS),
+      )
       setResult(next.data)
       reply('')
     } catch {
@@ -134,14 +213,38 @@ export function TextEditor({
       onBusy?.(false)
     }
   }
+
   function send(e: FormEvent) {
     e.preventDefault()
     void run(question ? answer : text)
   }
+
   const value = question ? answer : text
   const outcome = result && result.status !== 'clarification' ? result : undefined
+  const showingLatest = !pending && (!!(outcome && !problem) || !!question)
+  const shownHistory = showingLatest ? history.slice(0, -1) : history
   const showPanel = !!(expanded || pending || problem || question || outcome)
-  const showSuggestions = expanded && !value && !question && !outcome && !problem && !pending
+  const showSuggestions =
+    expanded && !value && !question && !outcome && !problem && !pending && history.length === 0
+
+  useEffect(() => {
+    if (!showPanel || pending) return
+    function onOutside(e: PointerEvent) {
+      if (host.current && !host.current.contains(e.target as Node)) {
+        expand(false)
+        setProblem(undefined)
+        if (question) {
+          write('')
+          reply('')
+        }
+        setAsked('')
+        setResult(undefined)
+      }
+    }
+    document.addEventListener('pointerdown', onOutside)
+    return () => document.removeEventListener('pointerdown', onOutside)
+  }, [showPanel, pending, question])
+
   function dismiss() {
     if (pending) return
     expand(false)
@@ -150,9 +253,20 @@ export function TextEditor({
       write('')
       reply('')
     }
+    setAsked('')
     setResult(undefined)
     input.current?.blur()
   }
+
+  function clearChat() {
+    if (pending) return
+    setHistory([])
+    setResult(undefined)
+    setProblem(undefined)
+    setAsked('')
+    reply('')
+  }
+
   return (
     <form
       ref={host}
@@ -164,7 +278,7 @@ export function TextEditor({
         if (e.key === 'Escape' && !e.nativeEvent.isComposing) dismiss()
       }}
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) expand(false)
+        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) expand(false)
       }}
     >
       {(expanded || pending || question) &&
@@ -180,6 +294,7 @@ export function TextEditor({
       <div className="ai-rim" data-open={showPanel}>
         {showPanel && (
           <div
+            ref={panel}
             key={pending ? 'waiting' : problem ? 'error' : (result?.status ?? 'suggestions')}
             className="ai-panel"
             onMouseDown={(e) => {
@@ -197,6 +312,22 @@ export function TextEditor({
                 <XIcon size={16} aria-hidden="true" />
               </button>
             )}
+            {shownHistory.length > 0 && (
+              <div className="ai-thread" aria-label={t.editor.chatLabel}>
+                {!pending && (
+                  <div className="ai-thread-bar">
+                    <button type="button" className="inline-link" onClick={clearChat}>
+                      {t.editor.clearChat}
+                    </button>
+                  </div>
+                )}
+                {shownHistory.map((turn, idx) => (
+                  <p key={idx} className={`ai-msg ai-msg-${turn.role}`}>
+                    {turn.text}
+                  </p>
+                ))}
+              </div>
+            )}
             {pending ? (
               <p role="status">{t.editor.updating}</p>
             ) : (
@@ -213,7 +344,11 @@ export function TextEditor({
                 )}
                 {outcome && !problem && (
                   <Outcome
+                    route={route}
                     result={outcome}
+                    disabled={disabled}
+                    onSend={(msg) => void run(msg)}
+                    onAddPlace={onAddPlace}
                     findPlace={(name) => {
                       dismiss()
                       onFindPlace(name)
@@ -312,15 +447,87 @@ export function TextEditor({
   )
 }
 
-/** The summary of an applied edit (FR-48), or why a request changed nothing (BR-13, FR-46). */
+/** The summary of an applied edit (FR-48), a grounded reply (CR-16), or why nothing changed. */
 function Outcome({
+  route,
   result,
+  disabled,
+  onSend,
+  onAddPlace,
   findPlace,
 }: {
+  route: StoredRoute
   result: Exclude<TextEditResult, { status: 'clarification' }>
+  disabled?: boolean
+  onSend: (text: string) => void
+  onAddPlace?: (place: SuggestedPlace) => void
   findPlace: (name: string) => void
 }) {
   const t = useTexts()
+  if (result.status === 'reply') {
+    const inRoute = new Set(
+      route.route.days.flatMap((d) =>
+        d.stops.flatMap((s) => (s.place_id != null ? [s.place_id] : [])),
+      ),
+    )
+    const hasCards = (result.suggested_places?.length ?? 0) > 0
+    const extraOptions = (result.options ?? []).filter((opt) => {
+      if (!hasCards) return true
+      const lower = opt.toLocaleLowerCase('tr')
+      return !(/\bekle\b/.test(lower) || /^add\b/.test(lower))
+    })
+    return (
+      <div role="status" className="ai-outcome ai-reply">
+        <p className="ai-reply-text">{result.reply}</p>
+        {result.suggested_places && result.suggested_places.length > 0 && (
+          <div className="ai-place-cards">
+            {result.suggested_places.map((place: SuggestedPlace) => {
+              const display = placeName(place)
+              const category = t.route.categories[place.category_code] ?? place.category_code
+              const added = inRoute.has(place.place_id)
+              return (
+                <div key={place.place_id} className="ai-place-card">
+                  <div>
+                    <strong>{display}</strong>
+                    <span className="hint">
+                      {category} · {place.district}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    data-added={added || undefined}
+                    disabled={disabled || added}
+                    aria-label={t.editor.addSuggestion(display)}
+                    onClick={() =>
+                      onAddPlace
+                        ? onAddPlace(place)
+                        : onSend(t.editor.addSuggestion(place.name))
+                    }
+                  >
+                    {added ? (
+                      <CheckIcon size={14} weight="bold" aria-hidden="true" />
+                    ) : (
+                      <PlusIcon size={14} weight="bold" aria-hidden="true" />
+                    )}
+                    {added ? t.changes.added : t.search.add}
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+        )}
+        {extraOptions.length > 0 && (
+          <div className="ai-options">
+            {extraOptions.map((item) => (
+              <button type="button" key={item} disabled={disabled} onClick={() => onSend(item)}>
+                {item}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    )
+  }
   if (result.status === 'rejected') {
     const supported = supportedText(result.supported_changes)
     const search = result.reason === 'unknown_place' || result.reason === 'ambiguous_place'
@@ -344,6 +551,7 @@ function Outcome({
   const notices = result.notices.map(noticeText)
   return (
     <div role="status" className="ai-outcome">
+      {result.reply && <p className="ai-reply-text">{result.reply}</p>}
       {changes.length > 0 && (
         <ul aria-label={t.editor.changesLabel}>
           {changes.map((line, index) => (
@@ -351,11 +559,11 @@ function Outcome({
           ))}
         </ul>
       )}
-      {changes.length + notices.length === 0 && (
+      {!result.reply && changes.length + notices.length === 0 && (
         <p>{result.status === 'applied' ? t.editor.updated : t.editor.nothingChanged}</p>
       )}
       {notices.map((line, index) => (
-        <p key={index} className={changes.length ? 'hint' : undefined}>
+        <p key={index} className={changes.length || result.reply ? 'hint' : undefined}>
           {line}
         </p>
       ))}

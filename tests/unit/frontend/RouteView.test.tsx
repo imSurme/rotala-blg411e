@@ -358,5 +358,108 @@ describe('RouteView', () => {
       ).toBeInTheDocument()
       expect(stop('Dinner').getByText('23:30–00:30 (+1)')).toBeInTheDocument()
     })
+
+    it('renders accommodation midday break and end-of-day return stops without visit numbers (CR-16)', async () => {
+      const withStayStops = structuredClone(STORED)
+      withStayStops.route.days[0].stops.push(
+        {
+          position: 6,
+          kind: 'accommodation',
+          place_id: null,
+          label: 'Accommodation break',
+          arrival_minute: 900,
+          departure_minute: 960,
+          travel_minutes_from_previous: 9,
+          travel_mode: 'walking',
+          cost_try: '0.00',
+          explanation: null,
+        },
+        {
+          position: 7,
+          kind: 'accommodation',
+          place_id: null,
+          label: 'Return to accommodation',
+          arrival_minute: 1150,
+          departure_minute: 1150,
+          travel_minutes_from_previous: 10,
+          travel_mode: 'walking',
+          cost_try: '0.00',
+          explanation: null,
+        },
+      )
+      setup({ load: vi.fn<Load>().mockResolvedValue({ ok: true, route: withStayStops }) })
+
+      await screen.findByRole('heading', { name: 'Cultural Istanbul' })
+      const stayStops = screen.getAllByRole('listitem', { name: 'Hotel in Sultanahmet' })
+      expect(stayStops).toHaveLength(2)
+      expect(within(stayStops[0]).getByText('Accommodation break · 15:00–16:00')).toBeInTheDocument()
+      expect(within(stayStops[1]).getByText('Return to accommodation · 19:10')).toBeInTheDocument()
+    })
+
+    it('labels motorized legs as public transport when transport_mode is transit and skips transit fetch when driving (CR-16)', async () => {
+      const transitRoute = structuredClone(STRAINED)
+      transitRoute.trip.transport_mode = 'transit'
+      const loadTransitForTransit = vi.fn().mockResolvedValue({ ok: false })
+      render(
+        <RouteView
+          load={vi.fn<Load>().mockResolvedValue({ ok: true, route: transitRoute })}
+          save={vi.fn<Save>().mockResolvedValue({ ok: true, route: transitRoute })}
+          onBack={vi.fn()}
+          loadTransit={loadTransitForTransit}
+        />,
+      )
+
+      expect(
+        (await screen.findByRole('listitem', { name: 'Way to Museum C' })).textContent,
+      ).toContain('From your accommodation · by public transport 1 h 15 min')
+      expect(loadTransitForTransit).toHaveBeenCalledTimes(1)
+
+      const drivingRoute = structuredClone(STRAINED)
+      drivingRoute.trip.transport_mode = 'driving'
+      const loadTransitForDriving = vi.fn().mockResolvedValue({ ok: false })
+      render(
+        <RouteView
+          load={vi.fn<Load>().mockResolvedValue({ ok: true, route: drivingRoute })}
+          save={vi.fn<Save>().mockResolvedValue({ ok: true, route: drivingRoute })}
+          onBack={vi.fn()}
+          loadTransit={loadTransitForDriving}
+        />,
+      )
+      await screen.findAllByRole('listitem', { name: 'Way to Museum C' })
+      expect(loadTransitForDriving).not.toHaveBeenCalled()
+    })
+
+    it('shows active trip preferences (transport, day hours, walking limit, meal times) and updates per day (CR-16)', async () => {
+      const customRoute = structuredClone(STORED)
+      customRoute.trip.transport_mode = 'transit'
+      customRoute.preferences = {
+        max_walking_minutes: 10,
+        category_weights: { park: 2, museum: 0 },
+        transit_modes: ['SUBWAY', 'FERRY'],
+        day_start_minute: 600,
+        day_end_minute: 1260,
+        day_hours_overrides: { '1': { start_minute: 690, end_minute: null } },
+        lunch_minute: 780,
+        dinner_minute: null,
+        meal_minutes: 45,
+        meal_times_overrides: {},
+      }
+      const { user } = setup({
+        load: vi.fn<Load>().mockResolvedValue({ ok: true, route: customRoute }),
+      })
+
+      const prefs = within(await screen.findByRole('list', { name: 'Active trip preferences' }))
+      expect(prefs.getByText('Metro, Ferry')).toBeInTheDocument()
+      expect(prefs.getByText('11:30–21:00')).toBeInTheDocument()
+      expect(prefs.getByText('Hotel in Sultanahmet')).toBeInTheDocument()
+      expect(prefs.getByText('More parks')).toBeInTheDocument()
+      expect(prefs.getByText('No museums')).toBeInTheDocument()
+      expect(prefs.getByText('Walk ≤ 10 min')).toBeInTheDocument()
+      expect(prefs.getByText('Lunch ~13:00 · Meals 45 min')).toBeInTheDocument()
+
+      // Switching to Day 2 falls back from Day 1's 11:30 override to the global 10:00–21:00 hours.
+      await user.click(screen.getByRole('tab', { name: 'Day 2 · Sun 27 Dec' }))
+      expect(prefs.getByText('10:00–21:00')).toBeInTheDocument()
+    })
   })
 })

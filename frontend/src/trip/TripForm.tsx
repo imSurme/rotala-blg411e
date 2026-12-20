@@ -31,6 +31,7 @@ import {
   BUDGET_LEVELS,
   INTERESTS,
   PACES,
+  TRANSPORT_MODES,
   VISITOR_TYPES,
   type FieldErrors,
   type Interest,
@@ -314,6 +315,19 @@ export function TripForm({ onSubmit }: TripFormProps) {
             value={request.visitor_type}
             errors={fieldErrors}
             onChange={(value) => update('visitor_type', value)}
+          />
+        </Section>
+
+        <Section id="Transport" title={t.form.transportMode} hint={t.form.transportHint}>
+          <Choices
+            legend={t.form.transportMode}
+            name="transport_mode"
+            options={TRANSPORT_MODES}
+            labels={t.form.transportModes}
+            hideLegend
+            value={request.transport_mode ?? 'driving'}
+            errors={fieldErrors}
+            onChange={(value) => update('transport_mode', value)}
           />
         </Section>
 

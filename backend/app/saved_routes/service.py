@@ -13,7 +13,7 @@ adds a warning when the route is opened; it is never stored, so opening a route 
 
 import typing
 from collections.abc import Mapping, Sequence
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from itertools import groupby
 from operator import attrgetter
@@ -30,6 +30,7 @@ from app.route_engine.costs import load_place_fees, lookup_fee, split_total
 from app.route_engine.hours import classify_visit, load_place_hours
 from app.route_engine.warning_codes import PLACE_INACTIVE
 from app.schemas import route as route_format
+from app.schemas.candidate import RouteConstraints
 from app.schemas.stored_route import (
     CurrentFee,
     DayTotal,
@@ -39,6 +40,7 @@ from app.schemas.stored_route import (
     RouteSummary,
     StoredAccommodation,
     StoredPlace,
+    StoredPreferences,
     StoredRoute,
     StoredTrip,
     VisitDetails,
@@ -141,6 +143,7 @@ def stored_route(db: Session, route: Route) -> StoredRoute:
         warnings=warnings,
     )
     totals = split_total(plan)
+    parsed_constraints = RouteConstraints.model_validate(route.constraints)
     return StoredRoute(
         id=route.id,
         status=route.status,
@@ -157,6 +160,19 @@ def stored_route(db: Session, route: Route) -> StoredRoute:
             visitor_type=route.visitor_type,
             interests=_interests(db, route),
             accommodation=_accommodation(db, route),
+            transport_mode=parsed_constraints.transport_mode,
+        ),
+        preferences=StoredPreferences(
+            max_walking_minutes=parsed_constraints.max_walking_minutes,
+            category_weights=dict(parsed_constraints.category_weights),
+            transit_modes=list(parsed_constraints.transit_modes),
+            day_start_minute=parsed_constraints.day_start_minute,
+            day_end_minute=parsed_constraints.day_end_minute,
+            day_hours_overrides=dict(parsed_constraints.day_hours_overrides),
+            lunch_minute=parsed_constraints.lunch_minute,
+            dinner_minute=parsed_constraints.dinner_minute,
+            meal_minutes=parsed_constraints.meal_minutes,
+            meal_times_overrides=dict(parsed_constraints.meal_times_overrides),
         ),
         route=plan,
         places=places,
@@ -273,6 +289,10 @@ def replace_route_plan(
     budget_try: Decimal | None = None,
     day_count: int | None = None,
     route_interests: Sequence[str] | None = None,
+    pace: str | None = None,
+    budget_level: str | None = None,
+    start_date: date | None = None,
+    visitor_type: str | None = None,
 ) -> None:
     """Store a recalculated plan of a locked route: stops, totals, warnings, constraints.
 
@@ -305,6 +325,14 @@ def replace_route_plan(
         route.budget_try = budget_try
     if day_count is not None:
         route.day_count = day_count
+    if pace is not None:
+        route.pace = pace
+    if budget_level is not None:
+        route.budget_level = budget_level
+    if start_date is not None:
+        route.start_date = start_date
+    if visitor_type is not None:
+        route.visitor_type = visitor_type
     db.add_all(
         RouteStop(
             route_id=route.id, day_number=day.day_number, **stop.model_dump(exclude={"suggestion"})
@@ -372,6 +400,8 @@ def create_draft(
         total_travel_minutes=plan.total_travel_minutes,
         warnings=[warning.model_dump(exclude_none=True) for warning in plan.warnings],
     )
+    if trip.transport_mode is not None:
+        route.constraints = {"transport_mode": trip.transport_mode}
     if trip.accommodation is not None:
         route.accommodation_name = trip.accommodation.name
         route.accommodation_location = (

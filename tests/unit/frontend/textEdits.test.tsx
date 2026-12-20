@@ -73,6 +73,30 @@ describe('editByText, the request', () => {
       language: 'en',
     })
   })
+
+  it('sends recent chat history when provided (CR-16)', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json(200, { status: 'reply', reply: 'Try Topkapı!', suggested_places: [], options: [] }),
+    )
+
+    await editByText(STORED, {
+      text: 'What about rainy days?',
+      history: [
+        { role: 'user', text: 'Hello' },
+        { role: 'assistant', text: 'Hi! How can I help with your route?' },
+      ],
+    })
+
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toStrictEqual({
+      version: STORED.version,
+      text: 'What about rainy days?',
+      history: [
+        { role: 'user', text: 'Hello' },
+        { role: 'assistant', text: 'Hi! How can I help with your route?' },
+      ],
+      language: 'en',
+    })
+  })
 })
 
 describe('editByText, the answer', () => {
@@ -84,6 +108,20 @@ describe('editByText, the answer', () => {
       notices: [],
     },
     { status: 'unchanged', notices: [{ code: 'place_not_in_route', place_name: 'Pera Museum' }] },
+    {
+      status: 'reply',
+      reply: 'Archaeology Museums is a great indoor choice.',
+      suggested_places: [
+        {
+          place_id: 13,
+          name: 'İstanbul Arkeoloji Müzeleri',
+          name_en: 'Istanbul Archaeology Museums',
+          category_code: 'museum',
+          district: 'Fatih',
+        },
+      ],
+      options: ['Add Istanbul Archaeology Museums'],
+    },
     { status: 'clarification', reason: 'llm', question: 'Which day?', options: [] },
     {
       status: 'rejected',
@@ -103,6 +141,7 @@ describe('editByText, the answer', () => {
       { status: 'applied', route: { ...NEXT, id: 'other' }, changes: [], notices: [] },
     ],
     ['no notices', { status: 'unchanged' }],
+    ['no reply text', { status: 'reply', suggested_places: [], options: [] }],
     ['no question', { status: 'clarification', options: [] }],
     ['an unknown status', { status: 'queued' }],
   ])('takes %s for a failure, never for an edit', async (_, answer) => {
@@ -159,6 +198,45 @@ describe('the texts of the codes (FR-48, FR-46)', () => {
       'Pera Museum added to day 2.',
     ],
     [{ type: 'remove_place', place_id: 11, place_name: 'Galata Tower' }, 'Galata Tower removed.'],
+    [
+      { type: 'move_place', place_id: 11, place_name: 'Galata Tower', day: 2 },
+      'Galata Tower moved to day 2.',
+    ],
+    [{ type: 'swap_days', day: 1, other_day: 2 }, 'Day 1 and day 2 swapped.'],
+    [
+      {
+        type: 'replace_place',
+        replaced_place_id: 11,
+        replaced_place_name: 'Galata Tower',
+        place_id: 13,
+        place_name: 'Pera Museum',
+      },
+      'Galata Tower replaced with Pera Museum.',
+    ],
+    [{ type: 'set_pace', pace: 'relaxed' }, 'Pace set to relaxed.'],
+    [{ type: 'set_budget_level', budget_level: 'economy' }, 'Budget level set to economy.'],
+    [
+      { type: 'set_accommodation_stop', accommodation_enabled: true, accommodation_when: 'end' },
+      'Return to accommodation added.',
+    ],
+    [
+      {
+        type: 'set_accommodation_stop',
+        accommodation_enabled: true,
+        accommodation_when: 'midday',
+        day: 1,
+      },
+      'Midday accommodation break added on day 1.',
+    ],
+    [
+      {
+        type: 'set_accommodation_stop',
+        accommodation_enabled: false,
+        accommodation_when: 'end',
+        day: 2,
+      },
+      'Return to accommodation removed on day 2.',
+    ],
   ] as const)('change %o', (change, text) => {
     expect(changeText(change)).toBe(text)
   })
@@ -167,6 +245,10 @@ describe('the texts of the codes (FR-48, FR-46)', () => {
     [{ code: 'walking_limit_ignored', minutes: 40 }, /40 minutes.*20/],
     [{ code: 'place_already_in_route', place_name: 'Pera' }, /Pera is already in your route/],
     [{ code: 'place_not_in_route', place_name: 'Pera' }, /Pera is not in your route/],
+    [{ code: 'place_already_on_day', place_name: 'Pera', day: 2 }, /Pera is already on day 2/],
+    [{ code: 'same_day_swap_ignored', day: 1 }, /Day 1 cannot be swapped with itself/],
+    [{ code: 'no_accommodation' }, /No accommodation location was set/],
+    [{ code: 'no_replacement_found', place_name: 'Pera' }, /No suitable replacement.*Pera/],
     [{ code: 'category_not_an_interest', category: 'park' }, /Parks are not one of your interests/],
     [{ code: 'last_visit_of_day', place_name: 'Pera', day: 2 }, /Pera is the only visit of day 2/],
     [{ code: 'day_full', day: 2 }, /Day 2 is full/],
@@ -352,5 +434,377 @@ describe('TextEditor with each answer', () => {
   it('takes at most the 1,000 characters the API accepts', () => {
     show(vi.fn())
     expect(screen.getByRole('textbox')).toHaveAttribute('maxlength', '1000')
+  })
+
+  it('renders a grounded conversational reply, lets the traveler add a suggested place, and sends multi-turn history (CR-16, NFR-27)', async () => {
+    const submit = vi
+      .fn<TextEditClient>()
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          status: 'reply',
+          reply: 'Rain is likely on day 1 — try Istanbul Archaeology Museums indoors.',
+          suggested_places: [
+            {
+              place_id: 104,
+              name: 'İstanbul Arkeoloji Müzeleri',
+              name_en: 'Istanbul Archaeology Museums',
+              category_code: 'museum',
+              district: 'Fatih',
+            },
+          ],
+          options: ['Make pace relaxed'],
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          status: 'applied',
+          route: NEXT,
+          reply: 'Added Istanbul Archaeology Museums to your route.',
+          changes: [
+            {
+              type: 'add_place',
+              place_id: 104,
+              place_name: 'İstanbul Arkeoloji Müzeleri',
+              day: 1,
+            },
+          ],
+          notices: [],
+        },
+      })
+    const { user, onApply } = show(submit)
+
+    await send(user, 'What if it rains?')
+
+    expect(
+      await screen.findByText('Rain is likely on day 1 — try Istanbul Archaeology Museums indoors.'),
+    ).toBeVisible()
+    expect(screen.getByText('Istanbul Archaeology Museums')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Make pace relaxed' })).toBeVisible()
+    expect(onApply).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: /Add Istanbul Archaeology Museums/i }))
+
+    expect(submit).toHaveBeenLastCalledWith(STORED, {
+      text: 'Add İstanbul Arkeoloji Müzeleri',
+      history: [
+        { role: 'user', text: 'What if it rains?' },
+        {
+          role: 'assistant',
+          text: 'Rain is likely on day 1 — try Istanbul Archaeology Museums indoors.',
+        },
+      ],
+    })
+    expect(onApply).toHaveBeenCalledExactlyOnceWith(NEXT)
+    expect(await screen.findByText('Added Istanbul Archaeology Museums to your route.')).toBeVisible()
+  })
+
+  it('keeps the original request when a clarification follows a quick-reply chip click (CR-16)', async () => {
+    const submit = vi
+      .fn<TextEditClient>()
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          status: 'reply',
+          reply: 'Day 1 looks busy.',
+          suggested_places: [],
+          options: ['Remove a stop from day 1'],
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          status: 'clarification',
+          reason: 'llm',
+          question: 'Which stop should I remove?',
+          options: ['Galata Tower', 'Topkapı Palace'],
+        },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          status: 'applied',
+          route: NEXT,
+          changes: [{ type: 'remove_place', place_id: 11, place_name: 'Galata Tower' }],
+          notices: [],
+        },
+      })
+    const { user, onApply } = show(submit)
+
+    await send(user, 'How is day 1?')
+    await user.click(await screen.findByRole('button', { name: 'Remove a stop from day 1' }))
+    await user.click(await screen.findByRole('button', { name: 'Galata Tower' }))
+
+    expect(submit).toHaveBeenLastCalledWith(STORED, {
+      text: 'Galata Tower',
+      clarification: {
+        original_request: 'Remove a stop from day 1',
+        question: 'Which stop should I remove?',
+      },
+    })
+    expect(onApply).toHaveBeenCalledExactlyOnceWith(NEXT)
+  })
+
+  it('keeps chat history across dismissing and reopening until cleared explicitly (CR-16)', async () => {
+    const submit = vi
+      .fn<TextEditClient>()
+      .mockResolvedValueOnce({
+        ok: true,
+        data: { status: 'reply', reply: 'Day 1 starts at Sultan Ahmed Mosque.', suggested_places: [], options: [] },
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        data: { status: 'reply', reply: 'Day 2 starts at Galata Tower.', suggested_places: [], options: [] },
+      })
+    const { user } = show(submit)
+
+    await send(user, 'Where does day 1 start?')
+    expect(await screen.findByText('Day 1 starts at Sultan Ahmed Mosque.')).toBeVisible()
+
+    // Dismissing collapses the panel without erasing history
+    await user.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(screen.queryByText('Day 1 starts at Sultan Ahmed Mosque.')).toBeNull()
+
+    // Focusing the input restores the previous conversation and sends history on the next turn
+    await user.click(screen.getByRole('textbox'))
+    expect(screen.getByText('Day 1 starts at Sultan Ahmed Mosque.')).toBeVisible()
+    await send(user, 'And day 2?')
+    expect(submit).toHaveBeenLastCalledWith(STORED, {
+      text: 'And day 2?',
+      history: [
+        { role: 'user', text: 'Where does day 1 start?' },
+        { role: 'assistant', text: 'Day 1 starts at Sultan Ahmed Mosque.' },
+      ],
+    })
+    expect(await screen.findByText('Day 2 starts at Galata Tower.')).toBeVisible()
+
+    // Clicking Clear chat explicitly resets the thread
+    await user.click(screen.getByRole('button', { name: 'Clear chat' }))
+    expect(screen.queryByText('Day 1 starts at Sultan Ahmed Mosque.')).toBeNull()
+  })
+
+  it('closes the open reply panel when clicking outside while preserving history (CR-16)', async () => {
+    const submit = vi.fn<TextEditClient>().mockResolvedValueOnce({
+      ok: true,
+      data: { status: 'reply', reply: 'Topkapı is in Fatih.', suggested_places: [], options: [] },
+    })
+    render(
+      <>
+        <TextEditor
+          route={STORED}
+          submit={submit}
+          onApply={vi.fn()}
+          onFindPlace={vi.fn()}
+          onReload={vi.fn()}
+        />
+        <button type="button">Map area</button>
+      </>,
+    )
+    const user = userEvent.setup()
+    await send(user, 'Where is Topkapı?')
+    expect(await screen.findByText('Topkapı is in Fatih.')).toBeVisible()
+
+    // Clicking inside the open panel keeps it open
+    await user.click(screen.getByText('Topkapı is in Fatih.'))
+    expect(screen.getByText('Topkapı is in Fatih.')).toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: 'Map area' }))
+    expect(screen.queryByText('Topkapı is in Fatih.')).toBeNull()
+
+    await user.click(screen.getByRole('textbox'))
+    expect(screen.getByText('Topkapı is in Fatih.')).toBeVisible()
+
+    // Clicking on a history bubble inside the reopened panel also keeps it open
+    await user.click(screen.getByText('Topkapı is in Fatih.'))
+    expect(screen.getByText('Topkapı is in Fatih.')).toBeVisible()
+  })
+
+  it('formats day hours and visit duration changes and notices in EN and TR (CR-16)', () => {
+    expect(changeText({ type: 'set_day_hours', start_time: '11:00', end_time: '19:30' })).toBe(
+      'Daily hours set to 11:00–19:30.',
+    )
+    expect(changeText({ type: 'set_day_hours', start_time: '10:30' })).toBe(
+      'Days now start at 10:30.',
+    )
+    expect(changeText({ type: 'set_day_hours', end_time: '20:00' })).toBe(
+      'Days now end by 20:00.',
+    )
+    expect(
+      changeText({
+        type: 'set_visit_duration',
+        place_id: 102,
+        place_name: 'Topkapı Sarayı',
+        minutes: 180,
+      }),
+    ).toBe('Visit time at Topkapı Sarayı set to 180 minutes.')
+    expect(noticeText({ code: 'day_hours_out_of_range' })).toContain('06:00 and 14:00')
+    expect(
+      noticeText({
+        code: 'visit_duration_out_of_range',
+        place_name: 'Topkapı Sarayı',
+        minutes: 600,
+      }),
+    ).toContain('15 to 360 minutes')
+    expect(supportedText(['set_day_hours', 'set_visit_duration'])).toBe(
+      'daily start and end hours, visit duration for a place',
+    )
+
+    chooseLanguage('tr')
+    expect(changeText({ type: 'set_day_hours', start_time: '11:00', end_time: '19:30' })).toBe(
+      'Günlük saatler 11:00–19:30 olarak ayarlandı.',
+    )
+    expect(
+      changeText({
+        type: 'set_visit_duration',
+        place_id: 102,
+        place_name: 'Topkapı Sarayı',
+        minutes: 180,
+      }),
+    ).toBe('Topkapı Sarayı için ziyaret süresi 180 dakika olarak ayarlandı.')
+    expect(noticeText({ code: 'day_hours_out_of_range' })).toContain('06:00–14:00')
+    expect(
+      noticeText({
+        code: 'visit_duration_out_of_range',
+        place_name: 'Topkapı Sarayı',
+        minutes: 600,
+      }),
+    ).toContain('15–360 dakika')
+    expect(changeText({ type: 'set_visitor_type', visitor_type: 'citizen' })).toContain(
+      'T.C. vatandaşı',
+    )
+    expect(changeText({ type: 'set_start_date', start_date: '2099-05-20' })).toContain('2099-05-20')
+    expect(noticeText({ code: 'start_date_in_past' })).toContain('geçmiş')
+    expect(changeText({ type: 'set_transit_modes', transit_modes: ['SUBWAY'] })).toContain('metro')
+    expect(changeText({ type: 'set_transit_modes', transit_modes: [] })).toContain(
+      'Tüm toplu taşıma',
+    )
+    expect(
+      changeText({
+        type: 'set_meal_times',
+        lunch_time: '14:00',
+        dinner_time: '20:00',
+        minutes: 45,
+      }),
+    ).toContain('öğle 14:00')
+    expect(noticeText({ code: 'meal_times_out_of_range' })).toContain('10:00–16:00')
+  })
+
+  it('calls onAddPlace directly when clicking a suggested place card (FR-52, CR-16)', async () => {
+    const onAddPlace = vi.fn()
+    const submit = vi.fn<TextEditClient>().mockResolvedValueOnce({
+      ok: true,
+      data: {
+        status: 'reply',
+        reply: 'Try İstanbul Arkeoloji Müzeleri.',
+        suggested_places: [
+          {
+            place_id: 104,
+            name: 'İstanbul Arkeoloji Müzeleri',
+            name_en: 'Istanbul Archaeology Museums',
+            category_code: 'museum',
+            district: 'Fatih',
+          },
+        ],
+        options: [],
+      },
+    })
+    render(
+      <TextEditor
+        route={STORED}
+        submit={submit}
+        onApply={vi.fn()}
+        onFindPlace={vi.fn()}
+        onAddPlace={onAddPlace}
+        onReload={vi.fn()}
+      />,
+    )
+    const user = userEvent.setup()
+    await send(user, 'Suggest an indoor museum')
+    await user.click(await screen.findByRole('button', { name: 'Add Istanbul Archaeology Museums' }))
+
+    expect(onAddPlace).toHaveBeenCalledWith(expect.objectContaining({ place_id: 104 }))
+    expect(submit).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps chat history across externalEdit bumps and hides redundant add option chips (CR-16)', async () => {
+    const submit = vi.fn<TextEditClient>().mockResolvedValueOnce({
+      ok: true,
+      data: {
+        status: 'reply',
+        reply: 'Kadıköy nearby spots:',
+        suggested_places: [
+          {
+            place_id: 104,
+            name: 'İstanbul Arkeoloji Müzeleri',
+            name_en: 'Istanbul Archaeology Museums',
+            category_code: 'museum',
+            district: 'Fatih',
+          },
+        ],
+        options: ['Add Istanbul Archaeology Museums', 'Make pace relaxed'],
+      },
+    })
+    const { rerender } = render(
+      <TextEditor
+        route={STORED}
+        externalEdit={0}
+        submit={submit}
+        onApply={vi.fn()}
+        onFindPlace={vi.fn()}
+        onAddPlace={vi.fn()}
+        onReload={vi.fn()}
+      />,
+    )
+    const user = userEvent.setup()
+    await send(user, 'Any places nearby?')
+    expect(await screen.findByText('Kadıköy nearby spots:')).toBeVisible()
+    // Redundant "Add ..." chip hidden while card is shown; non-add chip kept
+    expect(
+      screen.getAllByRole('button', { name: 'Add Istanbul Archaeology Museums' }),
+    ).toHaveLength(1)
+    expect(screen.getByRole('button', { name: 'Make pace relaxed' })).toBeVisible()
+
+    // Bumping externalEdit (e.g. after direct +Add) preserves chat history and marks added place
+    const withAdded = {
+      ...NEXT,
+      route: {
+        ...NEXT.route,
+        days: [
+          {
+            ...NEXT.route.days[0],
+            stops: [
+              ...NEXT.route.days[0].stops,
+              {
+                kind: 'visit' as const,
+                position: 9,
+                place_id: 104,
+                arrival_minute: 900,
+                departure_minute: 960,
+                travel_mode: 'walking' as const,
+                travel_minutes_from_previous: 5,
+                cost_try: '0.00',
+              },
+            ],
+          },
+          ...NEXT.route.days.slice(1),
+        ],
+      },
+    }
+    rerender(
+      <TextEditor
+        route={withAdded}
+        externalEdit={1}
+        submit={submit}
+        onApply={vi.fn()}
+        onFindPlace={vi.fn()}
+        onAddPlace={vi.fn()}
+        onReload={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('Kadıköy nearby spots:')).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'Add Istanbul Archaeology Museums' }),
+    ).toBeDisabled()
   })
 })

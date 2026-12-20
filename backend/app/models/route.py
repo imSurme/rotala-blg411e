@@ -126,7 +126,7 @@ class RouteStop(Base):
     __table_args__ = (
         CheckConstraint("day_number BETWEEN 1 AND 7", name="day_number"),
         CheckConstraint("position >= 1", name="position"),
-        CheckConstraint("kind IN ('visit', 'meal')", name="kind"),
+        CheckConstraint("kind IN ('visit', 'meal', 'accommodation')", name="kind"),
         CheckConstraint("char_length(label) BETWEEN 1 AND 200", name="label_length"),
         CheckConstraint("arrival_minute BETWEEN 0 AND 2880", name="arrival_range"),
         CheckConstraint("departure_minute BETWEEN 0 AND 2880", name="departure_range"),

@@ -39,7 +39,9 @@ from app.text_edits import service as service_module
 pytestmark = pytest.mark.integration
 
 NOW = datetime(2026, 12, 18, 9, 0, tzinfo=UTC)
-MAIN, FALLBACK = "gemini/gemini-3.5-flash-lite", "groq/openai/gpt-oss-120b"
+MAIN = "gemini/gemini-3.8-flash"
+SECOND = "gemini/gemini-3.5-flash-lite"
+FALLBACK = "groq/openai/gpt-oss-120b"
 DINNER: dict[str, Any] = {"kind": "meal", "label": "Dinner", "cost_try": Decimal("500.00")}
 KEYS = ("topkapi", "hagia_sophia", "galata", "spice_bazaar", "suleymaniye_mosque", "archaeology")
 
@@ -163,26 +165,54 @@ def test_an_applied_edit_answers_the_next_version_with_its_changes(
 
 
 def change(kind: str, **values: Any) -> dict[str, Any]:
-    fields = ("budget_try", "day_count", "category", "weight", "minutes", "place_id", "place_name")
-    return {"type": kind, **dict.fromkeys(fields), "day": None, **values}
+    fields = (
+        "budget_try",
+        "day_count",
+        "category",
+        "weight",
+        "minutes",
+        "place_id",
+        "place_name",
+        "day",
+        "other_day",
+        "replaced_place_id",
+        "replaced_place_name",
+        "pace",
+        "budget_level",
+        "accommodation_when",
+        "accommodation_enabled",
+        "start_time",
+        "end_time",
+        "visitor_type",
+        "start_date",
+        "transport_mode",
+        "transit_modes",
+        "lunch_time",
+        "dinner_time",
+    )
+    return {"type": kind, **dict.fromkeys(fields), **values}
 
 
-def test_only_the_day_count_and_the_routes_places_reach_the_parser(
+def test_only_non_personal_route_context_and_places_reach_the_parser(
     app: FastAPI,
     api_client: TestClient,
     headers: dict[str, str],
     places: dict[str, int],
     route: Route,
 ) -> None:
-    """EditRouteContext: the budget, interests and constraints stay on the server (#57)."""
+    """EditRouteContext (CR-16, NFR-15): structured route context and DB candidates reach the
+    parser, never user email/ID or accommodation coordinates/name."""
     script = ScriptedLLM(parsed(budget(9000)))
     use_llm(app, script)
 
     edit(api_client, route, headers, "Set the budget to 9000 TL")
 
     data = json.loads(script.calls[0][1][-1]["content"])
-    assert set(data["route"]) == {"day_count", "places"}
     assert data["route"]["day_count"] == 2
+    assert data["route"]["has_accommodation"] is False
+    assert "caner@example.com" not in script.calls[0][1][-1]["content"]
+    assert "accommodation_location" not in data["route"]
+    assert "accommodation_name" not in data["route"]
     named = {(p["id"], p["name"], p["day"]) for p in data["route"]["places"]}
     assert (places["galata"], "Galata Kulesi", 2) in named
     assert (places["topkapi"], "Topkapı Sarayı", 1) in named
@@ -354,6 +384,7 @@ def test_an_edit_that_changes_nothing_says_why_and_keeps_the_version(
                 "minutes": None,
             }
         ],
+        "reply": None,
     }
     assert version_of(db_session, route) == before
     assert text_edits(db_session, caner) == (date(2026, 12, 18), 1)
@@ -498,6 +529,18 @@ def test_an_unsupported_request_lists_the_supported_changes(
             "set_day_count",
             "add_place",
             "remove_place",
+            "move_place",
+            "swap_days",
+            "replace_place",
+            "set_pace",
+            "set_budget_level",
+            "set_accommodation_stop",
+            "set_day_hours",
+            "set_visit_duration",
+            "set_visitor_type",
+            "set_start_date",
+            "set_transit_modes",
+            "set_meal_times",
         ],
     }
     assert version_of(db_session, route) == before
@@ -594,7 +637,7 @@ def test_the_daily_limit_of_text_edits_gives_429_with_retry_after(
     route: Route,
 ) -> None:
     db_session.execute(
-        text("UPDATE users SET usage_day = :d, text_edits = 20 WHERE id = :id"),
+        text("UPDATE users SET usage_day = :d, text_edits = 50 WHERE id = :id"),
         {"d": date(2026, 12, 18), "id": caner.id},
     )
     db_session.expire_all()
@@ -605,7 +648,7 @@ def test_the_daily_limit_of_text_edits_gives_429_with_retry_after(
 
     assert response.status_code == 429
     assert response.json() == {
-        "detail": "You have used your 20 text edits today. You can edit by text again after "
+        "detail": "You have used your 50 text edits today. You can edit by text again after "
         "midnight, Istanbul time. Manual editing is still available."
     }
     assert int(response.headers["Retry-After"]) == 12 * 3600  # 12:00 in Istanbul
@@ -660,7 +703,7 @@ def test_no_provider_gives_503_and_changes_nothing(
     route: Route,
 ) -> None:
     """UC-05 E2: the count stays and the failed calls are logged with the route."""
-    use_llm(app, ScriptedLLM(rate_limited(MAIN), rate_limited(FALLBACK)))
+    use_llm(app, ScriptedLLM(rate_limited(MAIN), rate_limited(SECOND), rate_limited(FALLBACK)))
     before = route.version
 
     response = edit(api_client, route, headers, "Set the budget to 9000 TL")
@@ -672,7 +715,7 @@ def test_no_provider_gives_503_and_changes_nothing(
     }
     assert version_of(db_session, route) == before
     assert text_edits(db_session, caner) == (date(2026, 12, 18), 1)
-    assert len(linked_calls(db_session, route)) == 2
+    assert len(linked_calls(db_session, route)) == 3
 
 
 def test_a_call_log_that_cannot_be_written_gives_a_readable_503(

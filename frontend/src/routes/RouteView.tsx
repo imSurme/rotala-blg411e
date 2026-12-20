@@ -6,13 +6,23 @@ import { useSheet } from './useSheet'
 import {
   ArrowLeftIcon,
   ForkKnifeIcon,
+  HouseIcon,
   WarningIcon,
   ArrowUpIcon,
   ArrowDownIcon,
   TrashIcon,
   PlusIcon,
   CaretRightIcon,
+  BoatIcon,
   CarIcon,
+  ClockIcon,
+  CompassIcon,
+  GaugeIcon,
+  ProhibitIcon,
+  SparkleIcon,
+  TrainIcon,
+  UserIcon,
+  WalletIcon,
   PersonSimpleWalkIcon,
   InfoIcon,
   ArrowSquareOutIcon,
@@ -108,13 +118,16 @@ export function RouteView({
   const takeOff = useCoverFlight()
   const [view, setView] = useState<ViewState>({ status: 'loading' })
   const [generation, setGeneration] = useState(0)
+  const [selected, select] = useState(0)
 
   useEffect(() => {
     let current = true
     load().then((result) => {
       if (!current) return
-      if (result.ok) setView({ status: 'ready', route: result.route })
-      else if (!result.loginNeeded) {
+      if (result.ok) {
+        select(0)
+        setView({ status: 'ready', route: result.route })
+      } else if (!result.loginNeeded) {
         setView({ status: 'failed', message: result.message ?? SOMETHING_WENT_WRONG })
       }
     })
@@ -128,26 +141,40 @@ export function RouteView({
     setGeneration((value) => value + 1)
   }
 
+  const backButton = (
+    <button
+      type="button"
+      className="inline-link back-link"
+      onClick={(e) => {
+        if (view.status === 'ready')
+          takeOff(
+            e.currentTarget.closest('.route-page')?.querySelector<HTMLImageElement>(
+              '.route-header .cover',
+            ) ?? null,
+            view.route.id,
+            false,
+          )
+        onBack()
+      }}
+    >
+      <ArrowLeftIcon size={16} aria-hidden="true" />
+      {t.route.back}
+    </button>
+  )
+
+  const activeDayNumber =
+    view.status === 'ready'
+      ? view.route.route.days[Math.min(selected, view.route.route.days.length - 1)].day_number
+      : 1
+
   return (
     <main className="page route-page">
-      <button
-        type="button"
-        className="inline-link back-link"
-        onClick={(e) => {
-          if (view.status === 'ready')
-            takeOff(
-              e.currentTarget.parentElement?.querySelector<HTMLImageElement>(
-                '.route-header .cover',
-              ) ?? null,
-              view.route.id,
-              false,
-            )
-          onBack()
-        }}
-      >
-        <ArrowLeftIcon size={16} aria-hidden="true" />
-        {t.route.back}
-      </button>
+      <div className="route-top">
+        {backButton}
+        {view.status === 'ready' && (
+          <TripPrefs route={view.route} dayNumber={activeDayNumber} />
+        )}
+      </div>
 
       {view.status === 'loading' && (
         <p role="status" className="hint">
@@ -165,6 +192,8 @@ export function RouteView({
       {view.status === 'ready' && (
         <LoadedRoute
           key={view.route.id}
+          selected={selected}
+          select={select}
           apply={(route) => setView({ status: 'ready', route })}
           editText={editText}
           loadTransit={loadTransit}
@@ -183,6 +212,8 @@ export function RouteView({
 
 /** UI-03. Preserve navigation across a version change (FR-44, FR-50–59, FR-63). */
 function LoadedRoute({
+  selected,
+  select,
   route,
   save,
   onReload,
@@ -190,6 +221,8 @@ function LoadedRoute({
   editText,
   loadTransit,
 }: {
+  selected: number
+  select: (index: number) => void
   route: StoredRoute
   save: (title: string) => Promise<RouteResult>
   onReload: () => void
@@ -199,7 +232,6 @@ function LoadedRoute({
 }) {
   const t = useTexts()
   const { trip, route: plan } = route
-  const [selected, select] = useState(0)
   const dayIndex = Math.min(selected, plan.days.length - 1)
   const day = plan.days[dayIndex]
   // The place search: closed, or open with the name a text edit could not match (FR-46).
@@ -233,8 +265,11 @@ function LoadedRoute({
     refocus((n) => n + 1)
   }, [])
   const active =
-    day.stops.find((s) => s.kind === 'visit' && s.place_id === chosen) ??
-    day.stops.find((s) => s.kind === 'visit')
+    chosen != null && chosen < 0
+      ? undefined
+      : (day.stops.find((s) => s.kind === 'visit' && s.place_id === chosen) ??
+        day.stops.find((s) => s.kind === 'visit'))
+  const selectedLeg = chosen != null && chosen < 0 ? chosen : (active?.place_id ?? undefined)
   const [details, show] = useState<number>()
   // An edit can take the place out of the route while its dialog is open: nothing is left to show.
   if (
@@ -295,13 +330,15 @@ function LoadedRoute({
   }
   const [textVersion, setTextVersion] = useState(0)
   const [updates, mark] = useState(new Map<number, ChangeLabel>())
-  /** FR-48. Show the day containing the first changed visit. */
+  /** FR-48. Show the day containing the first changed visit (or accommodation stop, CR-16). */
   function applyText(next: StoredRoute) {
-    const { changes, firstDay } = routeChanges(route, next)
+    const { changes, firstDay, firstLeg } = routeChanges(route, next)
     capture()
     mark(changes)
     select(firstDay == null ? Math.min(dayIndex, next.route.days.length - 1) : firstDay - 1)
-    pick(changes.keys().next().value)
+    const nextChosen = changes.keys().next().value ?? firstLeg
+    pick(nextChosen)
+    if (firstLeg != null) refocus((n) => n + 1)
     fail(undefined)
     say(undefined)
     apply(next)
@@ -331,7 +368,6 @@ function LoadedRoute({
                 try {
                   const result = await save(t)
                   if (result.ok) {
-                    setTextVersion((v) => v + 1)
                     setSaved(true)
                     say('saved')
                   }
@@ -397,6 +433,7 @@ function LoadedRoute({
           route={route}
           dayNumber={day.day_number}
           active={active}
+          selectedLeg={selectedLeg}
           pick={choose}
           focus={focus}
           details={show}
@@ -444,7 +481,9 @@ function LoadedRoute({
               <PlusIcon aria-hidden="true" /> {t.common.addPlace}
             </button>
           </div>
-          <TransitStatus state={transit} dayNumber={day.day_number} />
+          {trip.transport_mode !== 'driving' && (
+            <TransitStatus state={transit} dayNumber={day.day_number} />
+          )}
           {problem && !adding && <Refusal error={problem} reload={onReload} />}
           <DayView
             key={day.day_number}
@@ -452,7 +491,7 @@ function LoadedRoute({
             route={route}
             dayNumber={day.day_number}
             stops={day.stops}
-            active={active?.place_id}
+            active={selectedLeg}
             select={choose}
             details={show}
             busy={busy}
@@ -472,13 +511,15 @@ function LoadedRoute({
         </p>
       )}
       <TextEditor
-        key={textVersion}
+        externalEdit={textVersion}
         route={route}
         submit={editText}
+        activeDay={day.day_number}
         locked={busy}
         onBusy={setBusy}
         onApply={applyText}
         onReload={onReload}
+        onAddPlace={(place) => void change({ type: 'add', place: place.place_id, day: day.day_number })}
         onFindPlace={(query) => {
           fail(undefined)
           setAdding({ query })
@@ -504,6 +545,117 @@ function LoadedRoute({
         />
       )}
     </div>
+  )
+}
+
+/** Active route preferences strip: above the map on desktop, below the back link on mobile (CR-16). */
+function TripPrefs({ route, dayNumber }: { route: StoredRoute; dayNumber: number }) {
+  const t = useTexts()
+  const { trip, preferences } = route
+  const dayKey = String(dayNumber)
+  const transitModes = preferences?.transit_modes ?? []
+  const isTransit = trip.transport_mode === 'transit' || transitModes.length > 0
+  const transportLabel =
+    transitModes.length > 0
+      ? transitModes.map((m) => t.route.prefTransitMode[m] ?? m).join(', ')
+      : isTransit
+        ? t.form.transportModes.transit
+        : t.form.transportModes.driving
+
+  const dayHoursOv = preferences?.day_hours_overrides?.[dayKey]
+  const startMin = dayHoursOv?.start_minute ?? preferences?.day_start_minute ?? 9 * 60
+  const endMin = dayHoursOv?.end_minute ?? preferences?.day_end_minute ?? 22 * 60
+  const customHours = startMin !== 9 * 60 || endMin !== 22 * 60
+
+  const mealOv = preferences?.meal_times_overrides?.[dayKey]
+  const lunchMin = mealOv?.lunch_minute ?? preferences?.lunch_minute ?? null
+  const dinnerMin = mealOv?.dinner_minute ?? preferences?.dinner_minute ?? null
+  const mealLen = mealOv?.meal_minutes ?? preferences?.meal_minutes ?? null
+  const mealParts: string[] = []
+  if (lunchMin != null) mealParts.push(t.route.prefLunch(clock(lunchMin)))
+  if (dinnerMin != null) mealParts.push(t.route.prefDinner(clock(dinnerMin)))
+  if (mealLen != null && mealLen !== 60) mealParts.push(t.route.prefMealLen(mealLen))
+
+  const maxWalk = preferences?.max_walking_minutes ?? null
+  const categoryWeights = preferences?.category_weights ?? {}
+  const activeInterests = trip.interests.filter((c) => categoryWeights[c] !== 0)
+  const interestNames = activeInterests.map((c) => t.categories[c])
+  const interestSummary =
+    interestNames.length > 2
+      ? `${interestNames.slice(0, 2).join(', ')} +${interestNames.length - 2}`
+      : interestNames.join(', ')
+  const preferredCats = Object.entries(categoryWeights)
+    .filter(([, w]) => w === 2)
+    .map(([c]) => c as keyof typeof t.categories)
+  const excludedCats = Object.entries(categoryWeights)
+    .filter(([, w]) => w === 0)
+    .map(([c]) => c as keyof typeof t.categories)
+
+  return (
+    <ul className="trip-prefs" aria-label={t.route.preferences}>
+      <li data-custom={isTransit || undefined}>
+        {isTransit ? (
+          <TrainIcon size={14} aria-hidden="true" />
+        ) : (
+          <CarIcon size={14} aria-hidden="true" />
+        )}
+        <span>{transportLabel}</span>
+      </li>
+      <li data-custom={customHours || undefined}>
+        <ClockIcon size={14} aria-hidden="true" />
+        <span>
+          {clock(startMin)}–{clock(endMin)}
+        </span>
+      </li>
+      <li>
+        <GaugeIcon size={14} aria-hidden="true" />
+        <span>{t.form.paces[trip.pace]}</span>
+      </li>
+      <li>
+        <WalletIcon size={14} aria-hidden="true" />
+        <span>{t.form.budgetLevels[trip.budget_level]}</span>
+      </li>
+      <li>
+        <UserIcon size={14} aria-hidden="true" />
+        <span>{t.form.visitorTypes[trip.visitor_type]}</span>
+      </li>
+      {trip.accommodation && (
+        <li>
+          <HouseIcon size={14} aria-hidden="true" />
+          <span>{trip.accommodation.name || t.route.prefStay}</span>
+        </li>
+      )}
+      {interestSummary && (
+        <li title={interestNames.join(', ')}>
+          <CompassIcon size={14} aria-hidden="true" />
+          <span>{interestSummary}</span>
+        </li>
+      )}
+      {preferredCats.map((cat) => (
+        <li key={`more-${cat}`} data-custom="true">
+          <SparkleIcon size={14} aria-hidden="true" />
+          <span>{t.route.prefMore(t.categories[cat])}</span>
+        </li>
+      ))}
+      {excludedCats.map((cat) => (
+        <li key={`no-${cat}`} data-custom="true">
+          <ProhibitIcon size={14} aria-hidden="true" />
+          <span>{t.route.prefNo(t.categories[cat])}</span>
+        </li>
+      ))}
+      {maxWalk != null && maxWalk < 20 && (
+        <li data-custom="true">
+          <PersonSimpleWalkIcon size={14} aria-hidden="true" />
+          <span>{t.route.prefWalk(maxWalk)}</span>
+        </li>
+      )}
+      {mealParts.length > 0 && (
+        <li data-custom="true">
+          <ForkKnifeIcon size={14} aria-hidden="true" />
+          <span>{mealParts.join(' · ')}</span>
+        </li>
+      )}
+    </ul>
   )
 }
 
@@ -539,6 +691,7 @@ function DayMap({
   route,
   dayNumber,
   active,
+  selectedLeg,
   pick,
   details,
   busy,
@@ -550,6 +703,7 @@ function DayMap({
   dayNumber: number
   updates: ReadonlyMap<number, ChangeLabel>
   active?: RouteStop
+  selectedLeg?: number
   pick: (id: number) => void
   details: (id: number) => void
   transit?: RouteTransit
@@ -591,6 +745,7 @@ function DayMap({
       updates={updates}
       label={t.route.mapOfDay(dayNumber)}
       selected={index}
+      selectedLeg={selectedLeg}
       onSelect={pickPin}
       legs={legs}
       onPickLeg={pickLeg}
@@ -635,6 +790,31 @@ function mapLegs(route: StoredRoute, dayNumber: number, transit?: RouteTransit):
   let from: [number, number] | undefined = stay ? [stay.lat, stay.lon] : undefined
   const legs: MapLeg[] = []
   for (const stop of day?.stops ?? []) {
+    if (stop.kind === 'accommodation' && stay) {
+      const to: [number, number] = [stay.lat, stay.lon]
+      if (from && stop.travel_mode) {
+        const paths = legPaths(transit, dayNumber, stop.position)
+        const found = transit?.legs.find(
+          (l) => l.day_number === dayNumber && l.to_position === stop.position,
+        )
+        const suggestion = found?.suggestion
+        const estimated = (route.route.warnings ?? []).some(
+          (w) => w.code === 'TRAVEL_ESTIMATED' && w.day === dayNumber && w.position === stop.position,
+        )
+        legs.push({
+          visit: -stop.position,
+          label: suggestion ? suggestionText(suggestion) : leg(stop, false, estimated),
+          mode: stop.travel_mode,
+          from,
+          to,
+          transit: paths,
+          suggestion: suggestion ?? undefined,
+          otherDate: !!suggestion && !!found?.estimated,
+        })
+      }
+      from = to
+      continue
+    }
     const place = stop.place_id == null ? undefined : route.places[String(stop.place_id)]
     if (stop.kind !== 'visit' || stop.place_id == null || !place) continue
     const to: [number, number] = [place.lat, place.lon]
@@ -738,47 +918,89 @@ function DayView({
       <ol className="stop-list">
         {stops.map((stop, index) => {
           const place = stop.place_id == null ? undefined : places[String(stop.place_id)]
+          const stayTitle = trip.accommodation?.name || t.route.accommodation
+          const accSubtitle =
+            stop.kind === 'accommodation'
+              ? (t.route.accommodationStops[stop.label ?? ''] ??
+                stop.label ??
+                t.route.accommodation)
+              : null
           const name =
             stop.kind === 'meal'
               ? (t.route.meals[stop.label ?? ''] ?? stop.label ?? t.route.meal)
-              : place
-                ? placeName(place)
-                : t.route.place
+              : stop.kind === 'accommodation'
+                ? stayTitle
+                : place
+                  ? placeName(place)
+                  : t.route.place
           const number = stop.kind === 'visit' ? ++visitNumber : null
           const stopWarnings = warningsOf(stop.position)
           const estimated = stopWarnings.some((w) => w.code === 'TRAVEL_ESTIMATED')
-          const times = `${clock(stop.arrival_minute)}–${clock(stop.departure_minute)}`
+          const times =
+            stop.arrival_minute === stop.departure_minute
+              ? clock(stop.arrival_minute)
+              : `${clock(stop.arrival_minute)}–${clock(stop.departure_minute)}`
           const id = stop.place_id
+          const legKey = id ?? (stop.kind === 'accommodation' ? -stop.position : null)
+          const mapLeg = legKey == null ? undefined : legTo.get(legKey)
+          const isTransitRoute = trip.transport_mode === 'transit'
+          const ferryCrossing =
+            stop.travel_mode === 'driving' &&
+            mapLeg != null &&
+            isFerryCrossing(mapLeg.from, mapLeg.to)
+          const fromAccommodation = index === firstLeg && !!trip.accommodation
+          const hasTransitSuggestion =
+            isTransitRoute &&
+            stop.travel_mode === 'driving' &&
+            !ferryCrossing &&
+            !!mapLeg?.suggestion
           const photo = place && (placePhoto(name) ?? placePhoto(place.name))
-          const category = place && t.route.categories[place.category_code]
+          const category =
+            stop.kind === 'accommodation'
+              ? accSubtitle
+              : place && t.route.categories[place.category_code]
           return (
-            <Fragment key={id ?? 'meal-' + stop.position}>
+            <Fragment key={id ?? `${stop.kind}-${stop.position}`}>
               {stop.travel_minutes_from_previous != null && stop.travel_mode && (
                 // The leg sits between the two cards it joins, as on a transit map (FR-54, FR-69).
                 // A list item of its own: an <ol> may hold only list items (axe "list").
                 <li
                   className="stop-connector"
                   aria-label={t.route.wayTo(name)}
-                  data-leg-to={id ?? undefined}
-                  data-active={id != null && active === id}
+                  data-leg-to={legKey ?? undefined}
+                  data-active={legKey != null && active === legKey}
                 >
                   {/* Choosing the leg frames it on the map, as a click on its path does. */}
                   <button
                     type="button"
                     className="connector-choose"
-                    disabled={id == null}
-                    aria-pressed={id != null && active === id}
-                    onClick={() => id != null && select(id)}
+                    disabled={legKey == null}
+                    aria-pressed={legKey != null && active === legKey}
+                    onClick={() => legKey != null && select(legKey)}
                   >
-                    {stop.travel_mode === 'driving' ? (
+                    {ferryCrossing ? (
+                      <BoatIcon size={16} aria-hidden="true" />
+                    ) : stop.travel_mode === 'driving' && isTransitRoute ? (
+                      <TrainIcon size={16} aria-hidden="true" />
+                    ) : stop.travel_mode === 'driving' ? (
                       <CarIcon size={16} aria-hidden="true" />
                     ) : (
                       <PersonSimpleWalkIcon size={16} aria-hidden="true" />
                     )}
                     <span className="connector-text">
-                      <span className="stop-leg">
-                        {leg(stop, index === firstLeg && !!trip.accommodation, estimated)}
-                      </span>
+                      {(!hasTransitSuggestion || fromAccommodation) && (
+                        <span className="stop-leg">
+                          {hasTransitSuggestion
+                            ? t.route.fromStayShort
+                            : leg(
+                                stop,
+                                fromAccommodation,
+                                estimated,
+                                ferryCrossing,
+                                isTransitRoute,
+                              )}
+                        </span>
+                      )}
                       <LegTransit
                         transit={transit}
                         dayNumber={dayNumber}
@@ -786,11 +1008,11 @@ function DayView({
                       />
                     </span>
                   </button>
-                  {id != null && legTo.get(id)?.suggestion && (
+                  {legKey != null && legTo.get(legKey)?.suggestion && (
                     // Step-by-step directions, live times and transfers on the day (FR-69).
                     <a
                       className="connector-maps"
-                      href={mapsUrl(legTo.get(id)!.from, legTo.get(id)!.to)}
+                      href={mapsUrl(legTo.get(legKey)!.from, legTo.get(legKey)!.to)}
                       target="_blank"
                       rel="noopener noreferrer"
                       aria-label={t.transit.openWayInMaps(name)}
@@ -804,11 +1026,25 @@ function DayView({
               <li
                 className="stop"
                 data-visit={id ?? undefined}
-                data-active={id != null && active === id}
+                data-active={legKey != null && active === legKey}
                 aria-label={name}
               >
-                <span className={number ? 'stop-number' : 'stop-number meal'} aria-hidden={!number}>
-                  {number ?? <ForkKnifeIcon size={14} weight="bold" />}
+                <span
+                  className={
+                    number
+                      ? 'stop-number'
+                      : stop.kind === 'accommodation'
+                        ? 'stop-number accommodation'
+                        : 'stop-number meal'
+                  }
+                  aria-hidden={!number}
+                >
+                  {number ??
+                    (stop.kind === 'accommodation' ? (
+                      <HouseIcon size={14} weight="bold" />
+                    ) : (
+                      <ForkKnifeIcon size={14} weight="bold" />
+                    ))}
                 </span>
                 <div className="stop-body">
                   {id != null && updates.has(id) && (
@@ -1028,11 +1264,13 @@ function SaveDraft({
  * version, or one that comes after a change, is dropped (#219 review: Celil 3, Hikmet 3, 4).
  */
 function useTransit(route: StoredRoute, loadTransit: TransitLoader): TransitState {
+  const drivingOnly = route.trip.transport_mode === 'driving'
   const shownKey = `${route.id}:${route.version}`
   const [answer, setAnswer] = useState<{ key: string; state: TransitState }>()
   const current = useRef(route)
   current.current = route
   useEffect(() => {
+    if (drivingOnly) return
     const shown = current.current
     const key = `${shown.id}:${shown.version}`
     const controller = new AbortController()
@@ -1048,7 +1286,8 @@ function useTransit(route: StoredRoute, loadTransit: TransitLoader): TransitStat
       () => !controller.signal.aborted && setAnswer({ key, state: { status: 'off' } }),
     )
     return () => controller.abort()
-  }, [route.id, route.version, loadTransit])
+  }, [route.id, route.version, loadTransit, drivingOnly])
+  if (drivingOnly) return { status: 'off' }
   return answer?.key === shownKey ? answer.state : { status: 'loading' }
 }
 
@@ -1166,11 +1405,49 @@ function duration(minutes: number): string {
   return rest ? `${hours} ${t.minutes(rest)}` : hours
 }
 
+/** Princes' Islands (Adalar) are car-free: distinguish sea crossings from same-island rides. */
+function isPrincesIsland([lat, lon]: readonly [number, number]): boolean {
+  if (lat < 40.8 || lat > 40.925 || lon < 28.97 || lon > 29.155) return false
+  const straitLat = 40.935 - Math.max(0, lon - 29.04) * 0.5
+  return lat <= straitLat
+}
+
+function approxKm(a: readonly [number, number], b: readonly [number, number]): number {
+  const dLat = (b[0] - a[0]) * 111.32
+  const dLon = (b[1] - a[1]) * 111.32 * Math.cos(((a[0] + b[0]) * Math.PI) / 360)
+  return Math.hypot(dLat, dLon)
+}
+
+function isFerryCrossing(
+  from: readonly [number, number],
+  to: readonly [number, number],
+): boolean {
+  const fromIsland = isPrincesIsland(from)
+  const toIsland = isPrincesIsland(to)
+  if (!fromIsland && !toIsland) return false
+  // Mainland <-> island, or two different islands (>3.2 km apart), requires a ferry.
+  return fromIsland !== toIsland || approxKm(from, to) > 3.2
+}
+
 /** "Walk 8 min", "From your accommodation · by taxi or car 25 min · estimated". */
-function leg(stop: RouteStop, fromAccommodation: boolean, estimated: boolean): string {
+function leg(
+  stop: RouteStop,
+  fromAccommodation: boolean,
+  estimated: boolean,
+  ferryCrossing = false,
+  isTransitRoute = false,
+): string {
   const t = texts().route
+  if (ferryCrossing) {
+    return fromAccommodation ? t.fromStay(t.ferryCrossing) : t.ferryCrossing
+  }
   const time = duration(stop.travel_minutes_from_previous ?? 0)
-  const move = stop.travel_mode === 'driving' ? t.drive(time) : t.walk(time)
+  const move =
+    stop.travel_mode === 'driving'
+      ? isTransitRoute
+        ? t.transitLeg(time)
+        : t.drive(time)
+      : t.walk(time)
   const text = fromAccommodation ? t.fromStay(move) : move
   return estimated ? t.estimated(text) : text
 }

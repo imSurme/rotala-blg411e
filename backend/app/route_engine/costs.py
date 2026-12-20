@@ -169,6 +169,9 @@ def check_costs(
     for day in route.days:
         stops = []
         for stop in day.stops:
+            if stop.kind == "accommodation":
+                stops.append(stop.model_copy(update={"cost_try": Decimal("0.00")}))
+                continue
             if stop.kind == "meal":
                 if stop.cost_try is None:
                     raise ValueError(

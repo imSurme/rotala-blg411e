@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | v1.7 (17 Dec 2026): open-air monuments without a gate may be stored with `fee_status = 'default'` and resolve to `0.00` TRY (§3.1, §3.7 b; CR-14, #195). v1.6 (28 Nov 2026): each traveler's generations and text edits per Istanbul day on `users` (§3.2, migration `0005`; FR-29, #92). v1.5 (28 Nov 2026): a place with `fee_status = 'unknown'` and no fee rows of its own gets an unknown fee instead of its category's default (§3.1, §3.7 b; Q-59, #40). v1.4 (19 Nov 2026): adds the mark of a place an administrator deactivated (§3.1, migration `0004`, #23 PR C; Q-34). v1.3 (4 Nov 2026): agreed by the team (§6) and implemented (SQLAlchemy models, migrations `0002` and `0003`, pytest tests). The category default values of v1.2 (§3.1) are confirmed by Deniz (Q-16). |
+| **Status** | v1.8 (20 Dec 2026): CR-16 (#229) adds `'accommodation'` to `route_stops.kind` (migration `0006`, midday hotel rest and end-of-day return stops with `place_id IS NULL`) and records the new optional keys of `routes.constraints` (accommodation stops, day hours, visit duration overrides, transport/transit modes, meal times; §3.3). v1.7 (17 Dec 2026): open-air monuments without a gate may be stored with `fee_status = 'default'` and resolve to `0.00` TRY (§3.1, §3.7 b; CR-14, #195). v1.6 (28 Nov 2026): each traveler's generations and text edits per Istanbul day on `users` (§3.2, migration `0005`; FR-29, #92). v1.5 (28 Nov 2026): a place with `fee_status = 'unknown'` and no fee rows of its own gets an unknown fee instead of its category's default (§3.1, §3.7 b; Q-59, #40). v1.4 (19 Nov 2026): adds the mark of a place an administrator deactivated (§3.1, migration `0004`, #23 PR C; Q-34). v1.3 (4 Nov 2026): agreed by the team (§6) and implemented (SQLAlchemy models, migrations `0002` and `0003`, pytest tests). The category default values of v1.2 (§3.1) are confirmed by Deniz (Q-16). |
 | **Owner** | Celil Aslan (WBS-2.1 schema and migrations) |
 | **Reviewers** | Deniz (place data, §3.1), Mustafa (validation needs, travel times), İbrahim (trip request, edits and interests, LLM log), Hikmet (what the screens show) |
 | **Based on** | `docs/Charter.md` (§3 scope, edit types, out of scope), `docs/ProjectPlan.md` (§1.1 data constraints, T-01–T-14, D-01, NFR table, R-07, R-08), Customer Meeting 1 (R3, R4), Week 5 slides (data model, data dictionary) |
@@ -157,8 +157,8 @@ erDiagram
         uuid route_id FK
         smallint day_number "unique together with route_id and position"
         smallint position
-        text kind "visit, meal"
-        bigint place_id FK "null only when kind = meal, once per route"
+        text kind "visit, meal, accommodation"
+        bigint place_id FK "required for visit, null for meal/accommodation, once per route"
         smallint arrival_minute
         smallint departure_minute
         numeric cost_try "null = unknown"
@@ -416,6 +416,10 @@ Where each edit type from the charter (§3, natural-language editing) is stored.
 | Days | `routes.day_count`; the service deletes or moves stops of removed days |
 | Add a place | `constraints.required_place_ids` (missing in v0.3) |
 | Remove a place | `constraints.removed_place_ids` |
+| Accommodation stops (CR-16) | `constraints.accommodation_stops` (midday rest and end-of-day return per day) |
+| Day hours & meal times (CR-16) | `constraints.day_start_minute`, `day_end_minute`, `day_hours_overrides`, `lunch_minute`, `dinner_minute`, `meal_minutes`, `meal_times_overrides` |
+| Visit duration overrides (CR-16) | `constraints.visit_duration_overrides` (`place_id` → minutes) |
+| Transport & transit modes (CR-16) | `constraints.transport_mode` (`driving` / `transit`) and `constraints.transit_modes` |
 
 The JSON shapes are defined once, as Pydantic models in the backend (`RouteConstraints`,
 `RouteWarning`; unknown keys rejected). The database only checks that `constraints` is an object
@@ -432,8 +436,8 @@ with a warning).
 |---|---|---|---|
 | `route_id` | uuid | FK → `routes`, delete cascades | |
 | `day_number`, `position` | smallint | day 1–7, position ≥ 1; unique together per route, checked at commit (`uq_route_stops_order`) | Day and order within the day. The check runs at commit, so two stops can swap positions in one edit |
-| `kind` | text | `visit` or `meal` | Meals are breaks with a budget-level cost, not restaurants |
-| `place_id` | bigint | FK → `places`, **required for visits, empty for meals**; **once per route**, checked at commit (`uq_route_stops_place`); a place used in a route cannot be deleted | Guarantees every visited place exists in our database (NFR data correctness) and that the LLM cannot repeat a place |
+| `kind` | text | `visit`, `meal` or `accommodation` (CR-16, migration `0006`) | Meals are breaks with a budget-level cost; accommodation stops mark a midday rest or end-of-day return to the traveler's stay |
+| `place_id` | bigint | FK → `places`, **required for visits, empty for meals and accommodation stops**; **once per route**, checked at commit (`uq_route_stops_place`); a place used in a route cannot be deleted | Guarantees every visited place exists in our database (NFR data correctness) and that the LLM cannot repeat a place |
 | `label` | text | null, 1–200 characters | e.g. "Lunch" for meals |
 | `arrival_minute`, `departure_minute` | smallint | 0–2880, arrival ≤ departure, filled together | Planned times |
 | `travel_minutes_from_previous`, `travel_mode` | smallint, text | null; minutes ≥ 0; `walking` or `driving`; filled together | Leg from the previous stop. For the first stop of a day: from the accommodation if there is one, otherwise both are empty |

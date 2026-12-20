@@ -8,7 +8,7 @@ import secrets
 from datetime import time
 from decimal import Decimal
 from functools import lru_cache
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -60,6 +60,11 @@ class Settings(BaseSettings):
     # provider, a malformed name, a repeated model or more than three models stop the app at
     # startup.
     llm_route_models: Annotated[tuple[str, ...] | None, NoDecode] = None
+    # Edit/assistant chain (CR-16, BR-12): LiteLLM model names in fallback order, same format
+    # as `LLM_ROUTE_MODELS`. Empty or not set: `EDIT_MODELS` in app/llm/client.py.
+    llm_edit_models: Annotated[tuple[str, ...] | None, NoDecode] = None
+    # Live Istanbul daily weather forecasts via Open-Meteo for the route assistant (CR-16, no key).
+    weather_enabled: bool = True
     # OpenRouteService (WBS-5.1). Without a key, travel times are straight-line estimates.
     ors_api_key: SecretStr | None = None
     # api.openrouteservice.org is retired (EI-03); the paths stay /v2/matrix/<profile>.
@@ -112,8 +117,8 @@ class Settings(BaseSettings):
     straight_line_driving_kmh: float = Field(default=25.0, gt=0, allow_inf_nan=False)
     # Route generations per traveler and Istanbul calendar day (FR-29, Q-30; WBS-4.4).
     route_generations_per_day: int = Field(default=5, gt=0)
-    # Text edits per traveler and Istanbul calendar day (FR-29, Q-30; WBS-6.2).
-    text_edits_per_day: int = Field(default=20, gt=0)
+    # Text edits and assistant messages per traveler and Istanbul calendar day (FR-29, CR-16).
+    text_edits_per_day: int = Field(default=50, gt=0)
 
     @field_validator("database_url")
     @classmethod
@@ -137,7 +142,7 @@ class Settings(BaseSettings):
     def _empty_jwt_secret_is_unset(cls, value: object) -> object:
         return None if isinstance(value, str) and not value.strip() else value
 
-    @field_validator("llm_route_models", mode="before")
+    @field_validator("llm_route_models", "llm_edit_models", mode="before")
     @classmethod
     def _split_route_models(cls, value: object) -> object:
         if not isinstance(value, str):
@@ -146,29 +151,32 @@ class Settings(BaseSettings):
             return None  # as in a copied .env.example: the default chain
         return tuple(name.strip() for name in value.split(",") if name.strip())
 
-    @field_validator("llm_route_models")
+    @field_validator("llm_route_models", "llm_edit_models")
     @classmethod
-    def _check_route_models(cls, value: tuple[str, ...] | None) -> tuple[str, ...] | None:
-        """Implements FR-26 (#27) and BR-12: one to three different models, each with an API key
-        setting and a well-formed name (nested names such as `groq/openai/gpt-oss-120b` allowed).
+    def _check_route_models(
+        cls, value: tuple[str, ...] | None, info: Any
+    ) -> tuple[str, ...] | None:
+        """Implements FR-26 (#27), CR-16 and BR-12: one to three different models, each with an API
+        key setting and a well-formed name (nested names such as `groq/openai/gpt-oss-120b`).
         """
+        env_name = (info.field_name or "llm_route_models").upper()
         if value is None:
             return None
         if not value:
-            raise ValueError("LLM_ROUTE_MODELS has commas but no model names")
+            raise ValueError(f"{env_name} has commas but no model names")
         for name in value:
             provider, _, model = name.partition("/")
             if provider not in _LLM_PROVIDERS or not model:
-                raise ValueError(f"LLM_ROUTE_MODELS: {name!r} must start with 'gemini/' or 'groq/'")
+                raise ValueError(f"{env_name}: {name!r} must start with 'gemini/' or 'groq/'")
             if "" in model.split("/") or any(c.isspace() or not c.isprintable() for c in name):
                 raise ValueError(
-                    f"LLM_ROUTE_MODELS: {name!r} has a space, a control character or an empty part"
+                    f"{env_name}: {name!r} has a space, a control character or an empty part"
                 )
         if len(set(value)) < len(value):
-            raise ValueError("LLM_ROUTE_MODELS names a model more than once")
+            raise ValueError(f"{env_name} names a model more than once")
         if len(value) > _MAX_ROUTE_MODELS:
             raise ValueError(
-                f"LLM_ROUTE_MODELS has more than {_MAX_ROUTE_MODELS} models "
+                f"{env_name} has more than {_MAX_ROUTE_MODELS} models "
                 "(BR-12: main, fallback and last resort)"
             )
         return value

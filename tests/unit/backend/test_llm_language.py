@@ -52,10 +52,13 @@ from app.schemas.trip import LANGUAGES, CategoryCode, Language, TripRequest
 
 ENGLISH_RULE = "write an explanation in English of at most"
 TURKISH_RULE = "write an explanation in Turkish of at most"
-ENGLISH_QUESTIONS = "always in English, even if the request is in Turkish."
+ENGLISH_QUESTIONS = (
+    "always in English, even if the request is in Turkish; write any reply, question and "
+    "options in English."
+)
 TURKISH_QUESTIONS = (
     'always in Turkish, addressing the traveler as "sen", even if the request is in English; '
-    "if it has options, write them in Turkish too."
+    "write any reply, question and options in Turkish."
 )
 
 
@@ -282,7 +285,7 @@ def test_the_turkish_edit_prompt_differs_only_in_the_language_of_the_questions()
 
 
 # Short sha256 of the Turkish edit prompt's system message (like `edit_cases.prompt_hash`).
-TURKISH_EDIT_PROMPT_HASH = "e3f1b7812cab"
+TURKISH_EDIT_PROMPT_HASH = "0ac96496344a"
 
 
 def test_the_turkish_edit_prompt_is_pinned() -> None:

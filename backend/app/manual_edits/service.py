@@ -30,6 +30,7 @@ routing service gave, which `get_travel_matrix` caches in the same transaction.
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 from typing import Any, Literal
 
@@ -52,15 +53,19 @@ from app.route_engine.distance import (
     StraightLine,
     get_travel_from_point,
     get_travel_matrix,
+    get_travel_to_point,
     straight_line_from_settings,
 )
 from app.route_engine.hours import check_opening_hours, load_place_hours
 from app.route_engine.load import check_day_load, daily_load_limit
 from app.route_engine.timeline import (
+    DayAccommodationPlan,
     TravelTimes,
+    accommodation_days_from_constraints,
     build_timeline,
-    day_plan_times,
+    day_plan_times_by_day,
     load_visit_minutes,
+    with_transit_travel_times,
 )
 from app.route_engine.warning_codes import (
     BUDGET_BELOW_ESTIMATES,
@@ -82,9 +87,10 @@ from app.route_engine.warning_codes import (
 )
 from app.schemas import route as route_format
 from app.schemas.candidate import RouteConstraints
+from app.schemas.llm_route import MAX_VISITS_PER_DAY as MAX_VISITS_PER_DAY
+from app.transit import service as transit_service
 
 MEAL_BREAKS_PER_DAY = 2
-MAX_VISITS_PER_DAY = route_format.MAX_STOPS_PER_DAY - MEAL_BREAKS_PER_DAY  # BR-04: 13
 
 # The codes an edit computes again; stored warnings of these codes are replaced.
 RECALCULATED_CODES = frozenset(
@@ -259,57 +265,181 @@ def recalculate(
     client: OrsClient | None,
     budget_try: Decimal | None = None,
     max_walking_minutes: int | None = None,
+    pace: str | None = None,
+    budget_level: str | None = None,
+    accommodation_days: Mapping[int, DayAccommodationPlan] | None = None,
+    day_start_minute: int | None = None,
+    day_end_minute: int | None = None,
+    lunch_minute: int | None = None,
+    dinner_minute: int | None = None,
+    meal_minutes: int | None = None,
+    day_hours_overrides: Mapping[int, Any] | None = None,
+    meal_times_overrides: Mapping[int, Any] | None = None,
+    visit_minutes_overrides: Mapping[int, int] | None = None,
+    transport_mode: str | None = None,
+    transit_modes: Sequence[str] | None = None,
+    start_date: date | None = None,
+    visitor_type: str | None = None,
+    reprice_visits: bool = False,
 ) -> route_format.Route:
     """The route of `days` in the traveler's order, priced, with all its warnings (FR-53).
 
     Raises `DayDoesNotFitError` when a day would end after 48:00. The travel times the routing
     service gives are cached in the session's transaction (`get_travel_matrix`).
 
-    `budget_try` and `max_walking_minutes` replace the route's budget and walking limit, for a
-    text edit that sets new ones (WBS-6.2); `route` is not changed, and `replace_route_plan`
+    `budget_try`, `max_walking_minutes`, `pace`, `budget_level`, `accommodation_days`,
+    `day_start_minute`, `day_end_minute` and `visit_minutes_overrides` replace the route's stored
+    values for a text edit (WBS-6.2, CR-16); `route` is not changed, and `replace_route_plan`
     stores them with the plan, so `version` increases by exactly one (BR-10).
     """
     place_ids = [visit.place_id for visits in days for visit in visits]
-    times = day_plan_times(settings)
-    plan = day_plan_costs(settings, route.budget_level)
-    hours = load_place_hours(db, place_ids)
-    built, timeline_warnings = build_timeline(
-        [[visit.place_id for visit in visits] for visits in days],
-        start_date=route.start_date,
-        visit_minutes=load_visit_minutes(db, place_ids),
-        travel=_travel_times(
-            db, route, days, client, straight_line=straight_line_from_settings(settings)
+    stored_constraints = RouteConstraints.model_validate(route.constraints)
+    times, day_times = day_plan_times_by_day(
+        settings,
+        day_start_minute=(
+            stored_constraints.day_start_minute if day_start_minute is None else day_start_minute
         ),
+        day_end_minute=(
+            stored_constraints.day_end_minute if day_end_minute is None else day_end_minute
+        ),
+        lunch_minute=(stored_constraints.lunch_minute if lunch_minute is None else lunch_minute),
+        dinner_minute=(
+            stored_constraints.dinner_minute if dinner_minute is None else dinner_minute
+        ),
+        meal_minutes=(stored_constraints.meal_minutes if meal_minutes is None else meal_minutes),
+        day_hours_overrides=(
+            stored_constraints.day_hours_overrides
+            if day_hours_overrides is None
+            else day_hours_overrides
+        ),
+        meal_times_overrides=(
+            stored_constraints.meal_times_overrides
+            if meal_times_overrides is None
+            else meal_times_overrides
+        ),
+    )
+    effective_level = route.budget_level if budget_level is None else budget_level
+    effective_pace = route.pace if pace is None else pace
+    plan = day_plan_costs(settings, effective_level)
+    effective_acc = (
+        accommodation_days_from_constraints(stored_constraints.accommodation_stops)
+        if accommodation_days is None
+        else dict(accommodation_days)
+    )
+    overrides = (
+        stored_constraints.visit_minutes_overrides
+        if visit_minutes_overrides is None
+        else visit_minutes_overrides
+    )
+    effective_start = route.start_date if start_date is None else start_date
+    effective_visitor_type = route.visitor_type if visitor_type is None else visitor_type
+    effective_transport = (
+        stored_constraints.transport_mode if transport_mode is None else transport_mode
+    )
+    effective_transit_modes = (
+        stored_constraints.transit_modes if transit_modes is None else list(transit_modes)
+    )
+    visit_minutes = {**load_visit_minutes(db, place_ids), **overrides}
+    hours = load_place_hours(db, place_ids)
+    raw_travel = _travel_times(
+        db,
+        route,
+        days,
+        client,
+        straight_line=straight_line_from_settings(settings),
+        accommodation_days=effective_acc,
+    )
+    effective_travel = (
+        with_transit_travel_times(raw_travel) if effective_transport == "transit" else raw_travel
+    )
+    effective_walk = (
+        stored_constraints.max_walking_minutes
+        if max_walking_minutes is None
+        else max_walking_minutes
+    )
+    visits_by_day = [[visit.place_id for visit in visits] for visits in days]
+    built, timeline_warnings = build_timeline(
+        visits_by_day,
+        start_date=effective_start,
+        visit_minutes=visit_minutes,
+        travel=effective_travel,
         hours=hours,
         plan=plan,
-        max_walking_minutes=(
-            RouteConstraints.model_validate(route.constraints).max_walking_minutes
-            if max_walking_minutes is None
-            else max_walking_minutes
-        ),
+        max_walking_minutes=effective_walk,
         times=times,
+        day_times=day_times or None,
+        accommodation_days=effective_acc,
     )
     if built is None:
         raise DayDoesNotFitError([w.day for w in timeline_warnings if w.code == DAY_DOES_NOT_FIT])
 
+    if effective_transport == "transit":
+        stay_coord: Coordinate | None = None
+        if route.accommodation_location is not None:
+            geometry = cast(Route.accommodation_location, Geometry)
+            row = db.execute(
+                select(func.ST_Y(geometry), func.ST_X(geometry)).where(Route.id == route.id)
+            ).one_or_none()
+            if row is not None and row[0] is not None and row[1] is not None:
+                stay_coord = Coordinate(lat=row[0], lon=row[1])
+        pairs, from_start, to_start = transit_service.fetch_transit_durations(
+            db,
+            built.days,
+            start_date=effective_start,
+            accommodation=stay_coord,
+            allowed_modes=effective_transit_modes,
+            settings=settings,
+            account=route.user_id,
+            day_start=times.day_start,
+            deadline_seconds=5.0,
+        )
+        if pairs or from_start or to_start:
+            refined, refined_warnings = build_timeline(
+                visits_by_day,
+                start_date=effective_start,
+                visit_minutes=visit_minutes,
+                travel=with_transit_travel_times(
+                    raw_travel,
+                    actual_transit=pairs,
+                    actual_from_start=from_start,
+                    actual_to_start=to_start,
+                ),
+                hours=hours,
+                plan=plan,
+                max_walking_minutes=effective_walk,
+                times=times,
+                day_times=day_times or None,
+                accommodation_days=effective_acc,
+            )
+            if refined is not None:
+                built, timeline_warnings = refined, refined_warnings
+
     visits = {visit.place_id: visit for planned in days for visit in planned}
-    added = [place_id for place_id, visit in visits.items() if visit.added]
-    fees = {place_id: planned_fee(visit) for place_id, visit in visits.items() if not visit.added}
-    fees |= load_place_fees(db, added)
+    if reprice_visits:
+        fees = load_place_fees(db, place_ids)
+    else:
+        added = [place_id for place_id, visit in visits.items() if visit.added]
+        fees = {
+            place_id: planned_fee(visit) for place_id, visit in visits.items() if not visit.added
+        }
+        fees |= load_place_fees(db, added)
     costs = check_costs(
         built,
         places=fees,
-        visitor_type=route.visitor_type,
+        visitor_type=effective_visitor_type,
         budget_try=route.budget_try if budget_try is None else budget_try,
         plan=plan,
         eur_try_rate=settings.eur_try_rate,
     )
     priced = costs.route
+    day_ends = {d: t.day_end for d, t in day_times.items()} if day_times else None
     computed = [
         *timeline_warnings,
-        *check_opening_hours(priced, route.start_date, hours),
+        *check_opening_hours(priced, effective_start, hours),
         *costs.warnings,
-        *check_day_load(priced, daily_load_limit(settings, route.pace), times.day_end),
+        *check_day_load(
+            priced, daily_load_limit(settings, effective_pace), times.day_end, day_ends=day_ends
+        ),
     ]
     for stored in map(route_format.RouteWarning.model_validate, route.warnings):
         if stored.code in RECALCULATED_CODES or stored.position is not None or stored in computed:
@@ -373,11 +503,12 @@ def _travel_times(
     client: OrsClient | None,
     *,
     straight_line: StraightLine,
+    accommodation_days: Mapping[int, DayAccommodationPlan] | None = None,
 ) -> TravelTimes:
-    """Both modes between the places and, with an accommodation, from it (FR-31, FR-33).
+    """Both modes between the places and, with an accommodation, from/to it (FR-31, FR-33, CR-16).
 
-    A day starts at the accommodation, so only each day's first visit needs a leg from it. Those
-    legs are never cached (DatabaseSchema §3.4), so asking for no more keeps the request small.
+    A day starts at the accommodation; legs back to the accommodation are requested only when at
+    least one day has an accommodation stop (midday break or end-of-day return).
     """
     place_ids = [visit.place_id for visits in days for visit in visits]
     walking = get_travel_matrix(db, place_ids, "walking", client, straight_line=straight_line)
@@ -385,12 +516,34 @@ def _travel_times(
     start = _accommodation(db, route)
     if start is None:
         return TravelTimes(walking, driving)
-    firsts = [visits[0].place_id for visits in days if visits]
+    acc = accommodation_days or {}
+    has_midday = any(plan.midday_minutes is not None for plan in acc.values())
+    has_return = any(plan.active for plan in acc.values())
+    from_targets = place_ids if has_midday else [visits[0].place_id for visits in days if visits]
+    to_targets = (
+        place_ids
+        if has_midday
+        else [
+            visits[-1].place_id
+            for index, visits in enumerate(days)
+            if visits and acc.get(index + 1, DayAccommodationPlan()).return_end
+        ]
+    )
     return TravelTimes(
         walking,
         driving,
-        get_travel_from_point(db, start, firsts, "walking", client, straight_line=straight_line),
-        get_travel_from_point(db, start, firsts, "driving", client, straight_line=straight_line),
+        get_travel_from_point(
+            db, start, from_targets, "walking", client, straight_line=straight_line
+        ),
+        get_travel_from_point(
+            db, start, from_targets, "driving", client, straight_line=straight_line
+        ),
+        get_travel_to_point(db, to_targets, start, "walking", client, straight_line=straight_line)
+        if has_return and to_targets
+        else {},
+        get_travel_to_point(db, to_targets, start, "driving", client, straight_line=straight_line)
+        if has_return and to_targets
+        else {},
     )
 
 
