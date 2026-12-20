@@ -55,7 +55,12 @@
     "interests": [
       "market",
       "attraction"
-    ]
+    ],
+    "accommodation": {
+      "lat": 41.0255,
+      "lon": 28.9744,
+      "name": "Karaköy"
+    }
   },
   {
     "start_in_days": 18,
@@ -68,12 +73,7 @@
       "museum",
       "historic",
       "viewpoint"
-    ],
-    "accommodation": {
-      "lat": 40.9906,
-      "lon": 29.029,
-      "name": "Kadıköy"
-    }
+    ]
   },
   {
     "start_in_days": 14,
@@ -86,7 +86,12 @@
       "palace",
       "park",
       "market"
-    ]
+    ],
+    "accommodation": {
+      "lat": 40.9906,
+      "lon": 29.029,
+      "name": "Kadıköy"
+    }
   },
   {
     "start_in_days": 15,
@@ -128,12 +133,7 @@
     "interests": [
       "museum",
       "palace"
-    ],
-    "accommodation": {
-      "lat": 41.0086,
-      "lon": 28.9802,
-      "name": "Sultanahmet"
-    }
+    ]
   },
   {
     "start_in_days": 18,
@@ -145,7 +145,12 @@
     "interests": [
       "historic",
       "place_of_worship"
-    ]
+    ],
+    "accommodation": {
+      "lat": 41.0086,
+      "lon": 28.9802,
+      "name": "Sultanahmet"
+    }
   },
   {
     "start_in_days": 14,
@@ -205,7 +210,12 @@
       "palace",
       "park",
       "market"
-    ]
+    ],
+    "accommodation": {
+      "lat": 41.0422,
+      "lon": 29.0067,
+      "name": "Beşiktaş"
+    }
   },
   {
     "start_in_days": 18,
@@ -217,12 +227,7 @@
     "interests": [
       "place_of_worship",
       "museum"
-    ],
-    "accommodation": {
-      "lat": 41.0422,
-      "lon": 29.0067,
-      "name": "Beşiktaş"
-    }
+    ]
   },
   {
     "start_in_days": 14,
@@ -247,12 +252,7 @@
     "interests": [
       "museum",
       "palace"
-    ],
-    "accommodation": {
-      "lat": 41.0086,
-      "lon": 28.9802,
-      "name": "Sultanahmet"
-    }
+    ]
   },
   {
     "start_in_days": 16,
@@ -264,7 +264,12 @@
     "interests": [
       "historic",
       "place_of_worship"
-    ]
+    ],
+    "accommodation": {
+      "lat": 41.0369,
+      "lon": 28.985,
+      "name": "Taksim"
+    }
   },
   {
     "start_in_days": 17,
@@ -276,12 +281,7 @@
     "interests": [
       "viewpoint",
       "park"
-    ],
-    "accommodation": {
-      "lat": 41.0369,
-      "lon": 28.985,
-      "name": "Taksim"
-    }
+    ]
   },
   {
     "start_in_days": 18,
