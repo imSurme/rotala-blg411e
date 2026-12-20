@@ -813,6 +813,8 @@ export interface components {
             updated_at: string;
             /** Version */
             version: number;
+            /** Cover Places */
+            cover_places?: string[];
         };
         /** RouteTransit */
         RouteTransit: {
