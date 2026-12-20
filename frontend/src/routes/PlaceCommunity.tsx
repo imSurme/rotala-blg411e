@@ -431,7 +431,7 @@ export function PlaceCommunity({
           <div className="review-actions">
             <button
               type="submit"
-              className="button primary"
+              className="chip-button chip-primary"
               disabled={!formReady || submitting || deleting}
             >
               {submitting ? t.reviews.saving : myReview ? t.reviews.update : t.reviews.save}

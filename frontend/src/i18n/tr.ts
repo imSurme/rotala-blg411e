@@ -522,7 +522,7 @@ export const tr: Texts = {
     save: 'Değerlendir',
     update: 'Güncelle',
     saving: 'Kaydediliyor…',
-    remove: 'Yorumu sil',
+    remove: 'Değerlendirmeyi sil',
     deleting: 'Siliniyor…',
     saved: 'Değerlendirmen kaydedildi.',
     deleted: 'Değerlendirmen silindi.',
