@@ -145,3 +145,39 @@ test('the plan button shows its full label on the first frame after returning (N
   })
   expect(fits).toBe(true)
 })
+
+test('a tab does not flash its resting pill before the lens travels to it', async ({
+  page,
+  traveler,
+}) => {
+  test.skip(
+    !(await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'))),
+    'without WebGL 2 there is no lens, only the resting pill',
+  )
+  await logIn(page, traveler.email)
+  const nav = page.getByRole('navigation', { name: 'Pages' })
+  // Every frame from the click until the lens has drawn: the new tab's pill stays hidden and
+  // the old one stays where it was, so nothing blinks (the team's bug list, item 3).
+  const framesUntilTheLens = (name: string) =>
+    nav.evaluate(async (track, name) => {
+      const tab = [...track.querySelectorAll('button')].find((b) => b.textContent?.includes(name))!
+      tab.click()
+      const frames: { newPillShows: boolean; oldPillShows: boolean }[] = []
+      for (let frame = 0; frame < 60; frame++) {
+        await new Promise(requestAnimationFrame)
+        if (track.hasAttribute('data-glass-moving')) break
+        const pill = tab.querySelector<HTMLElement>('[data-glass-highlight]')
+        const style = pill && getComputedStyle(pill)
+        frames.push({
+          newPillShows: !!style && style.visibility !== 'hidden' && style.opacity !== '0',
+          oldPillShows: !!track.querySelector('[data-glass-held]'),
+        })
+      }
+      return frames
+    }, name)
+  for (const name of ['My routes', 'Account', 'Plan a trip', 'My routes']) {
+    await expect(nav).not.toHaveAttribute('data-glass-moving')
+    for (const frame of await framesUntilTheLens(name))
+      expect(frame, name).toEqual({ newPillShows: false, oldPillShows: true })
+  }
+})
