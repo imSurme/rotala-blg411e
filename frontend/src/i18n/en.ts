@@ -204,6 +204,8 @@ export const en = {
     budgetTl: 'Budget (TL)',
     budgetNote:
       'Your total covers entry fees, meals and local transport for one traveler. It excludes accommodation and shopping.',
+    budgetTooLow: (amount: string, lowerLevel: boolean) =>
+      `Meals and transport need about ${amount}, without entry fees. Raise your budget${lowerLevel ? ' or choose a lower budget level' : ''}.`,
     budgetLevel: 'Budget level',
     budgetLevels: { economy: 'Economy', mid_range: 'Mid-range', high: 'High' },
     pace: 'Pace',

@@ -2,12 +2,17 @@
  * Trip request form (WBS-3.2). Tests FR-18, FR-20 and FR-21; SC-05 (@FR-20) in
  * tests/acceptance/features/trip_request.feature.
  */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { chooseLanguage } from '@/i18n'
+import { DAILY_ESTIMATE_TRY } from '@/trip/budget'
 import { TripForm } from '@/trip/TripForm'
-import type { SubmitResult, TripRequest } from '@/trip/types'
+import { BUDGET_LEVELS, type SubmitResult, type TripRequest } from '@/trip/types'
 
 async function fillValidForm(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText('Start date'), '2026-12-20')
@@ -356,5 +361,176 @@ describe('the start date (FR-19, #179)', () => {
     expect(await screen.findByText(message)).toBeVisible()
     expect(startDate()).toHaveAccessibleDescription(message)
     expect(startDate()).toHaveValue('1993-05-01')
+  })
+})
+
+describe('the hint for a budget below the estimates (#240, BR-11)', () => {
+  afterEach(() => act(() => chooseLanguage('en')))
+
+  const budget = () => screen.getByLabelText('Budget (TL)')
+  const days = () => screen.getByLabelText('Number of days')
+  const hint = () => screen.queryByText(/^Meals and transport need about/)
+
+  /** The form with the three fields the hint needs; '' leaves a field empty. */
+  function fill(dayCount: string, amount: string, level?: string) {
+    render(<TripForm onSubmit={vi.fn()} />)
+    fireEvent.change(days(), { target: { value: dayCount } })
+    fireEvent.change(budget(), { target: { value: amount } })
+    if (level) fireEvent.click(screen.getByLabelText(level))
+  }
+
+  it.each([
+    ['3', '5000', 'Mid-range', '₺7,500'],
+    ['1', '2499.99', 'Mid-range', '₺2,500'],
+    ['7', '40599', 'High', '₺40,600'],
+  ])('%s days, %s TL, %s: names %s', (dayCount, amount, level, needed) => {
+    fill(dayCount, amount, level)
+
+    expect(hint()).toHaveTextContent(
+      `Meals and transport need about ${needed}, without entry fees. Raise your budget or choose a lower budget level.`,
+    )
+    expect(budget()).toHaveAccessibleDescription(
+      expect.stringContaining(`Meals and transport need about ${needed}`),
+    )
+    expect(budget()).not.toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('does not suggest a lower level than economy', () => {
+    fill('2', '2099', 'Economy')
+
+    expect(hint()).toHaveTextContent(
+      /^Meals and transport need about ₺2,100, without entry fees\. Raise your budget\.$/,
+    )
+  })
+
+  it('is in Turkish too', () => {
+    fill('3', '5000', 'Mid-range')
+    act(() => chooseLanguage('tr'))
+    const need = 'Yemek ve ulaşım için yaklaşık ₺7.500 gerekir, giriş ücretleri hariç.'
+
+    expect(
+      screen.getByText(`${need} Bütçeni artır veya daha düşük bir bütçe düzeyi seç.`),
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText('Ekonomik'))
+    expect(screen.queryByText(/^Yemek ve ulaşım için/)).not.toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Bütçe (TL)'), { target: { value: '3000' } })
+    expect(
+      screen.getByText(
+        'Yemek ve ulaşım için yaklaşık ₺3.150 gerekir, giriş ücretleri hariç. Bütçeni artır.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it.each([
+    ['the estimates exactly', '3', '7500', 'Mid-range'],
+    ['more than the estimates', '3', '7500,01', 'Mid-range'],
+    ['no days', '', '100', 'Mid-range'],
+    ['too many days', '8', '100', 'Mid-range'],
+    ['half a day', '1.5', '100', 'Mid-range'],
+    ['no budget', '3', '', 'Mid-range'],
+    ['a budget of 0', '3', '0', 'Mid-range'],
+    ['a budget in the wrong format', '3', '5,000', 'Mid-range'],
+    ['no budget level', '3', '100', undefined],
+  ])('is not shown for %s', (_, dayCount, amount, level) => {
+    fill(dayCount, amount, level)
+
+    expect(hint()).not.toBeInTheDocument()
+  })
+
+  it('follows the days, the budget and the level', async () => {
+    const user = userEvent.setup()
+    fill('2', '5000', 'Mid-range')
+    expect(hint()).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'More days' }))
+    expect(hint()).toHaveTextContent('₺7,500')
+    await user.click(screen.getByLabelText('High'))
+    expect(hint()).toHaveTextContent('₺17,400')
+    await user.click(screen.getByLabelText('Economy'))
+    expect(hint()).not.toBeInTheDocument()
+    await user.clear(budget())
+    await user.type(budget(), '3000')
+    expect(hint()).toHaveTextContent('₺3,150')
+  })
+
+  it('never blocks the planning', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi
+      .fn<(r: TripRequest) => Promise<SubmitResult>>()
+      .mockResolvedValue({ ok: true })
+    render(<TripForm onSubmit={onSubmit} />)
+
+    await fillValidForm(user)
+    expect(hint()).toHaveTextContent('₺5,000')
+    await user.click(screen.getByRole('button', { name: 'Plan my trip' }))
+
+    expect(onSubmit).toHaveBeenCalledOnce()
+  })
+
+  it('uses the default amounts of the backend settings', () => {
+    const config = readFileSync(resolve(process.cwd(), '../backend/app/core/config.py'), 'utf8')
+    const setting = (name: string) =>
+      Number(new RegExp(`${name}: Money = Decimal\\("([\\d.]+)"\\)`).exec(config)?.[1])
+
+    for (const level of BUDGET_LEVELS)
+      expect(DAILY_ESTIMATE_TRY[level]).toBe(
+        setting(`lunch_try_${level}`) +
+          setting(`dinner_try_${level}`) +
+          setting(`transport_try_${level}`),
+      )
+  })
+})
+
+describe('an error after its field changes (#240, FR-20)', () => {
+  const FIELDS = ['start_date', 'day_count', 'budget_try', 'budget_level', 'pace', 'interests']
+
+  /** The form after a refusal that names every field, each with its own message. */
+  async function refused() {
+    const user = userEvent.setup()
+    render(
+      <TripForm
+        onSubmit={vi.fn().mockResolvedValue({
+          ok: false,
+          fieldErrors: Object.fromEntries(FIELDS.map((field) => [field, `Error of ${field}`])),
+        })}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: 'Plan my trip' }))
+    await screen.findByText('Error of start_date')
+    return user
+  }
+  const shown = () => FIELDS.filter((field) => screen.queryByText(`Error of ${field}`))
+
+  it.each<[string, (user: ReturnType<typeof userEvent.setup>) => Promise<void>]>([
+    [
+      'start_date',
+      async () =>
+        void fireEvent.change(screen.getByLabelText('Start date'), {
+          target: { value: '2026-12-26' },
+        }),
+    ],
+    ['day_count', (user) => user.type(screen.getByLabelText('Number of days'), '3')],
+    ['day_count', (user) => user.click(screen.getByRole('button', { name: 'More days' }))],
+    ['budget_try', (user) => user.type(screen.getByLabelText('Budget (TL)'), '9')],
+    ['budget_level', (user) => user.click(screen.getByLabelText('Economy'))],
+    ['pace', (user) => user.click(screen.getByLabelText('Relaxed'))],
+    ['interests', (user) => user.click(screen.getByLabelText('Museums'))],
+  ])('is removed for %s, the other errors stay', async (field, change) => {
+    const user = await refused()
+    expect(shown()).toEqual(FIELDS)
+
+    await change(user)
+
+    expect(shown()).toEqual(FIELDS.filter((other) => other !== field))
+  })
+
+  it('leaves the focus in the field while the traveler types', async () => {
+    const user = await refused()
+    expect(screen.getByLabelText('Start date')).toHaveFocus()
+
+    await user.type(screen.getByLabelText('Budget (TL)'), '9000')
+
+    expect(screen.getByLabelText('Budget (TL)')).toHaveFocus()
+    expect(screen.getByLabelText('Budget (TL)')).toHaveValue('9000')
   })
 })
