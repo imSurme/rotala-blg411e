@@ -56,7 +56,13 @@ def count(db: Session, table: str, route_id: uuid.UUID) -> int:
     ).scalar_one()
 
 
-def summary(route: Any, *, title: str | None, version: int = 1) -> dict[str, Any]:
+def summary(
+    route: Any,
+    *,
+    title: str | None,
+    version: int = 1,
+    cover_places: list[str] | None = None,
+) -> dict[str, Any]:
     return {
         "id": str(route.id),
         "title": title,
@@ -64,6 +70,7 @@ def summary(route: Any, *, title: str | None, version: int = 1) -> dict[str, Any
         "day_count": route.day_count,
         "updated_at": route.updated_at,
         "version": version,
+        "cover_places": cover_places or [],
     }
 
 
@@ -302,6 +309,33 @@ def test_a_traveler_without_routes_gets_two_empty_lists(
     response = api_client.get(ROUTES, headers=as_elena)
 
     assert (response.status_code, response.json()) == (200, {"saved": [], "drafts": []})
+
+
+def test_list_routes_includes_ordered_cover_place_names(
+    api_client: TestClient,
+    cultural_istanbul: Any,
+    draft: Any,
+    as_elena: dict[str, str],
+) -> None:
+    response = api_client.get(ROUTES, headers=as_elena)
+
+    assert response.status_code == 200
+    assert listed(response) == {
+        "saved": [
+            summary(
+                cultural_istanbul,
+                title="Cultural Istanbul",
+                cover_places=[
+                    "Topkapı Sarayı",
+                    "Topkapı Palace",
+                    "Ayasofya-i Kebir Cami-i Şerifi",
+                    "Hagia Sophia",
+                    "İstanbul Arkeoloji Müzeleri",
+                ],
+            )
+        ],
+        "drafts": [summary(draft, title=None, cover_places=[])],
+    }
 
 
 def test_a_rename_moves_a_route_to_the_top(

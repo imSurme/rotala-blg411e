@@ -30,9 +30,9 @@ import {
 import { editByText } from '@/api/textEdits'
 import { getTransit, type RouteTransit, type TransitLoader } from '@/api/transit'
 import { changeVisit, type Change, type Problem } from '@/api/visits'
-import { placePhoto } from '@/assets/placePhoto'
+import { placePhoto, routeCoverPhoto } from '@/assets/placePhoto'
 import { Cover } from '@/components/layout/Destination'
-import { InterestIcon } from '@/trip/icons'
+import { PlaceThumb } from './PlaceThumb'
 import { TextEditor, type TextEditClient } from './TextEditor'
 import { VisitDialog, AddVisit, Refusal } from './VisitDialogs'
 import { clock, cost } from './visitFormat'
@@ -349,11 +349,22 @@ function LoadedRoute({
   }, [saved])
   const transit = useTransit(route, loadTransit)
   const date = tripDay(trip.start_date, day.day_number)
+  const coverNames: string[] = []
+  for (const routeDay of plan.days) {
+    for (const stop of routeDay.stops) {
+      if (stop.place_id == null) continue
+      const place = route.places[String(stop.place_id)]
+      if (!place) continue
+      if (place.name) coverNames.push(place.name)
+      if (place.name_en && place.name_en !== place.name) coverNames.push(place.name_en)
+    }
+  }
+  const coverPhoto = routeCoverPhoto(coverNames)
   return (
     <div className="route-layout" data-sheet={sheet} data-changing={busy}>
       <div className="route-info">
         <header className="route-header">
-          <Cover detail routeId={route.id} />
+          <Cover detail routeId={route.id} photo={coverPhoto} />
           <div>
             <h1 ref={title} tabIndex={-1}>
               {route.title ?? t.common.draft}
@@ -1074,11 +1085,7 @@ function DayView({
                           onClick={() => select(id)}
                           type="button"
                         >
-                          {photo ? (
-                            <img src={photo} alt="" loading="lazy" />
-                          ) : (
-                            <InterestIcon interest={place.category_code} />
-                          )}
+                          <PlaceThumb src={photo} category={place.category_code} />
                           {name}
                         </button>
                       ) : (
