@@ -787,6 +787,10 @@ function reveal(selector: string) {
 function mapLegs(route: StoredRoute, dayNumber: number, transit?: RouteTransit): MapLeg[] {
   const day = route.route.days.find((d) => d.day_number === dayNumber)
   const stay = route.trip.accommodation
+  const isTransitRoute = route.trip.transport_mode === 'transit'
+  // The map's label says what the list says: a ferry, public transport or a ride (CR-16).
+  const ferry = (stop: RouteStop, a: [number, number], b: [number, number]) =>
+    stop.travel_mode === 'driving' && isFerryCrossing(a, b)
   let from: [number, number] | undefined = stay ? [stay.lat, stay.lon] : undefined
   const legs: MapLeg[] = []
   for (const stop of day?.stops ?? []) {
@@ -803,7 +807,9 @@ function mapLegs(route: StoredRoute, dayNumber: number, transit?: RouteTransit):
         )
         legs.push({
           visit: -stop.position,
-          label: suggestion ? suggestionText(suggestion) : leg(stop, false, estimated),
+          label: suggestion
+            ? suggestionText(suggestion)
+            : leg(stop, false, estimated, ferry(stop, from, to), isTransitRoute),
           mode: stop.travel_mode,
           from,
           to,
@@ -832,7 +838,13 @@ function mapLegs(route: StoredRoute, dayNumber: number, transit?: RouteTransit):
         visit: stop.place_id,
         label: suggestion
           ? suggestionText(suggestion)
-          : leg(stop, legs.length === 0 && !!stay, estimated),
+          : leg(
+              stop,
+              legs.length === 0 && !!stay,
+              estimated,
+              ferry(stop, from, to),
+              isTransitRoute,
+            ),
         mode: stop.travel_mode,
         from,
         to,

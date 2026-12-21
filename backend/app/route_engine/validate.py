@@ -23,6 +23,7 @@ from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
+from app.route_engine.admission_catalog import AdmissionCatalog
 from app.route_engine.costs import (
     DayPlanCosts,
     PlaceFees,
@@ -56,6 +57,7 @@ from app.route_engine.warning_codes import (
     DAY_WINDOW_EXCEEDED,
     PLACE_CLOSED,
 )
+from app.schemas.admission_pricing import CardPurchase
 from app.schemas.route import Route, RouteWarning
 
 # The failed checks of FR-34 to FR-36 (FR-39, FR-40).
@@ -87,6 +89,8 @@ class TripRules:
     times: DayPlanTimes = BR_11_TIMES  # `day_plan_times(settings)`
     day_times: Mapping[int, DayPlanTimes] | None = None  # per-day overrides (CR-16)
     max_walking_minutes: int | None = None  # the traveler's lower limit (FR-33)
+    admission_catalog: AdmissionCatalog | None = None
+    previous_purchase: CardPurchase | None = None
     accommodation_days: Mapping[int, DayAccommodationPlan] | None = None  # CR-16
 
 
@@ -149,6 +153,9 @@ def validate_route(
         budget_try=rules.budget_try,
         plan=rules.plan,
         eur_try_rate=rules.eur_try_rate,
+        start_date=rules.start_date,
+        catalog=rules.admission_catalog,
+        previous_purchase=rules.previous_purchase,
     )
     day_ends = {d: t.day_end for d, t in rules.day_times.items()} if rules.day_times else None
     warnings = sorted(

@@ -286,7 +286,7 @@
   color: var(--blue-dark);
   border: 1px solid #c2d7ff;
 }
-.ai-place-card button:hover {
+.ai-place-card button:not(:disabled):hover {
   background: #1a3aa0;
 }
 

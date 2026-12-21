@@ -986,3 +986,12 @@ def test_lookup_area_parses_istanbul_coords_and_rejects_outside_istanbul() -> No
     )
     assert isinstance(outside, EditRejected)
     assert outside.reason == "unknown_place"
+
+
+def test_stage2_never_waits_past_the_generation_deadline() -> None:
+    """BR-12: Stage 2 (CR-16) gets at most 5 s and none of the time after the deadline."""
+    from app.generation.service import stage2_seconds
+
+    assert stage2_seconds(100.0, 90.0) == 5.0
+    assert stage2_seconds(100.0, 98.0) == 2.0
+    assert stage2_seconds(100.0, 100.5) == 0.0

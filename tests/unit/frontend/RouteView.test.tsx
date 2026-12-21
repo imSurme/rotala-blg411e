@@ -429,6 +429,25 @@ describe('RouteView', () => {
       expect(loadTransitForDriving).not.toHaveBeenCalled()
     })
 
+    it('labels the map legs of a public transport route as the list does (CR-16)', async () => {
+      const tips = vi.spyOn(L.Layer.prototype, 'bindTooltip')
+      const transitRoute = structuredClone(STRAINED)
+      transitRoute.trip.transport_mode = 'transit'
+      render(
+        <RouteView
+          load={vi.fn<Load>().mockResolvedValue({ ok: true, route: transitRoute })}
+          save={vi.fn<Save>().mockResolvedValue({ ok: true, route: transitRoute })}
+          onBack={vi.fn()}
+          loadTransit={vi.fn().mockResolvedValue({ ok: false })}
+        />,
+      )
+      await screen.findByRole('listitem', { name: 'Way to Museum C' })
+      await waitFor(() => expect(tips).toHaveBeenCalled())
+      const labels = tips.mock.calls.map(([content]) => (content as HTMLElement).textContent ?? '')
+      expect(labels).toContain('From your accommodation · by public transport 1 h 15 min')
+      expect(labels.some((label) => label.includes('taxi or car'))).toBe(false)
+    })
+
     it('shows active trip preferences (transport, day hours, walking limit, meal times) and updates per day (CR-16)', async () => {
       const customRoute = structuredClone(STORED)
       customRoute.trip.transport_mode = 'transit'

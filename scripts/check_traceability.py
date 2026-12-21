@@ -261,6 +261,10 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
     ("administration.feature", "A later data load keeps a deactivated place inactive"): _one(
         _D07 + "test_SC07_a_later_data_load_keeps_a_deactivated_place_inactive"
     ),
+    # optional_extensions.feature
+    ("optional_extensions.feature", "A museum card is chosen when it is cheaper"): _one(
+        "test_SC09_museum_card.py::test_SC09_a_museum_card_is_chosen_when_it_is_cheaper"
+    ),
     # manual_editing.feature
     ("manual_editing.feature", "Moving a visit up keeps the traveler's order"): _one(
         _M03 + "test_SC03_moving_a_visit_up_keeps_the_travelers_order"
@@ -461,6 +465,13 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
         _V01 + "test_SC01_every_day_has_a_lunch_and_a_dinner_break"
         "_with_the_estimates_of_the_budget_level",
         "the timeline is built directly; generating the route is not tested",
+    ),
+    (
+        "validation.feature",
+        "A full day gives a visit to a day with room so that lunch is in its window",
+    ): _one(
+        _V01
+        + "test_SC01_a_full_day_gives_a_visit_to_a_day_with_room_so_that_lunch_is_in_its_window"
     ),
     ("validation.feature", "A car ride counts the extra minutes"): _one(
         _V01 + "test_SC01_a_car_ride_counts_the_extra_minutes"

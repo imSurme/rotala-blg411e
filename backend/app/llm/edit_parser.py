@@ -312,8 +312,12 @@ def parse_edit(
     find_places: PlaceLookup,
     deadline: float | None = None,
     language: Language = "en",
+    max_attempts: int = MAX_ATTEMPTS,
 ) -> EditParseResult:
     """Turn a chat/edit message into structured route changes or a grounded reply.
+
+    `max_attempts` is what is left of BR-12's three attempts for this text edit (Q-88): a
+    second parse after a `lookup_area` hop gets only the rest.
 
     Implements FR-45, FR-46, FR-49 (CR-05, CR-16), BR-12, BR-13, NFR-14, NFR-15 (e-mail
     addresses and phone numbers masked in text, clarification and chat history before every call)
@@ -327,7 +331,7 @@ def parse_edit(
         route_place_ids=route_ids,
         candidate_place_ids=candidate_ids,
     )
-    for _ in range(MAX_ATTEMPTS):
+    for _ in range(max_attempts):
         result = client.attempt("edit_parse", messages, parse, deadline=deadline)
         if result.status == "no_provider":
             return EditUnavailable()

@@ -25,6 +25,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 from tests.integration.backend.manual_edits.edit_data import (
     PLACES,
+    PlaceSpec,
     add_filler,
     add_spec,
 )
@@ -35,6 +36,7 @@ from app.manual_edits.service import DayDoesNotFitError
 from app.models import Route
 from app.route_engine.repair import Repair
 from app.route_engine.validate import Validation
+from app.route_engine.warning_codes import MEAL_OUTSIDE_WINDOW
 from app.schemas import route as route_format
 from app.text_edits import apply as apply_module
 from app.text_edits.apply import Applied, Notice, Unchanged, apply_without_llm, store_edit
@@ -751,3 +753,62 @@ def test_a_required_visit_that_is_no_longer_available_stays_and_is_named(
     assert isinstance(result, Applied)
     assert places["galata"] in visit_ids(result.plan)[1]
     assert result.notices == [Notice(code="required_place_unavailable", place_id=places["galata"])]
+
+
+def test_a_direct_edit_without_a_violation_keeps_a_meal_outside_its_window(
+    db_session: Session, caner: Any, api_settings: Any
+) -> None:
+    """Q-82 (PO, 20 Dec; CR-12, #185): a direct text edit without a violation does not run the
+    repair, so the traveler's order and visits stay untouched even with a late lunch."""
+    park = add_spec(
+        db_session,
+        PlaceSpec(
+            "Late Lunch Park",
+            "Late Lunch Park",
+            "park",
+            41.0082,
+            28.9784,
+            visit_minutes=60,
+            hours=(0, 1440, None),
+            fees=(("standard", "0.00", "TRY", False),),
+        ),
+    )
+    garden = add_spec(
+        db_session,
+        PlaceSpec(
+            "Late Lunch Garden",
+            "Late Lunch Garden",
+            "park",
+            41.0083,
+            28.9785,
+            visit_minutes=150,
+            hours=(0, 1440, None),
+            fees=(("standard", "0.00", "TRY", False),),
+        ),
+    )
+    museum = add_spec(
+        db_session,
+        PlaceSpec(
+            "Short Window Museum",
+            "Short Window Museum",
+            "museum",
+            41.0084,
+            28.9786,
+            visit_minutes=180,
+            hours=(540, 880, None),  # 09:00-14:40 on every day, forcing lunch past 14:00 after walk
+            fees=(("standard", "0.00", "TRY", False),),
+        ),
+    )
+    route = stored(
+        db_session,
+        caner,
+        [[visit(park, "0.00")], [visit(garden, "0.00"), visit(museum, "0.00")]],
+        interests=("park", "museum"),
+        pace="normal",
+    )
+
+    result = apply(db_session, route, RouteEdit(budget_try=Decimal("9000.00")), api_settings)
+
+    assert isinstance(result, Applied)
+    assert visit_ids(result.plan) == [[park], [garden, museum]]
+    assert (MEAL_OUTSIDE_WINDOW, 2) in {(w.code, w.day) for w in result.plan.warnings}

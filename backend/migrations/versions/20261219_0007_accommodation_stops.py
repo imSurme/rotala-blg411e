@@ -5,8 +5,8 @@ Implements CR-16: extends `route_stops.kind` from `('visit', 'meal')` to
 `place_id IS NULL` for non-visit stops. Backward-compatible with the previous release
 (CONTRIBUTING §6).
 
-Revision ID: 0006
-Revises: 0005
+Revision ID: 0007
+Revises: 0006
 Create Date: 2026-12-19
 """
 
@@ -14,8 +14,8 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0006"
-down_revision: str | Sequence[str] | None = "0005"
+revision: str = "0007"
+down_revision: str | Sequence[str] | None = "0006"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

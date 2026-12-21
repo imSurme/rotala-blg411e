@@ -79,6 +79,7 @@ class Settings(BaseSettings):
     # EUR/TRY exchange rate for converting EUR entry fees into TRY (BR-01, NFR-28,
     # DatabaseSchema.md §3.1).
     eur_try_rate: Decimal = Field(default=Decimal("38.00"), gt=0)
+    admission_pricing_enabled: bool = False
     # Day plan amounts per person in lira (BR-11, decided by the PO on 6 Nov, Q-17): settings, so
     # they can change before the demo without a release.
     lunch_try_economy: Money = Decimal("350.00")

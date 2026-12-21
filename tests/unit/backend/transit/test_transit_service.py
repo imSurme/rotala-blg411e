@@ -1130,3 +1130,21 @@ def test_the_sweep_runs_by_itself() -> None:
         time.sleep(0.02)
 
     assert len(cache) == 0
+
+
+def test_cached_only_answers_from_the_cache_and_never_asks_google() -> None:
+    """CR-16 edits hold the route's row lock: Stage 2 then uses the cache alone (NFR-04)."""
+    cache = TransitCache()
+    warm = FakeTransit()
+    suggest([two_legs()], warm, cache=cache)
+    assert len(warm.calls) == 2
+
+    cold = FakeTransit()
+    warmed = suggest([two_legs()], cold, cache=cache, cached_only=True)
+    empty = suggest([two_legs()], cold, cache=TransitCache(), cached_only=True)
+
+    assert cold.calls == []
+    assert [leg.status for leg in warmed.legs] == [
+        leg.status for leg in suggest([two_legs()], warm, cache=cache).legs
+    ]
+    assert all(leg.status == "unavailable" for leg in empty.legs)

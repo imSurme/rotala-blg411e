@@ -1,7 +1,8 @@
 /** SC-02, the text editor's behavior. Its contract and texts are in textEdits.test.tsx. */
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+import { TEXTS, chooseLanguage } from '@/i18n'
 import { TextEditor, type TextEditClient } from '@/routes/TextEditor'
 import { STORED } from './storedRoute'
 
@@ -141,4 +142,62 @@ it('disables the quick edits while an answer is pending or the route is locked (
   rerender(<TextEditor {...props} locked />)
   for (const name of ['Walk at most 5 minutes', 'No museums', 'Make the budget 12000 TL'])
     expect(screen.getByRole('button', { name })).toBeDisabled()
+})
+
+afterEach(() => act(() => chooseLanguage('en')))
+
+const question = {
+  ok: true,
+  data: { status: 'clarification', reason: 'llm', question: 'Which day?', options: ['Day 1', 'Day 2'] },
+} as const satisfies Awaited<ReturnType<TextEditClient>>
+
+it('drops a question about the old route after a version conflict (FR-63, CR-16)', async () => {
+  const user = userEvent.setup()
+  const submit = vi
+    .fn()
+    .mockResolvedValueOnce(question)
+    .mockResolvedValueOnce({ ok: false, message: 'Changed elsewhere', reload: true })
+  render(<TextEditor route={STORED} submit={submit} onApply={vi.fn()} onReload={vi.fn()} onFindPlace={vi.fn()} />)
+  await user.type(screen.getByLabelText('Describe a change'), 'Daha fazla müze')
+  await user.click(screen.getByRole('button', { name: 'Apply change' }))
+  await user.click(await screen.findByRole('button', { name: 'Day 2' }))
+  expect(await screen.findByText('Changed elsewhere')).toBeVisible()
+  expect(screen.queryByText('Which day?', { selector: '[role="status"]' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Day 1' })).toBeNull()
+  expect(screen.getByRole('textbox', { name: 'Describe a change' })).toBeInTheDocument()
+})
+
+it('describes the answer field with the privacy note while a question is open (NFR-20, CR-16)', async () => {
+  const user = userEvent.setup()
+  render(
+    <TextEditor
+      route={STORED}
+      submit={vi.fn().mockResolvedValue(question)}
+      onApply={vi.fn()}
+      onReload={vi.fn()}
+      onFindPlace={vi.fn()}
+    />,
+  )
+  await user.type(screen.getByLabelText('Describe a change'), 'Daha fazla müze')
+  await user.click(screen.getByRole('button', { name: 'Apply change' }))
+  const answer = await screen.findByRole('textbox', { name: 'Your answer' })
+  expect(answer).toHaveAttribute('aria-describedby', 'edit-note')
+  expect(document.getElementById('edit-note')).toBeInTheDocument()
+})
+
+it('keeps the conversation as a log in the chosen language (NFR-20, NFR-31, CR-16)', async () => {
+  act(() => chooseLanguage('tr'))
+  const user = userEvent.setup()
+  const submit = vi.fn().mockResolvedValue({ ok: true, data: { status: 'unchanged', notices: [] } })
+  render(<TextEditor route={STORED} submit={submit} onApply={vi.fn()} onReload={vi.fn()} onFindPlace={vi.fn()} />)
+  const field = screen.getByRole('textbox', { name: TEXTS.tr.editor.describe })
+  await user.type(field, 'Bir şey yap{Enter}')
+  await screen.findByText(TEXTS.tr.editor.nothingChanged)
+  await user.type(field, 'Bir şey daha yap{Enter}')
+  await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(2))
+  expect(submit.mock.calls[1][1].history).toEqual([
+    { role: 'user', text: 'Bir şey yap' },
+    { role: 'assistant', text: TEXTS.tr.editor.nothingChanged },
+  ])
+  expect(await screen.findByRole('log', { name: TEXTS.tr.editor.chatLabel })).toBeInTheDocument()
 })

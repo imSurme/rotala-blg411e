@@ -242,6 +242,39 @@ def _mentioned_area(
     return None
 
 
+# The options of a schedule-conflict question (CR-16). Only these exact answers confirm the
+# conflicting edit or cancel it; the decision never rests on the LLM's reading of the answer.
+APPLY_ANYWAY_OPTIONS = {
+    "en": ("Yes, apply anyway", "Apply anyway as is"),
+    "tr": ("Evet, yine de uygula", "Yine de bu haliyle uygula"),
+}
+CANCEL_OPTIONS = {"en": "Cancel", "tr": "Vazgeç"}
+
+
+def _normalized_answer(text: str) -> str:
+    return text.strip().rstrip(".!").strip().casefold()
+
+
+def _answer_confirms(body: TextEditRequest) -> bool:
+    """True only when the traveler answers a question with an "apply anyway" option (CR-16)."""
+    if body.clarification is None:
+        return False
+    answer = _normalized_answer(body.text)
+    return any(
+        answer == _normalized_answer(option)
+        for options in APPLY_ANYWAY_OPTIONS.values()
+        for option in options
+    )
+
+
+def _answer_cancels(body: TextEditRequest) -> bool:
+    """True when the traveler answers a question with the "Cancel" option (CR-16)."""
+    if body.clarification is None:
+        return False
+    answer = _normalized_answer(body.text)
+    return any(answer == _normalized_answer(option) for option in CANCEL_OPTIONS.values())
+
+
 TEXT_EDITING_UNAVAILABLE = (
     "Text editing is not available right now. You can still edit the route by hand, or try "
     "again in a few minutes."
@@ -298,6 +331,11 @@ def _edit(
     now: datetime,
 ) -> TextEditResult:
     route = lock_route_for_change(db, route_id, user, body.version)
+    if _answer_cancels(body):
+        # The traveler declined the question: nothing changes, and no LLM call or text edit
+        # is used (CR-16, FR-29).
+        db.commit()
+        return TextEditUnchanged(notices=[], reply=None)
     limit = settings.text_edits_per_day
     today = today_in_istanbul(now)
     if not has_text_edits_left(user, today, limit=limit):
@@ -343,7 +381,8 @@ def _edit(
     # Layer 2 (CR-16): at most 1 agentic PostGIS lookup hop when the traveler names any
     # Istanbul hub/landmark not in our district list or `places` table (0 extra quota).
     if isinstance(parsed, EditLookupArea):
-        if time.monotonic() < started + EDIT_PARSE_SECONDS:
+        attempts_left = MAX_ATTEMPTS - parser.attempts_started
+        if attempts_left > 0 and time.monotonic() < started + EDIT_PARSE_SECONDS:
             context = _context(
                 db,
                 route,
@@ -365,6 +404,7 @@ def _edit(
                 find_places=partial(find_places_by_name, db),
                 deadline=started + EDIT_PARSE_SECONDS,
                 language=body.language,
+                max_attempts=attempts_left,
             )
         if isinstance(parsed, EditLookupArea):
             parsed = EditRejected(reason="not_understood")
@@ -396,7 +436,7 @@ def _edit(
             attempts_left=max(0, MAX_ATTEMPTS - parser.attempts_started),
             deadline=started + GENERATION_SECONDS,
             language=body.language,
-            confirmed=body.clarification is not None,
+            confirmed=_answer_confirms(body),
         )
     else:  # EditUnavailable: no provider answered (UC-05 E2)
         logger.warning("Text edit stopped: no LLM provider answered the parser")
@@ -843,7 +883,7 @@ def _schedule_conflict(
                     and any(day_times.get(d, base_times).day_start > 9 * 60 for d in affected_days)
                 ):
                     options.append("Günü 09:00'da başlat ve uygula")
-                options.extend(["Evet, yine de uygula", "Vazgeç"])
+                options.extend([APPLY_ANYWAY_OPTIONS["tr"][0], CANCEL_OPTIONS["tr"]])
             else:
                 parts = [f"{names.get(pid, 'Place')} (day {day})" for day, pid in shown]
                 listed = ", ".join(parts) + (f" (+{extra})" if extra > 0 else "")
@@ -859,7 +899,7 @@ def _schedule_conflict(
                     and any(day_times.get(d, base_times).day_start > 9 * 60 for d in affected_days)
                 ):
                     options.append("Start the day at 09:00 and apply")
-                options.extend(["Yes, apply anyway", "Cancel"])
+                options.extend([APPLY_ANYWAY_OPTIONS["en"][0], CANCEL_OPTIONS["en"]])
             return TextEditClarification(
                 reason="schedule_conflict", question=question, options=options
             )
@@ -934,7 +974,7 @@ def _schedule_conflict(
                     )
                 ):
                     options.append("Yemek molasını 30 dk yap ve uygula")
-                options.extend(["Yine de bu haliyle uygula", "Vazgeç"])
+                options.extend([APPLY_ANYWAY_OPTIONS["tr"][1], CANCEL_OPTIONS["tr"]])
             else:
                 parts = [
                     f"day {day} {label.lower()} ({actual})" for day, label, actual in shown_meals
@@ -959,7 +999,7 @@ def _schedule_conflict(
                     )
                 ):
                     options.append("Set meal breaks to 30 min and apply")
-                options.extend(["Apply anyway as is", "Cancel"])
+                options.extend([APPLY_ANYWAY_OPTIONS["en"][1], CANCEL_OPTIONS["en"]])
             return TextEditClarification(
                 reason="schedule_conflict", question=question, options=options
             )
@@ -1034,6 +1074,31 @@ def _format_warnings(warnings: Sequence[Mapping[str, Any]]) -> list[str]:
     return result
 
 
+def _legs_from_accommodation(db: Session, route: Route) -> set[tuple[int, int]]:
+    """(day, position) of every visit whose leg starts at the accommodation: a day's first visit
+    when the route has one, and the first visit after a midday accommodation stop (CR-16)."""
+    if route.accommodation_location is None:
+        return set()
+    stops = db.execute(
+        select(RouteStop.day_number, RouteStop.position, RouteStop.kind)
+        .where(RouteStop.route_id == route.id)
+        .order_by(RouteStop.day_number, RouteStop.position)
+    ).all()
+    found: set[tuple[int, int]] = set()
+    day: int | None = None
+    at_stay = False
+    for stop in stops:
+        if stop.day_number != day:
+            day, at_stay = stop.day_number, True
+        if stop.kind == "accommodation":
+            at_stay = True
+        elif stop.kind == "visit":
+            if at_stay:
+                found.add((stop.day_number, stop.position))
+            at_stay = False
+    return found
+
+
 def _context(
     db: Session,
     route: Route,
@@ -1049,6 +1114,7 @@ def _context(
     rows = db.execute(
         select(
             RouteStop.day_number,
+            RouteStop.position,
             RouteStop.arrival_minute,
             RouteStop.departure_minute,
             RouteStop.travel_mode,
@@ -1068,6 +1134,7 @@ def _context(
     ).all()
 
     route_place_ids = {row.id for row in rows}
+    from_stay = _legs_from_accommodation(db, route)
     places = [
         RoutePlace(
             place_id=row.id,
@@ -1079,8 +1146,11 @@ def _context(
             area=area_of(row.lat, row.lon),
             arrival=_clock_str(row.arrival_minute),
             departure=_clock_str(row.departure_minute),
-            travel_mode=row.travel_mode,
-            travel_minutes=row.travel_minutes_from_previous,
+            # NFR-15, Q-94: a leg that starts at the accommodation is a distance to it.
+            travel_mode=None if (row.day_number, row.position) in from_stay else row.travel_mode,
+            travel_minutes=None
+            if (row.day_number, row.position) in from_stay
+            else row.travel_minutes_from_previous,
             fee_try=None
             if row.cost_try is None
             else int(row.cost_try.to_integral_value(rounding=ROUND_CEILING)),

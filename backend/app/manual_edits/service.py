@@ -40,6 +40,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.models import Place, Route, RouteStop
+from app.route_engine.admission_catalog import admission_catalog
 from app.route_engine.costs import (
     FeeRow,
     PlaceFees,
@@ -67,6 +68,7 @@ from app.route_engine.timeline import (
     load_visit_minutes,
     with_transit_travel_times,
 )
+from app.route_engine.validate import PlaceData
 from app.route_engine.warning_codes import (
     BUDGET_BELOW_ESTIMATES,
     BUDGET_EXCEEDED,
@@ -86,6 +88,7 @@ from app.route_engine.warning_codes import (
     TRAVEL_ESTIMATED,
 )
 from app.schemas import route as route_format
+from app.schemas.admission_pricing import VisitAdmissionPricing
 from app.schemas.candidate import RouteConstraints
 from app.schemas.llm_route import MAX_VISITS_PER_DAY as MAX_VISITS_PER_DAY
 from app.transit import service as transit_service
@@ -157,6 +160,7 @@ class PlannedVisit:
     synthetic: bool = False
     assumed_free: bool = False
     added: bool = False
+    admission: VisitAdmissionPricing | None = None
 
 
 Days = list[list[PlannedVisit]]
@@ -164,6 +168,8 @@ Days = list[list[PlannedVisit]]
 
 def planned_visits(db: Session, route: Route) -> Days:
     """The visits of each day in order, with their planned costs, flags and explanations."""
+    snapshot = route.pricing_snapshot()
+    pricing = {visit.place_id: visit for visit in snapshot.visits} if snapshot else {}
     flags: dict[tuple[int, int], set[str]] = {}
     for warning in route.warnings:
         if warning.get("position") is not None:
@@ -189,6 +195,7 @@ def planned_visits(db: Session, route: Route) -> Days:
                 explanation=row.explanation,
                 synthetic=FEE_SYNTHETIC in codes,
                 assumed_free=FEE_ASSUMED_FREE in codes,
+                admission=pricing.get(row.place_id),
             )
         )
     return days
@@ -265,6 +272,7 @@ def recalculate(
     client: OrsClient | None,
     budget_try: Decimal | None = None,
     max_walking_minutes: int | None = None,
+    place_data: PlaceData | None = None,
     pace: str | None = None,
     budget_level: str | None = None,
     accommodation_days: Mapping[int, DayAccommodationPlan] | None = None,
@@ -392,6 +400,7 @@ def recalculate(
             account=route.user_id,
             day_start=times.day_start,
             deadline_seconds=5.0,
+            cached_only=True,  # the route row is locked: no network call (CR-16, NFR-04)
         )
         if pairs or from_start or to_start:
             refined, refined_warnings = build_timeline(
@@ -415,14 +424,24 @@ def recalculate(
                 built, timeline_warnings = refined, refined_warnings
 
     visits = {visit.place_id: visit for planned in days for visit in planned}
+    snapshot = route.pricing_snapshot()
+    catalog = admission_catalog(settings, has_snapshot=snapshot is not None)
     if reprice_visits:
         fees = load_place_fees(db, place_ids)
     else:
         added = [place_id for place_id, visit in visits.items() if visit.added]
-        fees = {
-            place_id: planned_fee(visit) for place_id, visit in visits.items() if not visit.added
-        }
-        fees |= load_place_fees(db, added)
+        fees = (
+            load_place_fees(db, place_ids if catalog is not None else added)
+            if place_data is None
+            else dict(place_data.fees)
+        )
+        fees.update(
+            {
+                place_id: planned_fee(visit, fees.get(place_id))
+                for place_id, visit in visits.items()
+                if not visit.added
+            }
+        )
     costs = check_costs(
         built,
         places=fees,
@@ -430,6 +449,9 @@ def recalculate(
         budget_try=route.budget_try if budget_try is None else budget_try,
         plan=plan,
         eur_try_rate=settings.eur_try_rate,
+        start_date=effective_start,
+        catalog=catalog,
+        previous_purchase=snapshot.purchase if snapshot else None,
     )
     priced = costs.route
     day_ends = {d: t.day_end for d, t in day_times.items()} if day_times else None
@@ -465,6 +487,7 @@ def recalculate(
         total_cost_try=priced.total_cost_try,
         total_travel_minutes=priced.total_travel_minutes,
         warnings=warnings,
+        admission_pricing=priced.admission_pricing,
     )
 
 
@@ -486,14 +509,25 @@ def _with_places(
     return changed
 
 
-def planned_fee(visit: PlannedVisit) -> PlaceFees:
-    """The fee data that makes `lookup_fee` give the visit's planned fee and flags (BR-01)."""
+def planned_fee(visit: PlannedVisit, current: PlaceFees | None = None) -> PlaceFees:
+    """Use the kept quote and evidence, or the amount and flags of a pre-snapshot visit (FR-43)."""
+    identity = current.identity if current else None
+    if visit.admission is not None:
+        return PlaceFees(
+            rows=(),
+            default_fee_try=None,
+            identity=identity,
+            retained_quote=visit.admission.original_fee,
+            retained_additional=visit.admission.additional_charges,
+            legacy_fee=visit.admission.legacy_fee,
+        )
+    retained = {"identity": identity, "retained_additional": (), "legacy_fee": True}
     if visit.cost_try is None:
-        return PlaceFees(rows=(), default_fee_try=None, fee_status="unknown")
+        return PlaceFees(rows=(), default_fee_try=None, fee_status="unknown", **retained)
     if visit.assumed_free:
-        return PlaceFees(rows=(), default_fee_try=visit.cost_try, fee_status="default")
+        return PlaceFees(rows=(), default_fee_try=visit.cost_try, fee_status="default", **retained)
     row = FeeRow("standard", visit.cost_try, "TRY", visit.synthetic)
-    return PlaceFees(rows=(row,), default_fee_try=None, fee_status="osm")
+    return PlaceFees(rows=(row,), default_fee_try=None, fee_status="osm", **retained)
 
 
 def _travel_times(

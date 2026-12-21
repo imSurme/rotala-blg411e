@@ -507,9 +507,13 @@ def suggest_transit(
     day_start: int = DAY_START_MINUTE,
     allowed_modes: Sequence[str] = (),
     clock: Callable[[], float] = time.monotonic,
+    cached_only: bool = False,
 ) -> RouteTransit:
     """A transit suggestion, or the reason there is none, for every leg between two visits and,
     with an accommodation, for each day's first leg from it, for the route's `version`.
+
+    `cached_only`: answer from the cache alone and never ask Google, for callers that hold a
+    route's row lock (CR-16 edits).
 
     Implements FR-69 (R17, #177) and NFR-04; information only, the route does not change.
     """
@@ -524,6 +528,11 @@ def suggest_transit(
     for leg in legs if client is not None else []:
         key = leg.key
         if key is None or key in answers or key in pending:
+            continue
+        if cached_only:
+            found, cached = cache.get(key)
+            if found:
+                answers[key] = cached
             continue
         hit, future = calls.ask(
             key,
@@ -600,8 +609,13 @@ def fetch_transit_durations(
     now: datetime | None = None,
     day_start: int = DAY_START_MINUTE,
     deadline_seconds: float = 5.0,
+    cached_only: bool = False,
 ) -> tuple[dict[tuple[int, int], int], dict[int, int], dict[int, int]]:
     """Stage-2 Google Transit durations for the motorized legs of a built route (CR-16).
+
+    `cached_only`: only answers already in the transit cache (warmed by generation and the
+    route's transit endpoint), with no call to Google: an edit holds the route's row lock and
+    must not wait on the network or use the account's daily transit calls (NFR-04).
 
     Returns `(pair_minutes, from_start_minutes, to_start_minutes)`. When `GOOGLE_ROUTES_API_KEY`
     is not set, returns empty dicts immediately without network I/O (offline tests).
@@ -633,6 +647,7 @@ def fetch_transit_durations(
         day_start=day_start,
         allowed_modes=allowed_modes,
         deadline_seconds=deadline_seconds,
+        cached_only=cached_only,
     )
     pairs: dict[tuple[int, int], int] = {}
     from_start: dict[int, int] = {}

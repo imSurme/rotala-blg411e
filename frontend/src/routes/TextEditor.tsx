@@ -13,7 +13,7 @@ import {
 } from '@phosphor-icons/react'
 import type { StoredRoute } from '@/api/savedRoutes'
 import { quickEdits } from './quickEdits'
-import { messageText, placeName, useTexts } from '@/i18n'
+import { messageText, placeName, texts, useTexts } from '@/i18n'
 import { en } from '@/i18n/en'
 
 import {
@@ -67,10 +67,12 @@ function assistantSummary(result: TextEditResult): string {
         result.reply ||
         result.changes.map(changeText).join(' ') ||
         result.notices.map(noticeText).join(' ') ||
-        en.editor.updated
+        texts().editor.updated
       )
     case 'unchanged':
-      return result.reply || result.notices.map(noticeText).join(' ') || en.editor.nothingChanged
+      return (
+        result.reply || result.notices.map(noticeText).join(' ') || texts().editor.nothingChanged
+      )
     case 'rejected':
       return rejectionText(result)
   }
@@ -179,6 +181,12 @@ export function TextEditor({
       const next = await submit(route, payload)
       if (!next.ok) {
         setProblem(next)
+        // A conflict (FR-63) leaves a question about the old route: it is not asked again.
+        if (next.reload) {
+          setAsked('')
+          reply('')
+          setResult((prev) => (prev?.status === 'clarification' ? undefined : prev))
+        }
         return
       }
       if (next.data.status === 'clarification') {
@@ -313,7 +321,7 @@ export function TextEditor({
               </button>
             )}
             {shownHistory.length > 0 && (
-              <div className="ai-thread" aria-label={t.editor.chatLabel}>
+              <div className="ai-thread" role="log" aria-label={t.editor.chatLabel}>
                 {!pending && (
                   <div className="ai-thread-bar">
                     <button type="button" className="inline-link" onClick={clearChat}>
@@ -419,7 +427,7 @@ export function TextEditor({
             autoComplete="off"
             maxLength={MAX_SENTENCE}
             aria-label={question ? t.editor.yourAnswer : t.editor.describe}
-            aria-describedby={expanded && !pending ? 'edit-note' : undefined}
+            aria-describedby={(expanded || question) && !pending ? 'edit-note' : undefined}
             disabled={pending || locked}
             value={value}
             placeholder={question ? t.editor.answerPlaceholder : t.editor.placeholder}

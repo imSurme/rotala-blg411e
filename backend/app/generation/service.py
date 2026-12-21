@@ -63,6 +63,7 @@ from app.llm.prompts import TripPreferences
 from app.llm.repair_prompts import make_repair_callback
 from app.llm.route_generation import GENERATION_SECONDS, REPAIR_SECONDS, generate_llm_route
 from app.models import LlmCall, User
+from app.route_engine.admission_catalog import admission_catalog
 from app.route_engine.costs import day_plan_costs
 from app.route_engine.distance import (
     Coordinate,
@@ -274,7 +275,7 @@ def _generate_route(
             account=user.id,
             now=now,
             day_start=rules.times.day_start,
-            deadline_seconds=min(5.0, max(0.0, deadline - time.monotonic() + 3.0)),
+            deadline_seconds=stage2_seconds(deadline, time.monotonic()),
         )
         if pairs or from_start or to_start:
             refined_data = replace(
@@ -294,6 +295,12 @@ def _generate_route(
     _link_calls(db, recorder.ids, stored.id)
     db.commit()
     return stored
+
+
+def stage2_seconds(deadline: float, now: float) -> float:
+    """Seconds Stage 2 (CR-16) may wait for Google: at most 5 s, and never past the generation's
+    own deadline (BR-12)."""
+    return min(5.0, max(0.0, deadline - now))
 
 
 def with_explanations(route: Route, answer: LLMRoute | None) -> Route:
@@ -358,6 +365,7 @@ def _rules(trip: TripRequest, settings: Settings) -> TripRules:
         eur_try_rate=settings.eur_try_rate,
         load_limit=daily_load_limit(settings, trip.pace),
         times=day_plan_times(settings),
+        admission_catalog=admission_catalog(settings),
     )
 
 

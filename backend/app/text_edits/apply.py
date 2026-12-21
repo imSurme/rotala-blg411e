@@ -59,6 +59,7 @@ from app.manual_edits.service import (
     with_place_required,
 )
 from app.models import Place, PlaceOpeningHours, Route, RouteInterest
+from app.route_engine.admission_catalog import admission_catalog
 from app.route_engine.costs import day_plan_costs
 from app.route_engine.distance import (
     Coordinate,
@@ -593,7 +594,7 @@ def apply_to_stored(
         )
         if isinstance(repaired, Notice):
             return Unchanged(notices=[*notices, repaired])
-        days = repaired
+        days, data = repaired
 
     notices += [
         Notice(code="required_place_unavailable", place_id=place_id)
@@ -630,6 +631,7 @@ def apply_to_stored(
             start_date=effective_start,
             visitor_type=effective_visitor_type,
             reprice_visits=reprice_visits,
+            place_data=data,
         )
     except DayDoesNotFitError as too_long:
         day = too_long.days[0] if too_long.days else None
@@ -795,7 +797,7 @@ def _repaired(
     straight_line: StraightLine,
     deadline: float,
     clock: Callable[[], float],
-) -> Days | Notice:
+) -> tuple[Days, PlaceData] | Notice:
     """FR-39 with the candidates of the new constraints; a `day_does_not_fit` notice naming the
     first such day when a day still ends after 48:00 (like Q-69)."""
     accommodation = accommodation_of(db, route)
@@ -846,7 +848,7 @@ def _repaired(
         ]
         return Notice(code="day_does_not_fit", day=min(days_too_long, default=None))
     by_place = {visit.place_id: visit for visit in kept}
-    return [
+    days = [
         [
             by_place.get(stop.place_id, PlannedVisit(place_id=stop.place_id, added=True))
             for stop in day.stops
@@ -854,11 +856,16 @@ def _repaired(
         ]
         for day in repair.validation.route.days
     ]
+    return days, data
 
 
 def with_planned_fees(data: PlaceData, kept: Sequence[PlannedVisit]) -> PlaceData:
     """`data` whose fees give the kept visits their planned costs (FR-43, BR-01)."""
-    planned = {visit.place_id: planned_fee(visit) for visit in kept if not visit.added}
+    planned = {
+        visit.place_id: planned_fee(visit, data.fees.get(visit.place_id))
+        for visit in kept
+        if not visit.added
+    }
     return replace(data, fees={**data.fees, **planned})
 
 
@@ -869,6 +876,7 @@ def accommodation_days_for(merged: MergedEdit) -> dict[int, DayAccommodationPlan
 
 
 def rules_for(route: Route, merged: MergedEdit, settings: Settings) -> TripRules:
+    snapshot = route.pricing_snapshot()
     parsed = RouteConstraints.model_validate(merged.constraints)
     base_times, day_times = day_plan_times_by_day(
         settings,
@@ -891,6 +899,8 @@ def rules_for(route: Route, merged: MergedEdit, settings: Settings) -> TripRules
         day_times=day_times or None,
         max_walking_minutes=parsed.max_walking_minutes,
         accommodation_days=accommodation_days_from_constraints(parsed.accommodation_stops),
+        admission_catalog=admission_catalog(settings, has_snapshot=snapshot is not None),
+        previous_purchase=snapshot.purchase if snapshot else None,
     )
 
 

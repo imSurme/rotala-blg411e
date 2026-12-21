@@ -272,7 +272,9 @@ def regenerate(
     if isinstance(checked, RequiredPlacesDoNotFit):
         return Unchanged(notices=[*notices, Notice(code="required_places_do_not_fit")])
     notices += moved_from_named_day(edit, visits_of(checked.route))
-    return _recalculated(db, route, merged, checked, answer, stored_visits, settings, ors, notices)
+    return _recalculated(
+        db, route, merged, checked, answer, stored_visits, settings, ors, notices, data
+    )
 
 
 # --- Steps ----------------------------------------------------------------------------------------
@@ -443,6 +445,7 @@ def _recalculated(
     settings: Settings,
     ors: OrsClient | None,
     notices: list[Notice],
+    data: PlaceData,
 ) -> Applied | Unchanged:
     """The checked route priced and explained as an edit (FR-43; Q-82, Q-89)."""
     written = (
@@ -485,6 +488,7 @@ def _recalculated(
             transit_modes=merged_constraints.transit_modes,
             start_date=effective_start,
             visitor_type=effective_visitor_type,
+            place_data=data,
             reprice_visits=effective_visitor_type != route.visitor_type,
         )
     except DayDoesNotFitError as too_long:

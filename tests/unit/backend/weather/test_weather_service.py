@@ -203,3 +203,24 @@ def test_tests_never_call_open_meteo_transport_or_dns(
     with pytest.raises(RuntimeError, match="tests never call"):
         socket.getaddrinfo("api.open-meteo.com", 443)
     weather_api_lookups.clear()
+
+
+def test_a_truncated_open_meteo_answer_is_unavailable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """NFR-04: a body cut off mid-read (`http.client.IncompleteRead`) is a failed lookup, never
+    an error of the text edit that asked."""
+    import http.client
+
+    class Truncated:
+        def __enter__(self) -> "Truncated":
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            return None
+
+        def read(self) -> bytes:
+            raise http.client.IncompleteRead(b'{"daily":', 100)
+
+    monkeypatch.setattr(weather_client.urllib.request, "urlopen", lambda *_a, **_k: Truncated())
+
+    with pytest.raises(WeatherUnavailableError):
+        weather_client._default_get("https://open-meteo.test/forecast", 1.0)

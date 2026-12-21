@@ -5,6 +5,7 @@ coordinates — never the traveler's accommodation or any personal data (NFR-15)
 free and requires no API key (NFR-26). `TRANSPORT` is replaceable so tests never touch the network.
 """
 
+import http.client
 import json
 import logging
 import urllib.error
@@ -87,7 +88,8 @@ def _default_get(url: str, timeout: float) -> bytes:
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
             return bytes(response.read())
-    except (urllib.error.URLError, TimeoutError, OSError) as error:
+    # HTTPException: e.g. IncompleteRead, a body cut off mid-read (NFR-04).
+    except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as error:
         raise WeatherUnavailableError(type(error).__name__) from None
 
 
