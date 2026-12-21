@@ -20,6 +20,7 @@ import pytest
 from app.route_engine import reorder as reorder_module
 from app.route_engine import repair as repair_module
 from app.route_engine.admission_catalog import (
+    MUSEUMPASS_VALIDITY,
     SHARED_TICKETS,
     AdmissionCatalog,
     CardPolicy,
@@ -247,6 +248,61 @@ def covered_fee(place_id: int, amount: str | None) -> PlaceFees:
         return PlaceFees((), None, "unknown", identity=("node", place_id))
     row = FeeRow("standard", Decimal(amount), "TRY", source_url="https://example.test")
     return PlaceFees((row,), None, identity=("node", place_id))
+
+
+def test_repair_keeps_all_required_visits_when_a_later_museumpass_window_fits_the_budget():
+    tariff = card_catalog("300", [2, 3], mode="mandatory")
+    card = tariff.cards["foreign"]
+    card = replace(
+        card,
+        code="museum_pass_istanbul",
+        validity=MUSEUMPASS_VALIDITY,
+        coverage={**card.coverage, ("node", 1): Coverage(source=card.source)},
+    )
+    d = data(
+        [1, 2, 3, 4, 5, 6, 7],
+        fees={p: covered_fee(p, "100") for p in (1, 2, 3)},
+    )
+    r = replace(rules("17900"), admission_catalog=replace(tariff, cards={"foreign": card}))
+    visits = [[1], [4], [5], [2], [6], [7], [3]]
+    repaired = repair_route(visits, d, r, required=set(range(1, 8)), candidates=[])
+    assert repaired.visits_by_day == visits
+    assert repaired.validation.complete
+    assert repaired.validation.total_try == Decimal("17900")
+    assert not {BUDGET_EXCEEDED, BUDGET_INCOMPLETE} & codes(repaired)
+    assert repaired.validation.route.admission_pricing.purchase.charge_day == 4
+
+
+def test_repair_keeps_a_budget_excess_visible_when_a_later_pass_would_unprice_a_shared_ticket():
+    pair = SHARED_TICKETS[1]
+    tariff = card_catalog("300", [2], mode="mandatory")
+    card = tariff.cards["foreign"]
+    card = replace(
+        card,
+        code="museum_pass_istanbul",
+        validity=MUSEUMPASS_VALIDITY,
+        coverage={
+            **card.coverage,
+            ("node", 1): Coverage(source=card.source),
+            pair.parent: Coverage(source=card.source),
+        },
+    )
+    d = data(
+        list(range(1, 10)),
+        fees={
+            1: covered_fee(1, "10"),
+            2: covered_fee(2, "100"),
+            3: replace(covered_fee(3, "1200"), identity=pair.parent),
+            4: replace(covered_fee(4, None), identity=pair.dependent),
+        },
+    )
+    r = replace(rules("18000"), admission_catalog=replace(tariff, cards={"foreign": card}))
+    visits = [[1], [5], [2], [6], [7], [3, 4], [8, 9]]
+    repaired = repair_route(visits, d, r, required=set(range(1, 10)), candidates=[])
+    assert places(repaired) == list(range(1, 10))
+    assert repaired.validation.complete
+    assert repaired.validation.total_try == Decimal("19000")
+    assert BUDGET_EXCEEDED in codes(repaired)
 
 
 def test_budget_repair_does_not_replace_a_known_fee_by_an_unknown_one() -> None:
