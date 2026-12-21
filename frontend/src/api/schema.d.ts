@@ -447,6 +447,20 @@ export interface components {
             password: string;
         };
         /**
+         * AdditionalCharge
+         * @description A payable extra such as a ferry. Its quote is independent of the admission ticket.
+         */
+        AdditionalCharge: {
+            /** Code */
+            code: string;
+            quote: components["schemas"]["FeeQuote"];
+            /**
+             * Included In Original Fee
+             * @default false
+             */
+            included_in_original_fee: boolean;
+        };
+        /**
          * AdminPlace
          * @description A place after an administrator's change. Implements FR-65 (Q-34).
          */
@@ -459,6 +473,110 @@ export interface components {
             is_active: boolean;
             /** Deactivated By Admin At */
             deactivated_by_admin_at: string | null;
+        };
+        /**
+         * AdmissionPricingV1
+         * @description The complete financial snapshot for a route with admission pricing enabled.
+         */
+        AdmissionPricingV1: {
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version: 1;
+            /**
+             * Visitor Type
+             * @enum {string}
+             */
+            visitor_type: "foreign" | "citizen";
+            /**
+             * Selected Option
+             * @enum {string}
+             */
+            selected_option: "single_tickets" | "card";
+            /** Mandatory */
+            mandatory: boolean;
+            /** Visits */
+            visits: components["schemas"]["VisitAdmissionPricing"][];
+            comparison: components["schemas"]["CardComparison"] | null;
+            purchase: components["schemas"]["CardPurchase"] | null;
+            /** Days */
+            days: components["schemas"]["DayAdmissionPricing"][];
+            total: components["schemas"]["PricingTotal"];
+            explanation: components["schemas"]["PricingExplanation"] | null;
+        };
+        /** CardComparison */
+        CardComparison: {
+            card_quote: components["schemas"]["CardQuote"];
+            window: components["schemas"]["CardWindow"];
+            /** Verified Single Tickets Try */
+            verified_single_tickets_try: string;
+            /** Verified Card Option Try */
+            verified_card_option_try: string;
+            /** Verified Saving Try */
+            verified_saving_try?: string | null;
+        };
+        /** CardPurchase */
+        CardPurchase: {
+            /**
+             * Valid From
+             * Format: date-time
+             */
+            valid_from: string;
+            /**
+             * Valid Until
+             * Format: date-time
+             */
+            valid_until: string;
+            /** Inclusive End */
+            inclusive_end: boolean;
+            /** Charge Day */
+            charge_day: number;
+            /** Covered Place Ids */
+            covered_place_ids: number[];
+            quote: components["schemas"]["CardQuote"];
+        };
+        /** CardQuote */
+        CardQuote: {
+            /** Code */
+            code: string;
+            /**
+             * Visitor Type
+             * @enum {string}
+             */
+            visitor_type: "foreign" | "citizen";
+            /** Amount */
+            amount: string;
+            /**
+             * Currency
+             * @enum {string}
+             */
+            currency: "TRY" | "EUR";
+            /** Price Try */
+            price_try: string;
+            /** Eur Try Rate */
+            eur_try_rate: string;
+            source: components["schemas"]["SourceEvidence"];
+        };
+        /** CardWindow */
+        CardWindow: {
+            /**
+             * Valid From
+             * Format: date-time
+             */
+            valid_from: string;
+            /**
+             * Valid Until
+             * Format: date-time
+             */
+            valid_until: string;
+            /** Inclusive End */
+            inclusive_end: boolean;
+            /** Charge Day */
+            charge_day: number;
+            /** Covered Place Ids */
+            covered_place_ids: number[];
         };
         /**
          * Clarification
@@ -499,6 +617,18 @@ export interface components {
             /** Checked At */
             checked_at: string | null;
         };
+        /** DayAdmissionPricing */
+        DayAdmissionPricing: {
+            /** Day Number */
+            day_number: number;
+            /** Transport Try */
+            transport_try: string;
+            /** Meal Try */
+            meal_try: string;
+            /** Card Charge Try */
+            card_charge_try: string;
+            total: components["schemas"]["PricingTotal"];
+        };
         /**
          * DayTotal
          * @description One day's transport estimate and cost (FR-54).
@@ -533,6 +663,28 @@ export interface components {
              * Format: date-time
              */
             deactivated_by_admin_at: string;
+        };
+        /**
+         * FeeQuote
+         * @description The original BR-01 fee, including the actual row selected for this visitor.
+         */
+        FeeQuote: {
+            /** Amount Try */
+            amount_try: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "verified" | "synthetic" | "unverified" | "assumed_free" | "unknown";
+            /** Visitor Type */
+            visitor_type?: ("standard" | "foreign" | "citizen") | null;
+            /** Amount */
+            amount?: string | null;
+            /** Currency */
+            currency?: ("TRY" | "EUR") | null;
+            /** Eur Try Rate */
+            eur_try_rate?: string | null;
+            source?: components["schemas"]["SourceEvidence"] | null;
         };
         /**
          * FieldError
@@ -725,6 +877,31 @@ export interface components {
             /** Places */
             places: components["schemas"]["PlaceMatch"][];
         };
+        /** PricingExplanation */
+        PricingExplanation: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "card_cheaper" | "single_tickets" | "mandatory_card" | "mandatory_card_unpriced";
+            /** Card Code */
+            card_code: string;
+            /** Card Price Try */
+            card_price_try?: string | null;
+            /** Verified Single Tickets Try */
+            verified_single_tickets_try?: string | null;
+            /** Verified Card Option Try */
+            verified_card_option_try?: string | null;
+            /** Verified Saving Try */
+            verified_saving_try?: string | null;
+        };
+        /** PricingTotal */
+        PricingTotal: {
+            /** Known Try */
+            known_try: string;
+            /** Complete */
+            complete: boolean;
+        };
         /** RegisterRequest */
         RegisterRequest: {
             /**
@@ -751,6 +928,7 @@ export interface components {
             total_travel_minutes: number;
             /** Warnings */
             warnings?: components["schemas"]["RouteWarning"][];
+            admission_pricing?: components["schemas"]["AdmissionPricingV1"] | null;
         };
         /** RouteDay */
         RouteDay: {
@@ -847,6 +1025,13 @@ export interface components {
             /** Place Id */
             place_id?: number | null;
         };
+        /** SourceEvidence */
+        SourceEvidence: {
+            /** Source Url */
+            source_url: string;
+            /** Checked At */
+            checked_at?: string | null;
+        };
         /**
          * StoredAccommodation
          * @description The accommodation's point; a point picked on the map may have no name.
@@ -920,7 +1105,7 @@ export interface components {
             };
             /**
              * Transport Try
-             * @description The route's transport estimate: `total_cost_try` minus the stops' known costs (FR-35)
+             * @description The route's transport estimate, also itemized in admission pricing (FR-54)
              */
             transport_try: string;
             /**
@@ -1306,6 +1491,42 @@ export interface components {
              * @description A day of the route, 1 to its number of days
              */
             day: number;
+        };
+        /** VisitAdmissionPricing */
+        VisitAdmissionPricing: {
+            /** Place Id */
+            place_id: number;
+            /** Day Number */
+            day_number: number;
+            /** Position */
+            position: number;
+            original_fee: components["schemas"]["FeeQuote"];
+            /**
+             * Admission
+             * @enum {string}
+             */
+            admission: "single_ticket" | "shared_ticket" | "card" | "partial_card" | "unknown";
+            /** Effective Admission Try */
+            effective_admission_try: string | null;
+            /** Shared Ticket Parent Place Id */
+            shared_ticket_parent_place_id?: number | null;
+            coverage_source?: components["schemas"]["SourceEvidence"] | null;
+            remaining_admission_quote?: components["schemas"]["FeeQuote"] | null;
+            /**
+             * Additional Charges
+             * @default []
+             */
+            additional_charges: components["schemas"]["AdditionalCharge"][];
+            /**
+             * Legacy Fee
+             * @default false
+             */
+            legacy_fee: boolean;
+            /**
+             * Requires Card
+             * @default false
+             */
+            requires_card: boolean;
         };
         /**
          * VisitDetails
