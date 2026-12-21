@@ -1,6 +1,7 @@
 # Admission pricing (R16, #176 and #167)
 
-Part of CR-07 (FR-70). This branch implements the Product Owner's 17–19 December pricing
+Part of [CR-07 (FR-70)](https://github.com/imSurme/rotala-blg411e/issues/231). This branch
+implements the backend for the Product Owner's 17–20 December pricing
 decisions and the paid combined tickets agreed on #167. The Requirements Specification and
 SC-09 wording follow the formal CR. The runtime catalog contains the two shared-ticket rules.
 Card behavior uses test tariffs until Deniz's verified venue coverage and fee classifications
@@ -30,13 +31,18 @@ are integrated. [PO review](https://github.com/imSurme/rotala-blg411e/pull/221#p
    [#221](https://github.com/imSurme/rotala-blg411e/pull/221), 20 December):
    - A step for the budget never makes a card-only visit unpriced and never adds a visit or a
      charge with an unknown price, because the total would only look smaller.
+   - A CR-12 meal move must fix at least one late meal and preserve all visits. The move and its
+     final ordering must introduce neither a new violation nor a newly unknown charge.
    - A step for a closed visit or a long day, and the reordering of a day, may make a card-only
      visit late when that ends the violation. The visit then has an unknown admission, and the
      route gets "budget check incomplete" or "budget exceeded".
    - A budget excess that disappears only because a price became unknown still counts as a
      violation when a route is compared with the one it was made from, also for an LLM
-     correction. Among the routes that one step compares, with equally many violations, one that
-     keeps the price wins, also when its travel time is longer.
+     correction. When the required places and violations are equal, keeping known effective
+     admission and extra-charge prices takes priority over improving meal times or travel.
+     Meal times take priority over travel. Reorder days independently when that fixes as many
+     violations as the joint order and the joint order would lose a price that the independent
+     orders keep.
 3. Optional comparison requires two covered visits and a positive verified ticket subtotal.
    Equal prices choose single tickets. The engine compares the relevant verified amounts,
    including the cost of any lost shared ticket. A genuinely card-only visit that the card opens
@@ -60,6 +66,10 @@ are integrated. [PO review](https://github.com/imSurme/rotala-blg411e/pull/221#p
    with stops and totals in the same transaction. Save, rename and reopen retain the stored
    numbers. An edit retains a still-used card's price and FX rate. Later reselection takes the
    current verified quote.
+
+On six- and seven-day MuseumPass trips, the first actual card entry still sets the start day.
+This can miss a saving or leave a later visit outside the window. CR-07's Option B, which tries
+later start days as well, is a separate follow-up.
 
 ## Repair time
 
@@ -130,8 +140,9 @@ the card and there is nothing else to compare. The accompanying snapshot has `pu
    display with Hikmet. #220's meal suggestions stay presentation-only. Enable the relevant
    pricing only after independent review and deployment verification.
 3. Disable new snapshots to pause rollout and keep a snapshot-aware build serving priced routes.
-   A pre-snapshot binary may otherwise misread totals or overwrite itineraries with stale
-   pricing. The downgrade takes a table lock and refuses to drop populated snapshots.
+   The previous image's startup runs Alembic before starting the API. Once revision `0006` is
+   applied, that image cannot restart against the database because it lacks the migration file.
+   The downgrade takes a table lock and refuses to drop populated snapshots.
    Preserve the full route and snapshot data in any controlled data conversion. An environment
    that already ran the earlier pre-merge `0006` must be checked for the constraint and any
    pre-release snapshots before activation. Alembic will not rerun a revision with the same ID.
