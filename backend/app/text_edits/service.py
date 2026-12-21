@@ -7,9 +7,10 @@ NFR-15 and NFR-27:
    FR-15; 409 for any other version, FR-63).
 2. Check and count the traveler's daily quota (`TEXT_EDITS_PER_DAY`, default 50, FR-29) just
    before the first LLM call.
-3. Build a grounded, privacy-safe route context (days, stops, warnings, `has_accommodation` as a
-   boolean only, up to 15 unused DB candidates, and optional Istanbul weather from Open-Meteo at
-   fixed city-center coordinates — never user PII or accommodation coordinates/name, NFR-15).
+3. Build a grounded, privacy-safe route context (days, stops with their opening hours on the
+   visit day, warnings, `has_accommodation` as a boolean only, up to 15 unused DB candidates, and
+   optional Istanbul weather from Open-Meteo at fixed city-center coordinates — never user PII or
+   accommodation coordinates/name, NFR-15).
 4. Parse the message (`parse_edit`, WBS-6.1, CR-16) within `EDIT_PARSE_SECONDS`.
    - `reply`: return grounded conversational reply with DB-verified `suggested_places` (route
      unchanged).
@@ -39,7 +40,12 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import lock_route_for_change
 from app.candidates import resolve_district
-from app.candidates.selection import find_area_anchor, is_princes_island, select_candidates
+from app.candidates.selection import (
+    find_area_anchor,
+    is_princes_island,
+    resolve_closed_weekdays,
+    select_candidates,
+)
 from app.core import clock
 from app.core.clock import today_in_istanbul
 from app.core.config import Settings
@@ -68,6 +74,7 @@ from app.models import Category, LlmCall, Place, PlaceOpeningHours, Route, Route
 from app.places.search import find_places_by_name
 from app.route_engine.costs import load_place_fees, lookup_fee
 from app.route_engine.distance import ors_client_from_settings
+from app.route_engine.hours import MINUTES_PER_DAY, PlaceHours, load_place_hours
 from app.route_engine.timeline import day_plan_times_by_day
 from app.route_engine.warning_codes import MEAL_OUTSIDE_WINDOW, PLACE_CLOSED
 from app.saved_routes.service import stored_route
@@ -75,6 +82,7 @@ from app.schemas.candidate import (
     WEEKDAY_NAMES,
     CandidateQueryParams,
     RouteConstraints,
+    WeekdayName,
 )
 from app.schemas.text_edit import (
     SuggestedPlace,
@@ -1057,6 +1065,45 @@ def _day_hour_str(minute: int | None) -> str | None:
     return f"{hours:02d}:{mins:02d}"
 
 
+def _hours_on_visit_day(place: PlaceHours, day: date) -> str:
+    """The place's opening hours on `day` in words the assistant can pass on (CR-16).
+
+    Implements NFR-27: `default` hours are the category's, so they are marked as unverified, and
+    hours without trusted rows for the date are unknown, never closed (FR-34, as in
+    `classify_visit`). As in the visit details (FR-55), an interval of the day before that runs
+    past midnight belongs to that day.
+
+    The two notes are orders on purpose: with a bare "unknown" the models answered from their own
+    knowledge ("open 24/7", 22 Dec). They are data, so the measured system prompt stays as it is.
+    """
+    valid = [row for row in place.intervals if row.valid_on(day)]
+    if place.hours_status == "unknown" or not valid:
+        return "not in Rotala's data, do not state any hours"
+    intervals = []
+    for row in sorted(valid, key=lambda row: row.opens_minute):
+        if row.weekday != day.weekday():
+            continue
+        closes = _day_hour_str(row.closes_minute)
+        if row.closes_minute > MINUTES_PER_DAY:
+            closes = f"{_clock_str(row.closes_minute)} next day"
+        interval = f"{_day_hour_str(row.opens_minute)}-{closes}"
+        if row.last_entry_minute is not None:
+            interval += f" (last entry {_clock_str(row.last_entry_minute)})"
+        intervals.append(interval)
+    hours = ", ".join(intervals) or "closed"
+    if place.hours_status == "default":
+        return f"usually {hours}, NOT VERIFIED, say so"
+    return hours
+
+
+def _closed_weekdays(place: PlaceHours, day: date) -> list[WeekdayName]:
+    """The weekdays the place is closed on in the season of `day`, from published hours only
+    (NFR-27), so that a question about another day than the visit needs no guess (CR-16)."""
+    return resolve_closed_weekdays(
+        place.hours_status, [row.weekday for row in place.intervals if row.valid_on(day)]
+    )
+
+
 def _format_warnings(warnings: Sequence[Mapping[str, Any]]) -> list[str]:
     result: list[str] = []
     for w in warnings:
@@ -1135,6 +1182,7 @@ def _context(
 
     route_place_ids = {row.id for row in rows}
     from_stay = _legs_from_accommodation(db, route)
+    hours = load_place_hours(db, sorted(route_place_ids))
     places = [
         RoutePlace(
             place_id=row.id,
@@ -1155,6 +1203,12 @@ def _context(
             if row.cost_try is None
             else int(row.cost_try.to_integral_value(rounding=ROUND_CEILING)),
             indoor=_is_indoor(row.category_code, row.name, row.name_en),
+            hours_on_visit_day=_hours_on_visit_day(
+                hours[row.id], route.start_date + timedelta(days=row.day_number - 1)
+            ),
+            closed_weekdays=_closed_weekdays(
+                hours[row.id], route.start_date + timedelta(days=row.day_number - 1)
+            ),
         )
         for row in rows
     ]

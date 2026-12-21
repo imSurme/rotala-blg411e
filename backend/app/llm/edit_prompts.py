@@ -1,10 +1,10 @@
 """Edit-parsing and conversational route-assistant prompt (WBS-6.1, CR-16).
 
 The prompt carries the masked request (and optional multi-turn chat history, NFR-15), the route's
-structured summary (days, stops, categories, areas, timings, warnings, pace, budget level and a
-boolean `has_accommodation` — never the accommodation's location or name!), compact DB candidate
-places for grounded recommendations, and optional Istanbul weather forecast from Open-Meteo
-(fixed city-center coordinates, never user data).
+structured summary (days, stops, categories, areas, timings, opening hours on the visit day,
+warnings, pace, budget level and a boolean `has_accommodation` — never the accommodation's
+location or name!), compact DB candidate places for grounded recommendations, and optional
+Istanbul weather forecast from Open-Meteo (fixed city-center coordinates, never user data).
 
 Questions, replies and their options are written in the language the traveler chose (CR-05, CR-16,
 FR-49). The language is never sent as data; it only chooses the wording of the prompt rule.
@@ -104,6 +104,10 @@ class RoutePlace(BaseModel):
     travel_minutes: int | None = None
     fee_try: int | None = None
     indoor: bool | None = None
+    # From the database, for the visit's date; says itself when unverified or unknown (NFR-27).
+    hours_on_visit_day: str | None = None
+    # Published hours only, never a category's default; lets the assistant answer for other days.
+    closed_weekdays: list[str] = Field(default_factory=list)
 
 
 class RouteMeal(BaseModel):
@@ -378,6 +382,10 @@ def _place_data(place: RoutePlace) -> dict[str, object]:
         data["fee_try"] = place.fee_try
     if place.indoor is not None:
         data["indoor"] = place.indoor
+    if place.hours_on_visit_day is not None:
+        data["hours_on_visit_day"] = place.hours_on_visit_day
+    if place.closed_weekdays:
+        data["closed_weekdays"] = place.closed_weekdays
     return data
 
 

@@ -1255,3 +1255,71 @@ def test_dynamic_db_place_proximity_and_agentic_lookup_area_retrieve_real_candid
     # Quota incremented by 1 per user turn (2 total for r1 + r2, NOT 3).
     db_session.refresh(traveler)
     assert traveler.text_edits == 2
+
+
+def test_the_assistant_sees_the_hours_of_each_visit_day_and_never_the_accommodation(
+    app: FastAPI,
+    api_client: TestClient,
+    db_session: Session,
+    traveler: User,
+    headers: dict[str, str],
+    places: dict[str, int],
+) -> None:
+    """CR-16, NFR-27: "When does Topkapı close?" is answered from the database's hours for the
+    visit date; default hours are marked as unverified and unknown ones as missing. NFR-15: the
+    accommodation stays out, also when the day returns to it."""
+    db_session.execute(
+        text("UPDATE places SET hours_status = 'default' WHERE id = :id"), {"id": places["galata"]}
+    )
+    db_session.execute(
+        text("UPDATE places SET hours_status = 'unknown' WHERE id = :id"),
+        {"id": places["spice_bazaar"]},
+    )
+    # Closed on Sundays, the route's second day, and open longer on Saturdays, its first.
+    db_session.execute(
+        text("DELETE FROM place_opening_hours WHERE place_id = :id AND weekday = 6"),
+        {"id": places["archaeology"]},
+    )
+    db_session.execute(
+        text(
+            "UPDATE place_opening_hours SET closes_minute = 1200"
+            " WHERE place_id = :id AND weekday = 5"
+        ),
+        {"id": places["topkapi"]},
+    )
+    stay = {"kind": "accommodation", "label": "Secret Sultanahmet Hotel", "cost_try": Decimal(0)}
+    route = make_trip(
+        db_session,
+        traveler,
+        [
+            [visit(places["topkapi"], "1500.00"), visit(places["galata"], "950.00"), stay],
+            [visit(places["archaeology"], "600.00"), visit(places["spice_bazaar"], "0.00")],
+        ],
+    )
+    llm = ScriptedLLM(json.dumps({"kind": "reply", "reply": "Topkapı Sarayı 20:00'de kapanıyor."}))
+    use_llm(app, llm)
+
+    response = send(api_client, route, headers, "Topkapı kaçta kapanıyor?")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "reply"
+    sent = llm.calls[0][1][-1]["content"]
+    galata_opens, galata_closes, _ = PLACES["galata"].hours or (0, 0, None)
+    assert {
+        place["id"]: place["hours_on_visit_day"] for place in json.loads(sent)["route"]["places"]
+    } == {
+        places["topkapi"]: "09:00-20:00 (last entry 17:00)",
+        places["galata"]: (
+            f"usually {galata_opens // 60:02d}:{galata_opens % 60:02d}"
+            f"-{galata_closes // 60:02d}:{galata_closes % 60:02d}, NOT VERIFIED, say so"
+        ),
+        places["archaeology"]: "closed",
+        places["spice_bazaar"]: "not in Rotala's data, do not state any hours",
+    }
+    closed = {p["id"]: p.get("closed_weekdays") for p in json.loads(sent)["route"]["places"]}
+    assert "Sunday" in closed[places["archaeology"]]
+    assert closed[places["galata"]] is None
+    assert closed[places["spice_bazaar"]] is None
+    assert "Secret Sultanahmet Hotel" not in sent
+    assert "41.005" not in sent
+    assert "28.976" not in sent

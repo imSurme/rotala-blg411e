@@ -250,3 +250,25 @@ def test_route_place_indoor_flag_is_serialized_only_when_set() -> None:
     route = ROUTE.model_copy(update={"places": [indoor_place]})
     sent = user_data(build_edit_messages(EditRequest(text="yağmurlu günü kapalı yap"), route))
     assert sent["route"]["places"][0]["indoor"] is False  # type: ignore[index]
+
+
+def test_route_place_hours_are_serialized_only_when_set() -> None:
+    # CR-16, NFR-27: the hours are route data; the pinned system prompt does not change.
+    topkapi = RoutePlace(
+        place_id=102,
+        name="Topkapı Sarayı",
+        district="Fatih",
+        day=1,
+        hours_on_visit_day="09:00-18:00 (last entry 17:00)",
+        closed_weekdays=["Tuesday"],
+    )
+    route = ROUTE.model_copy(update={"places": [topkapi, *ROUTE.places]})
+
+    messages = build_edit_messages(EditRequest(text="Topkapı kaçta kapanıyor?"), route)
+
+    with_hours, *without = user_data(messages)["route"]["places"]  # type: ignore[index]
+    assert with_hours["hours_on_visit_day"] == "09:00-18:00 (last entry 17:00)"
+    assert with_hours["closed_weekdays"] == ["Tuesday"]
+    assert all("hours_on_visit_day" not in place for place in without)
+    assert all("closed_weekdays" not in place for place in without)
+    assert messages[0] == build_edit_messages(EditRequest(text="x"), ROUTE)[0]
