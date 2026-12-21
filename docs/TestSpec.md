@@ -2,6 +2,8 @@
 
 ## Cover Page
 
+> **Owner:** Celil · **Cap:** 350 words with the Change Log · **Reviewer:** Mustafa
+
 | Field | Details |
 |---|---|
 | **Course** | BLG 411E Software Engineering |
@@ -11,7 +13,7 @@
 | **Group members** | Deniz İnan Doğan — 150220115, İbrahim Mert Sürme — 150220052, Celil Aslan — 150210703, Mustafa Çağşak — 150220060, Hikmet Gültekin — 150220321 |
 | **Instructor** | Prof. Dr. Tolga Ovatman, Assoc. Prof. Dr. Ayşe Tosun |
 | **Submission date** | 2026-12-21 |
-| **Document version** | 0.1 |
+| **Document version** | 0.2 |
 
 The cover names the course, the project, the group with each member's student ID, the instructors, and the date and version of this document.
 
@@ -19,9 +21,16 @@ The cover names the course, the project, the group with each member's student ID
 
 ## Change Log
 
+> **Owner:** everyone fills their own row and adds one for each later version · **Cap:** shared with the cover
+
 | Version | Date | Author(s) | Section(s) affected | Change type | Description of change |
 |---|---|---|---|---|---|
 | 0.1 | 2026-12-21 | Celil Aslan (with Claude) | All, §1, §2.1, §2.2, §2.4.3 | Added | Skeleton with every template heading; introduction, testing strategy, test subjects and testing tools |
+| 0.2 | 2026-12-21 | Celil Aslan (with Claude) | All | Updated | Owner, word cap and reviewer under each heading; worked example in §2.3; empty tables of §2.4.1, §4.1, §4.2 and §4.3; §1, §2.1, §2.2 and §2.4.3 aligned with issue #237 |
+|  |  | Deniz İnan Doğan |  |  |  |
+|  |  | İbrahim Mert Sürme |  |  |  |
+|  |  | Mustafa Çağşak |  |  |  |
+|  |  | Hikmet Gültekin |  |  |  |
 
 Each row is one revision: its version and date, who made it, which sections changed, whether they were added, removed or updated, and why. AI help is named in brackets.
 
@@ -29,11 +38,13 @@ Each row is one revision: its version and date, who made it, which sections chan
 
 ## 1. Introduction
 
+> **Owner:** Celil · **Cap:** 220 words · **Reviewer:** Mustafa
+
 Rotala plans day-by-day trips in Istanbul. An LLM selects, orders and explains places from Rotala's own database; deterministic code checks and repairs the route against opening hours, fees, travel times and the budget. This document plans the tests of the agreed requirements and reports their results.
 
 The build under test is the release `v1.0.0` on `main`, tagged at the Code Freeze on 24 December 2026 (moved from 25 December, the date in the Charter and the Project Plan). Section 4 reports only results observed on that build. A test that was not executed is **Not run**; a test that could not run is **Blocked**, with the reason.
 
-Requirement, business rule, use case and external interface IDs (`FR-`, `NFR-`, `BR-`, `UC-`, `EI-`) come from the Requirements Specification v1.14, component IDs (`CMP-`) from the Design Specification v1.0, and risk IDs (`R-`) from the Project Plan. Tests have their own IDs: `UNIT-##` (unit test modules), `IT-##` (integration areas), `BB-##` (black-box cases), and `SEC-##`, `PERF-##`, `LOAD-##` and `UAT-##` for the additional tests. Each execution is a run, `RUN-##`. An ID keeps its meaning once used; a retest gets a new run ID.
+Requirement, business rule, use case and external interface IDs (`FR-`, `NFR-`, `BR-`, `UC-`, `EI-`) come from the Requirements Specification v1.14 <!-- Celil: v1.13 if #230 is not in v1.0.0 -->, component IDs (`CMP-`) from the Design Specification v1.0, and risk IDs (`R-`) from the Project Plan. Tests have their own IDs: `UNIT-##` (unit test modules), `IT-##` (integration areas), `BB-##` (black-box cases), and `SEC-##`, `PERF-##`, `LOAD-##` and `UAT-##` for the additional tests. Each execution is a run, `RUN-##`. An ID keeps its meaning once used; a retest gets a new run ID.
 
 The techniques follow the course slides on software testing (weeks 11 and 12), Schach (8th ed.), Ch. 6, and Pressman and Maxim (9th ed.), Ch. 19–21.
 
@@ -43,6 +54,8 @@ The techniques follow the course slides on software testing (weeks 11 and 12), S
 
 ### 2.1 Testing Strategy
 
+> **Owner:** Celil · **Cap:** 560 words · **Reviewer:** Mustafa
+
 **Selected strategy:** incremental **sandwich integration** with test-first unit tests, regression testing of every change in continuous integration (CI), and system tests on the release build.
 
 **Rationale:** Sandwich integration integrates the upper artifacts top-down and the lower ones bottom-up, then tests the interfaces between the two groups (week 11). Rotala's lower group, the backend, was integrated bottom-up: the called modules (CMP-08, CMP-05, CMP-03) before their callers (CMP-04, CMP-06) and the API, with test code as the driver through FastAPI's `TestClient`. The upper group, the web app (CMP-01), was integrated top-down against stubs: Vitest replaces `fetch`, and some end-to-end tests use fixed API answers. Two contract tests keep the frontend's API types equal to the backend's OpenAPI description (risk R-05). The interface between the groups is tested by an end-to-end test against the real API and by the Compose smoke test. Unit tests are written before the code (AGENTS.md), not after it as in the slides' test-last approach.
@@ -51,7 +64,7 @@ The techniques follow the course slides on software testing (weeks 11 and 12), S
 |---|---|---|---|---|
 | Unit | Functions and classes of CMP-01 to CMP-08, the API entry point and shared support | pytest with hand-written fakes installed by `monkeypatch`; Vitest with jsdom, Testing Library and a stubbed `fetch` | The module and its tests are in a pull request | All unit tests pass in CI |
 | Integration | API endpoints, SQL queries, schema rules, migrations and the data loader (IT-01 to IT-12) | PostgreSQL 17 with PostGIS 3.6; a scripted LLM and a fake routing client; Google and transit calls blocked | Migrations apply to an empty database | All integration tests pass in CI on the same commit; a skipped test is reported with its reason |
-| System | Main flow in a browser; the composed system; the deployed system | Playwright in Chromium at 360 × 800, 1366 × 768 and 1920 × 1080 on the Vite frontend: against the Compose API, partly with fixed API answers, and once against an API with a scripted LLM and no routing or transit service; the Compose smoke test; staging on Render and Neon with the real LLM and routing service | `v1.0.0` tagged; staging deployed from the tag and warmed up. A test run earlier records its commit and is repeated on `v1.0.0` if the code it covers changed | End-to-end tests pass with no serious or critical axe violation; the manual checks of NFR-20 and NFR-21 and the criteria of §3 are met |
+| System | Main flow in a browser; the composed system; the deployed system | Playwright in Chromium at 360 × 800, 1366 × 768 and 1920 × 1080 on the Vite frontend: against the Compose API, partly with fixed API answers, and once against an API with a scripted LLM and no routing or transit service; the Compose smoke test; staging on Render and Neon with the real LLM and routing service | `v1.0.0` tagged; staging deployed from the tag and warmed up. Runs before the tag are rehearsals: §4 reports only runs on `v1.0.0` | End-to-end tests pass with no serious or critical axe violation; the manual checks of NFR-20 and NFR-21 and the criteria of §3 are met |
 
 CI runs on every pull request, every push to `main` and on demand, in four parallel jobs. The backend job runs lint and format checks, migrations on an empty database, and pytest over the unit, integration and Gherkin scenario tests, including the simulated LLM and routing failures of NFR-04. Its coverage gate requires 80% combined statement and branch coverage of `backend/app` and `data/scripts`; §4.1 reports branch and line coverage separately, as NFR-22 names line coverage. The other jobs run the frontend checks and unit tests, the gitleaks secret scan and the Compose smoke test. `main` accepts a merge only when all four jobs pass and a teammate approves (NFR-22), so every change is regression-tested. Tests that CI skips, such as the PDF export tests that need Microsoft Edge, are reported in §4 with the reason. The end-to-end tests, the manual security checks, and the performance, load and usability tests run outside CI, on `v1.0.0`.
 
@@ -60,6 +73,8 @@ Test data is reset as follows. Each pytest session creates, migrates and finally
 A defect becomes a GitHub issue. Its fix adds a test that fails before the fix; CI reruns the automated suite, and the affected out-of-CI tests run again. §4 records each retest under a new run ID.
 
 ### 2.2 Test Subjects
+
+> **Owner:** Celil · **Cap:** 680 words · **Reviewer:** Mustafa
 
 The test subjects are the eight components of the Design Specification and the code they share. The table names, for each, the code under test, the test levels and the requirements it implements.
 
@@ -95,31 +110,94 @@ Paths without a folder prefix are under `backend/app/`. A requirement that sever
 
 The integration tests are grouped into these twelve areas. Paths are relative to `tests/integration/backend/`; a number in brackets counts the test files of a folder, and a folder without one has one file. Each area is one test ID; §4 reports it as passed only when all its tests pass.
 
-The Gherkin scenario tests (`tests/acceptance/`) and the end-to-end tests (`tests/e2e/`) implement the black-box cases of §2.3, which names the interface each case uses. External services are not test subjects: the LLM providers, the routing service, Google, the transit source, Overpass, Wikidata, the weather service (EI-10, CR-16) and the map tiles. The test setup removes the LLM keys and blocks Google and transit calls, and tests of code that calls a service use a fake of it. The end-to-end run with a scripted LLM leaves out routing and transit, the map tiles load live in the browser tests, and only the performance run on staging uses the real LLM and routing service.
+The Gherkin scenario tests (`tests/acceptance/`) and the end-to-end tests (`tests/e2e/`) implement the black-box cases of §2.3, which names the interface each case uses. External services are not test subjects: the LLM providers, the routing service, Google, the transit source, Overpass, Wikidata, the weather service (EI-10, CR-16) <!-- Celil: only if #230 is in v1.0.0; then add `weather/` to CMP-04 --> and the map tiles. The test setup removes the LLM keys and blocks Google and transit calls, and tests of code that calls a service use a fake of it. The end-to-end run with a scripted LLM leaves out routing and transit, the map tiles load live in the browser tests, and only the performance run on staging uses the real LLM and routing service.
 
-<!-- Phase 2: traceability matrix (UC → FR → test IDs → CMP) and the list of requirements without a test. -->
+<!-- Celil: traceability matrix (use case → requirements → test IDs → components) and the gaps; source `docs/test/requirement-matrix.md`. -->
 
 ### 2.3 Black Box Testing
 
+> **Owners:** one block per owner in each subsection; the cap counts both subsections. Celil: UC-01, UC-02, UC-11; BB-80 to BB-99, 350 words, reviewer Mustafa · İbrahim: UC-03, UC-05, UC-13, UC-14; BB-01 to BB-39, 650 words, reviewer Deniz · Hikmet: UC-04, NFR-19 to NFR-21; BB-70 to BB-79, 250 words, reviewer Celil · Deniz: UC-06, UC-07, UC-09, UC-10, UC-12; BB-40 to BB-69, 600 words, reviewer İbrahim · Mustafa: UC-08; BB-100 to BB-109, 200 words, reviewer Celil. Copy the format of the worked example in the first block; measured: a partition row is about 30 words, a case row about 16.
+
 #### 2.3.1 Equivalence Partitioning
 
-<!-- Phase 2: valid and invalid classes and three-point boundary values (week 12) per input. -->
+<!-- Rules: issue #237, part 7. -->
+
+**Accounts and administration**
+
+| Input | Rule | Valid classes | Invalid classes | Boundary values |
+|---|---|---|---|---|
+| Password at registration (UC-01, step 3) | NFR-08, NFR-09, FR-10 | V1: 8–128 characters, not a common password | I1: missing; I2: fewer than 8 characters; I3: more than 128 characters; I4: a common password of 8–128 characters; I5: not a string | 7, 8, 9 and 127, 128, 129 characters |
+
+The classes do not overlap, and every value is in one of them: a string is in V1, I2, I3 or I4 by its length and the list of common passwords; I1 and I5 cover a missing value and a value of another type.
+
+<!-- Celil: the other inputs of UC-01, UC-02 and UC-11 (e-mail, failed logins, token age, role). -->
+
+**Trip planning, text edits, transit and museum card**
+
+<!-- İbrahim: same columns as the example above. -->
+
+**Route view in the browser**
+
+<!-- Hikmet: same columns as the example above. -->
+
+**Manual edits, saved routes and place data**
+
+<!-- Deniz: same columns as the example above. -->
+
+**Validation and repair**
+
+<!-- Mustafa: same columns as the example above. -->
 
 #### 2.3.2 Black Box Test Cases
 
-<!-- Phase 2: BB-## cases mapped to the flows of Requirements Specification §3.4. -->
+<!-- Rules: issue #237, part 7. -->
+
+**Accounts and administration**
+
+| ID | Use case and flow | Classes | Input | Expected result | Test |
+|---|---|---|---|---|---|
+| BB-80 | UC-01 A2 | Password I2; e-mail V1 | `elena@example.com`, a password of 7 characters | 422 naming the field `password`; no account is created; the password is not repeated in the answer | `tests/integration/backend/auth/test_register.py::test_register_password_of_7_or_129_characters_is_rejected[7]` |
+
+BB-80 changes only the password; the e-mail stays valid, so the rejection can only come from the length rule. The test column names the test as `file::function`, which `scripts/build_test_results.py` looks up in the runs on the tag; a case without one is run by hand and has its own run file.
+
+<!-- Celil: the other cases of UC-01, UC-02 and UC-11. -->
+
+**Trip planning, text edits, transit and museum card**
+
+<!-- İbrahim: same columns as the example above. -->
+
+**Route view in the browser**
+
+<!-- Hikmet: same columns as the example above. -->
+
+**Manual edits, saved routes and place data**
+
+<!-- Deniz: same columns as the example above. -->
+
+**Validation and repair**
+
+<!-- Mustafa: same columns as the example above. -->
 
 ### 2.4 White Box Testing
 
 #### 2.4.1 Source Code Structure
 
-<!-- Phase 2: packages and modules of v1.0.0 mapped to CMP-01 to CMP-08; logic that needs verification. -->
+> **Owner:** Celil · **Cap:** 250 words · **Reviewer:** Mustafa
+
+| Component | Packages and modules | Classes | Functions | Logic that needs verification |
+|---|---|---:|---:|---|
+
+<!-- Celil: packages, modules, classes and functions mapped to CMP-01 to CMP-08; the logic that needs the closest verification. -->
 
 #### 2.4.2 Unit Tests and Required Mocks
 
-<!-- Phase 2: one UNIT-## per test module, generated index, test doubles; lookup_fee flow graph, V(G) and basis paths. -->
+> **Owner:** Mustafa · **Cap:** 1,000 words · **Reviewer:** Celil
+
+<!-- Mustafa (issue #237, part 7): one row per UNIT-## grouped by component, with its code under test (`docs/test/unit-index.md`); test doubles and why; `lookup_fee` flow graph (PNG and source in `docs/images/test/`), V(G) three ways, basis paths with their tests. -->
 
 #### 2.4.3 Testing Tools
+
+> **Owner:** Celil · **Cap:** 230 words · **Reviewer:** Mustafa
 
 The table lists the tools used to run the tests and the versions locked in `uv.lock`, `frontend/package-lock.json` and the CI workflow.
 
@@ -127,7 +205,7 @@ The table lists the tools used to run the tests and the versions locked in `uv.l
 |---|---|---|
 | pytest | 9.2.0 | Unit, integration and scenario tests of the backend and the pipeline |
 | coverage.py with pytest-cov | 7.17.0 / 7.1.0 | Statement and branch coverage, CI gate at 80% |
-| Starlette `TestClient` (FastAPI) on `httpx2` | 2.16.0 | Driver for API tests without a server |
+| Starlette `TestClient` (FastAPI) on `httpx2` | `httpx2` 2.16.0 | Driver for API tests without a server |
 | PostgreSQL with PostGIS | 17 / 3.6 | Database of integration tests (`postgis/postgis:17-3.6`) |
 | Vitest, jsdom, `@testing-library/react` | 5.1.0 / 26.1.0 / 16.3.0 | Unit tests of the web app |
 | Playwright, `@axe-core/playwright` | 1.65.1 / 4.14.0 | End-to-end tests and accessibility checks |
@@ -144,19 +222,30 @@ pytest and Vitest run the tests, coverage.py measures them, Playwright with axe 
 
 ### 3.1 Security Testing
 
-<!-- Phase 2: SEC-## cases, tools, setup and pass criteria. -->
+> **Owners:** Celil: accounts, access and supply chain, SEC-01 to SEC-09, 200 words, reviewer Mustafa · İbrahim: LLM input and output, SEC-10 to SEC-14, 120 words, reviewer Deniz · Hikmet: web app, SEC-15 to SEC-19, 100 words, reviewer Celil
+
+| ID | Threat | Requirement | Test or tool | Pass criterion |
+|---|---|---|---|---|
+
+<!-- Celil, then İbrahim, then Hikmet: rows in ID order in the one table above, and one sentence each under it. -->
 
 ### 3.2 Performance Testing
 
-<!-- Phase 2: PERF-01 to PERF-04 (NFR-01 to NFR-03). -->
+> **Owner:** Mustafa · **Cap:** 180 words · **Reviewer:** Celil
+
+<!-- Mustafa: PERF-## for NFR-01 to NFR-03 on staging deployed from the tag (issue #237, part 7). -->
 
 ### 3.3 Load/Stress Testing
 
-<!-- Phase 2: LOAD-## Locust baseline on Docker Compose. -->
+> **Owner:** Mustafa · **Cap:** 120 words · **Reviewer:** Celil
+
+<!-- Mustafa: LOAD-## Locust baseline on Docker Compose: users, duration, pass criterion. -->
 
 ### 3.4 User Acceptance Testing
 
-<!-- Phase 2: UAT-## usability test with five users (NFR-17), jury demo, customer requests. -->
+> **Owner:** Deniz · **Cap:** 200 words · **Reviewer:** İbrahim
+
+<!-- Deniz: UAT-## usability test with five users (NFR-17); client acceptance of the customer requests apart from it. -->
 
 ---
 
@@ -164,16 +253,59 @@ pytest and Vitest run the tests, coverage.py measures them, Playwright with axe 
 
 ### 4.1 Implementation Summary and Test Coverage
 
-<!-- Phase 3: build, environment, testers, summary table. -->
+> **Owner:** Celil · **Cap:** 300 words · **Reviewer:** Mustafa
+
+**Build:** 
+**Test environment:** 
+**Execution period and tester(s):** 
+
+| Test group | Planned | Implemented | Passed | Failed | Blocked | Not run |
+|---|---:|---:|---:|---:|---:|---:|
+| Integration |  |  |  |  |  |  |
+| Black box |  |  |  |  |  |  |
+| Unit |  |  |  |  |  |  |
+| Additional tests |  |  |  |  |  |  |
+| **Total** |  |  |  |  |  |  |
+
+<!-- Celil, after the tag: from `docs/test/results.md`; each test ID once, with its latest result on v1.0.0. -->
 
 #### Option 1 — Code Coverage Using a Test Tool
 
-<!-- Phase 3: branch coverage from coverage.xml on v1.0.0; frontend row from @vitest/coverage-v8. -->
+**Tool, version, and command:** 
+**Metric and scope:** 
+
+**Code coverage (%) = covered items ÷ total measurable items × 100**
+
+| Scope | Metric | Covered | Total | Coverage |
+|---|---|---:|---:|---:|
+| `backend/app`, `data/scripts` | Branches |  |  |  |
+| `frontend/src` (own row, not added) | Lines |  |  |  |
+
+<!-- Celil, after the tag: branch coverage of backend/app and data/scripts from coverage.xml; NFR-22's line coverage in one sentence; the frontend in its own row; N/A with the reason if a total is zero. -->
 
 ### 4.2 Test Execution Results
 
-<!-- Phase 3: RUN-## rows, failures, blockers and retests. -->
+> **Owner:** Hikmet · **Cap:** 450 words · **Reviewer:** Celil (backup: İbrahim)
+
+| Run ID | Test ID | Expected result | Actual result | Status | Evidence / defect ID |
+|---|---|---|---|---|---|
+
+**Failures, blockers, and retests:**
+
+| Defect / issue ID | Affected test ID(s) | Observed problem and impact | Corrective action | Retest build / run | Current status |
+|---|---|---|---|---|---|
+
+<!-- Hikmet, after the tag: every run with the test IDs it covers, from `docs/test/runs/`; one row for each failed, blocked or not-run test (issue #237, part 5). -->
 
 ### 4.3 Additional Test Results
 
-<!-- Phase 3 and 4: results of §3; interpretation and next steps. -->
+> **Owner:** Deniz · **Cap:** 300 words · **Reviewer:** İbrahim
+
+| Test ID | Run ID | Measured | Criterion (§3) | Status |
+|---|---|---|---|---|
+
+<!-- Deniz, after the tag: each test of §3 with its run ID, the measured value and its criterion; the runs' owners give the numbers. -->
+
+**Interpretation and next steps:**
+
+<!-- Deniz -->
