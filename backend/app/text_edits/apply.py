@@ -34,7 +34,7 @@ Nothing here calls an LLM. The caller locks the route (`lock_route_for_change`) 
 """
 
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from decimal import Decimal
@@ -639,8 +639,12 @@ def apply_to_stored(
     return Applied(plan=plan, merged=merged, notices=notices)
 
 
-def store_edit(db: Session, route: Route, applied: Applied) -> None:
-    """Store the edited route as the next version (BR-10, NFR-05); flushed, not committed."""
+def store_edit(
+    db: Session, route: Route, applied: Applied, *, undo_snapshot: Mapping[str, Any] | None = None
+) -> None:
+    """Store the edited route as the next version (BR-10, NFR-05); flushed, not committed.
+
+    `undo_snapshot` keeps the plan of before the edit for one undo (CR-16)."""
     replace_route_plan(
         db,
         route,
@@ -653,6 +657,7 @@ def store_edit(db: Session, route: Route, applied: Applied) -> None:
         budget_level=applied.merged.budget_level,
         start_date=applied.merged.start_date,
         visitor_type=applied.merged.visitor_type,
+        undo_snapshot=undo_snapshot,
     )
 
 

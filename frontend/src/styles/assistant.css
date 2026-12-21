@@ -199,7 +199,7 @@
 .ai-suggestions svg { color: #315de0; }
 .ai-suggestions button:nth-child(2) svg { color: #7351cf; }
 .ai-options { display: flex; flex-wrap: wrap; gap: 8px; }
-.ai-options button { padding: 8px 14px; }
+.ai-options button { display: inline-flex; gap: 6px; align-items: center; padding: 8px 14px; }
 .ai-suggestions button:hover, .ai-options button:hover {
   background: #fff;
   box-shadow: 0 0 0 1px #8fabeb, 0 4px 10px #37519414;

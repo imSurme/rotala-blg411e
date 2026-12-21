@@ -23,7 +23,7 @@ from tests.integration.backend.generation.support import (
     use_llm,
 )
 
-from app.models import Place, PlaceFee
+from app.models import Place, PlaceFee, Route
 from app.route_engine import admission_catalog as catalogs
 from app.route_engine.admission_catalog import (
     AdmissionCatalog,
@@ -240,3 +240,55 @@ def test_a_midday_accommodation_stop_keeps_the_snapshot_positions_in_step(
             if s["kind"] == "visit"
         }
         assert {v["position"] for v in snapshot["visits"]} == positions
+
+
+def undo(setup: Setup, route: Any) -> Any:
+    client, headers, _ = setup
+    response = client.post(
+        f"{ROUTES}/{route['id']}/text-edits/undo",
+        headers=headers,
+        json={"version": route["version"]},
+    )
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def test_undo_brings_the_card_and_the_planned_fees_back(
+    api_app: Any, setup: Setup, db_session: Any, enabled: bool
+) -> None:
+    """CR-16 (#229), BR-01: the old fees and card come back, although the tariff has changed."""
+    draft = generate(api_app, setup)
+    db_session.execute(update(PlaceFee).values(amount=D("70")))
+    db_session.flush()
+    citizen = edit(api_app, setup, draft, {"type": "set_visitor_type", "visitor_type": "citizen"})
+
+    restored = undo(setup, citizen["route"])
+
+    assert restored["route"] == draft["route"]
+    assert visit_costs(restored) == [D("1600.00"), D("1600.00")]
+    if enabled:
+        assert restored["route"]["admission_pricing"]["selected_option"] == "card"
+
+
+def test_undo_to_a_route_from_before_admission_pricing(
+    api_app: Any, setup: Setup, db_session: Any, enabled: bool
+) -> None:
+    """A route planned before pricing was turned on has no snapshot; the edit adds one."""
+    draft = generate(api_app, setup)
+    tickets = sum(D(s["cost_try"]) for day in draft["route"]["days"] for s in day["stops"])
+    db_session.execute(
+        update(Route)
+        .where(Route.id == draft["id"])
+        .values(
+            admission_pricing=None,
+            warnings=[],
+            total_cost_try=tickets + D(draft["transport_try"]),  # single tickets, no card
+        )
+    )
+    db_session.expire_all()
+    client, headers, _ = setup
+    legacy = client.get(f"{ROUTES}/{draft['id']}", headers=headers).json()
+    citizen = edit(api_app, setup, legacy, {"type": "set_visitor_type", "visitor_type": "citizen"})
+    assert bool(citizen["route"]["route"].get("admission_pricing")) is enabled
+
+    assert undo(setup, citizen["route"])["route"] == legacy["route"]

@@ -27,7 +27,7 @@ import {
   InfoIcon,
   ArrowSquareOutIcon,
 } from '@phosphor-icons/react'
-import { editByText } from '@/api/textEdits'
+import { editByText, undoTextEdit } from '@/api/textEdits'
 import { getTransit, type RouteTransit, type TransitLoader } from '@/api/transit'
 import { changeVisit, type Change, type Problem } from '@/api/visits'
 import { placePhoto, routeCoverPhoto } from '@/assets/placePhoto'
@@ -525,6 +525,7 @@ function LoadedRoute({
         externalEdit={textVersion}
         route={route}
         submit={editText}
+        undo={undoTextEdit}
         activeDay={day.day_number}
         locked={busy}
         onBusy={setBusy}

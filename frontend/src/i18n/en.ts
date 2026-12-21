@@ -62,6 +62,7 @@ const apiMessages = {
   notAuthenticated: 'Not authenticated',
   routeNotFound: 'Route not found',
   routeChanged: 'This route was changed elsewhere. Reload to see the latest version.',
+  nothingToUndo: 'There is no assistant edit to undo',
   placeNotFoundInRoute: 'Place not found in this route',
   titleNotVisible: 'The title needs at least one visible character',
   titleNul: 'The title cannot contain a NUL character',
@@ -473,6 +474,9 @@ export const en = {
     nothingChanged: 'Nothing was changed.',
     chatLabel: 'Conversation',
     clearChat: 'Clear chat',
+    undo: 'Undo last edit',
+    undoing: 'Undoing the last edit…',
+    undone: 'The last edit was undone.',
     addSuggestion: (name: string) => `Add ${name}`,
   },
 

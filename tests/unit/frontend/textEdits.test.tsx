@@ -7,7 +7,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { editByText, type TextEditResult } from '@/api/textEdits'
+import { editByText, undoTextEdit, type TextEditResult } from '@/api/textEdits'
 import { saveSession } from '@/auth/session'
 import { chooseLanguage } from '@/i18n'
 import { changeText, noticeText, rejectionText, supportedText } from '@/routes/textEditCopy'
@@ -310,6 +310,25 @@ describe('the texts of the codes (FR-48, FR-46)', () => {
         supported_changes: [],
       }),
     ).not.toContain('_')
+  })
+})
+
+describe('undoTextEdit (CR-16)', () => {
+  it('sends the version of the edit and takes only a newer version of the same route', async () => {
+    fetchMock.mockResolvedValueOnce(json(200, NEXT)).mockResolvedValueOnce(json(200, STORED))
+
+    expect(await undoTextEdit(STORED)).toEqual({ ok: true, data: NEXT })
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe(`/api/v1/routes/${STORED.id}/text-edits/undo`)
+    expect(init?.method).toBe('POST')
+    expect(JSON.parse(String(init?.body))).toEqual({ version: STORED.version })
+    expect((await undoTextEdit(STORED)).ok).toBe(false)
+  })
+
+  it('asks for a reload when there is nothing to undo any more (FR-63)', async () => {
+    const detail = 'There is no assistant edit to undo'
+    fetchMock.mockResolvedValueOnce(json(409, { detail }))
+    expect(await undoTextEdit(STORED)).toMatchObject({ ok: false, reload: true, message: detail })
   })
 })
 

@@ -125,6 +125,14 @@ class TextEditRequest(BaseModel):
     ] = "en"
 
 
+class TextEditUndo(BaseModel):
+    """Take back the last assistant edit (CR-16)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version: Annotated[StrictInt, Field(ge=1, description="The version the edit made")]
+
+
 class SuggestedPlace(BaseModel):
     """A verified place from our database suggested during conversation (NFR-27, CR-16)."""
 

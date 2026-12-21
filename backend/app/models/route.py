@@ -61,6 +61,8 @@ class Route(Base):
     warnings: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, server_default=text("'[]'::jsonb")
     )
+    # The plan of before the last assistant edit (`app.text_edits.undo`, CR-16); null = no undo.
+    undo_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     version: Mapped[int] = mapped_column(Integer, server_default=text("1"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
@@ -97,6 +99,7 @@ class Route(Base):
         CheckConstraint(
             "jsonb_typeof(admission_pricing) = 'object'", name="admission_pricing_object"
         ),
+        CheckConstraint("jsonb_typeof(undo_snapshot) = 'object'", name="undo_snapshot_object"),
         CheckConstraint("version >= 1", name="version_positive"),
         CheckConstraint("status <> 'saved' OR title IS NOT NULL", name="saved_has_title"),
         CheckConstraint(

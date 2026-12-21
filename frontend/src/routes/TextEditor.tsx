@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { GlassLayer } from '@/components/ui/glass'
 import { createPortal } from 'react-dom'
 import {
+  ArrowCounterClockwiseIcon,
   ArrowUpIcon,
   BankIcon,
   CheckIcon,
@@ -34,6 +35,8 @@ export type TextEditClient = (
 interface Props {
   route: StoredRoute
   submit: TextEditClient
+  /** Takes back the last applied edit; without it there is no undo button (CR-16). */
+  undo?: (route: StoredRoute) => Promise<Result<StoredRoute>>
   onApply: (route: StoredRoute) => void
   onReload: () => void
   /** Opens the place search for a place the sentence could not name exactly (FR-46). */
@@ -92,6 +95,7 @@ function assistantSummary(result: TextEditResult): string {
 export function TextEditor({
   route,
   submit,
+  undo,
   onApply,
   onReload,
   onFindPlace,
@@ -108,6 +112,11 @@ export function TextEditor({
   const [result, setResult] = useState<TextEditResult>()
   const [history, setHistory] = useState<ChatTurn[]>([])
   const [pending, setPending] = useState(false)
+  // The version the last edit made: any other change of the route ends the undo (FR-63).
+  const [undoVersion, setUndoVersion] = useState<number>()
+  const [undoing, setUndoing] = useState(false)
+  const [undone, setUndone] = useState(false)
+  const undoneNote = useRef<HTMLParagraphElement>(null)
   const busy = useRef(false)
   const input = useRef<HTMLInputElement>(null)
   const panel = useRef<HTMLDivElement>(null)
@@ -147,6 +156,11 @@ export function TextEditor({
     if (panel.current) panel.current.scrollTop = panel.current.scrollHeight
   }, [history, result, pending])
 
+  // The button is gone after an undo, so the focus moves to what happened (NFR-20).
+  useEffect(() => {
+    if (undone) undoneNote.current?.focus()
+  }, [undone])
+
   const lastExternalEdit = useRef(externalEdit)
   useEffect(() => {
     if (externalEdit === lastExternalEdit.current) return
@@ -170,6 +184,7 @@ export function TextEditor({
     input.current?.blur()
     onBusy?.(true)
     setProblem(undefined)
+    setUndone(false)
     try {
       const dayContext = activeDay != null ? { active_day: activeDay } : {}
       const payload: TextEditSentence = question
@@ -202,6 +217,7 @@ export function TextEditor({
       }
       if (next.data.status === 'applied') {
         onApply(next.data.route)
+        setUndoVersion(next.data.route.version)
         write('')
       } else if (next.data.status === 'reply') {
         write('')
@@ -228,6 +244,39 @@ export function TextEditor({
     }
   }
 
+  /** CR-16. One step back, without the LLM. The conversation keeps it as a turn, so the assistant
+   * knows that the change is gone. */
+  async function takeBack() {
+    if (busy.current || locked || !undo) return
+    busy.current = true
+    setPending(true)
+    setUndoing(true)
+    onBusy?.(true)
+    setProblem(undefined)
+    try {
+      const next = await undo(route)
+      if (!next.ok) {
+        setProblem(next)
+        if (next.reload) setUndoVersion(undefined)
+        return
+      }
+      onApply(next.data)
+      setUndoVersion(undefined)
+      setResult(undefined)
+      setHistory((prev) =>
+        [...prev, { role: 'assistant' as const, text: t.editor.undone }].slice(-MAX_HISTORY_TURNS),
+      )
+      setUndone(true)
+    } catch {
+      setProblem({ ok: false, reload: false, message: en.messages.editFailed })
+    } finally {
+      busy.current = false
+      setPending(false)
+      setUndoing(false)
+      onBusy?.(false)
+    }
+  }
+
   function send(e: FormEvent) {
     e.preventDefault()
     void run(question ? answer : text)
@@ -235,9 +284,10 @@ export function TextEditor({
 
   const value = question ? answer : text
   const outcome = result && result.status !== 'clarification' ? result : undefined
-  const showingLatest = !pending && (!!(outcome && !problem) || !!question)
+  const showingLatest = !pending && (!!(outcome && !problem) || !!question || undone)
+  const canUndo = !!undo && !question && undoVersion === route.version
   const shownHistory = showingLatest ? history.slice(0, -1) : history
-  const showPanel = !!(expanded || pending || problem || question || outcome)
+  const showPanel = !!(expanded || pending || problem || question || outcome || undone)
   const showSuggestions =
     expanded && !value && !question && !outcome && !problem && !pending && history.length === 0
 
@@ -253,6 +303,7 @@ export function TextEditor({
         }
         setAsked('')
         setResult(undefined)
+        setUndone(false)
       }
     }
     document.addEventListener('pointerdown', onOutside)
@@ -269,6 +320,7 @@ export function TextEditor({
     }
     setAsked('')
     setResult(undefined)
+    setUndone(false)
     input.current?.blur()
   }
 
@@ -276,6 +328,7 @@ export function TextEditor({
     if (pending) return
     setHistory([])
     setResult(undefined)
+    setUndone(false)
     setProblem(undefined)
     setAsked('')
     reply('')
@@ -343,7 +396,7 @@ export function TextEditor({
               </div>
             )}
             {pending ? (
-              <p role="status">{t.editor.updating}</p>
+              <p role="status">{undoing ? t.editor.undoing : t.editor.updating}</p>
             ) : (
               <>
                 {problem && (
@@ -368,6 +421,19 @@ export function TextEditor({
                       onFindPlace(name)
                     }}
                   />
+                )}
+                {undone && !problem && (
+                  <p role="status" ref={undoneNote} tabIndex={-1} className="ai-reply-text">
+                    {t.editor.undone}
+                  </p>
+                )}
+                {canUndo && (
+                  <div className="ai-options">
+                    <button type="button" disabled={disabled} onClick={() => void takeBack()}>
+                      <ArrowCounterClockwiseIcon size={16} weight="bold" aria-hidden="true" />
+                      {t.editor.undo}
+                    </button>
+                  </div>
                 )}
                 {question && <p role="status">{question.question}</p>}
                 {showSuggestions && (
@@ -444,6 +510,7 @@ export function TextEditor({
               else {
                 write(e.target.value)
                 setResult(undefined)
+                setUndone(false)
               }
             }}
           />

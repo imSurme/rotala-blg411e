@@ -227,6 +227,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/routes/{route_id}/text-edits/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo the last assistant edit
+         * @description Take back the last assistant edit, one step only (CR-16, BR-10, FR-63).
+         *
+         *     The costs are the ones planned then (BR-01). It uses no LLM call and no text edit of the
+         *     day (FR-29).
+         */
+        post: operations["undo_text_edit_api_v1_routes__route_id__text_edits_undo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routes/{route_id}/transit": {
         parameters: {
             query?: never;
@@ -1437,6 +1460,17 @@ export interface components {
             reply?: string | null;
         };
         /**
+         * TextEditUndo
+         * @description Take back the last assistant edit (CR-16).
+         */
+        TextEditUndo: {
+            /**
+             * Version
+             * @description The version the edit made
+             */
+            version: number;
+        };
+        /**
          * TitleChange
          * @description Save a draft under a title, or rename a saved route. Implements FR-59, FR-61 and BR-09.
          */
@@ -2270,6 +2304,62 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    undo_text_edit_api_v1_routes__route_id__text_edits_undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                route_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TextEditUndo"];
+            };
+        };
+        responses: {
+            /** @description The route with the plan of before the edit, as its next version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredRoute"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Route not found"}`: no route with this id is yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "This route was changed elsewhere. Reload to see the latest version."}`: `version` is not the stored version; `{"detail": "There is no assistant edit to undo"}`: the last change of the route was not an assistant edit, or it was undone already; nothing is changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `route_id` is not a UUID, `version` is missing or not a positive integer, or the body has another field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
             };
         };
     };

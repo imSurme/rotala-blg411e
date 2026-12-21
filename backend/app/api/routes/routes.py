@@ -18,6 +18,8 @@ and in #71).
   request in a sentence (FR-44 to FR-48, WBS-6.2); 200 with a `status` (`applied`, `unchanged`,
   `clarification`, `rejected`), 429 at the daily limit of text edits (FR-29), 503 when no LLM
   provider answers (UC-05 E2).
+- POST /api/v1/routes/{route_id}/text-edits/undo  `{"version"}`: the plan of before the last
+  assistant edit as the next version (CR-16); 409 when there is none or the route changed since.
 - GET /api/v1/routes/{route_id}/transit?version=  information-only public transport suggestions
   for the legs between visits from Google Routes (FR-69, R17 #177); the route never changes.
 
@@ -63,10 +65,11 @@ from app.saved_routes.service import (
 )
 from app.schemas.candidate import RouteConstraints
 from app.schemas.stored_route import MyRoutes, StoredRoute, TitleChange, VisitDetails
-from app.schemas.text_edit import TextEditRequest, TextEditResult
+from app.schemas.text_edit import TextEditRequest, TextEditResult, TextEditUndo
 from app.schemas.transit import RouteTransit
 from app.schemas.trip import TripRequest
 from app.text_edits.service import TEXT_EDITING_UNAVAILABLE, edit_route_by_text
+from app.text_edits.undo import NOTHING_TO_UNDO, undo_last_edit
 from app.transit.client import TransitClient
 from app.transit.service import (
     TransitCache,
@@ -356,6 +359,34 @@ def edit_by_text(
         started=started,
         now=clock.utcnow(),
     )
+
+
+@router.post(
+    "/{route_id}/text-edits/undo",
+    summary="Undo the last assistant edit",
+    response_description="The route with the plan of before the edit, as its next version",
+    responses={
+        **_NOT_FOUND,
+        status.HTTP_409_CONFLICT: {
+            "description": f'`{{"detail": "{ROUTE_CHANGED}"}}`: `version` is not the stored '
+            f'version; `{{"detail": "{NOTHING_TO_UNDO}"}}`: the last change of the route was not '
+            "an assistant edit, or it was undone already; nothing is changed"
+        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
+            "`route_id` is not a UUID, `version` is missing or not a positive integer, or the "
+            "body has another field"
+        ),
+    },
+)
+def undo_text_edit(
+    route_id: uuid.UUID, body: TextEditUndo, user: CurrentUser, db: DbSession
+) -> StoredRoute:
+    """Take back the last assistant edit, one step only (CR-16, BR-10, FR-63).
+
+    The costs are the ones planned then (BR-01). It uses no LLM call and no text edit of the
+    day (FR-29).
+    """
+    return undo_last_edit(db, user, route_id, body.version)
 
 
 @router.get(

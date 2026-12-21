@@ -17,7 +17,8 @@ NFR-15 and NFR-27:
    - `clarification` / `rejected`: route unchanged.
    - `accepted`: apply changes (`regenerate` for category weight or more days; `apply_without_llm`
      for everything else including move/swap/replace/pace/budget_level/accommodation stops),
-     store as next version (`store_edit`), link `llm_calls`, and commit once (NFR-05).
+     store as next version (`store_edit`) with the plan of before it for one undo
+     (`app.text_edits.undo`), link `llm_calls`, and commit once (NFR-05).
 """
 
 import contextlib
@@ -115,6 +116,7 @@ from app.text_edits.apply import (
     store_edit,
 )
 from app.text_edits.regenerate import regenerate
+from app.text_edits.undo import snapshot_before_edit
 from app.weather.service import get_trip_weather, get_weather_cache, get_weather_client
 
 logger = logging.getLogger(__name__)
@@ -534,7 +536,7 @@ def _apply(
             return conflict
 
     caused = _new_warnings(db, route, edit, outcome)
-    store_edit(db, route, outcome)
+    store_edit(db, route, outcome, undo_snapshot=snapshot_before_edit(db, route))
     changes = _changes(db, edit, before, outcome)
     moved_off_day = any(n.code == "place_moved_to_another_day" for n in outcome.notices)
     return TextEditApplied(

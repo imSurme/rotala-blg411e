@@ -45,6 +45,16 @@ export function editByText(
   )
 }
 
+/** Takes back the last assistant edit; the answer is the route's next version (CR-16, FR-63). */
+export function undoTextEdit(route: StoredRoute): Promise<Result<StoredRoute>> {
+  return send<StoredRoute>(
+    'POST',
+    routeUrl(route) + '/text-edits/undo',
+    (v) => hasItinerary(v) && v.id === route.id && v.version > route.version,
+    { version: route.version } satisfies Models['TextEditUndo'],
+  )
+}
+
 function isResult(value: TextEditResult, before: StoredRoute): boolean {
   switch (value.status) {
     case 'applied':

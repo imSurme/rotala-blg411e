@@ -51,6 +51,7 @@ export const tr: Texts = {
     notAuthenticated: 'Giriş yapılmamış',
     routeNotFound: 'Rota bulunamadı',
     routeChanged: 'Bu rota başka bir yerde değiştirildi. Son hâlini görmek için yeniden yükle.',
+    nothingToUndo: 'Geri alınacak bir asistan düzenlemesi yok',
     placeNotFoundInRoute: 'Bu rotada böyle bir yer yok',
     titleNotVisible: 'Başlıkta en az bir görünür karakter olmalı',
     titleNul: 'Başlık geçersiz bir karakter (NUL) içeremez',
@@ -449,6 +450,9 @@ export const tr: Texts = {
     nothingChanged: 'Hiçbir şey değişmedi.',
     chatLabel: 'Sohbet',
     clearChat: 'Sohbeti temizle',
+    undo: 'Son düzenlemeyi geri al',
+    undoing: 'Son düzenleme geri alınıyor…',
+    undone: 'Son düzenleme geri alındı.',
     addSuggestion: (name) => `${name} ekle`,
   },
 

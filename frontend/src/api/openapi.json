@@ -640,6 +640,74 @@
         }
       }
     },
+    "/api/v1/routes/{route_id}/text-edits/undo": {
+      "post": {
+        "tags": [
+          "routes"
+        ],
+        "summary": "Undo the last assistant edit",
+        "description": "Take back the last assistant edit, one step only (CR-16, BR-10, FR-63).\n\nThe costs are the ones planned then (BR-01). It uses no LLM call and no text edit of the\nday (FR-29).",
+        "operationId": "undo_text_edit_api_v1_routes__route_id__text_edits_undo_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "route_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Route Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TextEditUndo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The route with the plan of before the edit, as its next version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoredRoute"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          },
+          "404": {
+            "description": "`{\"detail\": \"Route not found\"}`: no route with this id is yours"
+          },
+          "409": {
+            "description": "`{\"detail\": \"This route was changed elsewhere. Reload to see the latest version.\"}`: `version` is not the stored version; `{\"detail\": \"There is no assistant edit to undo\"}`: the last change of the route was not an assistant edit, or it was undone already; nothing is changed"
+          },
+          "422": {
+            "description": "`route_id` is not a UUID, `version` is missing or not a positive integer, or the body has another field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/routes/{route_id}/transit": {
       "get": {
         "tags": [
@@ -4075,6 +4143,23 @@
           "notices"
         ],
         "title": "TextEditUnchanged"
+      },
+      "TextEditUndo": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Version",
+            "description": "The version the edit made"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "title": "TextEditUndo",
+        "description": "Take back the last assistant edit (CR-16)."
       },
       "TitleChange": {
         "properties": {
