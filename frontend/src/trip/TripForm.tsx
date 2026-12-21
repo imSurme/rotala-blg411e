@@ -50,6 +50,7 @@ const EMPTY_REQUEST: TripRequest = {
   budget_level: '',
   pace: '',
   visitor_type: 'foreign',
+  transport_mode: 'driving',
   interests: [],
 }
 
@@ -325,7 +326,7 @@ export function TripForm({ onSubmit }: TripFormProps) {
             options={TRANSPORT_MODES}
             labels={t.form.transportModes}
             hideLegend
-            value={request.transport_mode ?? 'driving'}
+            value={request.transport_mode}
             errors={fieldErrors}
             onChange={(value) => update('transport_mode', value)}
           />

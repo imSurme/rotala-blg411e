@@ -41,7 +41,7 @@ export interface TripRequest {
   budget_level: BudgetLevel | ''
   pace: Pace | ''
   visitor_type: VisitorType
-  transport_mode?: TransportMode
+  transport_mode: TransportMode
   interests: Interest[]
   accommodation?: Accommodation
 }
