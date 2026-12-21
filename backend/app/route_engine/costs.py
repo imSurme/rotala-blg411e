@@ -224,9 +224,7 @@ def check_costs(
                 raise ValueError("a visit needs a place_id")
             place = places[place_id]
             fee = (
-                Fee(ZERO)
-                if place_id in covered
-                else lookup_fee(place, visitor_type, eur_try_rate)
+                Fee(ZERO) if place_id in covered else lookup_fee(place, visitor_type, eur_try_rate)
             )
             if catalog is None:
                 total += fee.amount_try or ZERO
@@ -328,7 +326,6 @@ def _fee_warnings(
     ]
 
 
-
 # The places a palace ticket may pay for (Q-54). An edit prices a visit of one of them again
 # instead of keeping a planned cost from before admission pricing (FR-43), so a visit planned at
 # 0 TL is charged once its palace is gone (`planned_fee`).
@@ -361,6 +358,7 @@ def shared_ticket_visits(route: Route, places: Mapping[int, PlaceFees]) -> set[i
         if not ticket.same_day or day_of[parent] == day_of[dependent]:
             covered.add(dependent)
     return covered
+
 
 def split_total(route: Route) -> RouteTotals:
     """The transport estimate of a priced route and each day's cost. Implements FR-54 (FR-35).
