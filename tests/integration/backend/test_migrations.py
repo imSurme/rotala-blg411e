@@ -6,6 +6,7 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import URL
+from sqlalchemy.exc import DBAPIError
 
 pytestmark = pytest.mark.integration
 
@@ -86,3 +87,54 @@ def test_0005_keeps_existing_users_valid(
         command.upgrade(alembic_cfg, "head")
         with engine.begin() as connection:
             connection.execute(text("DELETE FROM users WHERE email = :e"), {"e": email})
+
+
+def test_0006_preserves_legacy_routes_and_refuses_to_drop_snapshots(
+    alembic_cfg: Config, engine: Engine
+) -> None:
+    email = "before-0006@example.test"
+    try:
+        command.downgrade(alembic_cfg, "0005")
+        with engine.begin() as connection:
+            user_id = connection.scalar(
+                text("INSERT INTO users (email, password_hash) VALUES (:email, 'h') RETURNING id"),
+                {"email": email},
+            )
+            route_id = connection.scalar(
+                text(
+                    "INSERT INTO routes (user_id, day_count, start_date, budget_try,"
+                    " budget_level, pace)"
+                    " VALUES (:user_id, 1, '2026-12-20', 3000, 'economy', 'relaxed') RETURNING id"
+                ),
+                {"user_id": user_id},
+            )
+        command.upgrade(alembic_cfg, "head")
+        with engine.begin() as connection:
+            assert connection.scalar(
+                text("SELECT admission_pricing IS NULL FROM routes WHERE id = :id"),
+                {"id": route_id},
+            )
+            connection.execute(
+                text("UPDATE routes SET admission_pricing = '{\"version\": 1}' WHERE id = :id"),
+                {"id": route_id},
+            )
+        with pytest.raises(DBAPIError, match="populated admission pricing snapshots"):
+            command.downgrade(alembic_cfg, "0005")
+        with engine.connect() as connection:
+            assert connection.scalar(
+                text("SELECT admission_pricing FROM routes WHERE id = :id"), {"id": route_id}
+            ) == {"version": 1}
+    finally:
+        command.upgrade(alembic_cfg, "head")
+        with engine.begin() as connection:
+            connection.execute(text("DELETE FROM users WHERE email = :e"), {"e": email})
+
+
+@pytest.mark.parametrize("value", ["null", "42", "[]", '"snapshot"'])
+def test_0006_admission_pricing_requires_a_json_object(db_session, make_user, make_route, value):
+    route = make_route(make_user("admission-object@example.test"))
+    with pytest.raises(DBAPIError, match="admission_pricing_object"), db_session.begin_nested():
+        db_session.execute(
+            text("UPDATE routes SET admission_pricing = CAST(:value AS jsonb) WHERE id = :id"),
+            {"value": value, "id": route.id},
+        )

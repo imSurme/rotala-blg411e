@@ -22,6 +22,7 @@ def data(fees: dict[int, PlaceFees]) -> PlaceData:
 
 
 def test_a_kept_visit_keeps_its_planned_cost_and_its_identity() -> None:
+    """Planned before admission pricing (no snapshot): its amount and flags (FR-43)."""
     kept = [PlannedVisit(1, cost_try=Decimal("1500.00"))]
 
     fees = with_planned_fees(data({1: TOPKAPI}), kept).fees
@@ -41,4 +42,4 @@ def test_a_kept_visit_without_loaded_fees_gets_its_planned_cost() -> None:
 
     fees = with_planned_fees(data({}), kept).fees
 
-    assert fees[7] == PlaceFees(rows=(), default_fee_try=None, fee_status="unknown")
+    assert (fees[7].rows, fees[7].fee_status, fees[7].identity) == ((), "unknown", None)

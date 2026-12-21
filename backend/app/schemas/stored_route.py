@@ -179,8 +179,7 @@ class StoredRoute(BaseModel):
     route: Route
     places: dict[int, StoredPlace] = Field(description="The visited places by `place_id`")
     transport_try: Money = Field(
-        description="The route's transport estimate: `total_cost_try` minus the stops' known "
-        "costs (FR-35)"
+        description="The route's transport estimate, also itemized in admission pricing (FR-54)"
     )
     day_totals: list[DayTotal] = Field(
         description="Per day, in day order: transport estimate and cost; the costs add up to "
