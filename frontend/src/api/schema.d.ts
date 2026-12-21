@@ -1334,7 +1334,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "walking_limit_ignored" | "place_already_in_route" | "place_not_in_route" | "place_already_on_day" | "same_day_swap_ignored" | "no_accommodation" | "no_replacement_found" | "day_hours_out_of_range" | "visit_duration_out_of_range" | "start_date_in_past" | "meal_times_out_of_range" | "category_not_an_interest" | "last_visit_of_day" | "day_full" | "route_full" | "required_place_unavailable" | "day_does_not_fit" | "gaps_not_filled" | "too_few_places" | "required_places_do_not_fit" | "place_moved_to_another_day";
+            code: "walking_limit_ignored" | "place_already_in_route" | "place_not_in_route" | "place_already_on_day" | "same_day_swap_ignored" | "no_accommodation" | "no_replacement_found" | "day_hours_out_of_range" | "visit_duration_out_of_range" | "start_date_in_past" | "meal_times_out_of_range" | "category_not_an_interest" | "last_visit_of_day" | "day_full" | "route_full" | "required_place_unavailable" | "day_does_not_fit" | "gaps_not_filled" | "too_few_places" | "required_places_do_not_fit" | "place_moved_to_another_day" | "budget_exceeded" | "day_overloaded" | "day_window_exceeded" | "place_closed";
             /** Place Id */
             place_id?: number | null;
             /** Place Name */
@@ -1345,6 +1345,16 @@ export interface components {
             category?: ("museum" | "palace" | "historic" | "place_of_worship" | "viewpoint" | "park" | "market" | "attraction") | null;
             /** Minutes */
             minutes?: number | null;
+            /**
+             * Amount Try
+             * @description `budget_exceeded`: the planned costs above the budget
+             */
+            amount_try?: string | null;
+            /**
+             * At Least
+             * @description `amount_try` is a lower bound: a fee is unknown (FR-35)
+             */
+            at_least?: boolean | null;
         };
         /**
          * TextEditRejected

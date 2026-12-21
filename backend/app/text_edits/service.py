@@ -76,7 +76,13 @@ from app.route_engine.costs import load_place_fees, lookup_fee
 from app.route_engine.distance import ors_client_from_settings
 from app.route_engine.hours import MINUTES_PER_DAY, PlaceHours, load_place_hours
 from app.route_engine.timeline import day_plan_times_by_day
-from app.route_engine.warning_codes import MEAL_OUTSIDE_WINDOW, PLACE_CLOSED
+from app.route_engine.warning_codes import (
+    BUDGET_EXCEEDED,
+    DAY_OVERLOADED,
+    DAY_WINDOW_EXCEEDED,
+    MEAL_OUTSIDE_WINDOW,
+    PLACE_CLOSED,
+)
 from app.saved_routes.service import stored_route
 from app.schemas.candidate import (
     WEEKDAY_NAMES,
@@ -84,6 +90,7 @@ from app.schemas.candidate import (
     RouteConstraints,
     WeekdayName,
 )
+from app.schemas.text_edit import NoticeCode as TextEditNoticeCode
 from app.schemas.text_edit import (
     SuggestedPlace,
     TextEditApplied,
@@ -526,13 +533,14 @@ def _apply(
         if conflict is not None:
             return conflict
 
+    caused = _new_warnings(db, route, edit, outcome)
     store_edit(db, route, outcome)
     changes = _changes(db, edit, before, outcome)
     moved_off_day = any(n.code == "place_moved_to_another_day" for n in outcome.notices)
     return TextEditApplied(
         route=stored_route(db, route),
         changes=changes,
-        notices=parser_notices + _notices(db, outcome.notices),
+        notices=parser_notices + _notices(db, outcome.notices) + caused,
         reply=None if moved_off_day else parsed.reply,
     )
 
@@ -819,6 +827,64 @@ def _before_closed_place_ids(db: Session, route: Route) -> set[int]:
         for day_num, pos, place_id in rows
         if place_id is not None and (day_num, pos) in positions
     }
+
+
+_DAY_WARNINGS: dict[str, TextEditNoticeCode] = {
+    DAY_OVERLOADED: "day_overloaded",
+    DAY_WINDOW_EXCEEDED: "day_window_exceeded",
+}
+
+
+def _new_warnings(
+    db: Session, route: Route, edit: RouteEdit, outcome: Applied
+) -> list[TextEditNotice]:
+    """The warnings the edit causes that the stored `route` does not have yet (CR-16).
+
+    Implements FR-42 and FR-48 for the chat: the assistant writes its reply before the edit is
+    applied, so code compares the warnings. Called before the edit is stored. A warning the
+    route already had is not new: a closed place is compared by place, and a day by its number
+    before any swapped days.
+    """
+    plan, merged = outcome.plan, outcome.merged
+    had = {(w.get("code"), w.get("day")) for w in route.warnings}
+    old_day = list(range(route.day_count + 1))
+    if not merged.regenerate:
+        for swap in edit.swap_days:
+            old_day[swap.day_a], old_day[swap.day_b] = old_day[swap.day_b], old_day[swap.day_a]
+    was_closed = _before_closed_place_ids(db, route)
+    stops = {(day.day_number, stop.position): stop for day in plan.days for stop in day.stops}
+
+    budget: list[TextEditNotice] = []
+    days: list[TextEditNotice] = []
+    closed: dict[int, int] = {}  # place id -> day
+    for warning in plan.warnings:
+        if warning.code == BUDGET_EXCEEDED and (BUDGET_EXCEEDED, None) not in had:
+            budget.append(
+                TextEditNotice(
+                    code="budget_exceeded",
+                    amount_try=plan.total_cost_try - merged.budget_try,
+                    at_least=any(s.kind == "visit" and s.cost_try is None for s in stops.values()),
+                )
+            )
+        elif warning.code in _DAY_WARNINGS and warning.day is not None:
+            before = old_day[warning.day] if warning.day < len(old_day) else None
+            if (warning.code, before) not in had:
+                days.append(TextEditNotice(code=_DAY_WARNINGS[warning.code], day=warning.day))
+        elif warning.code == PLACE_CLOSED and warning.day and warning.position:
+            place_id = stops[warning.day, warning.position].place_id
+            if place_id is not None and place_id not in was_closed:
+                closed[place_id] = warning.day
+    names = _names(db, list(closed))
+    return [
+        *budget,
+        *days,
+        *(
+            TextEditNotice(
+                code="place_closed", place_id=place_id, place_name=names.get(place_id), day=day
+            )
+            for place_id, day in closed.items()
+        ),
+    ]
 
 
 def _schedule_conflict(

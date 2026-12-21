@@ -313,6 +313,37 @@ describe('the texts of the codes (FR-48, FR-46)', () => {
   })
 })
 
+describe('the warnings an edit caused (FR-42, FR-48, CR-16)', () => {
+  const notices = [
+    { code: 'budget_exceeded', amount_try: '550.00', at_least: false },
+    { code: 'budget_exceeded', amount_try: '550.00', at_least: true },
+    { code: 'day_overloaded', day: 2 },
+    { code: 'day_window_exceeded', day: 3 },
+    { code: 'place_closed', place_name: 'Topkapı Sarayı', day: 1 },
+  ] as const
+
+  it('names the amount, the day or the place in English', () => {
+    expect(notices.map(noticeText)).toEqual([
+      'The planned costs are now ₺550 above your budget.',
+      'The planned costs are now at least ₺550 above your budget.',
+      'Day 2 is now longer than your pace allows.',
+      'Day 3 now runs past its usual end.',
+      'Topkapı Sarayı is closed at the planned time.',
+    ])
+  })
+
+  it('names them in Turkish (NFR-31)', () => {
+    chooseLanguage('tr')
+    expect(notices.map(noticeText)).toEqual([
+      'Planlanan masraflar artık bütçeni ₺550 aşıyor.',
+      'Planlanan masraflar artık bütçeni en az ₺550 aşıyor.',
+      '2. gün artık seçtiğin tempoya göre fazla uzun.',
+      '3. gün artık her zamanki bitiş saatini aşıyor.',
+      'Topkapı Sarayı planlanan saatte kapalı.',
+    ])
+  })
+})
+
 describe('TextEditor with each answer', () => {
   function show(submit: TextEditClient) {
     const onApply = vi.fn()
@@ -355,6 +386,37 @@ describe('TextEditor with each answer', () => {
     expect(status).toHaveTextContent('Galata Kulesi removed.')
     expect(status).toHaveTextContent('free time')
     expect(screen.getByRole('textbox')).toHaveValue('')
+  })
+
+  it('shows a new warning next to the reply and keeps it in the conversation (FR-42, CR-16)', async () => {
+    const submit = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        data: {
+          status: 'applied',
+          route: NEXT,
+          changes: [{ type: 'set_budget', budget_try: '2600.00' }],
+          notices: [
+            { code: 'gaps_not_filled' },
+            { code: 'budget_exceeded', amount_try: '550.00', at_least: false },
+          ],
+          reply: 'I lowered the budget.',
+        },
+      })
+      .mockResolvedValueOnce({ ok: true, data: { status: 'unchanged', notices: [] } })
+    const { user } = show(submit)
+    await send(user, 'Budget 2600')
+
+    const warning = 'The planned costs are now ₺550 above your budget.'
+    expect((await screen.findByText(warning)).closest('[role="status"]')).toHaveTextContent(
+      'I lowered the budget.',
+    )
+    await send(user, 'Thanks')
+    expect(submit.mock.calls[1][1].history[1]).toEqual({
+      role: 'assistant',
+      text: `I lowered the budget. ${warning}`,
+    })
   })
 
   it('says why nothing changed and keeps the sentence (BR-13)', async () => {

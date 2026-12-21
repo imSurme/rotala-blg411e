@@ -63,7 +63,20 @@ export function changeText(change: TextEditChange): string {
   }
 }
 
-/** What a part of the request did not change, and why. Implements BR-13 and CR-16. */
+const CAUSED_WARNINGS: ReadonlySet<TextEditNotice['code']> = new Set([
+  'budget_exceeded',
+  'day_overloaded',
+  'day_window_exceeded',
+  'place_closed',
+])
+
+/** A warning the edit caused, not a part of the request that changed nothing (FR-42, CR-16). */
+export const isWarning = (notice: TextEditNotice) => CAUSED_WARNINGS.has(notice.code)
+
+/**
+ * What a part of the request did not change, and why, or a warning the edit caused. Implements
+ * BR-13, FR-42 and CR-16.
+ */
 export function noticeText(notice: TextEditNotice): string {
   const t = texts().editNotices
   const place = notice.place_name ?? t.place
@@ -111,6 +124,17 @@ export function noticeText(notice: TextEditNotice): string {
       return t.requiredDoNotFit
     case 'place_moved_to_another_day':
       return t.movedToAnotherDay(place, day)
+    case 'budget_exceeded':
+      return t.overBudget(
+        notice.amount_try == null ? null : formatLira(Number(notice.amount_try)),
+        notice.at_least ?? false,
+      )
+    case 'day_overloaded':
+      return t.dayOverloaded(day)
+    case 'day_window_exceeded':
+      return t.dayTooLate(day)
+    case 'place_closed':
+      return `${texts().warningClosedPlace(place)}.`
     default:
       return t.other
   }

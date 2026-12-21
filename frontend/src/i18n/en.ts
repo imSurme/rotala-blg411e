@@ -613,6 +613,15 @@ export const en = {
       'You asked to keep more places than the days can hold. Remove a place or plan more days.',
     movedToAnotherDay: (place: string, day: number | null) =>
       `${place} could not stay on the day you named and is now planned on ${day === null ? 'another day' : `day ${day}`}.`,
+    // Warnings the edit caused (FR-42, CR-16); a closed place uses `warningClosedPlace`.
+    overBudget: (amount: string | null, atLeast: boolean) =>
+      amount === null
+        ? 'The planned costs are now above your budget.'
+        : `The planned costs are now ${atLeast ? 'at least ' : ''}${amount} above your budget.`,
+    dayOverloaded: (day: number | null) =>
+      `${day === null ? 'A day' : `Day ${day}`} is now longer than your pace allows.`,
+    dayTooLate: (day: number | null) =>
+      `${day === null ? 'A day' : `Day ${day}`} now runs past its usual end.`,
     other: 'A part of your request changed nothing.',
   },
 

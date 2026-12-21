@@ -9,6 +9,7 @@ import {
   PersonSimpleWalkIcon,
   PlusIcon,
   SparkleIcon,
+  WarningIcon,
   XIcon,
 } from '@phosphor-icons/react'
 import type { StoredRoute } from '@/api/savedRoutes'
@@ -24,7 +25,7 @@ import {
   type TextEditSentence,
 } from '@/api/textEdits'
 import type { Problem, Result } from '@/api/visits'
-import { changeText, noticeText, rejectionText, supportedText } from './textEditCopy'
+import { changeText, isWarning, noticeText, rejectionText, supportedText } from './textEditCopy'
 
 export type TextEditClient = (
   route: StoredRoute,
@@ -62,13 +63,18 @@ function assistantSummary(result: TextEditResult): string {
       return result.reply
     case 'clarification':
       return result.question
-    case 'applied':
-      return (
+    case 'applied': {
+      const warnings = result.notices.filter(isWarning).map(noticeText)
+      const said =
         result.reply ||
         result.changes.map(changeText).join(' ') ||
-        result.notices.map(noticeText).join(' ') ||
+        result.notices
+          .filter((notice) => !isWarning(notice))
+          .map(noticeText)
+          .join(' ') ||
         texts().editor.updated
-      )
+      return [said, ...warnings].join(' ')
+    }
     case 'unchanged':
       return (
         result.reply || result.notices.map(noticeText).join(' ') || texts().editor.nothingChanged
@@ -556,7 +562,8 @@ function Outcome({
     )
   }
   const changes = result.status === 'applied' ? result.changes.map(changeText) : []
-  const notices = result.notices.map(noticeText)
+  const notices = result.notices.filter((notice) => !isWarning(notice)).map(noticeText)
+  const warnings = result.notices.filter(isWarning).map(noticeText)
   return (
     <div role="status" className="ai-outcome">
       {result.reply && <p className="ai-reply-text">{result.reply}</p>}
@@ -573,6 +580,12 @@ function Outcome({
       {notices.map((line, index) => (
         <p key={index} className={changes.length || result.reply ? 'hint' : undefined}>
           {line}
+        </p>
+      ))}
+      {warnings.map((line, index) => (
+        <p key={index} className="warn">
+          <WarningIcon size={16} aria-hidden="true" />
+          <span>{line}</span>
         </p>
       ))}
     </div>

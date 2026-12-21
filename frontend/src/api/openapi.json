@@ -3772,7 +3772,11 @@
               "gaps_not_filled",
               "too_few_places",
               "required_places_do_not_fit",
-              "place_moved_to_another_day"
+              "place_moved_to_another_day",
+              "budget_exceeded",
+              "day_overloaded",
+              "day_window_exceeded",
+              "place_closed"
             ],
             "title": "Code"
           },
@@ -3840,6 +3844,30 @@
               }
             ],
             "title": "Minutes"
+          },
+          "amount_try": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Try",
+            "description": "`budget_exceeded`: the planned costs above the budget"
+          },
+          "at_least": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At Least",
+            "description": "`amount_try` is a lower bound: a fee is unknown (FR-35)"
           }
         },
         "type": "object",

@@ -570,6 +570,14 @@ export const tr: Texts = {
       'Kalmasını istediğin yerler günlere sığmıyor. Bir yeri kaldır veya daha fazla gün planla.',
     movedToAnotherDay: (place, day) =>
       `${place} söylediğin günde kalamadı, ${day === null ? 'başka bir güne' : `${day}. güne`} alındı.`,
+    overBudget: (amount, atLeast) =>
+      amount === null
+        ? 'Planlanan masraflar artık bütçeni aşıyor.'
+        : `Planlanan masraflar artık bütçeni ${atLeast ? 'en az ' : ''}${amount} aşıyor.`,
+    dayOverloaded: (day) =>
+      `${day === null ? 'Bir gün' : `${day}. gün`} artık seçtiğin tempoya göre fazla uzun.`,
+    dayTooLate: (day) =>
+      `${day === null ? 'Bir gün' : `${day}. gün`} artık her zamanki bitiş saatini aşıyor.`,
     other: 'İsteğinin bir kısmı hiçbir şeyi değiştirmedi.',
   },
 

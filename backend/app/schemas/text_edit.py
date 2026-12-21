@@ -26,6 +26,7 @@ from app.llm.edit_prompts import MAX_HISTORY_TURNS, ChatTurn, Clarification, Req
 from app.schemas.candidate import CategoryWeight, TransitMode
 from app.schemas.llm_edit import AccommodationWhen, ChangeType
 from app.schemas.llm_route import MAX_DAYS
+from app.schemas.route import Money
 from app.schemas.stored_route import StoredRoute
 from app.schemas.trip import (
     BudgetLevel,
@@ -61,6 +62,11 @@ NoticeCode = Literal[
     "too_few_places",
     "required_places_do_not_fit",
     "place_moved_to_another_day",  # Q-91: `day` is the day the place ended on
+    # Warnings the edit caused (FR-42, CR-16), compared in code, never from the LLM.
+    "budget_exceeded",  # by `amount_try`
+    "day_overloaded",
+    "day_window_exceeded",
+    "place_closed",
 ]
 ClarificationReason = Literal[
     "llm",
@@ -167,6 +173,12 @@ class TextEditNotice(BaseModel):
     day: int | None = None
     category: CategoryCode | None = None
     minutes: int | None = None
+    amount_try: Money | None = Field(
+        default=None, description="`budget_exceeded`: the planned costs above the budget"
+    )
+    at_least: bool | None = Field(
+        default=None, description="`amount_try` is a lower bound: a fee is unknown (FR-35)"
+    )
 
 
 class TextEditApplied(BaseModel):

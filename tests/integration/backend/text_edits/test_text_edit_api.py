@@ -382,6 +382,8 @@ def test_an_edit_that_changes_nothing_says_why_and_keeps_the_version(
                 "day": 2,
                 "category": None,
                 "minutes": None,
+                "amount_try": None,
+                "at_least": None,
             }
         ],
         "reply": None,
@@ -873,4 +875,6 @@ def test_an_addition_the_repair_moved_from_its_named_day_is_applied_with_a_notic
         "day": 1,
         "category": None,
         "minutes": None,
+        "amount_try": None,
+        "at_least": None,
     } in body["notices"]
