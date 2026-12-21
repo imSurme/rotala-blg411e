@@ -85,7 +85,8 @@ Rehearse all steps on that laptop while online. The first build downloads images
      chain is fixed by the release.
    - `ROUTE_GENERATIONS_PER_DAY` and `TEXT_EDITS_PER_DAY` for the per-traveler limits.
    - BR-11 day and meal windows (`DAY_WINDOW_*`, `LUNCH_*_START`, `DINNER_*_START`),
-     `MEAL_MINUTES`, `WALKING_LIMIT_MINUTES`, and pace limits (`DAILY_LOAD_MINUTES_*`).
+     `MEAL_MINUTES`, `WALKING_LIMIT_MINUTES`, the extra minutes per car ride
+     (`CAR_RIDE_EXTRA_MINUTES`), and pace limits (`DAILY_LOAD_MINUTES_*`).
      Also match the per-person meal and transport estimates (`LUNCH_TRY_*`, `DINNER_TRY_*`,
      `TRANSPORT_TRY_*`).
 
@@ -100,9 +101,6 @@ Rehearse all steps on that laptop while online. The first build downloads images
    `.env.example` so logins survive API restarts. The bundled nginx serves the site and proxies
    `/api/` on the same origin. Leave `CLIENT_IP_HEADER` empty and use the local defaults for
    `CORS_ORIGINS` and `VITE_API_BASE_URL`.
-
-   **Pending [#208](https://github.com/imSurme/rotala-blg411e/pull/208).**
-   Match `CAR_RIDE_EXTRA_MINUTES` only once the demo release includes that change.
 2. Run `docker compose up --build --detach --wait` to start PostGIS, the API and the trip
    planner. The API applies migrations at startup. After the rehearsal, run
    `docker compose stop`. Start again on demo day with `docker compose up --detach --wait` to

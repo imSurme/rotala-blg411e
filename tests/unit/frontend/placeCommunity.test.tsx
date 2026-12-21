@@ -139,7 +139,7 @@ describe('PlaceCommunity (reviews, #173)', () => {
     expect(screen.getByRole('textbox')).toBeDisabled()
   })
 
-  it('shows only own review with Delete review on a deactivated place (Q-96 f)', async () => {
+  it('shows only own review with Delete review on a deactivated place (Q-97 f)', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input)
       const method = init?.method ?? 'GET'

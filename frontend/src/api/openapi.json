@@ -1255,7 +1255,7 @@
           "reviews"
         ],
         "summary": "Delete the signed-in traveler's review for a place",
-        "description": "Delete the signed-in traveler's review (allowed even if the place was deactivated; Q-96).",
+        "description": "Delete the signed-in traveler's review (allowed even if the place was deactivated; Q-97).",
         "operationId": "remove_my_review_api_v1_places__place_id__reviews_me_delete",
         "security": [
           {
@@ -1554,6 +1554,30 @@
         "title": "AccountDeletionRequest",
         "description": "The password that confirms the deletion of the caller's account (FR-17)."
       },
+      "AdditionalCharge": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "quote": {
+            "$ref": "#/components/schemas/FeeQuote"
+          },
+          "included_in_original_fee": {
+            "type": "boolean",
+            "title": "Included In Original Fee",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "quote"
+        ],
+        "title": "AdditionalCharge",
+        "description": "A payable extra such as a ferry. Its quote is independent of the admission ticket."
+      },
       "AdminPlace": {
         "properties": {
           "id": {
@@ -1590,6 +1614,269 @@
         ],
         "title": "AdminPlace",
         "description": "A place after an administrator's change. Implements FR-65 (Q-34)."
+      },
+      "AdmissionPricingV1": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "const": 1,
+            "title": "Version",
+            "default": 1
+          },
+          "visitor_type": {
+            "type": "string",
+            "enum": [
+              "foreign",
+              "citizen"
+            ],
+            "title": "Visitor Type"
+          },
+          "selected_option": {
+            "type": "string",
+            "enum": [
+              "single_tickets",
+              "card"
+            ],
+            "title": "Selected Option"
+          },
+          "mandatory": {
+            "type": "boolean",
+            "title": "Mandatory"
+          },
+          "visits": {
+            "items": {
+              "$ref": "#/components/schemas/VisitAdmissionPricing"
+            },
+            "type": "array",
+            "title": "Visits"
+          },
+          "comparison": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardComparison"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "purchase": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CardPurchase"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/DayAdmissionPricing"
+            },
+            "type": "array",
+            "title": "Days"
+          },
+          "total": {
+            "$ref": "#/components/schemas/PricingTotal"
+          },
+          "explanation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PricingExplanation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "visitor_type",
+          "selected_option",
+          "mandatory",
+          "visits",
+          "comparison",
+          "purchase",
+          "days",
+          "total",
+          "explanation"
+        ],
+        "title": "AdmissionPricingV1",
+        "description": "The complete financial snapshot for a route with admission pricing enabled."
+      },
+      "CardComparison": {
+        "properties": {
+          "card_quote": {
+            "$ref": "#/components/schemas/CardQuote"
+          },
+          "window": {
+            "$ref": "#/components/schemas/CardWindow"
+          },
+          "verified_single_tickets_try": {
+            "type": "string",
+            "title": "Verified Single Tickets Try"
+          },
+          "verified_card_option_try": {
+            "type": "string",
+            "title": "Verified Card Option Try"
+          },
+          "verified_saving_try": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified Saving Try"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "card_quote",
+          "window",
+          "verified_single_tickets_try",
+          "verified_card_option_try"
+        ],
+        "title": "CardComparison"
+      },
+      "CardPurchase": {
+        "properties": {
+          "valid_from": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Valid From"
+          },
+          "valid_until": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Valid Until"
+          },
+          "inclusive_end": {
+            "type": "boolean",
+            "title": "Inclusive End"
+          },
+          "charge_day": {
+            "type": "integer",
+            "title": "Charge Day"
+          },
+          "covered_place_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Covered Place Ids"
+          },
+          "quote": {
+            "$ref": "#/components/schemas/CardQuote"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "valid_from",
+          "valid_until",
+          "inclusive_end",
+          "charge_day",
+          "covered_place_ids",
+          "quote"
+        ],
+        "title": "CardPurchase"
+      },
+      "CardQuote": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "visitor_type": {
+            "type": "string",
+            "enum": [
+              "foreign",
+              "citizen"
+            ],
+            "title": "Visitor Type"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "TRY",
+              "EUR"
+            ],
+            "title": "Currency"
+          },
+          "price_try": {
+            "type": "string",
+            "title": "Price Try"
+          },
+          "eur_try_rate": {
+            "type": "string",
+            "title": "Eur Try Rate"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceEvidence"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "visitor_type",
+          "amount",
+          "currency",
+          "price_try",
+          "eur_try_rate",
+          "source"
+        ],
+        "title": "CardQuote"
+      },
+      "CardWindow": {
+        "properties": {
+          "valid_from": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Valid From"
+          },
+          "valid_until": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Valid Until"
+          },
+          "inclusive_end": {
+            "type": "boolean",
+            "title": "Inclusive End"
+          },
+          "charge_day": {
+            "type": "integer",
+            "title": "Charge Day"
+          },
+          "covered_place_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Covered Place Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "valid_from",
+          "valid_until",
+          "inclusive_end",
+          "charge_day",
+          "covered_place_ids"
+        ],
+        "title": "CardWindow"
       },
       "Clarification": {
         "properties": {
@@ -1675,6 +1962,39 @@
         "title": "CurrentFee",
         "description": "The place's fee for the route's visitor type today (BR-01), with where it comes from."
       },
+      "DayAdmissionPricing": {
+        "properties": {
+          "day_number": {
+            "type": "integer",
+            "title": "Day Number"
+          },
+          "transport_try": {
+            "type": "string",
+            "title": "Transport Try"
+          },
+          "meal_try": {
+            "type": "string",
+            "title": "Meal Try"
+          },
+          "card_charge_try": {
+            "type": "string",
+            "title": "Card Charge Try"
+          },
+          "total": {
+            "$ref": "#/components/schemas/PricingTotal"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "day_number",
+          "transport_try",
+          "meal_try",
+          "card_charge_try",
+          "total"
+        ],
+        "title": "DayAdmissionPricing"
+      },
       "DayTotal": {
         "properties": {
           "day_number": {
@@ -1730,6 +2050,103 @@
         ],
         "title": "DeactivatedPlace",
         "description": "A place an administrator deactivated, as listed for them. Implements FR-65 (Q-48)."
+      },
+      "FeeQuote": {
+        "properties": {
+          "amount_try": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Try"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "verified",
+              "synthetic",
+              "unverified",
+              "assumed_free",
+              "unknown"
+            ],
+            "title": "Status"
+          },
+          "visitor_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "standard",
+                  "foreign",
+                  "citizen"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visitor Type"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "TRY",
+                  "EUR"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "eur_try_rate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eur Try Rate"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceEvidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "amount_try",
+          "status"
+        ],
+        "title": "FeeQuote",
+        "description": "The original BR-01 fee, including the actual row selected for this visitor."
       },
       "FieldError": {
         "properties": {
@@ -2285,6 +2702,94 @@
         "title": "PlaceSearchResult",
         "description": "The places found; empty when nothing matches (UC-06 A2)."
       },
+      "PricingExplanation": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "card_cheaper",
+              "single_tickets",
+              "mandatory_card",
+              "mandatory_card_unpriced"
+            ],
+            "title": "Code"
+          },
+          "card_code": {
+            "type": "string",
+            "title": "Card Code"
+          },
+          "card_price_try": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Price Try"
+          },
+          "verified_single_tickets_try": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified Single Tickets Try"
+          },
+          "verified_card_option_try": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified Card Option Try"
+          },
+          "verified_saving_try": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verified Saving Try"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "card_code"
+        ],
+        "title": "PricingExplanation"
+      },
+      "PricingTotal": {
+        "properties": {
+          "known_try": {
+            "type": "string",
+            "title": "Known Try"
+          },
+          "complete": {
+            "type": "boolean",
+            "title": "Complete"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "known_try",
+          "complete"
+        ],
+        "title": "PricingTotal"
+      },
       "PublicReviewItem": {
         "properties": {
           "id": {
@@ -2420,6 +2925,16 @@
             },
             "type": "array",
             "title": "Warnings"
+          },
+          "admission_pricing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdmissionPricingV1"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -2694,6 +3209,33 @@
         "title": "RouteWarning",
         "description": "A validation finding, e.g. {\"code\": \"HOURS_UNKNOWN\", \"day\": 1, \"position\": 3}."
       },
+      "SourceEvidence": {
+        "properties": {
+          "source_url": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Source Url"
+          },
+          "checked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source_url"
+        ],
+        "title": "SourceEvidence"
+      },
       "StoredAccommodation": {
         "properties": {
           "name": {
@@ -2838,7 +3380,7 @@
           "transport_try": {
             "type": "string",
             "title": "Transport Try",
-            "description": "The route's transport estimate: `total_cost_try` minus the stops' known costs (FR-35)"
+            "description": "The route's transport estimate, also itemized in admission pricing (FR-54)"
           },
           "day_totals": {
             "items": {
@@ -3800,6 +4342,107 @@
         ],
         "title": "VisitAdd",
         "description": "Add a found place to a day of the route. Implements FR-52."
+      },
+      "VisitAdmissionPricing": {
+        "properties": {
+          "place_id": {
+            "type": "integer",
+            "title": "Place Id"
+          },
+          "day_number": {
+            "type": "integer",
+            "title": "Day Number"
+          },
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "original_fee": {
+            "$ref": "#/components/schemas/FeeQuote"
+          },
+          "admission": {
+            "type": "string",
+            "enum": [
+              "single_ticket",
+              "shared_ticket",
+              "card",
+              "partial_card",
+              "unknown"
+            ],
+            "title": "Admission"
+          },
+          "effective_admission_try": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Admission Try"
+          },
+          "shared_ticket_parent_place_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shared Ticket Parent Place Id"
+          },
+          "coverage_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceEvidence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "remaining_admission_quote": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FeeQuote"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "additional_charges": {
+            "items": {
+              "$ref": "#/components/schemas/AdditionalCharge"
+            },
+            "type": "array",
+            "title": "Additional Charges",
+            "default": []
+          },
+          "legacy_fee": {
+            "type": "boolean",
+            "title": "Legacy Fee",
+            "default": false
+          },
+          "requires_card": {
+            "type": "boolean",
+            "title": "Requires Card",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "place_id",
+          "day_number",
+          "position",
+          "original_fee",
+          "admission",
+          "effective_admission_try"
+        ],
+        "title": "VisitAdmissionPricing"
       },
       "VisitDetails": {
         "properties": {

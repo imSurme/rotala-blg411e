@@ -4,9 +4,9 @@ Additive migration: introduces `place_reviews` referencing `places` and `users` 
 ON DELETE CASCADE so account deletion removes reviews cleanly (FR-17). The previous release keeps
 working while this migration runs (CONTRIBUTING §6).
 
-Revision ID: 0006
-Revises: 0005
-Create Date: 2026-12-19
+Revision ID: 0007
+Revises: 0006
+Create Date: 2026-12-21
 """
 
 from collections.abc import Sequence
@@ -14,8 +14,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0006"
-down_revision: str | Sequence[str] | None = "0005"
+revision: str = "0007"
+down_revision: str | Sequence[str] | None = "0006"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -40,7 +40,7 @@ function formatReviewDate(iso: string, locale: string): string {
  *
  * Public reviews and the traveler's own review load independently so retrying one never resets a
  * draft being typed. On a deactivated place (`isActive === false`), only the traveler's existing
- * review is shown with a delete action (Q-96 f / FR-17).
+ * review is shown with a delete action (Q-97 f / FR-17).
  */
 export function PlaceCommunity({
   placeId,
