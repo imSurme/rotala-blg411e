@@ -32,6 +32,7 @@ import {
   INTERESTS,
   PACES,
   VISITOR_TYPES,
+  type Accommodation,
   type FieldErrors,
   type Interest,
   type SubmitResult,
@@ -106,6 +107,13 @@ export function TripForm({ onSubmit }: TripFormProps) {
     setFieldErrors((current) => ({ ...current, [field]: undefined }))
   }
 
+  /** The API's message is about the point, so a new name does not remove it (#240). */
+  function changeStay(stay: Accommodation | undefined) {
+    const old = request.accommodation
+    setRequest((current) => ({ ...current, accommodation: stay }))
+    if (stay?.lat !== old?.lat || stay?.lon !== old?.lon) clearError('accommodation')
+  }
+
   function stepDays(delta: number) {
     setRequest((current) => {
       const days = current.day_count ?? (delta > 0 ? MIN_DAYS - 1 : MIN_DAYS + 1)
@@ -168,6 +176,9 @@ export function TripForm({ onSubmit }: TripFormProps) {
   const validDays = days !== null && Number.isInteger(days) && days >= MIN_DAYS && days <= MAX_DAYS
   const estimate = level && validDays ? DAILY_ESTIMATE_TRY[level] * days : null
   const budgetTooLow = budget !== null && estimate !== null && budget < estimate
+  // A lower level is worth suggesting only if the lowest one fits the budget.
+  const lowerLevelHelps =
+    budgetTooLow && level !== 'economy' && budget >= DAILY_ESTIMATE_TRY.economy * days!
 
   return (
     <form ref={root} className="trip" onSubmit={submitAction} noValidate>
@@ -288,11 +299,14 @@ export function TripForm({ onSubmit }: TripFormProps) {
             </div>
             <div id="budget-note" className="hint">
               {t.form.budgetNote}
-              {budgetTooLow && (
-                <p className="warn">
-                  {t.form.budgetTooLow(formatLira(estimate), level !== 'economy')}
-                </p>
-              )}
+              {/* Always on the page, so the hint is announced while the focus is on another field. */}
+              <div aria-live="polite">
+                {budgetTooLow && (
+                  <p className="warn">
+                    {t.form.budgetTooLow(formatLira(estimate), lowerLevelHelps)}
+                  </p>
+                )}
+              </div>
             </div>
             <FieldError field="budget_try" errors={fieldErrors} />
           </div>
@@ -376,7 +390,7 @@ export function TripForm({ onSubmit }: TripFormProps) {
               <StayPicker
                 value={request.accommodation}
                 choose={(point) => {
-                  update('accommodation', point)
+                  changeStay(point)
                   setPicking(false)
                 }}
               />
@@ -391,7 +405,7 @@ export function TripForm({ onSubmit }: TripFormProps) {
                   maxLength={200}
                   value={request.accommodation.name ?? ''}
                   onChange={(e) =>
-                    update('accommodation', { ...request.accommodation!, name: e.target.value })
+                    changeStay({ ...request.accommodation!, name: e.target.value })
                   }
                 />
               </label>
@@ -399,7 +413,7 @@ export function TripForm({ onSubmit }: TripFormProps) {
                 type="button"
                 className="inline-link"
                 onClick={() => {
-                  update('accommodation', undefined)
+                  changeStay(undefined)
                   setPicking(false)
                 }}
               >

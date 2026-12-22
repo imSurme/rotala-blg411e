@@ -12,7 +12,29 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { chooseLanguage } from '@/i18n'
 import { DAILY_ESTIMATE_TRY } from '@/trip/budget'
 import { TripForm } from '@/trip/TripForm'
-import { BUDGET_LEVELS, type SubmitResult, type TripRequest } from '@/trip/types'
+import {
+  BUDGET_LEVELS,
+  type Accommodation,
+  type SubmitResult,
+  type TripRequest,
+} from '@/trip/types'
+
+/** The map is tested in StayPicker.test.tsx; here it only gives a point back. */
+vi.mock('@/trip/StayPicker', () => ({
+  default: ({ value, choose }: { value?: Accommodation; choose: (a: Accommodation) => void }) => (
+    <>
+      <button type="button" onClick={() => choose({ lat: 41, lon: 29, ...value })}>
+        Same point
+      </button>
+      <button type="button" onClick={() => choose({ lon: 29, ...value, lat: 41.05 })}>
+        Other latitude
+      </button>
+      <button type="button" onClick={() => choose({ lat: 41, ...value, lon: 29.05 })}>
+        Other longitude
+      </button>
+    </>
+  ),
+}))
 
 async function fillValidForm(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText('Start date'), '2026-12-20')
@@ -403,6 +425,38 @@ describe('the hint for a budget below the estimates (#240, BR-11)', () => {
     )
   })
 
+  it.each([
+    ['1000', 'High', false],
+    ['3149.99', 'High', false],
+    ['3150', 'High', true],
+    ['3149.99', 'Mid-range', false],
+    ['3150', 'Mid-range', true],
+  ])(
+    '3 days, %s TL, %s: suggests a lower level only if economy fits (%s)',
+    (amount, level, fits) => {
+      fill('3', amount, level)
+
+      expect(hint()).toHaveTextContent(
+        fits ? /Raise your budget or choose a lower budget level\.$/ : /Raise your budget\.$/,
+      )
+    },
+  )
+
+  it('appears in a polite live region that is always on the page (NFR-20)', () => {
+    fill('3', '5000')
+    const region = document.querySelector('#budget-note [aria-live]')
+    expect(region).toHaveAttribute('aria-live', 'polite')
+    expect(region).not.toHaveAttribute('role')
+    expect(region).toBeEmptyDOMElement()
+
+    fireEvent.click(screen.getByLabelText('Mid-range'))
+    expect(region).toContainElement(hint())
+
+    fireEvent.click(screen.getByLabelText('Economy'))
+    expect(region).toBeInTheDocument()
+    expect(region).toBeEmptyDOMElement()
+  })
+
   it('is in Turkish too', () => {
     fill('3', '5000', 'Mid-range')
     act(() => chooseLanguage('tr'))
@@ -532,5 +586,62 @@ describe('an error after its field changes (#240, FR-20)', () => {
 
     expect(screen.getByLabelText('Budget (TL)')).toHaveFocus()
     expect(screen.getByLabelText('Budget (TL)')).toHaveValue('9000')
+  })
+})
+
+describe('an error about the accommodation (#240, FR-20)', () => {
+  const error = () => screen.queryByText('The accommodation must be in Istanbul')
+
+  /** The form after a refusal of the chosen point. */
+  async function refused() {
+    const user = userEvent.setup()
+    render(
+      <TripForm
+        onSubmit={vi.fn().mockResolvedValue({
+          ok: false,
+          fieldErrors: { accommodation: 'The accommodation must be in Istanbul' },
+        })}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: 'Choose on map' }))
+    await user.click(await screen.findByRole('button', { name: 'Same point' }))
+    await user.click(screen.getByRole('button', { name: 'Plan my trip' }))
+    await screen.findByText('The accommodation must be in Istanbul')
+    return user
+  }
+
+  it('stays when only the name changes', async () => {
+    const user = await refused()
+
+    await user.type(screen.getByLabelText('Accommodation name'), 'Hotel')
+
+    expect(screen.getByLabelText('Accommodation name')).toHaveValue('Hotel')
+    expect(error()).toBeInTheDocument()
+  })
+
+  it('stays when the same point is chosen again', async () => {
+    const user = await refused()
+
+    await user.click(screen.getByRole('button', { name: 'Change stay' }))
+    await user.click(await screen.findByRole('button', { name: 'Same point' }))
+
+    expect(error()).toBeInTheDocument()
+  })
+
+  it.each(['Other latitude', 'Other longitude'])('is removed for another point: %s', async (to) => {
+    const user = await refused()
+
+    await user.click(screen.getByRole('button', { name: 'Change stay' }))
+    await user.click(await screen.findByRole('button', { name: to }))
+
+    expect(error()).not.toBeInTheDocument()
+  })
+
+  it('is removed with the accommodation', async () => {
+    const user = await refused()
+
+    await user.click(screen.getByRole('button', { name: 'Remove accommodation' }))
+
+    expect(error()).not.toBeInTheDocument()
   })
 })
