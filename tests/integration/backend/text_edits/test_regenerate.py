@@ -490,6 +490,9 @@ def test_an_inactive_required_place_is_not_sent_and_is_named(
         result.notices
     )
     assert places["rahmi_koc"] in result.merged.constraints["required_place_ids"]
+    assert [(w.code, w.place_id) for w in result.plan.warnings if w.place_id] == [
+        ("REQUIRED_PLACE_INACTIVE", places["rahmi_koc"])
+    ]
 
 
 def test_a_required_place_closed_on_every_trip_day_is_not_sent_and_is_named(
@@ -518,6 +521,9 @@ def test_a_required_place_closed_on_every_trip_day_is_not_sent_and_is_named(
     assert places["pera"] not in all_visits(result.plan)
     assert Notice(code="required_place_unavailable", place_id=places["pera"]) in result.notices
     assert places["pera"] in result.merged.constraints["required_place_ids"]
+    assert [(w.code, w.place_id) for w in result.plan.warnings if w.place_id] == [
+        ("REQUIRED_PLACE_CLOSED", places["pera"])
+    ]
 
 
 def test_too_few_candidates_for_the_days_change_nothing_without_an_llm_call(
