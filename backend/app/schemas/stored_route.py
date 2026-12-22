@@ -115,6 +115,7 @@ class RouteSummary(BaseModel):
     day_count: int
     updated_at: datetime
     version: int
+    cover_places: list[str] = Field(default_factory=list)
 
 
 class MyRoutes(BaseModel):

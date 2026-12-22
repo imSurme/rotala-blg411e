@@ -3,16 +3,23 @@
  * (validation.feature @FR-41: "she is told that "Museum B" is currently not available").
  */
 import { act, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { RouteResult, StoredRoute } from '@/api/savedRoutes'
 import { chooseLanguage } from '@/i18n'
 import { RouteView } from '@/routes/RouteView'
+import { AddVisit } from '@/routes/VisitDialogs'
 import { warningText } from '@/routes/warnings'
 
 import { STORED } from './storedRoute'
 
 vi.mock('@/api/transit', () => ({ getTransit: () => new Promise(() => {}) }))
+const searchPlaces = vi.hoisted(() => vi.fn())
+vi.mock('@/api/visits', async (original) => ({
+  ...(await original<typeof import('@/api/visits')>()),
+  searchPlaces,
+}))
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -64,5 +71,40 @@ describe('a required place left out of the timeline', () => {
     expect(warningText({ code: 'REQUIRED_PLACE_NOT_SCHEDULED' }, { placeName: 'Kız Kulesi' })).toBe(
       'Kız Kulesi could not be fitted into the route',
     )
+  })
+
+  // Review of #236: the place is in `places` for its name, but it is not visited (FR-52).
+  it('can be found and added by hand, unlike a visited place', async () => {
+    const found = (id: number, name: string) => ({
+      id,
+      name,
+      name_en: null,
+      district: 'Beyoğlu',
+      category_code: 'museum',
+    })
+    searchPlaces.mockResolvedValue({
+      ok: true,
+      data: { places: [found(92, 'Pera Museum'), found(13, 'Visited Museum')] },
+    })
+    const add = vi.fn()
+    const user = userEvent.setup()
+    render(
+      <AddVisit
+        route={LEFT_OUT}
+        day={1}
+        close={vi.fn()}
+        reload={vi.fn()}
+        onSearch={vi.fn()}
+        add={add}
+        busy={false}
+        query="museum"
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Search' }))
+    await user.click(await screen.findByRole('button', { name: /Pera Museum/ }))
+
+    expect(add).toHaveBeenCalledWith(92, 1)
+    expect(screen.queryByText('Visited Museum')).not.toBeInTheDocument()
   })
 })

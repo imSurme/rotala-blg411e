@@ -4,6 +4,7 @@ from decimal import Decimal
 
 import pytest
 
+from app.core.clock import ISTANBUL
 from app.route_engine.admission_catalog import (
     MUSEUMPASS_VALIDITY,
     SHARED_TICKETS,
@@ -62,15 +63,318 @@ def catalog(
     return AdmissionCatalog(shared_tickets=SHARED_TICKETS, cards={visitor: card})
 
 
-def price(visits, *, tariff=None, visitor="foreign", previous=None, rate="40"):
+def price(visits, *, tariff=None, visitor="foreign", previous=None, rate="40", trip_days=7):
     return price_admissions(
         visits,
         visitor_type=visitor,
         catalog=tariff or catalog(),
         previous_purchase=previous,
         eur_try_rate=D(rate),
-        transport_per_day_try={day: D("25") for day in range(1, 8)},
+        transport_per_day_try={day: D("25") for day in range(1, trip_days + 1)},
     )
+
+
+def museumpass(coverage=None, **kwargs):
+    return catalog(coverage, code="museum_pass_istanbul", policy=MUSEUMPASS_VALIDITY, **kwargs)
+
+
+@pytest.mark.parametrize("last_day", [6, 7])
+def test_museumpass_can_start_at_expensive_museums_later_in_the_trip(last_day):
+    visits = [visit(1, "10"), visit(2, "1100", day=last_day), visit(3, "1000", day=last_day)]
+    result = price(visits, tariff=museumpass(price="300"))
+    assert result.purchase.charge_day == last_day
+    assert result.purchase.covered_place_ids == (2, 3)
+    assert result.days[0].total.known_try == D("35")
+    assert result.days[last_day - 1].card_charge_try == D("300")
+    assert result.total.known_try - D("175") == D("310")
+
+
+def test_museumpass_maximizes_card_only_visits_even_if_the_window_costs_more():
+    visits = [visit(1, "100"), visit(2, "100", day=4), visit(3, "100", day=7)]
+    coverage = {
+        ("node", 1): Coverage(source=SOURCE),
+        ("node", 2): Coverage("mandatory", source=SOURCE),
+        ("node", 3): Coverage("mandatory", source=SOURCE),
+    }
+    result = price(visits, tariff=museumpass(coverage, price="300"))
+    assert result.purchase.charge_day == 4
+    assert result.purchase.covered_place_ids == (2, 3)
+    assert result.total.known_try - D("175") == D("400")
+    assert result.total.complete
+    assert result.comparison is None
+
+
+def test_museumpass_minimizes_cost_when_card_only_counts_tie():
+    visits = [
+        visit(1, "100"),
+        visit(2, "10", day=1),
+        visit(3, "100", day=7),
+        visit(4, "900", day=7),
+    ]
+    coverage = {
+        ("node", n): Coverage("mandatory" if n in (1, 3) else "full", source=SOURCE)
+        for n in range(1, 5)
+    }
+    result = price(visits, tariff=museumpass(coverage, price="300"))
+    assert result.purchase.charge_day == 7
+    assert result.purchase.covered_place_ids == (3, 4)
+    assert [v.effective_admission_try for v in result.visits] == [None, D("10"), 0, 0]
+    assert not result.total.complete
+
+
+@pytest.mark.parametrize(("card_price", "selected"), [("300", "card"), ("600", "single_tickets")])
+def test_museumpass_ties_prefer_earliest_window_and_single_tickets(card_price, selected):
+    visits = [visit(1, "300"), visit(2, "300"), visit(3, "300", day=7), visit(4, "300", day=7)]
+    result = price(visits, tariff=museumpass(price=card_price))
+    assert result.selected_option == selected
+    assert result.comparison.window.charge_day == 1
+    if result.purchase:
+        assert result.purchase.charge_day == 1
+
+
+def test_museumpass_ranks_verified_winning_windows_by_the_route_admission_total():
+    visits = [
+        visit(1, "600"),
+        visit(2, "300"),
+        visit(3, "400", day=7),
+        visit(4, "300", day=7),
+        visit(5, "500", day=7, status="synthetic"),
+    ]
+    result = price(visits, tariff=museumpass(price="300"))
+    assert result.purchase.charge_day == 7
+    assert result.comparison.verified_single_tickets_try == D("700")
+    assert result.comparison.verified_saving_try == D("400")
+    assert result.total.known_try - D("175") == D("1200")
+
+
+@pytest.mark.parametrize(
+    ("dependent_price", "dependent_status", "start", "admission"),
+    [
+        ("100", "verified", 7, "single_ticket"),
+        ("1000", "verified", 1, "shared_ticket"),
+        (None, "unknown", 1, "shared_ticket"),
+        ("100", "unverified", 1, "shared_ticket"),
+    ],
+)
+def test_museumpass_scores_a_shared_ticket_against_the_window_that_removes_it(
+    dependent_price, dependent_status, start, admission
+):
+    visits = [
+        visit(1, dependent_price, identity=PAINTING, status=dependent_status),
+        visit(2, "500"),
+        visit(3, "500"),
+        visit(4, "1200", identity=DOLMABAHCE, day=7),
+        visit(5, "400", day=7),
+    ]
+    coverage = {v.identity: Coverage(source=SOURCE) for v in visits}
+    result = price(visits, tariff=museumpass(coverage, price="300"))
+    assert result.purchase.charge_day == start
+    assert result.visits[0].admission == admission
+    assert result.comparison.verified_saving_try == D("700" if start == 1 else "1200")
+
+
+@pytest.mark.parametrize(
+    ("restored_fee", "last_day_card_only", "start", "admissions_total", "dependent_admission"),
+    [
+        (None, False, 1, "1500", "shared_ticket"),
+        ("100", False, 3, "410", "single_ticket"),
+        (None, True, 3, "310", "unknown"),
+    ],
+)
+def test_mandatory_museumpass_prefers_a_comparable_total_after_maximizing_card_only_visits(
+    restored_fee, last_day_card_only, start, admissions_total, dependent_admission
+):
+    visits = [
+        visit(1, "10"),
+        visit(2, "100", day=3),
+        visit(3, "1200", identity=DOLMABAHCE, day=6),
+        visit(
+            4,
+            restored_fee,
+            identity=PAINTING,
+            day=6,
+            status="unknown" if restored_fee is None else "verified",
+        ),
+    ]
+    coverage = {
+        ("node", 1): Coverage(source=SOURCE),
+        ("node", 2): Coverage("mandatory", source=SOURCE),
+        DOLMABAHCE: Coverage(source=SOURCE),
+    }
+    if last_day_card_only:
+        visits.append(visit(5, None, day=7, status="unknown"))
+        coverage[("node", 5)] = Coverage("mandatory", source=SOURCE)
+
+    result = price(visits, tariff=museumpass(coverage, price="300"))
+    assert result.purchase.charge_day == start
+    assert result.total.known_try - D("175") == D(admissions_total)
+    assert result.total.complete is (dependent_admission != "unknown")
+    assert result.visits[3].admission == dependent_admission
+    if last_day_card_only:
+        assert {2, 5} <= set(result.purchase.covered_place_ids)
+
+
+def test_mandatory_museumpass_prefers_fewer_unpriced_restored_shared_tickets():
+    visits = [
+        visit(1, "2000", identity=TOPKAPI, day=2),
+        visit(2, None, identity=IRENE, day=2, status="unknown"),
+        visit(3, "100", day=4),
+        visit(4, "1200", identity=DOLMABAHCE, day=6),
+        visit(5, None, identity=PAINTING, day=6, status="unknown"),
+    ]
+    coverage = {
+        TOPKAPI: Coverage(source=SOURCE),
+        ("node", 3): Coverage("mandatory", source=SOURCE),
+        DOLMABAHCE: Coverage(source=SOURCE),
+    }
+    result = price(visits, tariff=museumpass(coverage, price="300"))
+    assert result.purchase.charge_day == 4
+    assert result.purchase.covered_place_ids == (3, 4)
+    assert result.total.known_try - D("175") == D("2300")
+    assert not result.total.complete
+    assert [v.admission for v in result.visits] == [
+        "single_ticket",
+        "shared_ticket",
+        "card",
+        "card",
+        "unknown",
+    ]
+
+
+@pytest.mark.parametrize("card_only", [False, True])
+def test_museumpass_prefers_fewer_unknown_admissions_to_a_lower_known_total(card_only):
+    """PO example on #233 (CR-07): an unknown fee is not a cheaper one."""
+    visits = [
+        visit(1, None, status="unknown"),
+        visit(2, "500"),
+        visit(3, "500"),
+        visit(4, "510", day=7),
+        visit(5, "510", day=7),
+    ]
+    coverage = {v.identity: Coverage(source=SOURCE) for v in visits}
+    if card_only:  # both windows cover it, so the card-only count ties
+        visits.append(visit(6, None, day=5, status="unknown"))
+        coverage[("node", 6)] = Coverage("mandatory", source=SOURCE)
+    result = price(visits, tariff=museumpass(coverage, price="300"))
+    assert result.purchase.charge_day == 1
+    assert result.total.known_try - D("175") == D("1320")
+    assert result.total.complete
+
+
+def test_museumpass_covers_more_card_only_visits_even_with_more_unknown_admissions():
+    visits = [
+        visit(1, None, status="unknown"),
+        visit(2, None, status="unknown"),
+        visit(3, None, status="unknown"),
+        visit(4, None, day=6, status="unknown"),
+        visit(5, None, day=7, status="unknown"),
+    ]
+    coverage = {
+        ("node", n): Coverage("mandatory" if n in (1, 4, 5) else "full", source=SOURCE)
+        for n in range(1, 6)
+    }
+    result = price(visits, tariff=museumpass(coverage, price="300"))
+    assert result.purchase.charge_day == 6
+    assert [v.effective_admission_try for v in result.visits] == [None, None, None, 0, 0]
+
+
+def test_optional_museumpass_needs_a_saving_even_if_another_window_has_fewer_unknowns():
+    visits = [
+        visit(1, None, status="unknown"),
+        visit(2, "100"),
+        visit(3, "100"),
+        visit(4, "510", day=7),
+        visit(5, "510", day=7),
+    ]
+    result = price(visits, tariff=museumpass(price="300"))
+    assert result.purchase.charge_day == 7
+    assert result.comparison.verified_saving_try == D("720")
+    assert not result.total.complete
+
+
+@pytest.mark.parametrize(("unknown_day", "other_day"), [(1, 7), (7, 1)])
+def test_museumpass_comparison_without_a_purchase_uses_the_same_ranking(unknown_day, other_day):
+    visits = [
+        visit(1, None, day=unknown_day, status="unknown"),
+        visit(2, "100", day=unknown_day),
+        visit(3, "100", day=unknown_day),
+        visit(4, "110", day=other_day),
+        visit(5, "110", day=other_day),
+    ]
+    result = price(visits, tariff=museumpass(price="300"))
+    assert result.purchase is None
+    assert result.comparison.window.charge_day == unknown_day
+    assert result.comparison.verified_saving_try is None
+
+
+def test_museumpass_keeps_unknown_fees_outside_the_window_and_extras_inside_it():
+    boat = AdditionalCharge(code="boat", quote=fee("110"), included_in_original_fee=True)
+    visits = [
+        visit(1, None, status="unknown"),
+        visit(2, "1210", day=7, charges=(boat,)),
+        visit(3, "1000", day=7),
+        visit(4, None, day=7, status="unknown"),
+    ]
+    result = price(visits, tariff=museumpass(price="300"))
+    assert result.purchase.covered_place_ids == (2, 3, 4)
+    assert result.comparison.verified_saving_try == D("1800")
+    assert [v.effective_admission_try for v in result.visits] == [None, 0, 0, 0]
+    assert result.visits[1].additional_charges == (boat,)
+    assert result.total.known_try - D("175") == D("410")
+    assert not result.total.complete
+
+
+def test_later_museumpass_window_uses_istanbul_dates_and_respects_entry_cutoffs():
+    visits = [
+        visit(1, "10"),
+        replace(visit(2, "1000", day=2), arrival=datetime(2026, 12, 20, 21, tzinfo=UTC)),
+        visit(3, "900", day=6, minutes=494),
+        visit(4, "800", day=6, minutes=495),
+        visit(5, "700", day=6, minutes=540),
+        replace(visit(6, "10", day=7), arrival=datetime(2026, 12, 25, 21, tzinfo=UTC)),
+    ]
+    coverage = {v.identity: Coverage(source=SOURCE) for v in visits}
+    for n in (3, 4):
+        coverage[("node", n)] = Coverage(source=SOURCE, latest_entry_minute=1094)
+    visits = [
+        replace(v, arrival=v.arrival.replace(tzinfo=ISTANBUL)) if v.arrival.tzinfo is None else v
+        for v in visits
+    ]
+    result = price(visits, tariff=museumpass(coverage, price="300"))
+    assert result.purchase.covered_place_ids == (2, 3)
+    assert result.purchase.charge_day == 2
+    assert result.purchase.valid_from == visits[1].arrival
+    assert result.purchase.valid_until == visits[-1].arrival
+    assert not result.purchase.inclusive_end
+
+
+@pytest.mark.parametrize(("trip_days", "start"), [(5, 1), (6, 2)])
+def test_museumpass_reconsiders_a_shared_parent_only_on_trips_longer_than_five_days(
+    trip_days, start
+):
+    visits = [
+        visit(1, "100", identity=DOLMABAHCE),
+        visit(2, "900", identity=PAINTING),
+        visit(3, "600", day=2),
+        visit(4, "600", day=2),
+    ]
+    coverage = {v.identity: Coverage(source=SOURCE) for v in (visits[0], *visits[2:])}
+    result = price(visits, tariff=museumpass(coverage, price="300"), trip_days=trip_days)
+    assert result.purchase.charge_day == start
+    assert result.visits[1].admission == ("single_ticket" if start == 1 else "shared_ticket")
+
+
+def test_annual_muzekart_still_covers_the_whole_trip():
+    visits = [visit(1, "100"), visit(2, "900", day=7)]
+    tariff = catalog(
+        price="300",
+        visitor="citizen",
+        code="muze_kart",
+        policy=ValidityPolicy("calendar_days", 365),
+    )
+    result = price(visits, tariff=tariff, visitor="citizen")
+    assert result.purchase.charge_day == 1
+    assert result.purchase.covered_place_ids == (1, 2)
 
 
 @pytest.mark.parametrize("visitor", ["citizen", "foreign"])

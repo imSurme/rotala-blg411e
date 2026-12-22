@@ -2653,6 +2653,13 @@
           "version": {
             "type": "integer",
             "title": "Version"
+          },
+          "cover_places": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Cover Places"
           }
         },
         "type": "object",

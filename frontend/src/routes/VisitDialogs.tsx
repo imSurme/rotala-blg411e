@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Dialog } from '@/components/ui/Dialog'
-import { placePhoto } from '@/assets/placePhoto'
+import { placePhotoInfo } from '@/assets/placePhoto'
 import type { StoredRoute } from '@/api/savedRoutes'
 import { getVisit, searchPlaces, type Match, type Problem, type Details } from '@/api/visits'
 import { messageText, placeName, useTexts } from '@/i18n'
@@ -36,9 +36,11 @@ export function VisitDialog({ route, id, close, reload }: Props & { id: number }
   const t = useTexts()
   const [detail, show] = useState<Details>()
   const [error, fail] = useState<Problem>()
+  const [brokenSrc, setBrokenSrc] = useState<string>()
   const place = route.places[id],
     name = placeName(place)
-  const photo = placePhoto(name) ?? placePhoto(place.name)
+  const photo = placePhotoInfo(name) ?? placePhotoInfo(place.name)
+  const showPhoto = photo != null && brokenSrc !== photo.src
   useEffect(() => {
     let current = true
     getVisit(route, id).then((r) => {
@@ -53,7 +55,24 @@ export function VisitDialog({ route, id, close, reload }: Props & { id: number }
   }, [route, id])
   return (
     <Dialog title={name} onDismiss={close}>
-      {photo && <img className="detail-photo" alt="" src={photo} />}
+      {showPhoto && (
+        <figure className="detail-photo-wrap">
+          <img
+            className="detail-photo"
+            alt=""
+            src={photo.src}
+            loading="lazy"
+            decoding="async"
+            onError={() => setBrokenSrc(photo.src)}
+          />
+          {photo.requiresCredit && (
+            <figcaption className="hint photo-credit">
+              {t.visit.photoCredit(photo.artist, photo.license)}{' '}
+              <Link url={photo.sourceUrl} label={t.visit.photoSource} />
+            </figcaption>
+          )}
+        </figure>
+      )}
       {error ? (
         <Refusal error={error} reload={reload} />
       ) : !detail ? (
@@ -138,7 +157,9 @@ export function AddVisit({
     onSearch()
     const r = await searchPlaces(route, category ? { category } : { q: query.trim() })
     wait(false)
-    if (r.ok) list(r.data.places.filter((place) => !route.places[place.id]))
+    // `places` also names required places left out of the timeline (FR-41): those can be added.
+    const visited = new Set(route.route.days.flatMap((d) => d.stops.map((s) => s.place_id)))
+    if (r.ok) list(r.data.places.filter((place) => !visited.has(place.id)))
     else fail(r)
   }
   return (

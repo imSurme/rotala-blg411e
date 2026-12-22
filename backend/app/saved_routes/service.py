@@ -67,6 +67,8 @@ def list_routes(db: Session, user: User) -> MyRoutes:
     """The user's saved routes and drafts, each most recently changed first. Implements FR-60.
 
     Routes changed at the same moment are ordered by id, so the order never changes on reload.
+    Each summary carries ordered visit place names (`cover_places`) so the UI can pick a matching
+    verified landmark cover photo for both saved routes and drafts (#169, FR-55).
     """
     rows = db.execute(
         select(
@@ -80,7 +82,20 @@ def list_routes(db: Session, user: User) -> MyRoutes:
         )
         .where(Route.user_id == user.id)
         .order_by(Route.updated_at.desc(), Route.id)
-    )
+    ).all()
+    cover_places: dict[Any, list[str]] = {row.id: [] for row in rows}
+    if cover_places:
+        stop_rows = db.execute(
+            select(RouteStop.route_id, Place.name, Place.name_en)
+            .join(Place, RouteStop.place_id == Place.id)
+            .where(RouteStop.route_id.in_(cover_places))
+            .order_by(RouteStop.day_number, RouteStop.position)
+        )
+        for route_id, name, name_en in stop_rows:
+            names = cover_places[route_id]
+            for candidate in (name, name_en):
+                if candidate and candidate not in names:
+                    names.append(candidate)
     lists: dict[str, list[RouteSummary]] = {"saved": [], "draft": []}
     for row in rows:
         lists[row.status].append(
@@ -91,6 +106,7 @@ def list_routes(db: Session, user: User) -> MyRoutes:
                 day_count=row.day_count,
                 updated_at=row.updated_at,
                 version=row.version,
+                cover_places=cover_places[row.id],
             )
         )
     return MyRoutes(saved=lists["saved"], drafts=lists["draft"])

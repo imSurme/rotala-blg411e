@@ -9,9 +9,10 @@ a stop, with its `place_id` and one code per reason:
   `verified`; default or unknown hours never make it closed, BR-02, BR-03, issue #26);
 - `REQUIRED_PLACE_NOT_SCHEDULED`: any other reason, e.g. no day with room for it (BR-04).
 
-The warnings are stored with the route like the others, so they show again when it is opened;
-each edit computes them again, so a place that is planned again or no longer required loses its
-warning.
+The warnings are stored with the route like the others, so they show again when it is opened. A
+text edit computes them again, so a place that is planned again or no longer required loses its
+warning. A manual edit only drops the warning of a place that is in the route again; the stored
+reason of the others can be out of date until the next text edit (e.g. a place activated again).
 """
 
 from collections.abc import Iterable, Sequence
