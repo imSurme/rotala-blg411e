@@ -2943,23 +2943,23 @@
         "valid_to": null
       }
     ],
-    "fee_status": "synthetic",
+    "fee_status": "verified",
     "fees": [
       {
         "visitor_type": "foreign",
-        "amount": 250.0,
+        "amount": 300.0,
         "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
+        "is_synthetic": false,
+        "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/18/Yildiz-Cini-ve-Porselen-Fabrikasi",
+        "checked_at": "2026-12-22"
       },
       {
         "visitor_type": "citizen",
         "amount": 100.0,
         "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
+        "is_synthetic": false,
+        "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/18/Yildiz-Cini-ve-Porselen-Fabrikasi",
+        "checked_at": "2026-12-22"
       }
     ]
   },
@@ -11978,23 +11978,23 @@
         "valid_to": null
       }
     ],
-    "fee_status": "synthetic",
+    "fee_status": "verified",
     "fees": [
       {
         "visitor_type": "foreign",
-        "amount": 250.0,
-        "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
+        "amount": 13.0,
+        "currency": "EUR",
+        "is_synthetic": false,
+        "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html",
+        "checked_at": "2026-12-22"
       },
       {
         "visitor_type": "citizen",
-        "amount": 100.0,
-        "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
+        "amount": 13.0,
+        "currency": "EUR",
+        "is_synthetic": false,
+        "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html",
+        "checked_at": "2026-12-22"
       }
     ]
   },
@@ -12242,23 +12242,23 @@
         "valid_to": null
       }
     ],
-    "fee_status": "synthetic",
+    "fee_status": "verified",
     "fees": [
       {
         "visitor_type": "foreign",
-        "amount": 250.0,
+        "amount": 0.0,
         "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
+        "is_synthetic": false,
+        "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html",
+        "checked_at": "2026-12-22"
       },
       {
         "visitor_type": "citizen",
-        "amount": 100.0,
+        "amount": 0.0,
         "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
+        "is_synthetic": false,
+        "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html",
+        "checked_at": "2026-12-22"
       }
     ]
   },
@@ -17029,23 +17029,23 @@
         "valid_to": null
       }
     ],
-    "fee_status": "synthetic",
+    "fee_status": "verified",
     "fees": [
       {
         "visitor_type": "foreign",
-        "amount": 250.0,
-        "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
+        "amount": 25.0,
+        "currency": "EUR",
+        "is_synthetic": false,
+        "source_url": "https://dosim.ktb.gov.tr/Eklenti/142675,ayasofyabilet-cretlerisonnpdf.pdf?0",
+        "checked_at": "2026-12-22"
       },
       {
         "visitor_type": "citizen",
-        "amount": 100.0,
-        "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
+        "amount": 25.0,
+        "currency": "EUR",
+        "is_synthetic": false,
+        "source_url": "https://dosim.ktb.gov.tr/Eklenti/142675,ayasofyabilet-cretlerisonnpdf.pdf?0",
+        "checked_at": "2026-12-22"
       }
     ]
   },
@@ -17444,16 +17444,16 @@
     "website": "https://www.millisaraylar.gov.tr/Lokasyon/16/Dolmabahce-Clock-Museum",
     "wikidata_sitelinks": null,
     "osm_tag_completeness": 0.5714,
-    "opening_hours_raw": "Tu-Su 09:00-17:00",
+    "opening_hours_raw": null,
     "fee_raw": "yes",
-    "is_active": true,
-    "hours_source_url": "https://www.millisaraylar.gov.tr/Lokasyon/16/Dolmabahce-Saat-Muzesi",
+    "is_active": false,
+    "hours_source_url": null,
     "popularity_score": 0.0857,
-    "hours_status": "verified",
+    "hours_status": "default",
     "opening_hours_intervals": [
       {
         "weekday": 1,
-        "opens_minute": 540,
+        "opens_minute": 600,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -17461,7 +17461,7 @@
       },
       {
         "weekday": 2,
-        "opens_minute": 540,
+        "opens_minute": 600,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -17469,7 +17469,7 @@
       },
       {
         "weekday": 3,
-        "opens_minute": 540,
+        "opens_minute": 600,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -17477,7 +17477,7 @@
       },
       {
         "weekday": 4,
-        "opens_minute": 540,
+        "opens_minute": 600,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -17485,7 +17485,7 @@
       },
       {
         "weekday": 5,
-        "opens_minute": 540,
+        "opens_minute": 600,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -17493,33 +17493,15 @@
       },
       {
         "weekday": 6,
-        "opens_minute": 540,
+        "opens_minute": 600,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "synthetic",
-    "fees": [
-      {
-        "visitor_type": "foreign",
-        "amount": 250.0,
-        "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
-      },
-      {
-        "visitor_type": "citizen",
-        "amount": 100.0,
-        "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
-      }
-    ],
-    "hours_checked_at": "2026-11-24"
+    "fee_status": "unknown",
+    "fees": []
   },
   {
     "osm_type": "node",
@@ -22444,7 +22426,7 @@
     "opening_hours_raw": "Mo-Su 09:00-18:00",
     "fee_raw": null,
     "is_active": true,
-    "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=KZK02&DistId=MRK",
+    "hours_source_url": "https://muze.gov.tr/muze-detay?distId=MRK&sectionId=KZK02",
     "popularity_score": 0.7326,
     "hours_status": "verified",
     "opening_hours_intervals": [
@@ -22513,18 +22495,18 @@
         "currency": "EUR",
         "is_synthetic": false,
         "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html",
-        "checked_at": "2026-11-24"
+        "checked_at": "2026-12-22"
       },
       {
         "visitor_type": "citizen",
         "amount": 110.0,
         "currency": "TRY",
         "is_synthetic": false,
-        "source_url": "https://muze.gov.tr/muze-detay?SectionId=KZK02&DistId=MRK",
-        "checked_at": "2026-11-24"
+        "source_url": "https://muze.gov.tr/muze-detay?distId=MRK&sectionId=KZK02",
+        "checked_at": "2026-12-22"
       }
     ],
-    "hours_checked_at": "2026-11-24"
+    "hours_checked_at": "2026-12-22"
   },
   {
     "osm_type": "relation",
@@ -89103,7 +89085,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "synthetic",
+    "fee_status": "verified",
     "fees": [
       {
         "visitor_type": "foreign",
@@ -89111,18 +89093,18 @@
         "currency": "TRY",
         "is_synthetic": false,
         "source_url": "https://yerebatansarnici.gov.tr/en/buy-ticket/",
-        "checked_at": "2026-12-13"
+        "checked_at": "2026-12-22"
       },
       {
         "visitor_type": "citizen",
-        "amount": 100.0,
+        "amount": 2250.0,
         "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
+        "is_synthetic": false,
+        "source_url": "https://yerebatansarnici.gov.tr/tr/bilet-satin-al/",
+        "checked_at": "2026-12-22"
       }
     ],
-    "hours_checked_at": "2026-12-13"
+    "hours_checked_at": "2026-12-22"
   },
   {
     "osm_type": "way",

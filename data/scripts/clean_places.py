@@ -318,10 +318,10 @@ _GATELESS_MONUMENT_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
 
 # Non-public terraces, closed restoration venues, non-place nodes, unlinked duplicate/spam pins,
 # palace sub-parts visited on the parent palace ticket, and palace gates that are not visits of
-# their own (Issues #40, #44, #55, #154; Q-54, FR-02, FR-22). Parent palaces, separately listed
-# museums (e.g. Milli Saraylar Resim Müzesi, Saray Koleksiyonları Müzesi, Dolmabahçe Saat Müzesi,
-# Aya İrini, İstanbul Arkeoloji Müzeleri), and OSM-named Yıldız museums not confirmed on the
-# Yıldız Sarayı ticket (`millisaraylar.gov.tr/Lokasyon/5/Yildiz-Sarayi`) stay active.
+# their own (Issues #40, #44, #55, #154, #176; Q-54, FR-02, FR-22). Parent palaces, separately
+# listed active museums (e.g. Milli Saraylar Resim Müzesi, Saray Koleksiyonları Müzesi, Aya İrini,
+# İstanbul Arkeoloji Müzeleri), and OSM-named Yıldız museums not confirmed on the Yıldız Sarayı
+# ticket (`millisaraylar.gov.tr/Lokasyon/5/Yildiz-Sarayi`) stay active.
 _DEACTIVATED_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
     {
         ("node", 5120269825),  # Agora hotel terrace (private hotel terrace)
@@ -406,6 +406,8 @@ _DEACTIVATED_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
         ("node", 4651286997),  # Kuzguncuk Gazhanesi (closed/fenced parcel)
         ("node", 14061510581),  # Wapiyon Parti Evi (children's birthday party house)
         ("node", 2517658756),  # St. George's Anglikan Kilisesi (duplicate of way/1245464080)
+        # Closed for restoration on millisaraylar.gov.tr/Lokasyon/16 (#176, 2026-12-22)
+        ("node", 12248507560),  # Dolmabahçe Saat Müzesi (closed for restoration)
     }
 )
 
