@@ -167,9 +167,10 @@ the card and there is nothing else to compare. The accompanying snapshot has `pu
    SQL `NULL` and their existing API shape. Confirm all older route readers and writers have
    drained before allowing snapshot writes.
 2. Verified coverage, entry cutoffs, and tariff reconciliations (`#176`, Q-96) are integrated into
-   `PRODUCTION_CATALOG` and `data/manual/verified_places.json`. Coordinate localized pricing
-   display with Hikmet and staging seven-day repair timing before enabling
-   `ADMISSION_PRICING_ENABLED`. #220's meal suggestions stay presentation-only.
+   `PRODUCTION_CATALOG` and `data/manual/verified_places.json`. The route page shows the prices in
+   English and Turkish (`CardLine.tsx`, `cardPricing.ts`). Check the seven-day repair timing on
+   staging before enabling `ADMISSION_PRICING_ENABLED`. #220's meal suggestions stay
+   presentation-only.
 3. Disable new snapshots to pause rollout and keep a snapshot-aware build serving priced routes.
    The previous image's startup runs Alembic before starting the API. Once revision `0006` is
    applied, that image cannot restart against the database because it lacks the migration file.

@@ -1,5 +1,6 @@
 /** SC-01, SC-03, SC-04. Real account, deterministic generated draft and edit responses. */
 import { expect, test, istanbulDate, logIn, expectNoSeriousA11yViolations } from './helpers'
+import { CHEAPER, routeWith } from '../unit/frontend/cardRoutes'
 import { STORED } from '../unit/frontend/storedRoute'
 
 test('removing a visit fades the old row and draws the new path only with motion enabled (FR-48, FR-50, FR-56, NFR-20)', async ({
@@ -257,4 +258,33 @@ test('seven dates, keyboard markers, mobile list and place search (FR-52, FR-56�
   await expectNoSeriousA11yViolations(page, 'search for a visit')
   await page.keyboard.press('Escape')
   await expect(page.getByRole('button', { name: 'Add a place' })).toBeFocused()
+})
+
+test('the museum card is shown with its price, saving and charge, in both languages (FR-70, NFR-19, NFR-20)', async ({
+  page,
+  traveler,
+}) => {
+  const route = routeWith(CHEAPER)
+  await page.route('**/api/v1/routes**', (r) =>
+    r.fulfill({
+      json: r.request().url().endsWith('/routes')
+        ? { saved: [{ ...route, ...route.trip }], drafts: [] }
+        : route,
+    }),
+  )
+  await logIn(page, traveler.email)
+  await page.getByRole('button', { name: 'My routes' }).click()
+  await page.getByRole('button', { name: 'Open', exact: true }).click()
+
+  await expect(page.getByRole('region', { name: 'Museum card' })).toContainText('You save ₺2,150')
+  await expect(page.getByText('Buy the MüzeKart')).toBeVisible()
+  await expectNoSeriousA11yViolations(page, 'route view with a museum card')
+  await page.getByRole('button', { name: 'TR, Türkçe' }).click()
+  await expect(page.getByRole('region', { name: 'Müze kartı' })).toContainText('tasarruf edersin')
+  const width = await page.evaluate(() => [
+    document.documentElement.scrollWidth,
+    document.documentElement.clientWidth,
+  ])
+  expect(width[0]).toBeLessThanOrEqual(width[1])
+  await expectNoSeriousA11yViolations(page, 'route view with a museum card in Turkish')
 })

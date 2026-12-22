@@ -321,6 +321,35 @@ export const en = {
     } as Record<string, string>,
   },
 
+  /** Museum cards, shared tickets and extra charges (FR-70, R16 #176, #167). */
+  card: {
+    label: 'Museum card',
+    names: { museum_pass_istanbul: 'MuseumPass İstanbul', muze_kart: 'MüzeKart' },
+    anyCard: 'museum card',
+    notNeeded: 'No museum card needed',
+    compared: (single: string, card: string, option: string) =>
+      `Single tickets ${single}, with the ${card} ${option}.`,
+    saves: (saving: string) => `You save ${saving}.`,
+    needed: 'Part of this route opens only with this card.',
+    unpriced: (card: string) =>
+      `Part of this route opens only with the ${card}, and the cost of that visit is not known.`,
+    source: 'Official price',
+    checked: (date: string) => `checked on ${date}`,
+    buy: (card: string) => `Buy the ${card}`,
+    /** The cost of a stop that the card pays for, and of one with a palace's ticket. */
+    withCard: 'With the card',
+    included: 'Included',
+    entryWith: (card: string) => `Entry with the ${card}`,
+    partWith: (card: string) => `The ${card} pays a part of the entry`,
+    onlyWith: (card: string) => `Entry only with the ${card}`,
+    sharedWith: (place: string) => `Included in the ticket of ${place}`,
+    charges: { boat_transfer: 'Boat transfer' },
+    otherCharge: 'Extra charge',
+    includes: (charge: string) => `Includes: ${charge}`,
+    priceUnknown: (charge: string) => `${charge}: price unknown`,
+    notConfirmed: (charge: string) => `${charge} (price not confirmed)`,
+  },
+
   changes: {
     added: 'Added',
     day: (from: number, to: number) => `Day ${from} → ${to}`,
