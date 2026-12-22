@@ -176,6 +176,8 @@ def _admissions(
         parent_uses_card = parent in coverage
         if cache is not None:
             # Within one pricing call, only card coverage for this visit or its parent varies.
+            # `_windows` gives a place the same Coverage object in every window. If that ever
+            # changes, the key needs the rule itself.
             key = (index, rule is not None, parent_uses_card)
             if key in cache:
                 priced.append(cache[key])
@@ -389,6 +391,7 @@ def price_admissions(
     }
     mandatory = {place_id for place_id, rule in rules.items() if rule.mode == "mandatory"}
     parents = _shared_parents(visits, catalog.shared_tickets, amounts, mandatory)
+    # The caller passes one transport entry per route day, also for a day without travel.
     trip_days = len(transport_per_day_try)
     optimize_start = bool(policy and policy.code == "museum_pass_istanbul" and trip_days in {6, 7})
     cache = {} if optimize_start else None
@@ -415,25 +418,15 @@ def price_admissions(
             if optimize_start:
                 if not card_needed and candidate is None:
                     continue
-                # A lost shared waiver with no ticket quote cannot establish a cheaper window.
-                # Optional comparisons already reject this. A mandatory window can still win
-                # when it is needed to cover more card-only visits.
-                restored_unknown_count = (
-                    sum(
-                        before.admission == "shared_ticket"
-                        and after.effective_admission_try is None
-                        for before, after in zip(single, card, strict=True)
-                    )
-                    if card_needed
-                    else 0
-                )
                 # Prefer any verified winning option over a window shown only for comparison.
-                # Extras, transport and meals are fixed across windows. The admission subtotal
-                # is a lower bound when a charge is unknown (FR-35).
+                # The admission subtotal is a lower bound when a fee is unknown (FR-35), so fewer
+                # unknown admissions come before a lower subtotal (PO, #233). This also counts a
+                # lost shared waiver with no ticket quote. Extras, transport and meals are fixed
+                # across windows.
                 rank = (
                     not buys_card,
                     -len(mandatory & coverage.keys()),
-                    restored_unknown_count,
+                    sum(v.effective_admission_try is None for v in card),
                     sum((v.effective_admission_try or ZERO for v in card), quote.price_try),
                     window.charge_day,
                 )
