@@ -141,8 +141,8 @@ def test_register_password_of_7_or_129_characters_is_rejected(
     assert accounts(db_session, EMAIL) == []
 
 
-@pytest.mark.parametrize("length", [8, 128])
-def test_register_password_of_8_or_128_characters_is_accepted(
+@pytest.mark.parametrize("length", [8, 9, 127, 128])
+def test_register_password_of_8_to_128_characters_is_accepted(
     api_client: TestClient, length: int
 ) -> None:
     response = api_client.post(REGISTER, json={"email": EMAIL, "password": password_of(length)})
@@ -177,6 +177,31 @@ def test_register_invalid_email_is_rejected_on_the_email_field(
     assert response.status_code == 422
     (error,) = response.json()["detail"]
     assert (error["type"], error["loc"]) == ("email_invalid", ["body", "email"])
+
+
+@pytest.mark.parametrize("field", ["email", "password"])
+@pytest.mark.parametrize(
+    ("value", "error_type"),
+    [(None, "missing"), (12345678, "string_type")],
+    ids=["missing", "number"],
+)
+def test_register_without_a_text_value_is_rejected_on_that_field(
+    api_client: TestClient, db_session: Session, field: str, value: int | None, error_type: str
+) -> None:
+    """Implements FR-10, NFR-12: `None` stands for a field left out of the request."""
+    users_before = db_session.scalar(text("SELECT count(*) FROM users"))
+    body: dict[str, object] = {"email": EMAIL, "password": PASSWORD}
+    if value is None:
+        del body[field]
+    else:
+        body[field] = value
+
+    response = api_client.post(REGISTER, json=body)
+
+    assert response.status_code == 422
+    (error,) = response.json()["detail"]
+    assert (error["type"], error["loc"]) == (error_type, ["body", field])
+    assert db_session.scalar(text("SELECT count(*) FROM users")) == users_before
 
 
 def test_register_stores_an_argon2id_hash_not_the_password(
