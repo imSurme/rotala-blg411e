@@ -8,7 +8,8 @@ NFR-15 and NFR-27:
 2. Check and count the traveler's daily quota (`TEXT_EDITS_PER_DAY`, default 50, FR-29) just
    before the first LLM call.
 3. Build a grounded, privacy-safe route context (days, stops with their opening hours on the
-   visit day, warnings, `has_accommodation` as a boolean only, up to 15 unused DB candidates, and
+   visit day, warnings, `has_accommodation` as a boolean only, up to 20 unused DB candidates with
+   their opening hours on the trip's days, and
    optional Istanbul weather from Open-Meteo at fixed city-center coordinates — never user PII or
    accommodation coordinates/name, NFR-15).
 4. Parse the message (`parse_edit`, WBS-6.1, CR-16) within `EDIT_PARSE_SECONDS`.
@@ -296,6 +297,15 @@ def _answer_cancels(body: TextEditRequest) -> bool:
     answer = _normalized_answer(body.text)
     return any(answer == _normalized_answer(option) for option in CANCEL_OPTIONS.values())
 
+
+# NFR-27: sent while the card comparison (FR-70) is off, so that a question about a museum card is
+# not answered from the model's own knowledge: with only the price named, gpt-oss-120b still advised
+# buying one (22 Dec). Data, so the measured system prompt stays as it is.
+NO_MUSEUM_CARD_PRICES = (
+    "museum card prices, coverage and savings are not in Rotala's data: do not state a price, do"
+    " not say what a card covers or whether it pays off, do not advise for or against a card; say"
+    " only that Rotala has no museum card data and that the official website has it"
+)
 
 TEXT_EDITING_UNAVAILABLE = (
     "Text editing is not available right now. You can still edit the route by hand, or try "
@@ -1199,6 +1209,35 @@ def _other_hours(place: PlaceHours, day: date) -> dict[WeekdayName, str]:
     return {WEEKDAY_NAMES[n]: hours for n, hours in by_day.items() if hours != visit_day}
 
 
+def _hours_on_trip_days(place: PlaceHours, days: Sequence[date]) -> str | dict[str, str]:
+    """The opening hours of a place outside the route on the trip's `days` (CR-16).
+
+    Implements NFR-27 with the words of `_hours_on_visit_day`. One value when every day has the
+    same hours; otherwise each value with its weekdays ("Saturday, Sunday"), which names every
+    trip day once (a trip has at most 7 days) and keeps the prompt short.
+    """
+    weekdays: dict[str, list[str]] = {}
+    for day in days:
+        weekdays.setdefault(_hours_on_visit_day(place, day), []).append(
+            WEEKDAY_NAMES[day.weekday()]
+        )
+    if len(weekdays) == 1:
+        return next(iter(weekdays))
+    return {", ".join(names): hours for hours, names in weekdays.items()}
+
+
+def _with_trip_hours(
+    db: Session, route: Route, candidates: Sequence[CandidateHint]
+) -> list[CandidateHint]:
+    """The chosen candidates with their opening hours on the days of the trip (NFR-27, CR-16)."""
+    hours = load_place_hours(db, [c.place_id for c in candidates])
+    days = [route.start_date + timedelta(days=n) for n in range(route.day_count)]
+    return [
+        c.model_copy(update={"hours_on_trip_days": _hours_on_trip_days(hours[c.place_id], days)})
+        for c in candidates
+    ]
+
+
 def _format_warnings(warnings: Sequence[Mapping[str, Any]]) -> list[str]:
     result: list[str] = []
     for w in warnings:
@@ -1342,6 +1381,7 @@ def _context(
         balance_indoor_outdoor=include_weather,
         focus_area=focus_area,
     )
+    candidates = _with_trip_hours(db, route, candidates)  # whichever way they were chosen
 
     day_weekdays = [
         WEEKDAY_NAMES[(route.start_date + timedelta(days=n)).weekday()]
@@ -1404,6 +1444,7 @@ def _context(
         candidates=candidates,
         weather_status=weather_status,
         weather=weather_days,
+        museum_card=None if settings.admission_pricing_enabled else NO_MUSEUM_CARD_PRICES,
     )
 
 

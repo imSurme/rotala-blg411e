@@ -137,6 +137,9 @@ class CandidateHint(BaseModel):
     visit_minutes: int = Field(gt=0)
     fee_try: int | None = None
     indoor: bool = False
+    # From the database, like a visit's `hours_on_visit_day`: one value when every trip day has the
+    # same hours, else by the trip's weekdays (NFR-27).
+    hours_on_trip_days: str | dict[str, str] | None = None
     closed_weekdays: list[str] = Field(default_factory=list)
     distance_km: float | None = None
 
@@ -189,6 +192,8 @@ class EditRouteContext(BaseModel):
     candidates: list[CandidateHint] = Field(default_factory=list)
     weather_status: str = "disabled"
     weather: list[WeatherDaySummary] = Field(default_factory=list)
+    # What the assistant may say about museum cards while Rotala has no prices for them (NFR-27).
+    museum_card: str | None = None
 
 
 _LANGUAGE_RULE: dict[Language, str] = {
@@ -407,6 +412,8 @@ def _candidate_data(candidate: CandidateHint) -> dict[str, object]:
     if candidate.area:
         data["area"] = candidate.area
     data["fee_try"] = candidate.fee_try
+    if candidate.hours_on_trip_days is not None:
+        data["hours_on_trip_days"] = candidate.hours_on_trip_days
     if candidate.closed_weekdays:
         data["closed_weekdays"] = candidate.closed_weekdays
     if candidate.distance_km is not None:
@@ -496,6 +503,8 @@ def build_edit_messages(
         data["weather"] = [_weather_data(w) for w in route.weather]
     elif route.weather_status not in ("disabled", "not_requested"):
         data["weather_status"] = route.weather_status
+    if route.museum_card is not None:
+        data["museum_card"] = route.museum_card
     if request.history:
         data["history"] = [
             {"role": turn.role, "text": turn.text} for turn in request.history[-MAX_HISTORY_TURNS:]

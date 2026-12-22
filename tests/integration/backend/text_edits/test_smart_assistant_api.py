@@ -1328,3 +1328,92 @@ def test_the_assistant_sees_the_hours_of_each_visit_day_and_never_the_accommodat
     assert "Secret Sultanahmet Hotel" not in sent
     assert "41.005" not in sent
     assert "28.976" not in sent
+
+
+LOOKUP_AIRPORT = json.dumps(
+    {"kind": "lookup_area", "area_name": "Atatürk Havalimanı", "lat": 40.9769, "lon": 28.8146}
+)
+CARD_NOTE = (
+    "museum card prices, coverage and savings are not in Rotala's data: do not state a price, do"
+    " not say what a card covers or whether it pays off, do not advise for or against a card; say"
+    " only that Rotala has no museum card data and that the official website has it"
+)
+
+
+@pytest.mark.parametrize(
+    ("message", "first_answers"),
+    [
+        ("Pera Müzesi kaçta kapanıyor?", []),
+        ("Yağmur yağarsa ne yapalım?", []),  # indoor and outdoor candidates
+        ("Beyoğlu'nda ne var?", []),  # the places nearest to a named area
+        ("Atatürk Havalimanı yakınında ne var?", [LOOKUP_AIRPORT]),  # the lookup hop
+    ],
+    ids=["interests", "weather", "area", "lookup_area"],
+)
+def test_the_assistant_sees_the_hours_of_every_candidate_on_the_trip_days(
+    app: FastAPI,
+    api_client: TestClient,
+    db_session: Session,
+    traveler: User,
+    headers: dict[str, str],
+    places: dict[str, int],
+    message: str,
+    first_answers: list[str],
+) -> None:
+    """CR-16, NFR-27: a place outside the route has its database hours for the trip's days
+    (Saturday and Sunday), on every way the candidates are chosen."""
+    pera = add_spec(db_session, PLACES["pera"])  # 09:00-19:00
+    db_session.execute(
+        text(
+            "UPDATE place_opening_hours SET closes_minute = 1200"
+            " WHERE place_id = :id AND weekday = 6"
+        ),
+        {"id": pera},
+    )
+    for place, hours_status in (("grand_bazaar", "default"), ("camlica", "unknown")):
+        db_session.execute(
+            text("UPDATE places SET hours_status = :status WHERE id = :id"),
+            {"status": hours_status, "id": places[place]},
+        )
+    route = make_trip(
+        db_session,
+        traveler,
+        [[visit(places["topkapi"], "1500.00")], [visit(places["galata"], "950.00")]],
+    )
+    llm = ScriptedLLM(*first_answers, json.dumps({"kind": "reply", "reply": "Tamam."}))
+    use_llm(app, llm)
+
+    assert send(api_client, route, headers, message).json()["status"] == "reply"
+
+    sent = json.loads(llm.calls[-1][1][-1]["content"])["candidates"]
+    assert all("hours_on_trip_days" in candidate for candidate in sent)
+    by_id = {candidate["id"]: candidate["hours_on_trip_days"] for candidate in sent}
+    assert by_id[pera] == {"Saturday": "09:00-19:00", "Sunday": "09:00-20:00"}
+    assert by_id[places["archaeology"]] == "09:00-17:00 (last entry 10:00)"
+    assert by_id[places["grand_bazaar"]] == "usually 08:30-19:00, NOT VERIFIED, say so"
+    assert by_id[places["camlica"]] == "not in Rotala's data, do not state any hours"
+
+
+@pytest.mark.parametrize("pricing_enabled", [False, True])
+def test_the_assistant_is_told_that_it_has_no_museum_card_prices(
+    api_app: FastAPI,
+    app: FastAPI,
+    api_client: TestClient,
+    db_session: Session,
+    traveler: User,
+    headers: dict[str, str],
+    places: dict[str, int],
+    pricing_enabled: bool,
+) -> None:
+    """CR-16, NFR-27: while the card comparison is off, the data says that nothing is known."""
+    api_app.state.settings = api_app.state.settings.model_copy(
+        update={"admission_pricing_enabled": pricing_enabled}
+    )
+    route = make_trip(db_session, traveler, [[visit(places["topkapi"], "1500.00")]])
+    llm = ScriptedLLM(json.dumps({"kind": "reply", "reply": "Bilgim yok."}))
+    use_llm(app, llm)
+
+    assert send(api_client, route, headers, "MüzeKart almalı mıyım?").json()["status"] == "reply"
+
+    data = json.loads(llm.calls[0][1][-1]["content"])
+    assert data.get("museum_card") == (None if pricing_enabled else CARD_NOTE)

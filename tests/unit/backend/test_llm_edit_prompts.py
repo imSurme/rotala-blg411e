@@ -12,6 +12,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.llm.edit_prompts import (
+    CandidateHint,
     Clarification,
     EditRequest,
     EditRouteContext,
@@ -274,4 +275,37 @@ def test_route_place_hours_are_serialized_only_when_set() -> None:
     assert all("hours_on_visit_day" not in place for place in without)
     assert all("closed_weekdays" not in place for place in without)
     assert all("other_hours" not in place for place in without)
+    assert messages[0] == build_edit_messages(EditRequest(text="x"), ROUTE)[0]
+
+
+def test_candidate_hours_are_serialized_only_when_set() -> None:
+    # CR-16, NFR-27: data of a place outside the route; the pinned system prompt does not change.
+    pera = CandidateHint(
+        place_id=301, name="Pera Müzesi", category="museum", district="Beyoğlu", visit_minutes=75
+    )
+    by_day = {"Saturday, Sunday": "10:00-19:00", "Monday": "closed"}
+    hints = [
+        pera.model_copy(update={"hours_on_trip_days": "10:00-19:00"}),
+        pera.model_copy(update={"hours_on_trip_days": by_day}),
+        pera,
+    ]
+    route = ROUTE.model_copy(update={"candidates": hints})
+
+    messages = build_edit_messages(EditRequest(text="Pera Müzesi kaçta kapanıyor?"), route)
+
+    same, differs, without = user_data(messages)["candidates"]  # type: ignore[misc]
+    assert same["hours_on_trip_days"] == "10:00-19:00"
+    assert differs["hours_on_trip_days"] == by_day
+    assert "hours_on_trip_days" not in without
+    assert messages[0] == build_edit_messages(EditRequest(text="x"), ROUTE)[0]
+
+
+def test_the_museum_card_note_is_sent_only_when_set() -> None:
+    note = "museum card prices are not in Rotala's data"
+    route = ROUTE.model_copy(update={"museum_card": note})
+
+    messages = build_edit_messages(EditRequest(text="MüzeKart almalı mıyım?"), route)
+
+    assert user_data(messages)["museum_card"] == note
+    assert "museum_card" not in user_data(build_edit_messages(EditRequest(text="x"), ROUTE))
     assert messages[0] == build_edit_messages(EditRequest(text="x"), ROUTE)[0]

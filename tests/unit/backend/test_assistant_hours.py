@@ -1,15 +1,20 @@
-"""The opening hours the assistant sees for a visit of the route (CR-16, #229).
+"""The opening hours the assistant sees for the route's visits and for candidates (CR-16, #229).
 
 NFR-27: only hours from the database, and hours that are unknown or only the category's default
 never look certain. BR-02 and DatabaseSchema.md §3.1 give the meaning of the rows.
 """
 
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
 from app.route_engine.hours import OpeningInterval, PlaceHours
-from app.text_edits.service import _closed_weekdays, _hours_on_visit_day, _other_hours
+from app.text_edits.service import (
+    _closed_weekdays,
+    _hours_on_trip_days,
+    _hours_on_visit_day,
+    _other_hours,
+)
 
 SATURDAY = date(2026, 12, 26)
 TUESDAY = date(2026, 12, 29)
@@ -166,3 +171,56 @@ def test_other_hours_come_from_the_season_of_the_visit() -> None:
     winter = daily(540, 1005, 960, WINTER)
 
     assert _other_hours(hours("verified", *summer, *winter), SATURDAY) == {}
+
+
+# --- Candidates: places outside the route have no visit day, so every trip day counts -----------
+
+
+def trip(start: date, days: int) -> list[date]:
+    return [start + timedelta(days=n) for n in range(days)]
+
+
+def test_a_candidate_with_the_same_hours_on_every_trip_day_has_one_value() -> None:
+    place = hours("verified", *daily(540, 1080, 1020))
+
+    expected = "09:00-18:00 (last entry 17:00)"
+    assert _hours_on_trip_days(place, trip(SATURDAY, 1)) == expected
+    assert _hours_on_trip_days(place, trip(SATURDAY, 3)) == expected  # until Monday
+
+
+def test_a_candidate_with_different_hours_names_the_trip_days_of_each() -> None:
+    # Saturday to Friday: closed on Monday, longer on Friday.
+    usual = "10:00-18:00 (last entry 17:30)"
+
+    assert _hours_on_trip_days(late_friday(), trip(SATURDAY, 7)) == {
+        "Saturday, Sunday, Tuesday, Wednesday, Thursday": usual,
+        "Monday": "closed",
+        "Friday": "10:00-20:00 (last entry 19:30)",
+    }
+    # Only the trip's days: nothing about Friday on a trip from Saturday to Monday.
+    assert _hours_on_trip_days(late_friday(), trip(SATURDAY, 3)) == {
+        "Saturday, Sunday": usual,
+        "Monday": "closed",
+    }
+
+
+def test_unverified_and_unknown_hours_of_a_candidate_have_the_same_notes_as_a_visit() -> None:
+    default = hours("default", *daily(540, 1020))
+
+    assert _hours_on_trip_days(default, trip(SATURDAY, 2)) == (
+        "usually 09:00-17:00, NOT VERIFIED, say so"
+    )
+    assert _hours_on_trip_days(default, trip(SATURDAY, 4)) == {
+        "Saturday, Sunday, Monday": "usually 09:00-17:00, NOT VERIFIED, say so",
+        "Tuesday": "usually closed, NOT VERIFIED, say so",
+    }
+    assert _hours_on_trip_days(hours("unknown"), trip(SATURDAY, 7)) == UNKNOWN
+
+
+def test_a_trip_over_a_change_of_season_uses_the_hours_of_each_day() -> None:
+    place = hours("verified", *daily(540, 1005, None, WINTER), *daily(540, 1125, None, SUMMER))
+
+    assert _hours_on_trip_days(place, trip(date(2027, 4, 14), 2)) == {
+        "Wednesday": "09:00-16:45",
+        "Thursday": "09:00-18:45",
+    }
