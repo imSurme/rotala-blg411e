@@ -558,8 +558,13 @@ def test_processed_cleaned_places_artifact_complies_with_all_schema_constraints(
     assert hagia_experience["fee_status"] == "verified"
     assert {f["visitor_type"]: (f["amount"], f["currency"]) for f in hagia_experience["fees"]} == {
         "foreign": (25.0, "EUR"),
-        "citizen": (25.0, "EUR"),
+        "citizen": (12.5, "EUR"),
     }
+    hagia_exp_fees = {f["visitor_type"]: f for f in hagia_experience["fees"]}
+    assert (
+        hagia_exp_fees["citizen"]["source_url"]
+        == "https://muze.gov.tr/muze-detay?DistId=MRK&SectionId=YSM01"
+    )
 
     hagia = by_osm[("way", 109862851)]
     assert hagia["fee_status"] == "verified"

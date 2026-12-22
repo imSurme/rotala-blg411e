@@ -105,6 +105,10 @@ _MUZEKART_SOURCE = SourceEvidence(
     source_url="https://muze.gov.tr/urun-detay?CatalogNo=KRT-MBL01-08-008",
     checked_at=_CATALOG_CHECKED_AT,
 )
+_MUZEKART_TARIFF_SOURCE = SourceEvidence(
+    source_url="https://dosim.ktb.gov.tr/Eklenti/155635,mfiyat-cetvelipdf.pdf?0",
+    checked_at=_CATALOG_CHECKED_AT,
+)
 _DOSIM_TARIFF_SOURCE = SourceEvidence(
     source_url="https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html",
     checked_at=_CATALOG_CHECKED_AT,
@@ -138,7 +142,7 @@ _YILDIZ_PORCELAIN_SOURCE = SourceEvidence(
     checked_at=_CATALOG_CHECKED_AT,
 )
 _AYASOFYA_EXPERIENCE_SOURCE = SourceEvidence(
-    source_url="https://dosim.ktb.gov.tr/Eklenti/142675,ayasofyabilet-cretlerisonnpdf.pdf?0",
+    source_url="https://muze.gov.tr/muze-detay?DistId=MRK&SectionId=YSM01",
     checked_at=_CATALOG_CHECKED_AT,
 )
 
@@ -176,12 +180,13 @@ MUSEUMPASS_ISTANBUL_CARD = CardPolicy(
     },
 )
 
-# Mobile MüzeKart (KRT-MBL01-08-008, Turkish citizens, 300 TRY per DÖSİMM EK-2 IV tariff, 1 year).
+# Mobile MüzeKart (Turkish citizens, 300 TRY per DÖSİMM EK-2 table IV price list, 1 year).
+# Card price uses DÖSİMM EK-2 table IV; covered-place entries cite KRT-MBL01-08-008 or venue pages.
 MUZEKART_CARD = CardPolicy(
     code="muze_kart",
     amount=Decimal("300.00"),
     currency="TRY",
-    source=_MUZEKART_SOURCE,
+    source=_MUZEKART_TARIFF_SOURCE,
     validity=MUZEKART_VALIDITY,
     coverage={
         # Mandatory MüzeKart-only DÖSİMM venues (7 active DB rows: "Müzekart ile Girilebilir.")
@@ -218,7 +223,7 @@ MUZEKART_CARD = CardPolicy(
         ("way", 1112685777): Coverage("excluded", source=_MUZEKART_SOURCE),
         # İstanbul Havalimanı Müzesi: DÖSİMM charges 13 EUR to citizens & foreigners (no MüzeKart)
         ("node", 8071687535): Coverage("excluded", source=_DOSIM_TARIFF_SOURCE),
-        # Ayasofya Tarih ve Deneyim Müzesi: EK-1 PDF gives daily-FX 50% discount, not free entry
+        # Ayasofya Tarih ve Deneyim Müzesi: YSM01 excludes MüzeKart (citizens pay 12.50 EUR)
         ("node", 11867279469): Coverage("excluded", source=_AYASOFYA_EXPERIENCE_SOURCE),
         # Free (0 TRY) DÖSİMM museums excluded from paid card comparison
         ("node", 8205092817): Coverage("excluded", source=_DOSIM_TARIFF_SOURCE),  # Türbeler Müzesi
@@ -227,9 +232,11 @@ MUZEKART_CARD = CardPolicy(
 )
 
 # Payable extras not covered by museum cards (CR-07, Q-96, #176).
-# Kız Kulesi boat transfer is 110 TRY on muze.gov.tr KZK02 ("Taşıma Ücreti 110 TL").
-# Citizen stored fee (110 TRY) represents the boat transfer (`included_in_original_fee=True`);
-# foreign stored fee (27 EUR from DÖSİMM) is admission only (`included_in_original_fee=False`).
+# On muze.gov.tr KZK02 (TR), "Taşıma Ücreti 110 TL" is published next to the citizen MüzeKart
+# line (`status="verified"`, `included_in_original_fee=True` against the 110 TRY citizen fee).
+# For foreign visitors, DÖSİMM lists 27 EUR admission while EN KZK02 shows 35 EUR with no
+# separate boat price, so 110 TRY is unconfirmed for foreigners (`status="unverified"`,
+# `included_in_original_fee=False`).
 ADDITIONAL_CHARGES: Mapping[VisitorType, Mapping[OsmIdentity, tuple[AdditionalCharge, ...]]] = {
     "citizen": {
         ("relation", 4429796): (
@@ -253,7 +260,7 @@ ADDITIONAL_CHARGES: Mapping[VisitorType, Mapping[OsmIdentity, tuple[AdditionalCh
                 code="boat_transfer",
                 quote=FeeQuote(
                     amount_try=Decimal("110.00"),
-                    status="verified",
+                    status="unverified",
                     visitor_type="standard",
                     amount=Decimal("110.00"),
                     currency="TRY",

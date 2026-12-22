@@ -17147,10 +17147,10 @@
       },
       {
         "visitor_type": "citizen",
-        "amount": 25.0,
+        "amount": 12.5,
         "currency": "EUR",
         "is_synthetic": false,
-        "source_url": "https://dosim.ktb.gov.tr/Eklenti/142675,ayasofyabilet-cretlerisonnpdf.pdf?0",
+        "source_url": "https://muze.gov.tr/muze-detay?DistId=MRK&SectionId=YSM01",
         "checked_at": "2026-12-22"
       }
     ]

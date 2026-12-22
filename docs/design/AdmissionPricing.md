@@ -5,7 +5,8 @@ tickets agreed on #167. CR-07 tracks the Requirements Specification and SC-09 wo
 `PRODUCTION_CATALOG` (`backend/app/route_engine/admission_catalog.py`) holds the two shared-ticket
 rules and the live-verified (`2026-12-22`, Q-96) `MuseumPass İstanbul` (`105 EUR`, 5 calendar days,
 9 active DB venues), `MüzeKart` (`300 TRY`, 1 year, 7 mandatory DÖSİMM venues + 9 optional full
-venues + 8 verified exclusions), and Maiden's Tower `110 TRY` boat-transfer extra.
+venues + 8 verified exclusions), and Maiden's Tower `110 TRY` boat-transfer extra (verified for
+citizens; `status="unverified"` for foreign visitors).
 `ADMISSION_PRICING_ENABLED` stays `false` by default until frontend display and staging
 Render timing are complete.
 [CR-07 (FR-70)](https://github.com/imSurme/rotala-blg411e/issues/231)
