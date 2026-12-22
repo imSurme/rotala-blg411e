@@ -323,6 +323,26 @@ def test_known_costs_over_the_budget_give_budget_exceeded() -> None:
     assert codes(result.warnings) == [(BUDGET_EXCEEDED, None, None)]
 
 
+@pytest.mark.parametrize(
+    ("budget", "expected"),
+    [("1049.99", [BUDGET_EXCEEDED]), ("1050.00", []), ("1050.01", [])],
+    ids=["below", "equal", "above"],
+)
+def test_a_total_of_1050_against_a_budget_below_equal_and_above(
+    budget: str, expected: list[str]
+) -> None:
+    """Three points of FR-35's limit; below it the estimates are not covered either (BR-05)."""
+    result = check_costs(
+        route(day_of(2, 6)),  # 0 + 0 + 1050
+        places=PLACES,
+        visitor_type="foreign",
+        budget_try=Decimal(budget),
+        plan=ECONOMY,
+        eur_try_rate=RATE,
+    )
+    assert [w.code for w in result.warnings if w.code != BUDGET_BELOW_ESTIMATES] == expected
+
+
 def test_a_total_equal_to_the_budget_is_within_budget() -> None:
     trip = route(day_of(2, 6))  # 0 + 0 + 1050
     result = check_costs(
