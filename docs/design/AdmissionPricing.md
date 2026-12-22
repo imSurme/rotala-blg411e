@@ -1,11 +1,11 @@
 # Admission pricing (R16, #176 and #167)
 
-Part of [CR-07 (FR-70)](https://github.com/imSurme/rotala-blg411e/issues/231). This branch
-implements the backend for the Product Owner's 17–20 December pricing
-decisions and the paid combined tickets agreed on #167. The Requirements Specification and
-SC-09 wording follow the formal CR. The runtime catalog contains the two shared-ticket rules.
-Card behavior uses test tariffs until Deniz's verified venue coverage and fee classifications
-are integrated. [PO review](https://github.com/imSurme/rotala-blg411e/pull/221#pullrequestreview-6423139452)
+The backend implements the Product Owner's 17–20 December pricing decisions and the paid combined
+tickets agreed on #167. CR-07 tracks the Requirements Specification and SC-09 wording. The runtime
+catalog contains the two shared-ticket rules. Card behavior uses test tariffs until Deniz's
+verified venue coverage and fee classifications are integrated.
+[CR-07 (FR-70)](https://github.com/imSurme/rotala-blg411e/issues/231)
+· [PO review](https://github.com/imSurme/rotala-blg411e/pull/221#pullrequestreview-6423139452)
 · [#176](https://github.com/imSurme/rotala-blg411e/issues/176)
 · [#167](https://github.com/imSurme/rotala-blg411e/issues/167)
 
@@ -67,9 +67,27 @@ are integrated. [PO review](https://github.com/imSurme/rotala-blg411e/pull/221#p
    numbers. An edit retains a still-used card's price and FX rate. Later reselection takes the
    current verified quote.
 
-On six- and seven-day MuseumPass trips, the first actual card entry still sets the start day.
-This can miss a saving or leave a later visit outside the window. CR-07's Option B, which tries
-later start days as well, is a separate follow-up.
+On six- and seven-day MuseumPass trips, the engine considers a five-calendar-day window from
+the first actual card scan on each eligible Istanbul date. A visit using a paid shared-ticket
+waiver is not a scan. If the card can open a card-only visit, candidate windows must cover one
+or more of those visits. The engine first maximizes the number covered.
+
+A window that removes paid shared-ticket waivers and restores unpriced tickets has a lower
+bound for its cost. With equal card-only coverage, the engine prefers fewer unpriced restored
+tickets, then the lowest known itinerary admission cost, then the earliest start day. A window
+can still restore more unpriced tickets when that is necessary to cover more card-only visits.
+It shows each restored ticket as unknown (FR-35).
+
+The optional card still needs a verified saving under point 3. Visits outside the chosen window
+keep their applicable single-ticket or shared-ticket prices. The card is charged on the selected
+itinerary day through `purchase.charge_day`, and a card-only visit outside the window remains an
+unknown admission. The first actual scan still starts the card on trips of up to five days
+and for annual MüzeKart. [Option B approval on #176](https://github.com/imSurme/rotala-blg411e/issues/176#issuecomment-7887729508)
+
+With a 300 TL test card and single tickets of 10 TL on day 1 and 1,100 TL and 1,000 TL on day 7,
+the card starts on day 7 and admissions total 310 TL. With a 100 TL ticket on day 1 and two
+card-only visits on days 4 and 7, the card starts on day 4 and admissions total 400 TL with both
+card-only visits priced.
 
 ## Repair time
 

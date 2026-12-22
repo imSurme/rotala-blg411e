@@ -22,6 +22,7 @@ from app.api.routes import visits as visits_api
 from app.models import Place, PlaceFee, Route
 from app.route_engine import admission_catalog as catalogs
 from app.route_engine.admission_catalog import (
+    MUSEUMPASS_VALIDITY,
     AdmissionCatalog,
     CardPolicy,
     Coverage,
@@ -54,7 +55,7 @@ def setup(api_app, api_client, db_session, make_user, issue_token, set_clock, mo
     share_sessions(api_app, db_session)
     user = make_user("museum-traveler@example.test")
     headers = {"Authorization": f"Bearer {issue_token(user.id)}"}
-    places = insert_places(db_session, 6, visit_minutes=45)
+    places = insert_places(db_session, 8, visit_minutes=45)
     identities = tuple(
         db_session.execute(select(Place.osm_type, Place.osm_id).where(Place.id.in_(places)))
     )
@@ -94,20 +95,21 @@ def setup(api_app, api_client, db_session, make_user, issue_token, set_clock, mo
     return api_client, user, headers, places, tariff
 
 
-def generate(api_app, setup, *, fallback=False):
+def generate(api_app, setup, *, fallback=False, visits_by_day=None):
     client, _, headers, places, _ = setup
+    visits_by_day = visits_by_day or [places[:2]]
     if not fallback:
-        use_llm(api_app, ScriptedLLM(answer(places[:2])))
+        use_llm(api_app, ScriptedLLM(answer(*visits_by_day)))
     response = client.post(
         ROUTES,
         headers=headers,
         json={
             "start_date": DAY.isoformat(),
-            "day_count": 1,
+            "day_count": len(visits_by_day),
             "visitor_type": "foreign",
             "interests": ["museum"],
             "pace": "normal",
-            "budget_try": "15000",
+            "budget_try": str(15000 * len(visits_by_day)),
             "budget_level": "mid_range",
         },
     )
@@ -139,6 +141,60 @@ def test_generation_and_fallback_persist_card_quote_and_day_totals(
         == snapshot
     )
     assert client.get(f"{ROUTES}/{route['id']}", headers=headers).json() == route
+
+
+def test_museumpass_start_day_is_repriced_after_edit_with_retained_quotes(
+    api_app, api_settings, setup, db_session, monkeypatch
+):
+    client, _, headers, places, tariff = setup
+    early, _, _, _, first_scan, _, late_a, late_b = places
+    covered = db_session.execute(
+        select(Place.osm_type, Place.osm_id).where(
+            Place.id.in_([early, first_scan, late_a, late_b])
+        )
+    )
+    card = replace(
+        tariff.cards["foreign"],
+        code="museum_pass_istanbul",
+        validity=MUSEUMPASS_VALIDITY,
+        coverage={tuple(identity): Coverage(source=SOURCE) for identity in covered},
+    )
+    monkeypatch.setattr(catalogs, "PRODUCTION_CATALOG", replace(tariff, cards={"foreign": card}))
+    visits_by_day = [[p] for p in places[:4]] + [places[4:6], places[6:]]
+    draft = generate(api_app, setup, visits_by_day=visits_by_day)
+    initial = pricing(draft)
+    assert initial["purchase"]["charge_day"] == 5
+    assert initial["purchase"]["quote"]["price_try"] == "2000.00"
+    assert initial["days"][4]["card_charge_try"] == "2000.00"
+
+    monkeypatch.setattr(
+        catalogs,
+        "PRODUCTION_CATALOG",
+        replace(tariff, cards={"foreign": replace(card, amount=D("100"))}),
+    )
+    api_settings.eur_try_rate = D("41")
+    db_session.execute(
+        update(PlaceFee)
+        .where(PlaceFee.place_id.in_([early, late_a, late_b]), PlaceFee.visitor_type == "foreign")
+        .values(amount=D("1"))
+    )
+    db_session.flush()
+    url = f"{ROUTES}/{draft['id']}"
+    edited = client.delete(
+        f"{url}/visits/{first_scan}", headers=headers, params={"version": draft["version"]}
+    )
+    assert edited.status_code == 200, edited.text
+    updated = pricing(edited.json())
+    assert updated["purchase"]["charge_day"] == 6
+    assert updated["purchase"]["quote"] == initial["purchase"]["quote"]
+    assert updated["days"][4]["card_charge_try"] == "0.00"
+    assert updated["days"][5]["card_charge_try"] == "2000.00"
+    assert {v["place_id"]: v["original_fee"] for v in updated["visits"]} == {
+        v["place_id"]: v["original_fee"] for v in initial["visits"] if v["place_id"] != first_scan
+    }
+    early_visit = next(v for v in updated["visits"] if v["place_id"] == early)
+    assert early_visit["effective_admission_try"] == "1600.00"
+    assert client.get(url, headers=headers).json() == edited.json()
 
 
 def test_legacy_save_rename_manual_repricing_and_tariff_changes(
