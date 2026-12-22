@@ -57,3 +57,48 @@ Feature: Natural-language editing
     Given the main LLM provider answers with a rate-limit error
     When he sends the edit request "Lower the budget to 2600 TL and send it to caner@example.com"
     Then no request to either LLM provider contains "caner@example.com"
+
+  @SC-02 @US-16 @US-17 @US-18 @FR-45 @FR-47 @FR-48
+  Scenario: Caner moves a place to another day
+    Given "Galata Tower" is on day 2
+    When he sends the edit request "Move Galata Tower to day 1"
+    Then "Galata Tower" is on day 1
+    And every other place stays on its day
+    And he sees a summary saying that Galata Tower was moved to day 1
+
+  @SC-02 @US-16 @US-17 @FR-45
+  Scenario Outline: A change that meets a closed place is applied only when Caner confirms it
+    Given "Topkapı Palace" is on day 1 and closes at 14:30
+    When he sends the edit request "Start the days at 14:00"
+    Then Rotala asks him whether to apply it although Topkapı Palace is closed then
+    And the route is unchanged
+    When he answers "<answer>"
+    Then <result>
+
+    Examples:
+      | answer            | result                                                          |
+      | Yes, apply anyway | the days start at 14:00 and Topkapı Palace has a closed warning |
+      | Cancel            | the route is unchanged                                          |
+
+  @SC-02 @US-17 @US-18 @FR-29 @FR-48
+  Scenario: Caner undoes the last assistant edit
+    Given he sent the edit request "Lower the budget to 2600 TL and remove Galata Tower"
+    When he undoes the last edit
+    Then the route has the budget, places, times and costs of before the edit
+    And the undo does not count as one of his text edits of the day
+
+  @SC-02 @US-16 @FR-45 @NFR-27
+  Scenario: A question is answered with the opening hours of the database
+    Given "Galata Tower" is open from 10:15 to 21:45 in Rotala's database
+    When he sends the message "When is Galata Tower open on the day of my visit?"
+    Then the answer says that Galata Tower is open from 10:15 to 21:45
+    And the route is unchanged
+
+  @SC-02 @US-16 @US-17 @US-18 @FR-45 @FR-47 @FR-48 @FR-69
+  Scenario: Caner switches from the car to public transport
+    Given his trip is planned by car and the leg to "Çamlıca Hill" is too long to walk
+    When he sends the edit request "I want to use public transport"
+    Then the trip is planned by public transport
+    And the leg to "Çamlıca Hill" has a public transport time, longer than by car
+    And the legs he walks stay the same
+    And he sees a summary saying that the trip now uses public transport
