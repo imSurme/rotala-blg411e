@@ -452,7 +452,7 @@ _DEACTIVATED_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
         ("node", 14061510581),  # Wapiyon Parti Evi (children's birthday party house)
         ("node", 2517658756),  # St. George's Anglikan Kilisesi (duplicate of way/1245464080)
         # Closed restoration museum & noisy/spam/duplicate OSM viewpoint pins (pre-freeze cleanup)
-        ("way", 110234148),  # Türk Vakıf Hat Sanatları Müzesi (closed for restoration, vgm.gov.tr)
+        ("way", 110234148),  # Türk Vakıf Hat Sanatları Müzesi (OSM opening_hours="closed")
         ("node", 11108374405),  # "Nice wiew" (typo/spam OSM viewpoint pin)
         ("node", 9906506917),  # "Plaj" / "Beach" (beach mistagged as viewpoint)
         ("node", 4318815490),  # "McPro Productions" (production company mistagged as viewpoint)
