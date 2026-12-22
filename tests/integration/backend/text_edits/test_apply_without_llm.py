@@ -438,6 +438,9 @@ def test_a_required_place_that_finds_no_day_with_room_is_named_and_stays_require
         Notice(code="required_place_unavailable", place_id=places["archaeology"])
     ]
     assert result.merged.constraints["required_place_ids"] == [places["archaeology"]]
+    assert ("REQUIRED_PLACE_NOT_SCHEDULED", None, None, places["archaeology"]) in {
+        (w.code, w.day, w.position, w.place_id) for w in result.plan.warnings
+    }
 
 
 def test_a_day_that_still_does_not_fit_after_the_repair_changes_nothing(
@@ -753,6 +756,7 @@ def test_a_required_visit_that_is_no_longer_available_stays_and_is_named(
     assert isinstance(result, Applied)
     assert places["galata"] in visit_ids(result.plan)[1]
     assert result.notices == [Notice(code="required_place_unavailable", place_id=places["galata"])]
+    assert not [w for w in result.plan.warnings if w.place_id is not None]  # it is a stop
 
 
 def test_a_direct_edit_without_a_violation_keeps_a_meal_outside_its_window(
