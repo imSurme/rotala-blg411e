@@ -46,7 +46,7 @@
       "hours_source_url": "https://muze.gov.tr/muze-detay?distId=MRK&sectionId=KZK02",
       "hours_checked_at": "2026-12-22",
       "fee_status": "verified",
-      "notes": "DÖSİMM tariff sets 27 EUR foreign admission and mandatory MüzeKart for citizens; muze.gov.tr KZK02 publishes the 110 TRY boat transfer charge ('Taşıma Ücreti 110 TL'), modeled as an independent payable extra in PRODUCTION_CATALOG.additional_charges (CR-07, #176).",
+      "notes": "DÖSİMM tariff sets 27 EUR foreign admission and mandatory MüzeKart for citizens; TR muze.gov.tr KZK02 publishes the 110 TRY boat transfer next to the citizen MüzeKart line (verified for citizens in PRODUCTION_CATALOG.additional_charges), while EN KZK02 displays 35 EUR with no separate boat price (unverified for foreign visitors) (CR-07, #176).",
       "fees": [
         {"visitor_type": "foreign", "amount": 27.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html", "checked_at": "2026-12-22"},
         {"visitor_type": "citizen", "amount": 110.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://muze.gov.tr/muze-detay?distId=MRK&sectionId=KZK02", "checked_at": "2026-12-22"}
@@ -301,7 +301,7 @@
       ]
     },
     "way/175523076": {
-      "name": "Milli Saraylar Resim Müzesi;Resim Müzesi",
+      "name": "Milli Saraylar Resim Müzesi",
       "opening_hours": "Tu-Su 09:00-17:00",
       "hours_source_url": "https://www.millisaraylar.gov.tr/Lokasyon/11/Resim-Muzesi",
       "hours_checked_at": "2026-11-24",
@@ -557,10 +557,10 @@
     "node/11867279469": {
       "name": "Ayasofya Tarih ve Deneyim Müzesi",
       "fee_status": "verified",
-      "notes": "DÖSİMM EK-1 tariff PDF publishes Tam Bilet 25 EUR; MüzeKart holders receive a 50% daily-FX discount (625 TL example on PDF) rather than free entry or a fixed TRY residual, so excluded from free MüzeKart savings (#176).",
+      "notes": "DÖSİMM EK-1 tariff PDF publishes Tam Bilet 25 EUR; muze.gov.tr YSM01 states MüzeKart is not valid and Turkish citizens over 8 pay 50% of the 25 EUR fee (12.50 EUR), so excluded from MüzeKart (#176).",
       "fees": [
         {"visitor_type": "foreign", "amount": 25.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/Eklenti/142675,ayasofyabilet-cretlerisonnpdf.pdf?0", "checked_at": "2026-12-22"},
-        {"visitor_type": "citizen", "amount": 25.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/Eklenti/142675,ayasofyabilet-cretlerisonnpdf.pdf?0", "checked_at": "2026-12-22"}
+        {"visitor_type": "citizen", "amount": 12.5, "currency": "EUR", "is_synthetic": false, "source_url": "https://muze.gov.tr/muze-detay?DistId=MRK&SectionId=YSM01", "checked_at": "2026-12-22"}
       ]
     }
   }
