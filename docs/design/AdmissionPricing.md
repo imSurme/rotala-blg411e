@@ -108,6 +108,28 @@ proposes extra changes only for visits that the card or a shared ticket can affe
 pricing still takes about two to three times as long as one without it, so a long route can keep
 more violations at the deadline. Time a 7-day repair on the deployment before enabling pricing.
 
+## Fees in the route prompt
+
+The prompt gives the LLM one fee per candidate (`fee_try`, FR-24) and asks it to keep their sum
+within the entry budget. When the route is priced with cards, `engine_fees` sends at most the
+card's price for a place that the traveler's card opens. Otherwise the LLM would avoid the Basilica
+Cistern for citizens: in the verified list of 22 December the ticket costs 2,250 TL, but a 300 TL
+MüzeKart opens it.
+
+- The cap needs a priced card and confirmed coverage. A card-only place gets it on its own. A
+  `full` place gets it when its ticket price is verified and the card opens a second candidate that
+  is not free, because the engine compares the card only then.
+- Unknown fees stay unknown. A partly covered place keeps its ticket price and does not count as
+  the second place. A place with a separate charge (the boat to Maiden's Tower) keeps its ticket
+  price too, but it counts as the second place unless that charge is its whole fee.
+- A route that already has card prices keeps the cap when `ADMISSION_PRICING_ENABLED` is turned
+  off, because its later edits are still priced with cards.
+- The LLM only chooses places. The engine still prices the route with the real tickets and decides
+  about the card, so the cap never reaches a stored cost.
+- The cap is an estimate. Two covered places count as two card prices in the LLM's sum, although
+  the card is paid once. If the LLM chooses the Cistern as the only covered place, the route costs
+  2,250 TL, and the budget check and the repair use that amount.
+
 ## Frontend contract
 
 - Read `route.admission_pricing` on `StoredRoute` from generation, reopening, save, rename and

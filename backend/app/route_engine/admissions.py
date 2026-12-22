@@ -59,7 +59,7 @@ def entry_in_time(policy: CardPolicy, rule: Coverage, arrival_minute: int) -> bo
     )
 
 
-def _quote(
+def card_quote(
     policy: CardPolicy,
     visitor_type: VisitorType,
     previous: CardPurchase | None,
@@ -398,7 +398,7 @@ def price_admissions(
     single = selected = _admissions(visits, amounts, parents, mandatory, {}, cache)
     comparison = None
     purchase = None
-    if policy and (quote := _quote(policy, visitor_type, previous_purchase, eur_try_rate)):
+    if policy and (quote := card_quote(policy, visitor_type, previous_purchase, eur_try_rate)):
         eligible = {
             visit.place_id: rule
             for visit in visits
