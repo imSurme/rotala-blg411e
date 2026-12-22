@@ -73,6 +73,7 @@ from app.route_engine.distance import (
     StraightLine,
     straight_line_from_settings,
 )
+from app.route_engine.required import with_required_warnings
 from app.route_engine.validate import PlaceData, TripRules, load_place_data, visits_of
 from app.route_engine.warning_codes import EXPLANATIONS_UNAVAILABLE
 from app.schemas import route as route_format
@@ -456,6 +457,11 @@ def _recalculated(
     explained = any(v.explanation for day in days for v in day)
     if checked.own_ordering and not explained:
         warnings.append(route_format.RouteWarning(code=EXPLANATIONS_UNAVAILABLE))
-    return Applied(
-        plan=plan.model_copy(update={"warnings": warnings}), merged=merged, notices=notices
+    plan = with_required_warnings(  # FR-41: a required place left out is named
+        db,
+        plan.model_copy(update={"warnings": warnings}),
+        merged.constraints["required_place_ids"],
+        route.start_date,
+        merged.day_count,
     )
+    return Applied(plan=plan, merged=merged, notices=notices)
