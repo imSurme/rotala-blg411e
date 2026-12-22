@@ -629,7 +629,7 @@ def test_free_visits_are_left_alone_when_no_card_visit_is_late(
 
 
 def test_budget_repair_moves_a_late_card_visit_before_its_cutoff() -> None:
-    """Place 3 comes after the last entry, so the card covers one visit only and is not bought."""
+    """Place 3 comes after the last entry, so it needs its ticket next to the card for place 2."""
     fees = {2: covered_fee(2, "900"), 3: covered_fee(3, "900")}
     d = data([1, 2, 3], fees=fees, minutes={1: 120})
     r = replace(
@@ -638,12 +638,15 @@ def test_budget_repair_moves_a_late_card_visit_before_its_cutoff() -> None:
     start = validate_route([[2, 1, 3]], d, r)
     assert start.route is not None
     assert start.route.admission_pricing is not None
-    assert start.route.admission_pricing.purchase is None
+    assert start.route.admission_pricing.purchase is not None
+    assert start.route.admission_pricing.purchase.covered_place_ids == (2,)
+    assert start.violations == 1
     repaired = repair_route([[2, 1, 3]], d, r, required={1, 2, 3}, candidates=[])
     route = repaired.validation.route
     assert route is not None
     assert route.admission_pricing is not None
     assert route.admission_pricing.purchase is not None
+    assert set(route.admission_pricing.purchase.covered_place_ids) == {2, 3}
     assert places(repaired) == [1, 2, 3]
     assert repaired.validation.violations == 0
 

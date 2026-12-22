@@ -48,8 +48,10 @@ Render timing are complete.
      Meal times take priority over travel. Reorder days independently when that fixes as many
      violations as the joint order and the joint order would lose a price that the independent
      orders keep.
-3. Optional comparison requires two covered visits and a positive verified ticket subtotal.
-   Equal prices choose single tickets. The engine compares the relevant verified amounts,
+3. Optional comparison requires a covered visit and a positive verified ticket subtotal. With one
+   covered visit, the card is bought when it is cheaper, and otherwise no comparison is shown (PO,
+   22 December, #176). With two or more, the comparison is always shown. Equal prices choose
+   single tickets. The engine compares the relevant verified amounts,
    including the cost of any lost shared ticket. A genuinely card-only visit that the card opens
    requires one card without a comparison. When every card-only visit is late or at night, the
    card is optional for the other visits and the comparison decides. Basilica Cistern has a
@@ -116,19 +118,16 @@ card's price for a place that the traveler's card opens. Otherwise the LLM would
 Cistern for citizens: in the verified list of 22 December the ticket costs 2,250 TL, but a 300 TL
 MüzeKart opens it.
 
-- The cap needs a priced card and confirmed coverage. A card-only place gets it on its own. A
-  `full` place gets it when its ticket price is verified and the card opens a second candidate that
-  is not free, because the engine compares the card only then.
-- Unknown fees stay unknown. A partly covered place keeps its ticket price and does not count as
-  the second place. A place with a separate charge (the boat to Maiden's Tower) keeps its ticket
-  price too, but it counts as the second place unless that charge is its whole fee.
+- The cap needs a priced card, confirmed coverage and, unless the place is card-only, a verified
+  ticket price, because the engine buys an optional card only for verified tickets.
+- Unknown fees stay unknown. A partly covered place and a place with a separate charge (the boat to
+  Maiden's Tower) keep their ticket price.
 - A route that already has card prices keeps the cap when `ADMISSION_PRICING_ENABLED` is turned
   off, because its later edits are still priced with cards.
 - The LLM only chooses places. The engine still prices the route with the real tickets and decides
   about the card, so the cap never reaches a stored cost.
 - The cap is an estimate. Two covered places count as two card prices in the LLM's sum, although
-  the card is paid once. If the LLM chooses the Cistern as the only covered place, the route costs
-  2,250 TL, and the budget check and the repair use that amount.
+  the card is paid once. A visit after the card's latest entry time costs its full ticket.
 
 ## Frontend contract
 

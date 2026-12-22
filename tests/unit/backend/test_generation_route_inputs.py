@@ -387,15 +387,14 @@ def test_engine_fees_keep_the_ticket_without_confirmed_full_coverage(rule: Cover
     assert fees == {1: Decimal("2250.00"), 2: Decimal("200.00"), 3: Decimal("300.00")}
 
 
-def test_engine_fees_keep_the_ticket_when_the_card_cannot_be_compared() -> None:
-    """The engine compares a card only with two covered visits (FR-70), so one is not capped."""
-    data = place_data({1: ticket("2250", 1), 2: ticket("200", 2), 3: ticket("0", 3)})
+def test_engine_fees_cap_a_covered_place_without_a_second_one() -> None:
+    """One covered museum is enough for the card when it is cheaper (PO, 22 Dec, #176)."""
+    fees = engine_fees(
+        place_data({1: ticket("2250", 1), 2: ticket("400", 2)}),
+        rules(visitor_type="citizen", admission_catalog=card_catalog({1: FULL})),
+    )
 
-    for coverage in ({1: FULL}, {1: FULL, 3: FULL}):  # a free place does not count (FR-70)
-        fees = engine_fees(
-            data, rules(visitor_type="citizen", admission_catalog=card_catalog(coverage))
-        )
-        assert fees[1] == Decimal("2250.00")
+    assert fees == {1: Decimal("300.00"), 2: Decimal("400.00")}
 
 
 def test_engine_fees_cap_a_card_only_place_without_a_second_museum() -> None:
@@ -450,7 +449,6 @@ def test_engine_fees_use_the_price_of_the_card_the_route_already_has() -> None:
     assert fees == {1: Decimal("250.00"), 2: Decimal("200.00")}
 
 
-@pytest.mark.parametrize(("fee", "cistern"), [("500.00", "300.00"), ("110.00", "2250.00")])
 @pytest.mark.parametrize(
     ("listed", "kept"),
     [
@@ -460,12 +458,9 @@ def test_engine_fees_use_the_price_of_the_card_the_route_already_has() -> None:
     ],
 )
 def test_engine_fees_keep_the_ticket_of_a_place_with_a_separate_charge(
-    fee: str, cistern: str, listed: bool, kept: str | None
+    listed: bool, kept: str | None
 ) -> None:
-    """The card does not pay the boat to Maiden's Tower, so its price is not all there is to pay.
-
-    The tower still counts as the second museum, unless the boat is its whole fee.
-    """
+    """The card does not pay the boat to Maiden's Tower, so its price is not all there is to pay."""
     boat = AdditionalCharge(
         code="boat_transfer",
         quote=FeeQuote(
@@ -477,7 +472,7 @@ def test_engine_fees_keep_the_ticket_of_a_place_with_a_separate_charge(
         ),
         included_in_original_fee=True,
     )
-    tower = ticket(fee, 2, retained_additional={"boat": (boat,), "none": ()}.get(kept or ""))
+    tower = ticket("500", 2, retained_additional={"boat": (boat,), "none": ()}.get(kept or ""))
     fees = engine_fees(
         place_data({1: ticket("2250", 1), 2: tower}),
         rules(
@@ -489,7 +484,7 @@ def test_engine_fees_keep_the_ticket_of_a_place_with_a_separate_charge(
         ),
     )
 
-    assert fees == {1: Decimal(cistern), 2: Decimal(fee)}
+    assert fees == {1: Decimal("300.00"), 2: Decimal("500.00")}
 
 
 @pytest.mark.parametrize(
