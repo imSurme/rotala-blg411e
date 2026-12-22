@@ -27,7 +27,7 @@ The cover names the course, the project, the group with each member's student ID
 |---|---|---|---|---|---|
 | 0.1 | 2026-12-21 | Celil Aslan (with Claude) | All, §1, §2.1, §2.2, §2.4.3 | Added | Skeleton with every template heading; introduction, testing strategy, test subjects and testing tools |
 | 0.2 | 2026-12-21 | Celil Aslan (with Claude) | All | Updated | Owner, word cap and reviewer under each heading; worked example in §2.3; empty tables of §2.4.1, §4.1, §4.2 and §4.3; §1, §2.1, §2.2 and §2.4.3 aligned with issue #237 |
-|  |  | Deniz İnan Doğan |  |  |  |
+| 0.3 | 2026-12-22 | Deniz İnan Doğan (with Gemini) | §2.3, §3.4 | Added | Black-box partitions and cases (UC-06, UC-07, UC-09, UC-10; UC-12 status) and UAT plan |
 |  |  | İbrahim Mert Sürme |  |  |  |
 |  |  | Mustafa Çağşak |  |  |  |
 |  |  | Hikmet Gültekin |  |  |  |
@@ -142,7 +142,17 @@ The classes do not overlap, and every value is in one of them: a string is in V1
 
 **Manual edits, saved routes and place data**
 
-<!-- Deniz: same columns as the example above. -->
+| Input | Rule | Valid classes | Invalid classes | Boundary values |
+|---|---|---|---|---|
+| Visits/day (UC-06) | FR-50, FR-52, BR-04 | V1: 1–13 | I1: 0; I2: 14+ | 0/1/2; 12/13/14 |
+| Edit target (UC-06) | FR-51–FR-52, Q-69 | V1: movable; active unvisited, day 1–d, ≤48:00 | I1: 1st up/last down; I2: bad/visited place; I3: bad day; I4: >48:00; I5: wrong type | Day 0/1/2, d−1/d/d+1; 2879/2880/2881 |
+| Place search (UC-06) | FR-52, Q-71 | V1: q XOR category, limit 1–20, ≥1 match; V2: valid, 0 matches | I1: both/neither; I2: bad category; I3: limit ≤0/>20 | 0/1/2; 19/20/21 |
+| Route title (UC-07) | FR-59, FR-61, BR-09 | V1: 1–200 visible, no NUL | I1: missing/blank; I2: >200; I3: NUL/invisible; I4: non-string | 0/1/2; 199/200/201 |
+| Access, version, draft (UC-06–UC-07) | FR-15, FR-63–FR-64, BR-07 | V1: owner, version = stored ≥1, draft <7 d/saved | I1: other user; I2: wrong version; I3: version <1/non-int; I4: draft ≥7 d | 7d−1µs/7d/8d; 0/1/2, v−1/v/v+1 |
+| Place, report (UC-09) | FR-01–FR-02, FR-06 | V1: Istanbul, valid fields, ≥300 active, complete report | I1: outside Istanbul; I2: bad name/category/URL; I3: incomplete/no report | Name 0/1/2, 199/200/201; active 299/300/301 |
+| Verified, Google (UC-10) | FR-03, FR-05, FR-07, NFR-30 | V1: non-Google URL+date; synthetic >0; visit 1–32767; ≤300 m | I1: missing/Google URL; I2: bad synthetic/visit; I3: >300 m | 299/300/301 m; visit 0/1/2, 32766/32767/32768 |
+
+Disjoint, exhaustive classes; three boundary points per ordered limit.
 
 **Validation and repair**
 
@@ -172,7 +182,38 @@ BB-80 changes only the password; the e-mail stays valid, so the rejection can on
 
 **Manual edits, saved routes and place data**
 
-<!-- Deniz: same columns as the example above. -->
+| ID | Use case and flow | Classes | Input | Expected result | Test |
+|---|---|---|---|---|---|
+| BB-40 | UC-06 main, A1 | Target V1 | Move up | Order kept, warning | `test_SC03_manual_editing.py::test_SC03_moving_a_visit_up_keeps_the_travelers_order` |
+| BB-41 | UC-06 main | Visit V1, I2 | 13th/14th visit | Added; 14th 422 | `test_add_visit_api.py::test_a_13th_visit_is_accepted_and_a_14th_gets_422` |
+| BB-42 | UC-06 A1 (Q-69) | Target I4 | >48:00 | 422 | `test_edit_recalculation.py::test_an_edit_that_would_end_a_day_after_48_00_is_refused` |
+| BB-43 | UC-06 A2 | Search V2 | Unmatched query | Empty list | `test_place_search_api.py::test_no_match_gives_an_empty_list` |
+| BB-44 | UC-06 A3 | Target I1 | 1st up/last down | 422 `cannot_move` | `test_move_visit_api.py::test_the_first_visit_cannot_move_up_and_the_last_cannot_move_down` |
+| BB-45 | UC-06 A4 | Visit I1 | Last visit | 422 `last_visit_of_day` | `test_SC03_manual_editing.py::test_SC03_the_api_rejects_removing_the_last_visit_of_a_day` |
+| BB-46 | UC-06 E1 | Version I2 | Wrong version | 409 | `test_edit_access.py::test_an_edit_based_on_another_version_gets_409_and_changes_nothing` |
+| BB-47 | UC-06 E2 | Target V1 | Routing fails | Stored, estimated | `test_edit_routing.py::test_an_edit_is_stored_once_when_the_routing_service_fails` |
+| BB-48 | UC-07 main | Title V1 | 1/200-char title | Saved, v2 | `test_saved_routes_api.py::test_titles_of_1_and_200_characters_after_trimming_are_accepted` |
+| BB-49 | UC-07 A1 | Title I1–I4 | Bad title | 422 | `test_saved_routes_api.py::test_an_invalid_change_gets_422_on_its_field_and_changes_nothing` |
+| BB-50 | UC-07 A2 | Owner V1 | No routes | Empty lists | `test_saved_routes_api.py::test_a_traveler_without_routes_gets_two_empty_lists` |
+| BB-51 | UC-07 A3 | Title V1 | New title | Renamed | `test_saved_routes_api.py::test_renaming_a_saved_route_changes_only_its_title_and_version` |
+| BB-52 | UC-07 A4 | Owner V1 | Confirm delete | Deleted | `test_SC04_saved_routes.py::test_SC04_confirming_the_deletion_deletes_a_saved_route` |
+| BB-53 | UC-07 A5 | Owner V1 | Edit saved | Auto-stored | `test_edit_recalculation.py::test_each_edit_increases_the_version_by_one_and_moves_updated_at` |
+| BB-54 | UC-07 E1 | Version I2 | Wrong version | 409 | `test_saved_routes_api.py::test_a_change_based_on_another_version_gets_409_and_changes_nothing` |
+| BB-55 | UC-07 E2 | Owner I1 | Other's route | 404 | `test_saved_routes_api.py::test_a_route_of_another_user_gets_the_same_404_as_an_unknown_one` |
+| BB-56 | UC-07 post | Draft V1, I4 | 7d−1µs, 7d | Old purged | `test_draft_cleanup.py::test_drafts_unchanged_for_7_days_are_deleted_and_saved_routes_kept` |
+| BB-57 | UC-09 main | Place V1 | Complete load | Missing inactive | `test_SC06_place_data.py::test_SC06_place_missing_from_complete_run_is_deactivated` |
+| BB-58 | UC-09 A1 | Place I3 | Incomplete report | Kept active | `test_SC06_place_data.py::test_SC06_place_missing_from_incomplete_run_stays_active` |
+| BB-59 | UC-09 A2 | Place I2 | Unknown category | Rejected; kept | `data/test_load_places.py::test_load_places_to_db_skips_deactivation_for_rejected_categories_per_fr06` |
+| BB-60 | UC-09 A3 | Place V1 | Repeat load | No duplicates | `test_SC06_place_data.py::test_SC06_loading_same_data_twice_creates_no_duplicates` |
+| BB-61 | UC-09 E1 | Place V1 | DB offline | Atomic error | by hand: stop DB, `load_places.py` |
+| BB-62 | UC-10 main | Verify V1 | Google check | None stored | `test_SC06_google_check.py::test_SC06_google_check_lists_differences_without_storing_google_data` |
+| BB-63 | UC-10 A1 | Verify V1 | Unpriced museum | Synthetic fees | `test_verified_places.py::test_all_active_museums_have_foreign_and_citizen_fees_per_fr05` |
+| BB-64 | UC-10 A2 | Verify V1 | Quota 429 | Lists unchecked | `test_check_google_places.py::test_check_places_stops_cleanly_on_quota_error_and_lists_unchecked` |
+| BB-65 | UC-10 A3 | Verify V1 | Closed venues | Inactive | `test_clean_places.py::test_processed_cleaned_places_artifact_complies_with_all_schema_constraints` |
+| BB-66 | UC-10 A4 | Verify V1 | No official hours | Honest fallback | `test_verified_places.py::test_verified_entries_and_top100_places_have_honest_hours_and_fees` |
+| BB-67 | UC-10 E1 | Verify I1, I2 | Bad/Google URL | `ValueError` | `test_verified_places.py::test_apply_verified_validation_and_loader_date_parsing` |
+
+Invalid cases vary one input; IT-03, IT-07–IT-09, `MyRoutesPage.test.tsx` and BB-102 cover other boundaries. **UC-12 (FR-67–FR-68):** out of scope for `v1.0.0` (PR #225 unmerged). <!-- Deniz: if #225 merges before Code Freeze, replace the UC-12 sentence with BB-68+ covering UC-12 main/A1/A2/A3/E1 (`test_SC10_place_reviews.py`, `test_reviews_api.py`, `test_community_schemas.py`, `placeCommunity.test.tsx`, Q-98). -->
 
 **Validation and repair**
 
@@ -245,7 +286,12 @@ pytest and Vitest run the tests, coverage.py measures them, Playwright with axe 
 
 > **Owner:** Deniz · **Cap:** 200 words · **Reviewer:** İbrahim
 
-<!-- Deniz: UAT-## usability test with five users (NFR-17); client acceptance of the customer requests apart from it. -->
+| ID | Scope and setup | Tasks or items | Pass criterion |
+|---|---|---|---|
+| UAT-01 | Usability (NFR-17): 5 non-team users (P1–P5) on staging (`v1.0.0`, real data), think-aloud, 24–26 Dec (`RUN-90`–`RUN-99`) | 1) Register/log in; 2) Plan 2-day trip; 3) Lower budget by text; 4) Move visit manually; 5) Save route | All 5 finish all 5 tasks without facilitator help; any prompt fails that step with cause and fix logged |
+| UAT-02 | Client acceptance at final demo (Fri 25 Dec, 17:00–20:00, `2026-F-23`), `v1.0.0` | Shipped customer requests: R1 (data, Google check), R3 (museum fees), R15 (TR/EN UI), R16 (cards if enabled), R17 (transit), R18 (dishes), R19 (no past dates); R4 if #225 merges | Explicit jury/TA acceptance per request; any request without a decision stays pending, never accepted |
+
+Notes go in `tests/usability/` (P1–P5, no names or e-mails) with completion, time and help given; without physical phones, NFR-21 phone checks are *Blocked* with emulation noted. Client acceptance (UAT-02) is separate from NFR-17 usability (UAT-01).
 
 ---
 
