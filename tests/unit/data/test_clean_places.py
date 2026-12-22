@@ -458,7 +458,6 @@ def test_processed_cleaned_places_artifact_complies_with_all_schema_constraints(
         ("way", 24826707),  # Dolmabahçe Sarayı
         ("way", 175523076),  # Milli Saraylar Resim Müzesi
         ("node", 6180706492),  # Saray Koleksiyonları Müzesi
-        ("node", 12248507560),  # Dolmabahçe Saat Müzesi
         ("way", 61736367),  # Beylerbeyi Sarayı
         ("way", 335415778),  # Topkapı Sarayı
         ("relation", 4742554),  # Aya İrini Kilisesi
@@ -487,9 +486,10 @@ def test_processed_cleaned_places_artifact_complies_with_all_schema_constraints(
         ("way", 895150392),  # Çırağan Sarayı Geçidi — private passage next to the hotel
         ("way", 103339339),  # Çinili Köşk — unit of way/335374188 Archaeology Museums (#167)
         ("way", 103339340),  # Eski Şark Eserleri Müzesi — unit of way/335374188 (#167)
+        ("node", 12248507560),  # Dolmabahçe Saat Müzesi — closed for restoration (#176)
     ]
     for osm_key in deactivated_demo_cleanup:
-        assert osm_key not in by_osm, f"Demo cleanup item {osm_key} must be inactive (#154)"
+        assert osm_key not in by_osm, f"Cleanup item {osm_key} must be inactive (#154/#167/#176)"
         assert all_by_osm[osm_key]["is_active"] is False
         assert all_by_osm[osm_key]["fees"] == []
         assert all_by_osm[osm_key]["fee_status"] != "synthetic"
@@ -513,23 +513,58 @@ def test_processed_cleaned_places_artifact_complies_with_all_schema_constraints(
     assert cistern["hours_status"] == "verified"
     assert cistern["opening_hours_raw"] == "Mo-Su 09:00-18:00"
     assert cistern["hours_source_url"] == "https://yerebatansarnici.gov.tr/en/buy-ticket/"
-    assert cistern["hours_checked_at"] == "2026-12-13"
+    assert cistern["hours_checked_at"] == "2026-12-22"
     assert [
         (iv["weekday"], iv["opens_minute"], iv["closes_minute"])
         for iv in cistern["opening_hours_intervals"]
     ] == [(day, 540, 1080) for day in range(7)]
-    assert cistern["fee_status"] == "synthetic"
+    assert cistern["fee_status"] == "verified"
     cistern_fees = {f["visitor_type"]: f for f in cistern["fees"]}
     assert cistern_fees["foreign"]["amount"] == 2250.0
     assert cistern_fees["foreign"]["currency"] == "TRY"
     assert cistern_fees["foreign"]["is_synthetic"] is False
     assert cistern_fees["foreign"]["source_url"] == "https://yerebatansarnici.gov.tr/en/buy-ticket/"
-    assert cistern_fees["foreign"]["checked_at"] == "2026-12-13"
-    assert cistern_fees["citizen"]["amount"] == 100.0
+    assert cistern_fees["foreign"]["checked_at"] == "2026-12-22"
+    assert cistern_fees["citizen"]["amount"] == 2250.0
     assert cistern_fees["citizen"]["currency"] == "TRY"
-    assert cistern_fees["citizen"]["is_synthetic"] is True
-    assert cistern_fees["citizen"]["source_url"] is None
-    assert cistern_fees["citizen"]["checked_at"] is None
+    assert cistern_fees["citizen"]["is_synthetic"] is False
+    assert (
+        cistern_fees["citizen"]["source_url"]
+        == "https://yerebatansarnici.gov.tr/tr/bilet-satin-al/"
+    )
+    assert cistern_fees["citizen"]["checked_at"] == "2026-12-22"
+
+    # CR-07 (#176) live-verified tariffs for Yıldız Porcelain & the 3 disputed DÖSİMM museums
+    yildiz_porcelain = by_osm[("node", 3254396169)]
+    assert yildiz_porcelain["fee_status"] == "verified"
+    assert yildiz_porcelain["hours_status"] == "default"
+    assert {f["visitor_type"]: (f["amount"], f["currency"]) for f in yildiz_porcelain["fees"]} == {
+        "foreign": (300.0, "TRY"),
+        "citizen": (100.0, "TRY"),
+    }
+    airport_museum = by_osm[("node", 8071687535)]
+    assert airport_museum["fee_status"] == "verified"
+    assert {f["visitor_type"]: (f["amount"], f["currency"]) for f in airport_museum["fees"]} == {
+        "foreign": (13.0, "EUR"),
+        "citizen": (13.0, "EUR"),
+    }
+    tombs_museum = by_osm[("node", 8205092817)]
+    assert tombs_museum["fee_status"] == "verified"
+    assert {f["visitor_type"]: (f["amount"], f["currency"]) for f in tombs_museum["fees"]} == {
+        "foreign": (0.0, "TRY"),
+        "citizen": (0.0, "TRY"),
+    }
+    hagia_experience = by_osm[("node", 11867279469)]
+    assert hagia_experience["fee_status"] == "verified"
+    assert {f["visitor_type"]: (f["amount"], f["currency"]) for f in hagia_experience["fees"]} == {
+        "foreign": (25.0, "EUR"),
+        "citizen": (12.5, "EUR"),
+    }
+    hagia_exp_fees = {f["visitor_type"]: f for f in hagia_experience["fees"]}
+    assert (
+        hagia_exp_fees["citizen"]["source_url"]
+        == "https://muze.gov.tr/muze-detay?DistId=MRK&SectionId=YSM01"
+    )
 
     hagia = by_osm[("way", 109862851)]
     assert hagia["fee_status"] == "verified"
@@ -626,7 +661,7 @@ def test_processed_cleaned_places_artifact_complies_with_all_schema_constraints(
     assert aviation_fees["citizen"]["source_url"] is None
     assert aviation_fees["citizen"]["checked_at"] is None
 
-    # Cross-check verified_places.json against cleaned_places.json for #154 & #167 venues
+    # Cross-check verified_places.json against cleaned_places.json for #154, #167 & #176 venues
     verified_places = json.loads(DEFAULT_VERIFIED_PLACES_PATH.read_text(encoding="utf-8"))["places"]
     for osm_str, cleaned_place in (
         ("way/1184924695", cistern),
@@ -635,6 +670,11 @@ def test_processed_cleaned_places_artifact_complies_with_all_schema_constraints(
         ("way/573564519", toy),
         ("way/698165879", ataturk_sisli),
         ("way/1508373585", aviation),
+        ("relation/4429796", by_osm[("relation", 4429796)]),
+        ("node/3254396169", yildiz_porcelain),
+        ("node/8071687535", airport_museum),
+        ("node/8205092817", tombs_museum),
+        ("node/11867279469", hagia_experience),
     ):
         manual = verified_places[osm_str]
         if "opening_hours" in manual:
@@ -903,6 +943,14 @@ def test_clean_places_dedupes_basilica_cistern_and_deactivates_demo_duplicates()
             "lat": 41.011393,
             "lon": 28.9804023,
         },
+        {
+            "osm_type": "node",
+            "osm_id": 12248507560,
+            "name": "Dolmabahçe Saat Müzesi",
+            "category_code": "museum",
+            "lat": 41.0389,
+            "lon": 29.0002,
+        },
     ]
     cleaned = clean_places_dataset(sample)
     apply_verified_and_museum_data(cleaned, verified_places={})
@@ -931,6 +979,7 @@ def test_clean_places_dedupes_basilica_cistern_and_deactivates_demo_duplicates()
         895150392,
         103339339,
         103339340,
+        12248507560,
     ):
         assert by_id[inactive_id]["is_active"] is False
         assert by_id[inactive_id]["fees"] == []
