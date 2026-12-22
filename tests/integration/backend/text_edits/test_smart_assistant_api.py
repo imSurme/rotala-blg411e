@@ -1320,6 +1320,11 @@ def test_the_assistant_sees_the_hours_of_each_visit_day_and_never_the_accommodat
     assert "Sunday" in closed[places["archaeology"]]
     assert closed[places["galata"]] is None
     assert closed[places["spice_bazaar"]] is None
+    others = {p["id"]: p.get("other_hours") for p in json.loads(sent)["route"]["places"]}
+    assert others[places["topkapi"]]["Friday"] == "09:00-18:00 (last entry 17:00)"
+    assert others[places["galata"]] is None
+    assert others[places["archaeology"]] is None
+    assert others[places["spice_bazaar"]] is None
     assert "Secret Sultanahmet Hotel" not in sent
     assert "41.005" not in sent
     assert "28.976" not in sent

@@ -9,7 +9,7 @@ from datetime import date
 import pytest
 
 from app.route_engine.hours import OpeningInterval, PlaceHours
-from app.text_edits.service import _closed_weekdays, _hours_on_visit_day
+from app.text_edits.service import _closed_weekdays, _hours_on_visit_day, _other_hours
 
 SATURDAY = date(2026, 12, 26)
 TUESDAY = date(2026, 12, 29)
@@ -110,3 +110,59 @@ def test_untrusted_or_missing_hours_name_no_closed_weekday() -> None:
     assert _closed_weekdays(hours("unknown", *daily(540, 1020)), SATURDAY) == []
     assert _closed_weekdays(hours("verified"), SATURDAY) == []
     assert _closed_weekdays(hours("verified", *summer), SATURDAY) == []
+
+
+def late_friday(
+    status: str = "verified", valid: tuple[date | None, date | None] = (None, None)
+) -> PlaceHours:
+    """Like İstanbul Modern: 10:00-18:00, Fridays until 20:00, closed on Mondays."""
+    usual = [OpeningInterval(day, 600, 1080, 1050, *valid) for day in (1, 2, 3, 5, 6)]
+    return hours(status, *usual, OpeningInterval(4, 600, 1200, 1170, *valid))
+
+
+@pytest.mark.parametrize("status", ["verified", "osm"])
+def test_the_days_with_other_hours_than_the_visit_day_are_named(status: str) -> None:
+    # Celil, review of #230: "How late is it open on Friday?" about a visit on Saturday.
+    assert _other_hours(late_friday(status), SATURDAY) == {
+        "Friday": "10:00-20:00 (last entry 19:30)"
+    }
+
+
+def test_a_visit_on_the_day_that_differs_names_every_other_open_day() -> None:
+    usual = "10:00-18:00 (last entry 17:30)"
+
+    assert _other_hours(late_friday(), date(2026, 12, 25)) == {
+        "Tuesday": usual,
+        "Wednesday": usual,
+        "Thursday": usual,
+        "Saturday": usual,
+        "Sunday": usual,
+    }
+
+
+def test_a_visit_on_a_closed_day_names_the_open_days_when_they_differ() -> None:
+    named = _other_hours(late_friday(), date(2026, 12, 28))  # a Monday
+
+    assert list(named) == ["Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    assert named["Friday"] == "10:00-20:00 (last entry 19:30)"
+
+
+def test_the_same_hours_on_every_open_day_name_no_other_day() -> None:
+    # A closed day is no other hours; `closed_weekdays` has it already.
+    assert _other_hours(hours("verified", *daily(540, 1080)), SATURDAY) == {}
+    assert _other_hours(hours("verified", *daily(540, 1080)), TUESDAY) == {}
+
+
+def test_untrusted_or_missing_hours_name_no_other_day() -> None:
+    # NFR-27: a category's default hours are not the place's own.
+    assert _other_hours(late_friday("default"), SATURDAY) == {}
+    assert _other_hours(late_friday("unknown"), SATURDAY) == {}
+    assert _other_hours(hours("verified"), SATURDAY) == {}
+    assert _other_hours(late_friday(valid=SUMMER), SATURDAY) == {}
+
+
+def test_other_hours_come_from_the_season_of_the_visit() -> None:
+    summer = late_friday(valid=SUMMER).intervals
+    winter = daily(540, 1005, 960, WINTER)
+
+    assert _other_hours(hours("verified", *summer, *winter), SATURDAY) == {}

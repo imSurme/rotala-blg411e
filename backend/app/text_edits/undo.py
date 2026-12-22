@@ -15,7 +15,7 @@ from datetime import date
 from typing import Any
 
 from fastapi import HTTPException, status
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, ValidationError
 from sqlalchemy.orm import Session
 
 from app.api.deps import lock_route_for_change
@@ -67,6 +67,21 @@ def snapshot_before_edit(db: Session, route: Route) -> dict[str, Any]:
     ).model_dump(mode="json")
 
 
+def _kept_plan(route: Route) -> UndoSnapshot | None:
+    """The plan kept on `route`, or None when there is none it can go back to.
+
+    Implements NFR-04: a plan kept by an earlier release may have an older shape. It cannot be
+    brought back safely, so it counts as nothing to undo instead of an unhandled error.
+    """
+    if route.undo_snapshot is None:
+        return None
+    try:
+        kept = UndoSnapshot.model_validate(route.undo_snapshot)
+    except ValidationError:
+        return None
+    return kept if kept.version == route.version else None
+
+
 def undo_last_edit(db: Session, user: User, route_id: uuid.UUID, version: int) -> StoredRoute:
     """Bring back the plan of before the last assistant edit as the next version.
 
@@ -75,8 +90,8 @@ def undo_last_edit(db: Session, user: User, route_id: uuid.UUID, version: int) -
     row is locked, then everything is committed once.
     """
     route = lock_route_for_change(db, route_id, user, version)
-    kept = None if route.undo_snapshot is None else UndoSnapshot.model_validate(route.undo_snapshot)
-    if kept is None or kept.version != route.version:
+    kept = _kept_plan(route)
+    if kept is None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=NOTHING_TO_UNDO)
     replace_route_plan(
         db,

@@ -108,6 +108,8 @@ class RoutePlace(BaseModel):
     hours_on_visit_day: str | None = None
     # Published hours only, never a category's default; lets the assistant answer for other days.
     closed_weekdays: list[str] = Field(default_factory=list)
+    # The open weekdays whose published hours differ from the visit day's.
+    other_hours: dict[str, str] = Field(default_factory=dict)
 
 
 class RouteMeal(BaseModel):
@@ -386,6 +388,8 @@ def _place_data(place: RoutePlace) -> dict[str, object]:
         data["hours_on_visit_day"] = place.hours_on_visit_day
     if place.closed_weekdays:
         data["closed_weekdays"] = place.closed_weekdays
+    if place.other_hours:
+        data["other_hours"] = place.other_hours
     return data
 
 

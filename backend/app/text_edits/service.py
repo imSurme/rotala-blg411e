@@ -75,7 +75,12 @@ from app.models import Category, LlmCall, Place, PlaceOpeningHours, Route, Route
 from app.places.search import find_places_by_name
 from app.route_engine.costs import load_place_fees, lookup_fee
 from app.route_engine.distance import ors_client_from_settings
-from app.route_engine.hours import MINUTES_PER_DAY, PlaceHours, load_place_hours
+from app.route_engine.hours import (
+    MINUTES_PER_DAY,
+    OpeningInterval,
+    PlaceHours,
+    load_place_hours,
+)
 from app.route_engine.timeline import day_plan_times_by_day
 from app.route_engine.warning_codes import (
     BUDGET_EXCEEDED,
@@ -1133,6 +1138,22 @@ def _day_hour_str(minute: int | None) -> str | None:
     return f"{hours:02d}:{mins:02d}"
 
 
+def _weekday_hours(rows: Sequence[OpeningInterval], weekday: int) -> str:
+    """The opening hours of `weekday` in the rows of one season, "" when it is closed."""
+    intervals = []
+    for row in sorted(rows, key=lambda row: row.opens_minute):
+        if row.weekday != weekday:
+            continue
+        closes = _day_hour_str(row.closes_minute)
+        if row.closes_minute > MINUTES_PER_DAY:
+            closes = f"{_clock_str(row.closes_minute)} next day"
+        interval = f"{_day_hour_str(row.opens_minute)}-{closes}"
+        if row.last_entry_minute is not None:
+            interval += f" (last entry {_clock_str(row.last_entry_minute)})"
+        intervals.append(interval)
+    return ", ".join(intervals)
+
+
 def _hours_on_visit_day(place: PlaceHours, day: date) -> str:
     """The place's opening hours on `day` in words the assistant can pass on (CR-16).
 
@@ -1147,18 +1168,7 @@ def _hours_on_visit_day(place: PlaceHours, day: date) -> str:
     valid = [row for row in place.intervals if row.valid_on(day)]
     if place.hours_status == "unknown" or not valid:
         return "not in Rotala's data, do not state any hours"
-    intervals = []
-    for row in sorted(valid, key=lambda row: row.opens_minute):
-        if row.weekday != day.weekday():
-            continue
-        closes = _day_hour_str(row.closes_minute)
-        if row.closes_minute > MINUTES_PER_DAY:
-            closes = f"{_clock_str(row.closes_minute)} next day"
-        interval = f"{_day_hour_str(row.opens_minute)}-{closes}"
-        if row.last_entry_minute is not None:
-            interval += f" (last entry {_clock_str(row.last_entry_minute)})"
-        intervals.append(interval)
-    hours = ", ".join(intervals) or "closed"
+    hours = _weekday_hours(valid, day.weekday()) or "closed"
     if place.hours_status == "default":
         return f"usually {hours}, NOT VERIFIED, say so"
     return hours
@@ -1170,6 +1180,23 @@ def _closed_weekdays(place: PlaceHours, day: date) -> list[WeekdayName]:
     return resolve_closed_weekdays(
         place.hours_status, [row.weekday for row in place.intervals if row.valid_on(day)]
     )
+
+
+def _other_hours(place: PlaceHours, day: date) -> dict[WeekdayName, str]:
+    """The open weekdays with other hours than the weekday of `day`, in the season of `day`.
+
+    Implements NFR-27 for a question about another day than the visit ("How late is it open on
+    Friday?", CR-16): without them the hours of the visit day look like every day's. Only published
+    hours, and only when they differ between the open days; closed days are in `closed_weekdays`.
+    """
+    if place.hours_status not in ("verified", "osm"):
+        return {}
+    valid = [row for row in place.intervals if row.valid_on(day)]
+    by_day = {n: hours for n in range(7) if (hours := _weekday_hours(valid, n))}
+    if len(set(by_day.values())) < 2:
+        return {}
+    visit_day = by_day.get(day.weekday())
+    return {WEEKDAY_NAMES[n]: hours for n, hours in by_day.items() if hours != visit_day}
 
 
 def _format_warnings(warnings: Sequence[Mapping[str, Any]]) -> list[str]:
@@ -1275,6 +1302,9 @@ def _context(
                 hours[row.id], route.start_date + timedelta(days=row.day_number - 1)
             ),
             closed_weekdays=_closed_weekdays(
+                hours[row.id], route.start_date + timedelta(days=row.day_number - 1)
+            ),
+            other_hours=_other_hours(
                 hours[row.id], route.start_date + timedelta(days=row.day_number - 1)
             ),
         )

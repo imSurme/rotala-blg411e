@@ -492,9 +492,7 @@ function LoadedRoute({
               <PlusIcon aria-hidden="true" /> {t.common.addPlace}
             </button>
           </div>
-          {trip.transport_mode !== 'driving' && (
-            <TransitStatus state={transit} dayNumber={day.day_number} />
-          )}
+          <TransitStatus state={transit} dayNumber={day.day_number} />
           {problem && !adding && <Refusal error={problem} reload={onReload} />}
           <DayView
             key={day.day_number}
@@ -1280,17 +1278,17 @@ function SaveDraft({
  * version on the page (FR-69). Suggestions belong to one route ID and version: as soon as the
  * page shows another one, in the same render, they are gone, because a change can move a leg's
  * departure, ends, walk or travel mode (#219 re-review, Celil 2); asking again is quick, as the
- * API keeps Google's answers. A change aborts the request still running; an answer for another
- * version, or one that comes after a change, is dropped (#219 review: Celil 3, Hikmet 3, 4).
+ * API keeps Google's answers. A trip by car asks too: the suggestions are information only and
+ * never change its times or costs (SC-11, R17 #177). A change aborts the request still running;
+ * an answer for another version, or one that comes after a change, is dropped (#219 review:
+ * Celil 3, Hikmet 3, 4).
  */
 function useTransit(route: StoredRoute, loadTransit: TransitLoader): TransitState {
-  const drivingOnly = route.trip.transport_mode === 'driving'
   const shownKey = `${route.id}:${route.version}`
   const [answer, setAnswer] = useState<{ key: string; state: TransitState }>()
   const current = useRef(route)
   current.current = route
   useEffect(() => {
-    if (drivingOnly) return
     const shown = current.current
     const key = `${shown.id}:${shown.version}`
     const controller = new AbortController()
@@ -1306,8 +1304,7 @@ function useTransit(route: StoredRoute, loadTransit: TransitLoader): TransitStat
       () => !controller.signal.aborted && setAnswer({ key, state: { status: 'off' } }),
     )
     return () => controller.abort()
-  }, [route.id, route.version, loadTransit, drivingOnly])
-  if (drivingOnly) return { status: 'off' }
+  }, [route.id, route.version, loadTransit])
   return answer?.key === shownKey ? answer.state : { status: 'loading' }
 }
 

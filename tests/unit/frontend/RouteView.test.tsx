@@ -396,7 +396,7 @@ describe('RouteView', () => {
       expect(within(stayStops[1]).getByText('Return to accommodation · 19:10')).toBeInTheDocument()
     })
 
-    it('labels motorized legs as public transport when transport_mode is transit and skips transit fetch when driving (CR-16)', async () => {
+    it('labels motorized legs by the transport mode and asks for suggestions in both modes (CR-16, FR-69)', async () => {
       const transitRoute = structuredClone(STRAINED)
       transitRoute.trip.transport_mode = 'transit'
       const loadTransitForTransit = vi.fn().mockResolvedValue({ ok: false })
@@ -425,8 +425,10 @@ describe('RouteView', () => {
           loadTransit={loadTransitForDriving}
         />,
       )
-      await screen.findAllByRole('listitem', { name: 'Way to Museum C' })
-      expect(loadTransitForDriving).not.toHaveBeenCalled()
+      // SC-11: a trip by car gets the suggestions too, as information only.
+      await waitFor(() => expect(loadTransitForDriving).toHaveBeenCalledTimes(1))
+      const [, byCar] = screen.getAllByRole('listitem', { name: 'Way to Museum C' })
+      expect(byCar.textContent).toContain('From your accommodation · by taxi or car 1 h 15 min')
     })
 
     it('labels the map legs of a public transport route as the list does (CR-16)', async () => {

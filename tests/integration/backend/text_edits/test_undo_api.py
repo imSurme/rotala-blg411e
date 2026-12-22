@@ -242,6 +242,32 @@ def test_another_change_after_the_edit_prevents_the_undo(
     assert chat.stored() == before
 
 
+@pytest.mark.parametrize("where", ["extra", "missing", "stop"])
+def test_a_plan_kept_in_an_older_shape_cannot_be_undone(
+    chat: Chat, db_session: Session, where: str
+) -> None:
+    """NFR-04: a release that changes the kept shape answers 409, not an unhandled error."""
+    chat.edit(BUDGET)
+    kept = json.loads(json.dumps(chat.route.undo_snapshot))
+    if where == "extra":
+        kept["old_field"] = 1
+    elif where == "stop":
+        del kept["plan"]["days"][0]["stops"][0]["arrival_minute"]
+    else:
+        del kept["pace"]
+    db_session.execute(
+        text("UPDATE routes SET undo_snapshot = CAST(:kept AS jsonb) WHERE id = :id"),
+        {"kept": json.dumps(kept), "id": chat.route.id},
+    )
+    before, version = chat.plan(), chat.stored()["version"]
+
+    response = chat.undo()
+
+    assert (response.status_code, response.json()) == (409, {"detail": NOTHING_TO_UNDO})
+    assert chat.plan() == before
+    assert chat.stored()["version"] == version
+
+
 def test_a_question_after_the_edit_does_not_prevent_the_undo(chat: Chat, app: FastAPI) -> None:
     before = chat.plan()
     chat.edit(BUDGET)

@@ -261,6 +261,7 @@ def test_route_place_hours_are_serialized_only_when_set() -> None:
         day=1,
         hours_on_visit_day="09:00-18:00 (last entry 17:00)",
         closed_weekdays=["Tuesday"],
+        other_hours={"Friday": "09:00-20:00"},
     )
     route = ROUTE.model_copy(update={"places": [topkapi, *ROUTE.places]})
 
@@ -269,6 +270,8 @@ def test_route_place_hours_are_serialized_only_when_set() -> None:
     with_hours, *without = user_data(messages)["route"]["places"]  # type: ignore[index]
     assert with_hours["hours_on_visit_day"] == "09:00-18:00 (last entry 17:00)"
     assert with_hours["closed_weekdays"] == ["Tuesday"]
+    assert with_hours["other_hours"] == {"Friday": "09:00-20:00"}
     assert all("hours_on_visit_day" not in place for place in without)
     assert all("closed_weekdays" not in place for place in without)
+    assert all("other_hours" not in place for place in without)
     assert messages[0] == build_edit_messages(EditRequest(text="x"), ROUTE)[0]
