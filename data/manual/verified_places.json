@@ -43,12 +43,13 @@
       "name": "Kız Kulesi",
       "opening_hours": "Mo-Su 09:00-18:00",
       "last_entry_minute": 1020,
-      "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=KZK02&DistId=MRK",
-      "hours_checked_at": "2026-11-24",
+      "hours_source_url": "https://muze.gov.tr/muze-detay?distId=MRK&sectionId=KZK02",
+      "hours_checked_at": "2026-12-22",
       "fee_status": "verified",
+      "notes": "DÖSİMM tariff sets 27 EUR foreign admission and mandatory MüzeKart for citizens; TR muze.gov.tr KZK02 publishes the 110 TRY boat transfer next to the citizen MüzeKart line (verified for citizens in PRODUCTION_CATALOG.additional_charges), while EN KZK02 displays 35 EUR with no separate boat price (unverified for foreign visitors) (CR-07, #176).",
       "fees": [
-        {"visitor_type": "foreign", "amount": 27.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html", "checked_at": "2026-11-24"},
-        {"visitor_type": "citizen", "amount": 110.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://muze.gov.tr/muze-detay?SectionId=KZK02&DistId=MRK", "checked_at": "2026-11-24"}
+        {"visitor_type": "foreign", "amount": 27.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html", "checked_at": "2026-12-22"},
+        {"visitor_type": "citizen", "amount": 110.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://muze.gov.tr/muze-detay?distId=MRK&sectionId=KZK02", "checked_at": "2026-12-22"}
       ]
     },
     "way/61736367": {
@@ -70,7 +71,7 @@
       "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=IAR01&DistId=IAR",
       "hours_checked_at": "2026-12-15",
       "fee_status": "synthetic",
-      "notes": "Three-building complex on one 15 EUR foreign / MüzeKart citizen ticket: Archaeological Museum, Tiled Pavilion (Çinili Köşk), and Museum of Ancient Oriental Art (Eski Şark Eserleri Müzesi). Some sections/galleries are under temporary partial closure during ongoing restoration and display arrangements (official sources muze.gov.tr IAR01 and turkishmuseums.com/museum/detail/2066-istanbul-archaeological-museums/2066/4 disagree on the exact closure list). Opening hours 09:00-18:30 and 17:30 box-office cutoff reflect the current winter daytime schedule. visit_minutes=120 is an estimated highlights visit rather than a guaranteed duration covering all collections. Citizen fee stays on the FR-05 synthetic 100 TRY tier pending PO/R16 (#176): turkishmuseums.com displays a 200 TRY citizen ticket whereas DÖSİMM (dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html) lists MüzeKart eligibility (#167).",
+      "notes": "Three-building complex on one 15 EUR foreign / MüzeKart citizen ticket: Archaeological Museum, Tiled Pavilion (Çinili Köşk), and Museum of Ancient Oriental Art (Eski Şark Eserleri Müzesi). Some sections/galleries are under temporary partial closure during ongoing restoration and display arrangements (official sources muze.gov.tr IAR01 and turkishmuseums.com/museum/detail/2066-istanbul-archaeological-museums/2066/4 disagree on the exact closure list). Opening hours 09:00-18:30 and 17:30 box-office cutoff reflect the current winter daytime schedule. visit_minutes=120 is an estimated highlights visit rather than a guaranteed duration covering all collections. PRODUCTION_CATALOG classifies citizen entry as mandatory MüzeKart (CR-07, Q-96, #176), while the FR-05 synthetic 100 TRY citizen tier remains as fallback when ADMISSION_PRICING_ENABLED=false (DÖSİMM lists MüzeKart eligibility; turkishmuseums.com displays 200 TRY).",
       "fees": [
         {"visitor_type": "foreign", "amount": 15.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://muze.gov.tr/muze-detay?SectionId=IAR01&DistId=IAR", "checked_at": "2026-12-15"},
         {"visitor_type": "citizen", "amount": 100.0, "currency": "TRY", "is_synthetic": true}
@@ -383,12 +384,6 @@
         {"visitor_type": "citizen", "amount": 250.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/12/Beykoz-Cam-ve-Billur-Muzesi", "checked_at": "2026-11-24"}
       ]
     },
-    "node/12248507560": {
-      "name": "Dolmabahçe Saat Müzesi",
-      "opening_hours": "Tu-Su 09:00-17:00",
-      "hours_source_url": "https://www.millisaraylar.gov.tr/Lokasyon/16/Dolmabahce-Saat-Muzesi",
-      "hours_checked_at": "2026-11-24"
-    },
     "node/4889905032": {
       "name": "SALT Galata",
       "opening_hours": "Tu-Sa 11:00-19:00; Su 11:00-18:00",
@@ -440,12 +435,12 @@
       "name": "Yerebatan Sarnıcı",
       "opening_hours": "Mo-Su 09:00-18:00",
       "hours_source_url": "https://yerebatansarnici.gov.tr/en/buy-ticket/",
-      "hours_checked_at": "2026-12-13",
-      "fee_status": "synthetic",
-      "notes": "Official KTB site publishes daily 09:00-18:00 hours and a 2,250 TRY e-ticket; Turkish citizens enter with MüzeKart (those without a MüzeKart pay the same 2,250 TRY ticket, with no discounted ticket), so citizen fee uses the FR-05 synthetic tier matching Galata Kulesi and the other MüzeKart museums (#154).",
+      "hours_checked_at": "2026-12-22",
+      "fee_status": "verified",
+      "notes": "Official KTB site publishes daily 09:00-18:00 hours and a 2,250 TRY full-price e-ticket with no discounted ticket; Turkish citizens may enter with MüzeKart or buy the same 2,250 TRY ticket, so CR-07 (#231, #176) treats Basilica Cistern under ordinary MüzeKart comparison rather than mandatory card-only admission.",
       "fees": [
-        {"visitor_type": "foreign", "amount": 2250.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://yerebatansarnici.gov.tr/en/buy-ticket/", "checked_at": "2026-12-13"},
-        {"visitor_type": "citizen", "amount": 100.0, "currency": "TRY", "is_synthetic": true}
+        {"visitor_type": "foreign", "amount": 2250.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://yerebatansarnici.gov.tr/en/buy-ticket/", "checked_at": "2026-12-22"},
+        {"visitor_type": "citizen", "amount": 2250.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://yerebatansarnici.gov.tr/tr/bilet-satin-al/", "checked_at": "2026-12-22"}
       ]
     },
     "relation/7614527": {
@@ -531,6 +526,42 @@
       "fee_status": "default",
       "notes": "Historic covered arcade off İstiklal Caddesi; walking through and sightseeing is free without a gate or ticket (food/drinks at restaurants inside are separate) (#195).",
       "fees": []
+    },
+    "node/3254396169": {
+      "name": "Yıldız Seramik Fabrikası",
+      "fee_status": "verified",
+      "notes": "Official Milli Saraylar page (Yıldız Çini ve Porselen Fabrikası, El-Dekor Bölümü) publishes 300 TRY foreign and 100 TRY citizen tickets and accepts MüzeKart; Kapalı Günler is blank on the page so visiting hours stay default per CR-02 (#176).",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 300.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/18/Yildiz-Cini-ve-Porselen-Fabrikasi", "checked_at": "2026-12-22"},
+        {"visitor_type": "citizen", "amount": 100.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/18/Yildiz-Cini-ve-Porselen-Fabrikasi", "checked_at": "2026-12-22"}
+      ]
+    },
+    "node/8071687535": {
+      "name": "İstanbul Havalimanı Müzesi",
+      "fee_status": "verified",
+      "notes": "DÖSİMM tariff table lists 13 EUR admission for both Turkish citizens and foreign visitors (no MüzeKart or MuseumPass coverage); hours remain OSM (#176).",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 13.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html", "checked_at": "2026-12-22"},
+        {"visitor_type": "citizen", "amount": 13.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html", "checked_at": "2026-12-22"}
+      ]
+    },
+    "node/8205092817": {
+      "name": "Tombs Museum",
+      "fee_status": "verified",
+      "notes": "DÖSİMM tariff table lists İstanbul Türbeler Müzesi as ÜCRETSİZ (0 TRY free) for both citizens and foreigners; excluded from paid museum-card comparisons (#176).",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html", "checked_at": "2026-12-22"},
+        {"visitor_type": "citizen", "amount": 0.0, "currency": "TRY", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html", "checked_at": "2026-12-22"}
+      ]
+    },
+    "node/11867279469": {
+      "name": "Ayasofya Tarih ve Deneyim Müzesi",
+      "fee_status": "verified",
+      "notes": "DÖSİMM EK-1 tariff PDF publishes Tam Bilet 25 EUR; muze.gov.tr YSM01 states MüzeKart is not valid and Turkish citizens over 8 pay 50% of the 25 EUR fee (12.50 EUR), so excluded from MüzeKart (#176).",
+      "fees": [
+        {"visitor_type": "foreign", "amount": 25.0, "currency": "EUR", "is_synthetic": false, "source_url": "https://dosim.ktb.gov.tr/Eklenti/142675,ayasofyabilet-cretlerisonnpdf.pdf?0", "checked_at": "2026-12-22"},
+        {"visitor_type": "citizen", "amount": 12.5, "currency": "EUR", "is_synthetic": false, "source_url": "https://muze.gov.tr/muze-detay?DistId=MRK&SectionId=YSM01", "checked_at": "2026-12-22"}
+      ]
     }
   }
 }
