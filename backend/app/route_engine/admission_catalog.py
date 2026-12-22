@@ -176,8 +176,7 @@ MUSEUMPASS_ISTANBUL_CARD = CardPolicy(
     },
 )
 
-# Mobile MüzeKart (Turkish citizens, 300 TRY, 1 year, CR-07).
-# 300 TRY is confirmed on WEB-MSP01-05-009 and DÖSİMM EK-2 (IV) Sayılı Cetvel.
+# Mobile MüzeKart (KRT-MBL01-08-008, Turkish citizens, 300 TRY per DÖSİMM EK-2 IV tariff, 1 year).
 MUZEKART_CARD = CardPolicy(
     code="muze_kart",
     amount=Decimal("300.00"),
@@ -201,12 +200,12 @@ MUZEKART_CARD = CardPolicy(
         # Milli Saraylar venues covered under the general Milli Saraylar MüzeKart rule
         # Resim Müzesi (#167 paid Dolmabahçe waives it first when both are in the route)
         ("way", 175523076): Coverage("full", source=_PAINTING_MUSEUM_SOURCE),
-        ("node", 6180706492): Coverage("full", source=_PAINTING_MUSEUM_SOURCE),  # Saray Koleks.
-        ("way", 61736367): Coverage("full", source=_PAINTING_MUSEUM_SOURCE),  # Beylerbeyi
-        ("node", 4477143891): Coverage("full", source=_PAINTING_MUSEUM_SOURCE),  # Yıldız Sarayı
-        ("way", 312484207): Coverage("full", source=_PAINTING_MUSEUM_SOURCE),  # Ihlamur Kasrı
-        ("way", 230687140): Coverage("full", source=_PAINTING_MUSEUM_SOURCE),  # Küçüksu Kasrı
-        ("way", 48733129): Coverage("full", source=_PAINTING_MUSEUM_SOURCE),  # Maslak Kasrı
+        ("node", 6180706492): Coverage("full", source=_MUZEKART_SOURCE),  # Saray Koleks.
+        ("way", 61736367): Coverage("full", source=_MUZEKART_SOURCE),  # Beylerbeyi Sarayı
+        ("node", 4477143891): Coverage("full", source=_MUZEKART_SOURCE),  # Yıldız Sarayı
+        ("way", 312484207): Coverage("full", source=_MUZEKART_SOURCE),  # Ihlamur Kasrı
+        ("way", 230687140): Coverage("full", source=_MUZEKART_SOURCE),  # Küçüksu Kasrı
+        ("way", 48733129): Coverage("full", source=_MUZEKART_SOURCE),  # Maslak Kasrı
         ("node", 3254396169): Coverage("full", source=_YILDIZ_PORCELAIN_SOURCE),  # Yıldız Çini
         # Explicitly verified exclusions (confirmed=False; retain stored tickets, zero card savings)
         # Topkapı Sarayı: stored 500 TRY ticket bundles excluded Harem & Aya İrini (PO 17 Dec)
@@ -239,7 +238,7 @@ ADDITIONAL_CHARGES: Mapping[VisitorType, Mapping[OsmIdentity, tuple[AdditionalCh
                 quote=FeeQuote(
                     amount_try=Decimal("110.00"),
                     status="verified",
-                    visitor_type="citizen",
+                    visitor_type="standard",
                     amount=Decimal("110.00"),
                     currency="TRY",
                     source=_KIZ_KULESI_SOURCE,

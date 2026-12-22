@@ -21,6 +21,7 @@ from app.route_engine.admission_catalog import (
 )
 from app.route_engine.costs import DayPlanCosts, FeeRow, PlaceFees, check_costs
 from app.route_engine.warning_codes import FEE_SYNTHETIC
+from app.schemas.admission_pricing import FeeQuote
 from app.schemas.route import Route, RouteDay, RouteStop
 
 REPO_ROOT = Path(__file__).resolve().parents[4]
@@ -46,6 +47,8 @@ BASILICA_CISTERN: OsmIdentity = ("way", 1184924695)
 BEYLERBEYI: OsmIdentity = ("way", 61736367)
 YILDIZ_PALACE: OsmIdentity = ("node", 4477143891)
 SARAY_KOLEKSIYON: OsmIdentity = ("node", 6180706492)
+IHLAMUR_KASRI: OsmIdentity = ("way", 312484207)
+KUCUKSU_KASRI: OsmIdentity = ("way", 230687140)
 MASLAK_KASRI: OsmIdentity = ("way", 48733129)
 YILDIZ_PORCELAIN: OsmIdentity = ("node", 3254396169)
 BEYKOZ_GLASS: OsmIdentity = ("way", 1112685777)
@@ -134,7 +137,7 @@ def _run_production_pricing(
 
     route = _route_for_days(numeric_days)
     places = _place_fees_from_dataset(id_to_identity, dataset)
-    return check_costs(
+    checked = check_costs(
         route,
         places=places,
         visitor_type=visitor_type,
@@ -144,6 +147,8 @@ def _run_production_pricing(
         start_date=TRIP_START,
         catalog=PRODUCTION_CATALOG,
     )
+    checked.route.check_admission_pricing(visitor_type)
+    return checked
 
 
 def test_production_catalog_gating_keeps_flag_off_by_default() -> None:
@@ -180,8 +185,27 @@ def test_production_catalog_identities_and_sources_match_cleaned_dataset() -> No
     assert DOLMABAHCE_CLOCK not in MUSEUMPASS_ISTANBUL_CARD.coverage
     assert DOLMABAHCE_CLOCK not in MUZEKART_CARD.coverage
 
-    # MuseumPass İstanbul: 9 confirmed active DB venues, each with verified foreign ticket
-    assert len(MUSEUMPASS_ISTANBUL_CARD.coverage) == 9
+    # MuseumPass İstanbul: exact 9 active DB venues & cutoffs, each with verified foreign ticket
+    assert set(MUSEUMPASS_ISTANBUL_CARD.coverage) == {
+        ARCHAEOLOGY,
+        GALATA_MEVLEVI,
+        GALATA_TOWER,
+        RUMELI_FORTRESS,
+        ISLAMIC_SCIENCE,
+        MAIDENS_TOWER,
+        TIEM,
+        TOPKAPI,
+        HAGIA_IRENE,
+    }
+    assert {
+        i: r.latest_entry_minute
+        for i, r in MUSEUMPASS_ISTANBUL_CARD.coverage.items()
+        if r.latest_entry_minute is not None
+    } == {
+        GALATA_TOWER: 1094,
+        ARCHAEOLOGY: 1125,
+        TIEM: 1125,
+    }
     for identity, rule in MUSEUMPASS_ISTANBUL_CARD.coverage.items():
         assert rule.confirmed is True
         assert rule.source is not None
@@ -194,7 +218,7 @@ def test_production_catalog_identities_and_sources_match_cleaned_dataset() -> No
         assert fees["foreign"]["is_synthetic"] is False
         assert fees["foreign"]["amount"] > 0
 
-    # MüzeKart: 7 mandatory DÖSİMM + 9 optional full + 8 explicit verified exclusions
+    # MüzeKart: exact 7 mandatory DÖSİMM + 9 optional full + 8 explicit verified exclusions
     mandatory = {i for i, r in MUZEKART_CARD.coverage.items() if r.mode == "mandatory"}
     optional_full = {i for i, r in MUZEKART_CARD.coverage.items() if r.mode == "full"}
     excluded = {i for i, r in MUZEKART_CARD.coverage.items() if r.mode == "excluded"}
@@ -207,10 +231,34 @@ def test_production_catalog_identities_and_sources_match_cleaned_dataset() -> No
         ISLAMIC_SCIENCE,
         MAIDENS_TOWER,
     }
-    assert len(optional_full) == 9
-    assert BASILICA_CISTERN in optional_full
-    assert PAINTING_MUSEUM in optional_full
-    assert YILDIZ_PORCELAIN in optional_full
+    assert optional_full == {
+        BASILICA_CISTERN,
+        PAINTING_MUSEUM,
+        SARAY_KOLEKSIYON,
+        BEYLERBEYI,
+        YILDIZ_PALACE,
+        IHLAMUR_KASRI,
+        KUCUKSU_KASRI,
+        MASLAK_KASRI,
+        YILDIZ_PORCELAIN,
+    }
+    assert {
+        i: r.latest_entry_minute
+        for i, r in MUZEKART_CARD.coverage.items()
+        if r.latest_entry_minute is not None
+    } == {GALATA_TOWER: 1094}
+    # Other Milli Saraylar venues must never emit Painting Museum's page as coverage provenance
+    for other_ms in (
+        SARAY_KOLEKSIYON,
+        BEYLERBEYI,
+        YILDIZ_PALACE,
+        IHLAMUR_KASRI,
+        KUCUKSU_KASRI,
+        MASLAK_KASRI,
+    ):
+        src = MUZEKART_CARD.coverage[other_ms].source
+        assert src is not None
+        assert "Resim-Muzesi" not in src.source_url
     assert excluded == {
         TOPKAPI,
         HAGIA_IRENE,
@@ -234,12 +282,13 @@ def test_production_catalog_identities_and_sources_match_cleaned_dataset() -> No
             assert fees["citizen"]["is_synthetic"] is False
             assert fees["citizen"]["amount"] > 0
 
-    # Additional charges: Kız Kulesi 110 TRY boat transfer for both visitor types
+    # Additional charges: Kız Kulesi 110 TRY flat boat transfer for both visitor types
     for vtype, expected_included in (("citizen", True), ("foreign", False)):
         charges = PRODUCTION_CATALOG.additional_charges[vtype][MAIDENS_TOWER]
         assert len(charges) == 1
         assert charges[0].code == "boat_transfer"
         assert charges[0].quote.amount_try == D("110.00")
+        assert charges[0].quote.visitor_type == "standard"
         assert charges[0].quote.verified is True
         assert charges[0].included_in_original_fee is expected_included
 
@@ -343,8 +392,17 @@ def test_foreign_museumpass_enforces_verified_entry_cutoffs(
     )
     assert on_time.route.admission_pricing is not None
     assert past.route.admission_pricing is not None
-    assert on_time.route.admission_pricing.visits[-1].admission == "card"
-    assert past.route.admission_pricing.visits[-1].admission == "single_ticket"
+    on_snap = on_time.route.admission_pricing
+    past_snap = past.route.admission_pricing
+    assert on_snap.visits[-1].admission == "card"
+    assert past_snap.visits[-1].admission == "single_ticket"
+    assert on_snap.comparison is not None
+    assert on_snap.comparison.verified_saving_try is not None
+    assert past.total_try > on_time.total_try
+    if past_snap.comparison is not None and past_snap.comparison.verified_saving_try is not None:
+        assert past_snap.comparison.verified_saving_try < on_snap.comparison.verified_saving_try
+    else:
+        assert past_snap.selected_option == "single_tickets"
 
 
 def test_foreign_museumpass_six_day_trip_picks_optimal_start_day() -> None:
@@ -513,3 +571,85 @@ def test_citizen_excluded_and_free_venues_never_trigger_muzekart_or_savings() ->
     # 500 (Topkapı) + 0 (shared Hagia Irene) + 250 (Dolmabahçe) + 250 (Beykoz)
     # + 520 (13 EUR Airport) + 1000 (25 EUR Ayasofya Exp) + 0 + 0 = 2,520 TRY
     assert checked.total_try == D("2520.00")
+
+
+def test_citizen_maidens_tower_night_arrival_leaves_admission_unknown_with_boat_charge() -> None:
+    """Citizen arrival at 19:00 Night Museology keeps 110 TRY boat known and admission unknown."""
+    checked = _run_production_pricing([[(MAIDENS_TOWER, 1140)]], visitor_type="citizen")
+    snap = checked.route.admission_pricing
+    assert snap is not None
+    assert snap.mandatory is True
+    assert snap.selected_option == "single_tickets"
+    assert snap.purchase is None
+    assert checked.total_try == D("110.00")
+    assert checked.complete is False
+    visit = snap.visits[0]
+    assert visit.admission == "unknown"
+    assert visit.effective_admission_try is None
+    assert visit.requires_card is True
+    assert visit.additional_charges[0].quote.amount_try == D("110.00")
+    assert snap.explanation is not None
+    assert snap.explanation.code == "mandatory_card_unpriced"
+
+
+@pytest.mark.parametrize(
+    ("visitor_type", "stored_amount"),
+    [("citizen", "110.00"), ("foreign", "1080.00")],
+)
+def test_maidens_tower_legacy_route_withholds_card_without_mutating_stored_fee(
+    visitor_type: str, stored_amount: str
+) -> None:
+    """Legacy routes without itemized boat extra keep stored fee and withhold card coverage."""
+    route = _route_for_days([[(1, 660)]])
+    places = {
+        1: PlaceFees(
+            rows=(),
+            default_fee_try=None,
+            fee_status="verified",
+            identity=MAIDENS_TOWER,
+            retained_quote=FeeQuote(
+                amount_try=D(stored_amount),
+                status="unverified",
+                visitor_type=visitor_type,
+            ),
+            retained_additional=(),
+            legacy_fee=True,
+        )
+    }
+    checked = check_costs(
+        route,
+        places=places,
+        visitor_type=visitor_type,
+        budget_try=D("50000.00"),
+        plan=DayPlanCosts(D("0.00"), D("0.00"), D("0.00")),
+        eur_try_rate=RATE,
+        start_date=TRIP_START,
+        catalog=PRODUCTION_CATALOG,
+    )
+    checked.route.check_admission_pricing(visitor_type)
+    snap = checked.route.admission_pricing
+    assert snap is not None
+    assert snap.selected_option == "single_tickets"
+    assert snap.purchase is None
+    assert snap.mandatory is False
+    assert checked.total_try == D(stored_amount)
+    assert snap.visits[0].admission == "single_ticket"
+    assert snap.visits[0].additional_charges == ()
+
+
+def test_citizen_shared_painting_museum_waiver_does_not_satisfy_two_visit_threshold() -> None:
+    """Dolmabahçe waives Painting Museum first, leaving only 1 optional MüzeKart visit."""
+    checked = _run_production_pricing(
+        [[(DOLMABAHCE, 600), (PAINTING_MUSEUM, 780), (BEYLERBEYI, 960)]],
+        visitor_type="citizen",
+    )
+    snap = checked.route.admission_pricing
+    assert snap is not None
+    assert snap.selected_option == "single_tickets"
+    assert snap.mandatory is False
+    assert snap.purchase is None
+    assert snap.comparison is None
+    assert snap.visits[0].admission == "single_ticket"  # Dolmabahçe (250)
+    assert snap.visits[1].admission == "shared_ticket"  # Painting Museum (0 via #167)
+    assert snap.visits[2].admission == "single_ticket"  # Beylerbeyi (200)
+    assert checked.total_try == D("450.00")
