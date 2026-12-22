@@ -44,7 +44,7 @@ from geoalchemy2 import Geometry
 from sqlalchemy import cast, func, select
 from sqlalchemy.orm import Session
 
-from app.candidates.selection import resolve_closed_weekdays, select_candidates
+from app.candidates.selection import select_candidates
 from app.core.config import Settings
 from app.llm.edit_parser import RouteEdit
 from app.manual_edits.service import (
@@ -58,7 +58,7 @@ from app.manual_edits.service import (
     with_place_removed,
     with_place_required,
 )
-from app.models import Place, PlaceOpeningHours, Route, RouteInterest
+from app.models import Place, Route, RouteInterest
 from app.route_engine.admission_catalog import admission_catalog
 from app.route_engine.costs import day_plan_costs
 from app.route_engine.distance import (
@@ -70,12 +70,17 @@ from app.route_engine.distance import (
 from app.route_engine.load import daily_load_limit
 from app.route_engine.reorder import reorder_day
 from app.route_engine.repair import repair_route
+from app.route_engine.required import required_place_reasons, with_required_warnings
 from app.route_engine.timeline import day_plan_times
 from app.route_engine.validate import PlaceData, TripRules, load_place_data, validate_route
-from app.route_engine.warning_codes import DAY_DOES_NOT_FIT, DAY_OVERLOADED
+from app.route_engine.warning_codes import (
+    DAY_DOES_NOT_FIT,
+    DAY_OVERLOADED,
+    REQUIRED_PLACE_NOT_SCHEDULED,
+)
 from app.saved_routes.service import replace_route_plan
 from app.schemas import route as route_format
-from app.schemas.candidate import WEEKDAY_NAMES, CandidateQueryParams, RouteConstraints
+from app.schemas.candidate import CandidateQueryParams, RouteConstraints
 
 DEFAULT_WEIGHT = 1  # a category without a stored weight (FR-22)
 
@@ -340,6 +345,7 @@ def apply_to_stored(
     except DayDoesNotFitError as too_long:
         day = too_long.days[0] if too_long.days else None
         return Unchanged(notices=[*notices, Notice(code="day_does_not_fit", day=day)])
+    plan = with_required_warnings(db, plan, required, route.start_date, merged.day_count)  # FR-41
     return Applied(plan=plan, merged=merged, notices=notices)
 
 
@@ -413,26 +419,9 @@ def unavailable_places(
     db: Session, place_ids: Sequence[int], start_date: date, day_count: int
 ) -> list[int]:
     """Of the given places, those no longer active or closed on every weekday of the trip by
-    their real hours (Q-90, issue #26), in the given order."""
-    if not place_ids:
-        return []
-    rows = db.execute(
-        select(
-            Place.id,
-            Place.is_active,
-            Place.hours_status,
-            select(func.array_agg(PlaceOpeningHours.weekday.distinct()))
-            .where(PlaceOpeningHours.place_id == Place.id)
-            .scalar_subquery(),
-        ).where(Place.id.in_(place_ids))
-    ).all()
-    weekdays = {WEEKDAY_NAMES[(start_date + timedelta(days=n)).weekday()] for n in range(day_count)}
-    gone = {
-        place_id
-        for place_id, active, hours_status, open_weekdays in rows
-        if not active or weekdays <= set(resolve_closed_weekdays(hours_status, open_weekdays))
-    }
-    return [p for p in dict.fromkeys(place_ids) if p in gone]
+    their real hours (Q-90, issue #26), in the given order (FR-41's reasons)."""
+    reasons = required_place_reasons(db, place_ids, start_date, day_count)
+    return [p for p, code in reasons.items() if code != REQUIRED_PLACE_NOT_SCHEDULED]
 
 
 def moved_from_named_day(edit: RouteEdit, days: Sequence[Sequence[int]]) -> list[Notice]:
