@@ -565,3 +565,17 @@ def test_a_place_without_its_identity_is_priced_as_before() -> None:
     no_identity = {**PALACES, 1: TOPKAPI, 11: fees(FeeRow("foreign", Decimal("1050"), "TRY"))}
     result = priced(route(day_of(1, 11)), places=no_identity)
     assert cost_of(result, 11) == Decimal("1050.00")
+
+
+@pytest.mark.parametrize("fee", [None, "0.00"], ids=["unknown", "free"])
+def test_a_palace_without_a_paid_ticket_covers_nothing(fee: str | None) -> None:
+    """Review of #235: as `price_admissions` does, only a ticket that is paid covers the museum."""
+    rows = () if fee is None else (FeeRow("foreign", Decimal(fee), "TRY"),)
+    status = "unknown" if fee is None else "verified"
+    palace = placed(("way", 335415778), *rows, status=status)
+
+    result = priced(route(day_of(1, 11)), places={**PALACES, 1: palace})
+
+    assert cost_of(result, 11) == Decimal("1050.00")
+    assert result.total_try == Decimal("1050.00") + Decimal("1050.00")
+    assert result.complete is (fee is not None)

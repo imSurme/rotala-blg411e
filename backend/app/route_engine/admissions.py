@@ -1,6 +1,6 @@
 """Deterministic route-wide admission pricing after the itinerary timeline (FR-35, FR-70)."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
@@ -165,18 +165,28 @@ def _admissions(
     shared_parents: Mapping[int, int],
     mandatory: set[int],
     coverage: Mapping[int, Coverage],
+    cache: dict[tuple[int, bool, bool], VisitAdmissionPricing] | None = None,
 ) -> tuple[VisitAdmissionPricing, ...]:
     """Apply only paid parents' entitlements to each ticket option (#167)."""
     priced = []
-    for visit in visits:
+    for index, visit in enumerate(visits):
         place_id = visit.place_id
         rule = coverage.get(place_id)
         parent = shared_parents.get(place_id)
+        parent_uses_card = parent in coverage
+        if cache is not None:
+            # Within one pricing call, only card coverage for this visit or its parent varies.
+            # `_windows` gives a place the same Coverage object in every window. If that ever
+            # changes, the key needs the rule itself.
+            key = (index, rule is not None, parent_uses_card)
+            if key in cache:
+                priced.append(cache[key])
+                continue
         amount = amounts[place_id]
         residual = None
         if place_id in mandatory:
             admission, amount = ("card", ZERO) if rule else ("unknown", None)
-        elif parent is not None and parent not in coverage:
+        elif parent is not None and not parent_uses_card:
             admission, amount = "shared_ticket", ZERO
         elif rule:
             residual = rule.remaining_admission if rule.mode == "partial" else None
@@ -187,46 +197,48 @@ def _admissions(
             admission = "unknown"
         else:
             admission = "single_ticket"
-        priced.append(
-            VisitAdmissionPricing(
-                place_id=visit.place_id,
-                day_number=visit.day_number,
-                position=visit.position,
-                original_fee=visit.original_fee,
-                admission=admission,
-                effective_admission_try=amount,
-                shared_ticket_parent_place_id=parent if admission == "shared_ticket" else None,
-                coverage_source=rule.source
-                if rule and admission in {"card", "partial_card"}
-                else None,
-                remaining_admission_quote=residual,
-                additional_charges=visit.additional_charges,
-                legacy_fee=visit.legacy_fee,
-                requires_card=place_id in mandatory,
-            )
+        row = VisitAdmissionPricing(
+            place_id=visit.place_id,
+            day_number=visit.day_number,
+            position=visit.position,
+            original_fee=visit.original_fee,
+            admission=admission,
+            effective_admission_try=amount,
+            shared_ticket_parent_place_id=parent if admission == "shared_ticket" else None,
+            coverage_source=rule.source if rule and admission in {"card", "partial_card"} else None,
+            remaining_admission_quote=residual,
+            additional_charges=visit.additional_charges,
+            legacy_fee=visit.legacy_fee,
+            requires_card=place_id in mandatory,
         )
+        if cache is not None:
+            cache[key] = row
+        priced.append(row)
     return tuple(priced)
 
 
-def _window(
+def _windows(
     visits: Sequence[AdmissionVisit],
     eligible: Mapping[int, Coverage],
     shared_parents: Mapping[int, int],
     policy: CardPolicy,
     mandatory: set[int],
-) -> tuple[CardWindow | None, dict[int, Coverage]]:
-    """Start at the card option's first actual scan, including formerly shared visits.
+) -> Iterator[tuple[CardWindow, dict[int, Coverage]]]:
+    """Yield one window per Istanbul date that has an actual card scan (CR-07, FR-70).
 
     A card-only visit that the card cannot open (night, cutoff) does not stop the comparison of
-    the other visits (FR-35, FR-70). When a card-only visit is in time, the first window with
-    one is taken; another card-only visit may still be outside it.
+    the other visits (FR-35). A covered visit with a paid shared ticket is not a card scan.
     """
     required = mandatory & eligible.keys()
     ordered = sorted(
         (v for v in visits if v.place_id in eligible),
         key=lambda visit: (visit.arrival, visit.day_number, visit.position),
     )
+    last_start = None
     for index, first in enumerate(ordered):
+        start = first.arrival.date()
+        if start == last_start:
+            continue
         end = policy.validity.end(first.arrival)
         inclusive = policy.validity.inclusive_end
         in_window = {
@@ -243,14 +255,17 @@ def _window(
         }
         if first.place_id not in coverage or (required and required.isdisjoint(coverage)):
             continue
-        return CardWindow(
-            valid_from=first.arrival,
-            valid_until=end,
-            inclusive_end=inclusive,
-            charge_day=first.day_number,
-            covered_place_ids=tuple(coverage),
-        ), coverage
-    return None, {}
+        last_start = start
+        yield (
+            CardWindow(
+                valid_from=first.arrival,
+                valid_until=end,
+                inclusive_end=inclusive,
+                charge_day=first.day_number,
+                covered_place_ids=tuple(coverage),
+            ),
+            coverage,
+        )
 
 
 def _comparison(
@@ -376,7 +391,11 @@ def price_admissions(
     }
     mandatory = {place_id for place_id, rule in rules.items() if rule.mode == "mandatory"}
     parents = _shared_parents(visits, catalog.shared_tickets, amounts, mandatory)
-    selected = _admissions(visits, amounts, parents, mandatory, {})
+    # The caller passes one transport entry per route day, also for a day without travel.
+    trip_days = len(transport_per_day_try)
+    optimize_start = bool(policy and policy.code == "museum_pass_istanbul" and trip_days in {6, 7})
+    cache = {} if optimize_start else None
+    single = selected = _admissions(visits, amounts, parents, mandatory, {}, cache)
     comparison = None
     purchase = None
     if policy and (quote := _quote(policy, visitor_type, previous_purchase, eur_try_rate)):
@@ -388,14 +407,40 @@ def price_admissions(
         }
         # Only a card-only visit that the card opens makes the card obligatory (PO, 20 Dec, #221).
         card_needed = not mandatory.isdisjoint(eligible)
-        window, coverage = _window(visits, eligible, parents, policy, mandatory)
-        if window:
-            card = _admissions(visits, amounts, parents, mandatory, coverage)
-            if not card_needed:
-                comparison = _comparison(selected, card, quote, window)
-            if card_needed or (comparison and comparison.verified_saving_try is not None):
+        best_rank = None
+        best_window = None
+        for window, coverage in _windows(visits, eligible, parents, policy, mandatory):
+            card = _admissions(visits, amounts, parents, mandatory, coverage, cache)
+            candidate = None if card_needed else _comparison(single, card, quote, window)
+            buys_card = card_needed or (
+                candidate is not None and candidate.verified_saving_try is not None
+            )
+            if optimize_start:
+                if not card_needed and candidate is None:
+                    continue
+                # Prefer any verified winning option over a window shown only for comparison.
+                # The admission subtotal is a lower bound when a fee is unknown (FR-35), so fewer
+                # unknown admissions come before a lower subtotal (PO, #233). This also counts a
+                # lost shared waiver with no ticket quote. Extras, transport and meals are fixed
+                # across windows.
+                rank = (
+                    not buys_card,
+                    -len(mandatory & coverage.keys()),
+                    sum(v.effective_admission_try is None for v in card),
+                    sum((v.effective_admission_try or ZERO for v in card), quote.price_try),
+                    window.charge_day,
+                )
+                if best_rank is not None and rank >= best_rank:
+                    continue
+                best_rank = rank
+            comparison = candidate
+            if buys_card:
                 selected = card
-                purchase = CardPurchase(quote=quote, **window.model_dump())
+                best_window = window
+            if not optimize_start:
+                break
+        if best_window is not None:
+            purchase = CardPurchase(quote=quote, **best_window.model_dump())
     days, total = _totals(selected, transport_per_day_try, meal_per_day_try or {}, purchase)
     return AdmissionPricingV1(
         visitor_type=visitor_type,

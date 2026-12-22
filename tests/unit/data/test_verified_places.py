@@ -133,7 +133,7 @@ def test_verified_entries_and_top100_places_have_honest_hours_and_fees() -> None
     # DÖSİMM Müzekart-only citizen venues: verified foreign fee + synthetic citizen fee (FR-03/05)
     galata = by_osm[("way", 23236783)]
     assert galata["category_code"] == "museum"
-    assert galata["extra_categories"] == ["attraction", "historic"]
+    assert galata["extra_categories"] == ["attraction", "historic", "viewpoint"]
 
     for osm_key, expected_citizen_try in (
         (("way", 23236783), 100.0),

@@ -197,7 +197,11 @@ def check_costs(
     `places` must hold every visited place (`load_place_fees`); a missing one raises KeyError.
     Stop warnings come first, in route order, then the route warnings.
     """
-    covered = shared_ticket_visits(route, places) if catalog is None else set()
+    covered = (
+        shared_ticket_visits(route, places, visitor_type, eur_try_rate)
+        if catalog is None
+        else set()
+    )
     stop_warnings: list[RouteWarning] = []
     total = Decimal("0.00")
     complete = True
@@ -332,12 +336,18 @@ def _fee_warnings(
 COVERABLE = frozenset(ticket.dependent for ticket in SHARED_TICKETS)
 
 
-def shared_ticket_visits(route: Route, places: Mapping[int, PlaceFees]) -> set[int]:
+def shared_ticket_visits(
+    route: Route,
+    places: Mapping[int, PlaceFees],
+    visitor_type: VisitorType,
+    eur_try_rate: Decimal,
+) -> set[int]:
     """The visited places whose admission another visit's ticket already pays. Implements Q-54.
 
     For routes priced without admission pricing (`check_costs` without a catalog). A place is
     visited at most once in a route (BR-04); a place without an identity is never covered and
-    covers nothing.
+    covers nothing. Only a paid ticket covers another place, as in `price_admissions`: a palace
+    whose fee is unknown or 0 does not.
     """
     day_of = {
         stop.place_id: day.day_number
@@ -354,6 +364,8 @@ def shared_ticket_visits(route: Route, places: Mapping[int, PlaceFees]) -> set[i
     for ticket in SHARED_TICKETS:
         parent, dependent = visited.get(ticket.parent), visited.get(ticket.dependent)
         if parent is None or dependent is None:
+            continue
+        if not lookup_fee(places[parent], visitor_type, eur_try_rate).amount_try:
             continue
         if not ticket.same_day or day_of[parent] == day_of[dependent]:
             covered.add(dependent)
