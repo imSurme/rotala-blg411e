@@ -192,6 +192,8 @@ export const tr: Texts = {
     budgetTl: 'Bütçe (TL)',
     budgetNote:
       'Toplam; bir kişinin giriş ücretlerini, yemeklerini ve şehir içi ulaşımını kapsar. Konaklama ve alışveriş dâhil değildir.',
+    budgetTooLow: (amount, lowerLevel) =>
+      `Yemek ve ulaşım için yaklaşık ${amount} gerekir, giriş ücretleri hariç. Bütçeni artır${lowerLevel ? ' veya daha düşük bir bütçe düzeyi seç' : ''}.`,
     budgetLevel: 'Bütçe düzeyi',
     budgetLevels: { economy: 'Ekonomik', mid_range: 'Orta', high: 'Yüksek' },
     pace: 'Tempo',
