@@ -191,6 +191,8 @@ export const tr: Texts = {
     budgetTl: 'Bütçe (TL)',
     budgetNote:
       'Toplam; bir kişinin giriş ücretlerini, yemeklerini ve şehir içi ulaşımını kapsar. Konaklama ve alışveriş dâhil değildir.',
+    budgetTooLow: (amount, lowerLevel) =>
+      `Yemek ve ulaşım için yaklaşık ${amount} gerekir, giriş ücretleri hariç. Bütçeni artır${lowerLevel ? ' veya daha düşük bir bütçe düzeyi seç' : ''}.`,
     budgetLevel: 'Bütçe düzeyi',
     budgetLevels: { economy: 'Ekonomik', mid_range: 'Orta', high: 'Yüksek' },
     pace: 'Tempo',
@@ -382,6 +384,8 @@ export const tr: Texts = {
     synthetic: 'Yapay tahmin',
     assumedFree: 'Ücretsiz varsayıldı, gitmeden kontrol et',
     priceSource: 'Ücretin kaynağı',
+    photoCredit: (artist, license) => `Fotoğraf: ${artist} (${license})`,
+    photoSource: 'Kaynak',
   },
 
   search: {
