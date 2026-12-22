@@ -195,7 +195,7 @@ def test_inactive_place_delete_own_review_and_account_delete_cascade(
     db_session.get(Place, inactive_place).is_active = False  # type: ignore[union-attr]
     db_session.flush()
 
-    # Inactive place: GET public and PUT return 404, but GET /reviews/me and DELETE succeed (Q-97 f)
+    # Inactive place: GET public and PUT return 404, but GET /reviews/me and DELETE succeed (Q-98 f)
     assert api_client.get(f"{PLACES}/{inactive_place}/reviews").status_code == 404
     assert (
         api_client.put(

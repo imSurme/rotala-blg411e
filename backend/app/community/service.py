@@ -76,7 +76,7 @@ def list_place_reviews(
 
 
 def get_my_review(db: Session, user: User, place_id: int) -> MyReviewResponse:
-    """Return the signed-in traveler's own review, including for a deactivated place (Q-97 f)."""
+    """Return the signed-in traveler's own review, including for a deactivated place (Q-98 f)."""
     row = db.scalar(
         select(PlaceReview).where(
             PlaceReview.place_id == place_id,
@@ -117,7 +117,7 @@ def upsert_my_review(
 
 
 def delete_my_review(db: Session, user: User, place_id: int) -> PlaceReviewSummary:
-    """Delete only the signed-in traveler's own review, including on a deactivated place (Q-97)."""
+    """Delete only the signed-in traveler's own review, including on a deactivated place (Q-98)."""
     deleted_id = db.scalar(
         delete(PlaceReview)
         .where(PlaceReview.place_id == place_id, PlaceReview.user_id == user.id)

@@ -394,7 +394,7 @@ export interface paths {
         post?: never;
         /**
          * Delete the signed-in traveler's review for a place
-         * @description Delete the signed-in traveler's review (allowed even if the place was deactivated; Q-97).
+         * @description Delete the signed-in traveler's review (allowed even if the place was deactivated; Q-98).
          */
         delete: operations["remove_my_review_api_v1_places__place_id__reviews_me_delete"];
         options?: never;

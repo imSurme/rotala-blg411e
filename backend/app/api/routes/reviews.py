@@ -123,5 +123,5 @@ def remove_my_review(
     user: CurrentUser,
     db: DbSession,
 ) -> PlaceReviewSummary:
-    """Delete the signed-in traveler's review (allowed even if the place was deactivated; Q-97)."""
+    """Delete the signed-in traveler's review (allowed even if the place was deactivated; Q-98)."""
     return delete_my_review(db, user, place_id)
