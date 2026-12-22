@@ -18,7 +18,7 @@ import { SOMETHING_WENT_WRONG } from '@/api/trips'
 
 import { messageText, useTexts } from '@/i18n'
 
-import { BUDGET_FORMAT_MESSAGE, normalizeBudget } from './budget'
+import { BUDGET_FORMAT_MESSAGE, DAILY_ESTIMATE_TRY, normalizeBudget } from './budget'
 import { InterestIcon } from './icons'
 import {
   dateRange,
@@ -32,6 +32,7 @@ import {
   INTERESTS,
   PACES,
   VISITOR_TYPES,
+  type Accommodation,
   type FieldErrors,
   type Interest,
   type SubmitResult,
@@ -81,6 +82,7 @@ export function TripForm({ onSubmit }: TripFormProps) {
     timer = setTimeout(atMidnight, untilIstanbulMidnight() + 1000)
     return () => clearTimeout(timer)
   }, [])
+  // Only after an answer: an error removed while the traveler types must not move the focus (#240).
   useEffect(() => {
     if (submitting || !root.current || root.current.closest('[hidden]')) return
     const invalid = root.current.querySelector<HTMLElement>(
@@ -90,13 +92,26 @@ export function TripForm({ onSubmit }: TripFormProps) {
       invalid.scrollIntoView?.({ block: 'center' })
       invalid.focus({ preventScroll: true })
     }
-  }, [fieldErrors, submitting])
+  }, [submitting])
 
   // State updates are not visible to a second click in the same tick; the ref is (FR-21).
   const inFlight = useRef(false)
 
   function update<K extends keyof TripRequest>(field: K, value: TripRequest[K]) {
     setRequest((current) => ({ ...current, [field]: value }))
+    clearError(field)
+  }
+
+  /** A changed field loses its old message; the messages of the other fields stay (#240). */
+  function clearError(field: keyof TripRequest) {
+    setFieldErrors((current) => ({ ...current, [field]: undefined }))
+  }
+
+  /** The API's message is about the point, so a new name does not remove it (#240). */
+  function changeStay(stay: Accommodation | undefined) {
+    const old = request.accommodation
+    setRequest((current) => ({ ...current, accommodation: stay }))
+    if (stay?.lat !== old?.lat || stay?.lon !== old?.lon) clearError('accommodation')
   }
 
   function stepDays(delta: number) {
@@ -104,6 +119,7 @@ export function TripForm({ onSubmit }: TripFormProps) {
       const days = current.day_count ?? (delta > 0 ? MIN_DAYS - 1 : MIN_DAYS + 1)
       return { ...current, day_count: Math.min(MAX_DAYS, Math.max(MIN_DAYS, days + delta)) }
     })
+    clearError('day_count')
   }
 
   function toggleInterest(interest: Interest, checked: boolean) {
@@ -113,6 +129,7 @@ export function TripForm({ onSubmit }: TripFormProps) {
         ? INTERESTS.filter((i) => i === interest || current.interests.includes(i))
         : current.interests.filter((i) => i !== interest),
     }))
+    clearError('interests')
   }
 
   async function handleSubmit() {
@@ -155,6 +172,13 @@ export function TripForm({ onSubmit }: TripFormProps) {
   const dates = dateRange(request.start_date, request.day_count)
   const budget = parseBudget(request.budget_try)
   const days = request.day_count
+  const level = request.budget_level
+  const validDays = days !== null && Number.isInteger(days) && days >= MIN_DAYS && days <= MAX_DAYS
+  const estimate = level && validDays ? DAILY_ESTIMATE_TRY[level] * days : null
+  const budgetTooLow = budget !== null && estimate !== null && budget < estimate
+  // A lower level is worth suggesting only if the lowest one fits the budget.
+  const lowerLevelHelps =
+    budgetTooLow && level !== 'economy' && budget >= DAILY_ESTIMATE_TRY.economy * days!
 
   return (
     <form ref={root} className="trip" onSubmit={submitAction} noValidate>
@@ -273,9 +297,17 @@ export function TripForm({ onSubmit }: TripFormProps) {
                 onChange={(e) => update('budget_try', e.target.value)}
               />
             </div>
-            <p id="budget-note" className="hint">
+            <div id="budget-note" className="hint">
               {t.form.budgetNote}
-            </p>
+              {/* Always on the page, so the hint is announced while the focus is on another field. */}
+              <div aria-live="polite">
+                {budgetTooLow && (
+                  <p className="warn">
+                    {t.form.budgetTooLow(formatLira(estimate), lowerLevelHelps)}
+                  </p>
+                )}
+              </div>
+            </div>
             <FieldError field="budget_try" errors={fieldErrors} />
           </div>
 
@@ -358,9 +390,8 @@ export function TripForm({ onSubmit }: TripFormProps) {
               <StayPicker
                 value={request.accommodation}
                 choose={(point) => {
-                  update('accommodation', point)
+                  changeStay(point)
                   setPicking(false)
-                  setFieldErrors((e) => ({ ...e, accommodation: undefined }))
                 }}
               />
             </Suspense>
@@ -374,7 +405,7 @@ export function TripForm({ onSubmit }: TripFormProps) {
                   maxLength={200}
                   value={request.accommodation.name ?? ''}
                   onChange={(e) =>
-                    update('accommodation', { ...request.accommodation!, name: e.target.value })
+                    changeStay({ ...request.accommodation!, name: e.target.value })
                   }
                 />
               </label>
@@ -382,9 +413,8 @@ export function TripForm({ onSubmit }: TripFormProps) {
                 type="button"
                 className="inline-link"
                 onClick={() => {
-                  update('accommodation', undefined)
+                  changeStay(undefined)
                   setPicking(false)
-                  setFieldErrors((e) => ({ ...e, accommodation: undefined }))
                 }}
               >
                 {t.form.removeStay}
