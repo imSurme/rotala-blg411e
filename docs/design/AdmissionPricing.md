@@ -1,9 +1,14 @@
 # Admission pricing (R16, #176 and #167)
 
 The backend implements the Product Owner's 17–20 December pricing decisions and the paid combined
-tickets agreed on #167. CR-07 tracks the Requirements Specification and SC-09 wording. The runtime
-catalog contains the two shared-ticket rules. Card behavior uses test tariffs until Deniz's
-verified venue coverage and fee classifications are integrated.
+tickets agreed on #167. CR-07 tracks the Requirements Specification and SC-09 wording.
+`PRODUCTION_CATALOG` (`backend/app/route_engine/admission_catalog.py`) holds the two shared-ticket
+rules and the live-verified (`2026-12-22`, Q-96) `MuseumPass İstanbul` (`105 EUR`, 5 calendar days,
+9 active DB venues), `MüzeKart` (`300 TRY`, 1 year, 7 mandatory DÖSİMM venues + 9 optional full
+venues + 8 verified exclusions), and Maiden's Tower `110 TRY` boat-transfer extra (verified for
+citizens; `status="unverified"` for foreign visitors).
+`ADMISSION_PRICING_ENABLED` stays `false` by default until frontend display and staging
+Render timing are complete.
 [CR-07 (FR-70)](https://github.com/imSurme/rotala-blg411e/issues/231)
 · [PO review](https://github.com/imSurme/rotala-blg411e/pull/221#pullrequestreview-6423139452)
 · [#176](https://github.com/imSurme/rotala-blg411e/issues/176)
@@ -48,7 +53,8 @@ verified venue coverage and fee classifications are integrated.
    including the cost of any lost shared ticket. A genuinely card-only visit that the card opens
    requires one card without a comparison. When every card-only visit is late or at night, the
    card is optional for the other visits and the comparison decides. Basilica Cistern has a
-   citizen single-ticket option and belongs in ordinary comparison once its tariff is ready.
+   verified `2,250 TRY` citizen single-ticket option (`yerebatansarnici.gov.tr`) and belongs in
+   ordinary comparison.
    Unresolved coverage leaves the original admission price in the budget and contributes no
    saving.
 4. Catalog extras use independent quotes. Set `included_in_original_fee` only when verified data
@@ -160,9 +166,10 @@ the card and there is nothing else to compare. The accompanying snapshot has `pu
 1. Keep `ADMISSION_PRICING_ENABLED` disabled and apply the additive migration. Legacy rows keep
    SQL `NULL` and their existing API shape. Confirm all older route readers and writers have
    drained before allowing snapshot writes.
-2. Coordinate verified coverage and tariff reconciliation with Deniz, and localized pricing
-   display with Hikmet. #220's meal suggestions stay presentation-only. Enable the relevant
-   pricing only after independent review and deployment verification.
+2. Verified coverage, entry cutoffs, and tariff reconciliations (`#176`, Q-96) are integrated into
+   `PRODUCTION_CATALOG` and `data/manual/verified_places.json`. Coordinate localized pricing
+   display with Hikmet and staging seven-day repair timing before enabling
+   `ADMISSION_PRICING_ENABLED`. #220's meal suggestions stay presentation-only.
 3. Disable new snapshots to pause rollout and keep a snapshot-aware build serving priced routes.
    The previous image's startup runs Alembic before starting the API. Once revision `0006` is
    applied, that image cannot restart against the database because it lacks the migration file.
