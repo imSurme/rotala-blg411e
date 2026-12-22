@@ -253,7 +253,7 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
         "A deactivated place is no longer planned and is flagged in saved routes",
     ): _one(
         _D07 + "test_SC07_a_deactivated_place_is_no_longer_planned",
-        "the API steps; the page's text for PLACE_INACTIVE is not tested",
+        "the API steps; the page's text is tested in RouteView.test.tsx (Vitest)",
     ),
     ("administration.feature", "A traveler cannot use administrator operations"): _one(
         _D07 + "test_SC07_a_traveler_cannot_use_administrator_operations"
@@ -460,7 +460,7 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
     ),
     ("validation.feature", "A budget that cannot be met gives a warning"): _one(
         _V05 + "test_SC05_a_budget_that_cannot_be_met_gives_a_warning",
-        "the warning's code; the page's text is not tested",
+        "the warning's code; its text is tested in warnings.test.ts (Vitest)",
     ),
     ("validation.feature", "The fee for the traveler's visitor type is used"): _one(
         _V05 + "test_SC05_the_fee_for_the_travelers_visitor_type_is_used"
