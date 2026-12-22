@@ -253,7 +253,7 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
         "A deactivated place is no longer planned and is flagged in saved routes",
     ): _one(
         _D07 + "test_SC07_a_deactivated_place_is_no_longer_planned",
-        "the API steps; the page's text for PLACE_INACTIVE comes later (WBS-8.1)",
+        "the API steps; the page's text is tested in RouteView.test.tsx (Vitest)",
     ),
     ("administration.feature", "A traveler cannot use administrator operations"): _one(
         _D07 + "test_SC07_a_traveler_cannot_use_administrator_operations"
@@ -449,6 +449,22 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
     ),
     ("validation.feature", "Unknown opening hours give a warning, not a closed visit"): _one(
         _V01 + "test_SC01_unknown_opening_hours_give_a_warning_not_a_closed_visit"
+    ),
+    ("validation.feature", "No place is planned on a day it is closed"): _one(
+        _V01 + "test_SC01_no_place_is_planned_on_a_day_it_is_closed"
+    ),
+    ("validation.feature", "No day is planned beyond the daily load of the pace"): _one(
+        _V01 + "test_SC01_no_day_is_planned_beyond_the_daily_load_of_the_pace"
+    ),
+    ("validation.feature", "Reordering a day does not increase its travel time"): _one(
+        _V01 + "test_SC01_reordering_a_day_does_not_increase_its_travel_time"
+    ),
+    ("validation.feature", "A route over budget is repaired with free places"): _one(
+        _V05 + "test_SC05_a_route_over_budget_is_repaired_with_free_places"
+    ),
+    ("validation.feature", "A budget that cannot be met gives a warning"): _one(
+        _V05 + "test_SC05_a_budget_that_cannot_be_met_gives_a_warning",
+        "the warning's code; its text is tested in warnings.test.ts (Vitest)",
     ),
     ("validation.feature", "The fee for the traveler's visitor type is used"): _one(
         _V05 + "test_SC05_the_fee_for_the_travelers_visitor_type_is_used"
