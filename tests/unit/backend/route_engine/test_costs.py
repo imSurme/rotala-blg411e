@@ -11,6 +11,7 @@ import pytest
 from app.core.config import Settings
 from app.route_engine.costs import (
     DayPlanCosts,
+    Fee,
     FeeRow,
     PlaceFees,
     check_costs,
@@ -25,6 +26,7 @@ from app.route_engine.warning_codes import (
     FEE_SYNTHETIC,
     FEE_UNKNOWN,
 )
+from app.schemas.admission_pricing import FeeQuote
 from app.schemas.route import Route, RouteWarning
 
 RATE = Decimal("40.00")
@@ -81,6 +83,59 @@ def test_lookup_fee_follows_br_01(
     fee = lookup_fee(place, visitor_type, RATE)  # type: ignore[arg-type]
     assert fee.amount_try == (None if amount is None else Decimal(amount))
     assert fee.synthetic is synthetic
+
+
+EUR_ROW = FeeRow("foreign", Decimal("20.00"), "EUR", False)
+TRY_ROW = FeeRow("foreign", Decimal("150.00"), "TRY", False)
+STANDARD_ROW = FeeRow("standard", Decimal("90.00"), "TRY", False)
+KEPT_QUOTE = FeeQuote(amount_try=Decimal("70.00"), status="synthetic")
+
+
+@pytest.mark.parametrize(
+    ("place", "rate", "expected"),
+    [
+        pytest.param(fees(EUR_ROW), 40.0, TypeError, id="path-1-float-rate"),
+        pytest.param(
+            PlaceFees((TRY_ROW,), None, retained_quote=KEPT_QUOTE),
+            RATE,
+            Fee(Decimal("70.00"), synthetic=True),
+            id="path-2-kept-quote",
+        ),
+        pytest.param(fees(EUR_ROW), RATE, Fee(Decimal("800.00"), row=EUR_ROW), id="path-3-eur"),
+        pytest.param(fees(TRY_ROW), RATE, Fee(Decimal("150.00"), row=TRY_ROW), id="path-4-try"),
+        pytest.param(
+            fees(STANDARD_ROW),
+            RATE,
+            Fee(Decimal("90.00"), row=STANDARD_ROW),
+            id="path-5-standard-row",
+        ),
+        pytest.param(
+            fees(), RATE, Fee(Decimal("0.00"), assumed_free=True), id="path-6-gateless-monument"
+        ),
+        pytest.param(
+            fees(default="25"),
+            RATE,
+            Fee(Decimal("25.00"), assumed_free=True),
+            id="path-7-category-default",
+        ),
+        pytest.param(
+            fees(default="25", status="osm"),
+            RATE,
+            Fee(Decimal("25.00"), assumed_free=True),
+            id="path-8-known-status-without-row",
+        ),
+        pytest.param(fees(status="osm"), RATE, Fee(None), id="path-9-no-row-no-default"),
+        pytest.param(fees(default="25", status="unknown"), RATE, Fee(None), id="path-10-unknown"),
+    ],
+)
+def test_lookup_fee_basis_paths(place: PlaceFees, rate: Any, expected: Any) -> None:
+    """The ten basis paths of `lookup_fee`, the white-box example of the Test Specification
+    (§2.4.2, #237); V(G) = 10."""
+    if expected is TypeError:
+        with pytest.raises(TypeError, match="Decimal"):
+            lookup_fee(place, "foreign", rate)
+    else:
+        assert lookup_fee(place, "foreign", rate) == expected
 
 
 def test_euro_amounts_are_rounded_half_up_to_two_decimals() -> None:
