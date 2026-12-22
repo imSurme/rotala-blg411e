@@ -230,6 +230,14 @@ export const en = {
     anyDays: '1–7 days',
     plan: 'Plan my trip',
     planning: 'Planning your route… This can take up to 30 seconds.',
+    /** What Rotala does for every plan, never how far this one is (FR-21). */
+    planningLines: [
+      'Rotala only picks places from its own database that match your interests.',
+      'Rotala checks the opening hours on your trip days.',
+      'Rotala keeps an eye on your budget.',
+      'Rotala orders the stops so you travel less.',
+      'Rotala leaves time for lunch and dinner.',
+    ],
   },
 
   stay: {

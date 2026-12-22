@@ -217,6 +217,13 @@ export const tr: Texts = {
     anyDays: '1–7 gün',
     plan: 'Gezimi planla',
     planning: 'Rotan planlanıyor… Bu 30 saniyeye kadar sürebilir.',
+    planningLines: [
+      'Rotala ilgi alanlarına uyan yerleri yalnızca kendi veri tabanından seçer.',
+      'Rotala gezi günlerindeki açılış saatlerini kontrol eder.',
+      'Rotala bütçeni göz önünde tutar.',
+      'Rotala durakları daha az yol gideceğin şekilde sıralar.',
+      'Rotala öğle ve akşam yemeğine zaman ayırır.',
+    ],
   },
 
   stay: {
