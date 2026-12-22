@@ -386,6 +386,8 @@ export const tr: Texts = {
     synthetic: 'Yapay tahmin',
     assumedFree: 'Ücretsiz varsayıldı, gitmeden kontrol et',
     priceSource: 'Ücretin kaynağı',
+    photoCredit: (artist, license) => `Fotoğraf: ${artist} (${license})`,
+    photoSource: 'Kaynak',
   },
 
   search: {

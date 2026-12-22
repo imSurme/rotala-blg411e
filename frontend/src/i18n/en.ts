@@ -407,6 +407,8 @@ export const en = {
     synthetic: 'Synthetic estimate',
     assumedFree: 'Assumed free, check before visiting',
     priceSource: 'Price source',
+    photoCredit: (artist: string, license: string) => `Photo: ${artist} (${license})`,
+    photoSource: 'Source',
   },
 
   search: {

@@ -1,4 +1,5 @@
 import { useCoverFlight } from '@/motion/coverFlight'
+import { routeCoverPhoto } from '@/assets/placePhoto'
 import { Cover } from '@/components/layout/Destination'
 import { DotsThreeIcon, ArrowUpRightIcon, WarningCircleIcon } from '@phosphor-icons/react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -226,7 +227,7 @@ function SavedRouteCard({
 
   return (
     <li className="route-card" aria-label={title}>
-      <Cover index={index} routeId={route.id} />
+      <Cover index={index} routeId={route.id} photo={routeCoverPhoto(route.cover_places)} />
       <RouteHeading title={title} route={route} />
 
       {problem && (
