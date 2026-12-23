@@ -23,6 +23,7 @@ from app.main import API_V1_PREFIX, create_app
 PUBLIC_ENDPOINTS = {
     ("post", f"{API_V1_PREFIX}/auth/register"),
     ("post", f"{API_V1_PREFIX}/auth/login"),
+    ("get", f"{API_V1_PREFIX}/places/{{place_id}}/reviews"),
 }
 HTTP_METHODS = {"get", "post", "put", "patch", "delete"}
 ANY_ID = "00000000-0000-0000-0000-000000000000"

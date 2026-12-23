@@ -377,6 +377,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/places/{place_id}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read public ratings and reviews for a place
+         * @description Return total count, overall average rating and newest reviews for an active place.
+         */
+        get: operations["read_place_reviews_api_v1_places__place_id__reviews_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/places/{place_id}/reviews/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the signed-in traveler's review for a place
+         * @description Return the signed-in traveler's own review for this place, or null if none exists.
+         */
+        get: operations["read_my_review_api_v1_places__place_id__reviews_me_get"];
+        /**
+         * Create or update the signed-in traveler's review for a place
+         * @description Create or update the signed-in traveler's review; owner always comes from the session.
+         */
+        put: operations["save_my_review_api_v1_places__place_id__reviews_me_put"];
+        post?: never;
+        /**
+         * Delete the signed-in traveler's review for a place
+         * @description Delete the signed-in traveler's review (allowed even if the place was deactivated; Q-98).
+         */
+        delete: operations["remove_my_review_api_v1_places__place_id__reviews_me_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/llm-usage": {
         parameters: {
             query?: never;
@@ -886,6 +934,15 @@ export interface components {
             meal_minutes?: number | null;
         };
         /**
+         * MyReviewResponse
+         * @description The signed-in traveler's own review for one place, if any.
+         */
+        MyReviewResponse: {
+            /** Place Id */
+            place_id: number;
+            review?: components["schemas"]["PublicReviewItem"] | null;
+        };
+        /**
          * MyRoutes
          * @description The traveler's saved routes and drafts, each most recently changed first (FR-60).
          */
@@ -928,6 +985,49 @@ export interface components {
             category_code: "museum" | "palace" | "historic" | "place_of_worship" | "viewpoint" | "park" | "market" | "attraction";
         };
         /**
+         * PlaceReviewMutationResponse
+         * @description Returned after creating or updating the signed-in traveler's review.
+         */
+        PlaceReviewMutationResponse: {
+            /** Place Id */
+            place_id: number;
+            /** Review Count */
+            review_count: number;
+            /** Average Rating */
+            average_rating?: number | null;
+            review: components["schemas"]["PublicReviewItem"];
+        };
+        /**
+         * PlaceReviewSummary
+         * @description Aggregate count and overall average rating across all reviews of one place.
+         */
+        PlaceReviewSummary: {
+            /** Place Id */
+            place_id: number;
+            /** Review Count */
+            review_count: number;
+            /** Average Rating */
+            average_rating?: number | null;
+        };
+        /**
+         * PlaceReviewsResponse
+         * @description Public review list for a place, ordered newest creation first.
+         */
+        PlaceReviewsResponse: {
+            /** Place Id */
+            place_id: number;
+            /** Review Count */
+            review_count: number;
+            /** Average Rating */
+            average_rating?: number | null;
+            /** Place Name */
+            place_name: string;
+            /** Place Name En */
+            place_name_en?: string | null;
+            /** Reviews */
+            reviews: components["schemas"]["PublicReviewItem"][];
+        };
+        /**
          * PlaceSearchResult
          * @description The places found; empty when nothing matches (UC-06 A2).
          */
@@ -960,6 +1060,33 @@ export interface components {
             /** Complete */
             complete: boolean;
         };
+        /**
+         * PublicReviewItem
+         * @description One public review; exposes a neutral author label and never an email or user ID.
+         */
+        PublicReviewItem: {
+            /** Id */
+            id: number;
+            /**
+             * Author Label
+             * @default Traveler
+             */
+            author_label: string;
+            /** Rating */
+            rating: number;
+            /** Comment */
+            comment?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
         /** RegisterRequest */
         RegisterRequest: {
             /**
@@ -975,6 +1102,22 @@ export interface components {
              * @example correct horse battery
              */
             password: string;
+        };
+        /**
+         * ReviewUpsertRequest
+         * @description Create or update the signed-in traveler's review for a place (FR-67).
+         */
+        ReviewUpsertRequest: {
+            /**
+             * Rating
+             * @description Integer star rating from 1 to 5.
+             */
+            rating: number;
+            /**
+             * Comment
+             * @description Optional review text, at most 1,000 characters.
+             */
+            comment?: string | null;
         };
         /** Route */
         Route: {
@@ -2636,6 +2779,190 @@ export interface operations {
                 content?: never;
             };
             /** @description Both or neither of `q` and `category` (`one_search` on `q`), an unknown category, a limit outside 1-20, or `route_id` missing or not a UUID */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+        };
+    };
+    read_place_reviews_api_v1_places__place_id__reviews_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Place identifier */
+                place_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceReviewsResponse"];
+                };
+            };
+            /** @description `{"detail": "Place not found"}`: place does not exist or is inactive */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid `place_id`, `limit` outside 1-50, or negative `offset` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+        };
+    };
+    read_my_review_api_v1_places__place_id__reviews_me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Place identifier */
+                place_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyReviewResponse"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Place not found"}`: place does not exist or is inactive */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid `place_id` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+        };
+    };
+    save_my_review_api_v1_places__place_id__reviews_me_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Place identifier */
+                place_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewUpsertRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceReviewMutationResponse"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Place not found"}`: place does not exist or is inactive */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rating outside integer 1-5, comment over 1,000 characters, or unexpected field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+        };
+    };
+    remove_my_review_api_v1_places__place_id__reviews_me_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Place identifier */
+                place_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceReviewSummary"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Review not found"}`: no review by this user for the place */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid `place_id` */
             422: {
                 headers: {
                     [name: string]: unknown;

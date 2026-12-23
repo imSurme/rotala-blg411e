@@ -1125,6 +1125,260 @@
         }
       }
     },
+    "/api/v1/places/{place_id}/reviews": {
+      "get": {
+        "tags": [
+          "reviews"
+        ],
+        "summary": "Read public ratings and reviews for a place",
+        "description": "Return total count, overall average rating and newest reviews for an active place.",
+        "operationId": "read_place_reviews_api_v1_places__place_id__reviews_get",
+        "parameters": [
+          {
+            "name": "place_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "description": "Place identifier",
+              "title": "Place Id"
+            },
+            "description": "Place identifier"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceReviewsResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`{\"detail\": \"Place not found\"}`: place does not exist or is inactive"
+          },
+          "422": {
+            "description": "Invalid `place_id`, `limit` outside 1-50, or negative `offset`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/places/{place_id}/reviews/me": {
+      "get": {
+        "tags": [
+          "reviews"
+        ],
+        "summary": "Read the signed-in traveler's review for a place",
+        "description": "Return the signed-in traveler's own review for this place, or null if none exists.",
+        "operationId": "read_my_review_api_v1_places__place_id__reviews_me_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "place_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "description": "Place identifier",
+              "title": "Place Id"
+            },
+            "description": "Place identifier"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyReviewResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          },
+          "404": {
+            "description": "`{\"detail\": \"Place not found\"}`: place does not exist or is inactive"
+          },
+          "422": {
+            "description": "Invalid `place_id`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "reviews"
+        ],
+        "summary": "Create or update the signed-in traveler's review for a place",
+        "description": "Create or update the signed-in traveler's review; owner always comes from the session.",
+        "operationId": "save_my_review_api_v1_places__place_id__reviews_me_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "place_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "description": "Place identifier",
+              "title": "Place Id"
+            },
+            "description": "Place identifier"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewUpsertRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceReviewMutationResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          },
+          "404": {
+            "description": "`{\"detail\": \"Place not found\"}`: place does not exist or is inactive"
+          },
+          "422": {
+            "description": "Rating outside integer 1-5, comment over 1,000 characters, or unexpected field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "reviews"
+        ],
+        "summary": "Delete the signed-in traveler's review for a place",
+        "description": "Delete the signed-in traveler's review (allowed even if the place was deactivated; Q-98).",
+        "operationId": "remove_my_review_api_v1_places__place_id__reviews_me_delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "place_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "description": "Place identifier",
+              "title": "Place Id"
+            },
+            "description": "Place identifier"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceReviewSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          },
+          "404": {
+            "description": "`{\"detail\": \"Review not found\"}`: no review by this user for the place"
+          },
+          "422": {
+            "description": "Invalid `place_id`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/llm-usage": {
       "get": {
         "tags": [
@@ -2376,6 +2630,30 @@
         "title": "MealTimesOverride",
         "description": "Per-day meal window / duration override stored in `routes.constraints` (CR-16)."
       },
+      "MyReviewResponse": {
+        "properties": {
+          "place_id": {
+            "type": "integer",
+            "title": "Place Id"
+          },
+          "review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicReviewItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "place_id"
+        ],
+        "title": "MyReviewResponse",
+        "description": "The signed-in traveler's own review for one place, if any."
+      },
       "MyRoutes": {
         "properties": {
           "saved": {
@@ -2467,6 +2745,124 @@
         ],
         "title": "PlaceMatch",
         "description": "An active place whose name matched a search. Implements the result of FR-52.\n\n`district` is never empty: it is resolved from the address or the coordinates, as for\ncandidates (WBS-4.2)."
+      },
+      "PlaceReviewMutationResponse": {
+        "properties": {
+          "place_id": {
+            "type": "integer",
+            "title": "Place Id"
+          },
+          "review_count": {
+            "type": "integer",
+            "title": "Review Count"
+          },
+          "average_rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Rating"
+          },
+          "review": {
+            "$ref": "#/components/schemas/PublicReviewItem"
+          }
+        },
+        "type": "object",
+        "required": [
+          "place_id",
+          "review_count",
+          "review"
+        ],
+        "title": "PlaceReviewMutationResponse",
+        "description": "Returned after creating or updating the signed-in traveler's review."
+      },
+      "PlaceReviewSummary": {
+        "properties": {
+          "place_id": {
+            "type": "integer",
+            "title": "Place Id"
+          },
+          "review_count": {
+            "type": "integer",
+            "title": "Review Count"
+          },
+          "average_rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Rating"
+          }
+        },
+        "type": "object",
+        "required": [
+          "place_id",
+          "review_count"
+        ],
+        "title": "PlaceReviewSummary",
+        "description": "Aggregate count and overall average rating across all reviews of one place."
+      },
+      "PlaceReviewsResponse": {
+        "properties": {
+          "place_id": {
+            "type": "integer",
+            "title": "Place Id"
+          },
+          "review_count": {
+            "type": "integer",
+            "title": "Review Count"
+          },
+          "average_rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Rating"
+          },
+          "place_name": {
+            "type": "string",
+            "title": "Place Name"
+          },
+          "place_name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Place Name En"
+          },
+          "reviews": {
+            "items": {
+              "$ref": "#/components/schemas/PublicReviewItem"
+            },
+            "type": "array",
+            "title": "Reviews"
+          }
+        },
+        "type": "object",
+        "required": [
+          "place_id",
+          "review_count",
+          "place_name",
+          "reviews"
+        ],
+        "title": "PlaceReviewsResponse",
+        "description": "Public review list for a place, ordered newest creation first."
       },
       "PlaceSearchResult": {
         "properties": {
@@ -2573,6 +2969,53 @@
         ],
         "title": "PricingTotal"
       },
+      "PublicReviewItem": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "author_label": {
+            "type": "string",
+            "title": "Author Label",
+            "default": "Traveler"
+          },
+          "rating": {
+            "type": "integer",
+            "title": "Rating"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "rating",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "PublicReviewItem",
+        "description": "One public review; exposes a neutral author label and never an email or user ID."
+      },
       "RegisterRequest": {
         "properties": {
           "email": {
@@ -2603,6 +3046,37 @@
           "password"
         ],
         "title": "RegisterRequest"
+      },
+      "ReviewUpsertRequest": {
+        "properties": {
+          "rating": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Rating",
+            "description": "Integer star rating from 1 to 5."
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment",
+            "description": "Optional review text, at most 1,000 characters."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "rating"
+        ],
+        "title": "ReviewUpsertRequest",
+        "description": "Create or update the signed-in traveler's review for a place (FR-67)."
       },
       "Route": {
         "properties": {

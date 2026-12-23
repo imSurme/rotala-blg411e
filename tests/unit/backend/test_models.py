@@ -13,6 +13,7 @@ TABLES = {
     "place_extra_categories",
     "place_opening_hours",
     "place_fees",
+    "place_reviews",
     "users",
     "routes",
     "route_interests",
