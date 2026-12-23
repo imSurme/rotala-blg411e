@@ -234,6 +234,23 @@ class Traveler:
         assert response.status_code == 200, response.text
         return response.json()
 
+    def ask(self, route: dict[str, Any]) -> dict[str, Any]:
+        """The data the assistant gets with a question about the route (CR-16)."""
+        llm = ScriptedLLM(json.dumps({"kind": "reply", "reply": "Tamam."}))
+        use_llm(self.app, llm)
+        response = self.client.post(
+            f"{ROUTES}/{route['id']}/text-edits",
+            json={
+                "version": route["version"],
+                "text": "Müze kartı almalı mıyım?",
+                "language": "tr",
+            },
+            headers=self.headers,
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["status"] == "reply"
+        return json.loads(llm.calls[0][1][-1]["content"])
+
     def visits(self, route: dict[str, Any]) -> list[tuple[Osm, int, int]]:
         return [
             (self.osm[stop["place_id"]], day["day_number"], stop["arrival_minute"])
@@ -539,3 +556,66 @@ def test_turning_the_flag_off_keeps_the_cards_of_stored_routes(
     assert card_traveler.reopen(route)["route"] == route["route"]
     assert card_traveler.check(card_traveler.add(route, DOLMABAHCE, 1))
     assert "admission_pricing" not in card_traveler.plan([[ARCHAEOLOGY]], "citizen")["route"]
+
+
+# --- The assistant (CR-16) ------------------------------------------------------------------------
+
+
+def test_the_assistant_gets_the_card_figures_of_the_route_page(card_traveler: Traveler) -> None:
+    """FR-70, NFR-27: the amounts are the stored ones, and they follow an edit."""
+    ids = card_traveler.ids
+    planned = card_traveler.plan([[TOPKAPI, ARCHAEOLOGY], [DOLMABAHCE, ISLAMIC_ARTS]], "foreign")
+    route = card_traveler.add(planned, GALATA_TOWER, 1)
+    shown = route["route"]["admission_pricing"]["explanation"]
+    assert shown["code"] == "card_cheaper"
+
+    data = card_traveler.ask(route)
+
+    card = data["museum_card"]
+    assert card["card"] == "MuseumPass İstanbul"
+    assert (card["card_price_try"], card["card_price_eur"]) == (4200, 105)
+    assert card["single_tickets_try"] == D(shown["verified_single_tickets_try"]) == 5230
+    assert card["with_card_try"] == D(shown["verified_card_option_try"]) == 4200
+    assert card["saving_try"] == D(shown["verified_saving_try"]) == 1030
+    assert (card["buy_on_day"], card["valid_on_trip_days"]) == (1, [1, 2])
+    covered = {ids[osm] for osm in (TOPKAPI, ARCHAEOLOGY, ISLAMIC_ARTS, GALATA_TOWER)}
+    assert {v["id"] for v in card["visits"]} == covered
+    assert {v["pays_try"] for v in card["visits"]} == {0}
+    # A covered visit's cost is only in the figures; the palace keeps its ticket price.
+    fees = {p["id"]: p.get("fee_try") for p in data["route"]["places"]}
+    assert {place_id for place_id, fee in fees.items() if fee is None} == covered
+
+    without = card_traveler.remove(route, GALATA_TOWER)
+    card = card_traveler.ask(without)["museum_card"]
+
+    assert (card["single_tickets_try"], card["with_card_try"]) == (4030, 4200)
+    assert "saving_try" not in card
+    assert "buy_on_day" not in card
+
+
+def test_the_assistant_knows_no_price_of_a_card_only_museum_after_its_cutoff(
+    card_traveler: Traveler,
+) -> None:
+    route = card_traveler.plan([[TOPKAPI, DOLMABAHCE]], "citizen")
+    for osm in (PALACE_COLLECTIONS, BEYLERBEYI, GALATA_TOWER):
+        route = card_traveler.add(route, osm, 1)
+    tower = card_traveler.ids[GALATA_TOWER]
+
+    data = card_traveler.ask(route)
+
+    assert {"id": tower, "entry": "opens only with the card, cost not known"} in data[
+        "museum_card"
+    ]["visits"]
+    assert "fee_try" not in next(p for p in data["route"]["places"] if p["id"] == tower)
+
+
+def test_the_assistant_gets_no_figures_after_the_cards_are_turned_off(
+    card_traveler: Traveler, api_settings: Any
+) -> None:
+    route = card_traveler.plan([[ARCHAEOLOGY, SCIENCE]], "citizen")
+    api_settings.admission_pricing_enabled = False
+
+    data = card_traveler.ask(route)
+
+    assert data["museum_card"].startswith("museum card prices, coverage and savings are not in")
+    assert all("fee_try" in place for place in data["route"]["places"])
