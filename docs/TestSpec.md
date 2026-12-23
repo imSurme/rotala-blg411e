@@ -150,10 +150,11 @@ The classes do not overlap, and every value is in one of them: a string is in V1
 |---|---|---|---|---|
 | Visit times | FR-34, BR-02 | V1: inside one interval, by the last entry | I1: outside, or after the last entry (closed); I2: no hours for the date (unknown) | Last entry 16:00: 15:30, 16:00, 16:10 |
 | Day's visits and travel | FR-36, BR-11 | V1: up to the pace's limit | I1: more | 1 minute below, on and above 300, 420, 480 |
-| Total cost, 1,050 TL | FR-35 | V1: up to the budget | I1: over it; I2: a fee is unknown | Budget 1,049.99, 1,050, 1,050.01 |
+| Known costs, 1,050 TL | FR-35 | V1: up to the budget | I1: over it | Budget 1,049.99, 1,050, 1,050.01 |
+| Fees of the visits | FR-35 | V1: all known | I1: one or more unknown | None, one unknown |
 | Walk of a leg | FR-33 | V1: up to 20 minutes | I1: more (drive) | 19, 20, 21 |
 
-An invalid class here is a violation or a warning, not a refused request.
+An invalid class here is a violation or a warning, not a refused request. With an unknown fee, known costs over the budget still give the budget-exceeded warning.
 
 #### 2.3.2 Black Box Test Cases
 
@@ -185,12 +186,12 @@ BB-80 changes only the password; the e-mail stays valid, so the rejection can on
 
 | ID | Flow of UC-08 | Classes | Input | Expected result | Test |
 |---|---|---|---|---|---|
-| BB-100 | main | Cost I1 | 3,250 TL, budget 3,000 | A free place replaces the paid one | `test_SC05_validation.py::test_SC05_a_route_over_budget_is_repaired_with_free_places` |
+| BB-100 | main | Costs I1 | 3,250 TL, budget 3,000 | A free place replaces the paid one | `test_SC05_validation.py::test_SC05_a_route_over_budget_is_repaired_with_free_places` |
 | BB-101 | A1 | – | Routing answers 503 | Marked estimates | `test_edit_routing.py::test_an_edit_is_stored_once_when_the_routing_service_fails` |
 | BB-102 | A2 | Day I1 | Manual addition | Stored with the warning | `test_edit_recalculation.py::test_a_day_too_long_for_the_pace_is_stored_with_its_warning` |
-| BB-103 | A3 | Cost I1 | Budget below the estimates | Warning, meals kept | `test_SC05_validation.py::test_SC05_a_budget_that_cannot_be_met_gives_a_warning` |
+| BB-103 | A3 | Costs I1 | Budget below the estimates | Warning, meals kept | `test_SC05_validation.py::test_SC05_a_budget_that_cannot_be_met_gives_a_warning` |
 | BB-104 | A4 | – | Required places, one closed, one inactive | Two warnings naming them | `test_required_places.py::test_two_required_places_that_cannot_be_scheduled_give_two_warnings_that_name_them` |
-| BB-105 | A5 | Times I2, cost I2 | Unknown hours and fee | Warnings only | `test_validate.py::test_unknown_hours_and_an_unknown_fee_are_warnings_not_violations` |
+| BB-105 | A5 | Times I2, fees I1 | Unknown hours and fee | Warnings only | `test_validate.py::test_unknown_hours_and_an_unknown_fee_are_warnings_not_violations` |
 | BB-106 | E1 | – | Database fails while storing | 503, no route | `test_generation_sessions.py::test_a_generation_that_fails_after_the_first_llm_call_is_still_counted` |
 | BB-107 | main | Day V1, I1 | Boundary values | Warning only above | `test_load.py::test_a_day_above_the_limit_gets_day_overloaded` |
 
