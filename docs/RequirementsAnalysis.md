@@ -11,7 +11,7 @@
 | **Group members** | Deniz İnan Doğan (150220115), İbrahim Mert Sürme (150220052), Celil Aslan (150210703), Mustafa Çağşak (150220060), Hikmet Gültekin (150220321) |
 | **Instructor** | Prof. Dr. Tolga Ovatman, Assoc. Prof. Dr. Ayşe Tosun |
 | **Submission date** | 2026-11-29 |
-| **Document version** | 1.6 |
+| **Document version** | 1.7 |
 
 ---
 
@@ -40,6 +40,7 @@
 | 1.4 | 2026-12-18 | İbrahim&nbsp;Mert&nbsp;Sürme | §2 | Updated | CR-05: English or Turkish (NFR-31, FR-24, FR-49); CR-14 in FR-04 |
 | 1.5 | 2026-12-18 | İbrahim&nbsp;Mert&nbsp;Sürme | §2 | Updated | CR-15: 15 s per route LLM call (BR-12) |
 | 1.6 | 2026-12-18 | İbrahim&nbsp;Mert&nbsp;Sürme | §2–§3, §5.2 | Updated | CR-11: transit suggestions (FR-69, EI-09) |
+| 1.7 | 2026-12-20 | İbrahim&nbsp;Mert&nbsp;Sürme | §2, §5.1–§5.2 | Updated | CR-16 (#229): smart assistant (FR-45, FR-29, BR-12, NFR-15), hybrid transit (FR-69), Open-Meteo (EI-10), `accommodation` stops |
 
 ---
 
@@ -85,7 +86,7 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 | FR-26 | T-04 | D-03 | On provider error, timeout or rate limit, fallback **shall** run; without usable output, Rotala orders candidates unexplained and says so. | Must | `@SC-08` |
 | FR-27 | T-04, T-09 | D-02 | Generated routes **shall** be stored immediately as drafts and shown. | Must | `@SC-01` |
 | FR-28 | T-04, T-11 | D-03 | LLM calls **shall** log purpose, provider, model, tokens, duration and outcome, never prompt or answer. | Must | Unit test |
-| FR-29 | T-04 | D-02 | Travelers **should** get at most 5 generations and 20 text edits per Istanbul day (configurable, BR-11) and be told when the limit resets. | Should | `@SC-05` |
+| FR-29 | T-04 | D-02 | Travelers **should** get at most 5 generations and 50 text edits/assistant messages per Istanbul day (configurable, BR-11, CR-16) and be told when the limit resets. | Should | `@SC-05` |
 | FR-30 | T-05 | D-04 | Days **shall** start at day window (BR-11) from accommodation if given; visits follow legs, may wait and last their visit time. | Must | Unit test |
 | FR-31 | T-05 | D-04 | Walk/drive times **shall** come from routing service, cached per pair, direction and mode; estimates re-fetched, accommodation legs uncached. | Must | Integration test |
 | FR-32 | T-05 | D-04 | On routing failure or unroutable pair, Rotala **shall** use marked straight-line estimates (BR-11). | Must | `@SC-01` |
@@ -101,7 +102,7 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 | FR-42 | T-05 | D-04 | Warnings **shall** flag uncertain hours or fees (Q-53), prayer times, estimates, closures, overruns, late meals, unavailable places and missing explanations. | Must | `@SC-01` |
 | FR-43 | T-05, T-06, T-07 | D-02, D-04 | After edits, timeline, totals and warnings **shall** recompute before display; staying visits keep planned cost (BR-01). | Must | `@SC-03` |
 | FR-44 | T-06 | D-05 | Rotala **shall** let travelers type edit requests for open routes (draft or saved). | Must | `@SC-02` |
-| FR-45 | T-06 | D-03 | Edit requests **shall** parse into: budget, category weight (more, less, none), leg walk limit, 1–7 days, or adding and removing places (BR-13). | Must | `@SC-02` |
+| FR-45 | T-06 | D-03 | Edit requests **shall** parse into 18 structured actions (budget, category weight, walk limit, 1–7 days, add/remove/move/replace places, swap days, pace, budget level, accommodation stops, day hours, visit duration, visitor type, start date, transport/transit modes, meal times), grounded Q&A or conflict confirmation (BR-13, CR-16). | Must | `@SC-02` |
 | FR-46 | T-06 | D-03 | Unclear, unsupported or unknown-place requests **shall** keep route unchanged and return a question or supported changes. | Must | `@SC-02` |
 | FR-47 | T-06 | D-02, D-03, D-04 | Parsed changes **shall** apply and persist across regenerations; affected days replan or adjust, then validate and repair (FR-38–FR-43). | Must | `@SC-02` |
 | FR-48 | T-06 | D-05 | After text edits, Rotala **should** summarize changes (e.g. "Budget set to 3,000 TL; Galata Tower removed"). | Should | `@SC-02` |
@@ -137,7 +138,7 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 - **BR-09 Text.** Max lengths: 200 characters (names, titles, labels, LLM explanations), 1,000 (descriptions, stored explanations), 254 (e-mail); required names, titles and explanations are non-empty; empty optional text becomes null.
 - **BR-10 Versions.** Each route change increments `version`; change requests carry base `version` (FR-63).
 - **BR-11 Day settings.** Configurable: day window, daily load per pace, meal and transport estimates per budget level, walking limit and the daily quotas (FR-29); values in `RequirementsSpec.md` BR-11.
-- **BR-12 LLM budget.** At most 3 attempts per generation or edit, each trying main (Gemini 3.5 Flash Lite), then fallback (Groq `openai/gpt-oss-120b`), then generation-only backup (Gemini 3.8 Flash). 15 s per route call, 10 s per parsing call (CR-15); at most 2 repair calls (FR-39); after 25 s Rotala orders itself, and edit parsing stops at 15 s (Q-63); all calls logged (FR-28).
+- **BR-12 LLM budget.** At most 3 attempts per generation or edit, each trying main, fallback and last-resort models (free-tier default for both route and edit: Gemini 3.5 Flash Lite, Groq `openai/gpt-oss-120b`, Gemini 3.8 Flash; staging/demo sets `LLM_ROUTE_MODELS` and `LLM_EDIT_MODELS` with 3.8 Flash first, CR-13, CR-16). 15 s per route call, 10 s per parsing call (CR-15); at most 2 repair calls (FR-39); after 25 s Rotala orders itself, and edit parsing stops at 15 s (Q-63); all calls logged (FR-28).
 - **BR-13 Edit cases.** Changes apply atomically (NFR-05). Contradictions, ambiguity, missing values (Q-60), a day the trip lacks and all interests set to none get a question; unknown places and day counts outside 1–7 change nothing (Q-61). Walking limits above 20 min, adding a place already in the route or removing one not in it are skipped and reported. "Less" moves a preferred category to the default, otherwise asks (Q-64); fewer days drop trailing days, rescheduling their required places where possible; answers return with their question and original request (Q-62).
 
 <div style="break-before: page"></div>
@@ -160,7 +161,7 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 | NFR-12 | Security | Inputs **shall** be validated (BR-09), unknown fields rejected, external text escaped. | System | API, E2E |
 | NFR-13 | Security | Secrets **shall never** be committed; CI scans each PR. | Repo | gitleaks |
 | NFR-14 | Security | Traveler and place text **shall** pass to LLMs as data only. | FR-24–FR-26, FR-45–FR-47 | Injection tests |
-| NFR-15 | Privacy | E-mail, identity and accommodation **shall never** reach LLMs or logs (passwords and tokens never logged); edit texts mask e-mails and phones. | System | Tests, logs |
+| NFR-15 | Privacy | E-mail, identity and accommodation **shall never** reach LLMs or logs (passwords and tokens never logged); edit texts mask e-mails and phones; chat history stays browser-only and weather uses fixed Istanbul coordinates (CR-16). | System | Tests, logs |
 | NFR-16 | Privacy | Registration **should** show KVKK Art. 10 notice. | FR-08 | E2E |
 | NFR-17 | Usability | 5 non-team users **shall** finish main flow unaided. | UT-02 | User test |
 | NFR-18 | Usability | Messages **shall** be plain language, no codes or traces. | UI | Checklist |
@@ -179,7 +180,7 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 | NFR-31 | Localization | UI **shall** use English or Turkish (traveler's choice), TL and 24-hour times. | UI | E2E |
 | NFR-32 | Operability | Backend **should** log requests without personal data. | Backend | Log check |
 
-**Notes.** NFR-01–NFR-03 measured post-warm-up (EI-08). *Interfaces:* **EI-01–EI-07**: §3.1 UT-05–UT-09; **EI-08**: Render and Neon; **EI-09**: Google Routes (CR-11). *Constraints:* **C-01** Charter stack; **C-02** LLM only selects, orders, explains and parses; **C-03** free tiers, except the staging and demo LLM; **C-04** Istanbul web app; **C-05** PR reviews, `v1.0.0` 25 Dec; **C-06** ODbL, CC0, no stored Google content. *Assumptions:* **A-01** online browser; **A-02** single traveler per route; **A-03** free tiers hold; **A-04** top-100 rechecked pre-demo; **A-05** closures deactivated; **A-06** manual EUR rate; **A-07** KVKK-minded prototype.
+**Notes.** NFR-01–NFR-03 measured post-warm-up (EI-08). *Interfaces:* **EI-01–EI-07**: §3.1 UT-05–UT-09; **EI-08**: Render and Neon; **EI-09**: Google Routes (CR-11, CR-16); **EI-10**: Open-Meteo keyless Istanbul forecast (CR-16). *Constraints:* **C-01** Charter stack; **C-02** LLM only selects, orders, explains and parses; **C-03** free tiers, except the staging and demo LLM; **C-04** Istanbul web app; **C-05** PR reviews, `v1.0.0` 25 Dec; **C-06** ODbL, CC0, no stored Google content. *Assumptions:* **A-01** online browser; **A-02** single traveler per route; **A-03** free tiers hold; **A-04** top-100 rechecked pre-demo; **A-05** closures deactivated; **A-06** manual EUR rate; **A-07** KVKK-minded prototype.
 
 ---
 
@@ -637,7 +638,7 @@ Mobile-first responsive web app (admin operations are API-only, FR-65, FR-66). E
 
 ![General data model in Bachman notation](images/er/data-model.png)
 
-The diagram uses **Bachman notation**. Primary keys are `id`, except `categories` (`code`), the two link tables (both foreign keys) and `travel_times` (origin, destination, mode); `docs/design/DatabaseSchema.md` v1.6 is the data dictionary.
+The diagram uses **Bachman notation**. Primary keys are `id`, except `categories` (`code`), the two link tables (both foreign keys) and `travel_times` (origin, destination, mode); `docs/design/DatabaseSchema.md` v1.8 is the data dictionary.
 
 | Entity | Purpose | Significant attributes (FK: foreign key) |
 |---|---|---|
@@ -649,7 +650,7 @@ The diagram uses **Bachman notation**. Primary keys are `id`, except `categories
 | `users` | Accounts | `email` (unique), `password_hash`, `role`, `usage_day`, `generations`, `text_edits` (FR-29) |
 | `routes` | Draft and saved routes | `user_id` (FK), `status`, `start_date`, `day_count`, `budget_try`, `constraints`, `warnings`, `version` |
 | `route_interests` | Chosen route interests | `route_id`, `category_code` (FK) |
-| `route_stops` | Daily visits and meals | `route_id` (FK), `place_id` (FK), `day_number`, `position`, `arrival_minute`, `cost_try` |
+| `route_stops` | Daily visits, meals and accommodation stops (CR-16) | `route_id` (FK), `place_id` (FK), `day_number`, `position`, `kind`, `arrival_minute`, `cost_try` |
 | `travel_times` | Cached routing times | `origin_place_id`, `destination_place_id` (FK), `mode`, `duration_seconds`, `source` |
 | `llm_calls` | Per-request LLM log | `route_id` (FK), `purpose`, `provider`, `outcome`, token counts |
 
@@ -664,7 +665,8 @@ Each place has one main category (0..N places per category); extra categories an
 | API↔ORS (EI-03) | Matrix API v2; cached in `travel_times` | 500 free req/day | Reused per pair, direction and mode (except accommodation legs); estimates retried (FR-31); failures give marked straight-line estimates (FR-32, NFR-04) |
 | Place data (EI-04, EI-05) | Overpass/Wikidata JSON, `verified_places.json`; idempotent loader | Repeatable loads from versioned files | Coverage report, Istanbul boundary, Wikidata IDs unique among active places, sourced verified data (FR-01, FR-03, FR-06) |
 | Google Places (EI-06) | Live maintainer check (FR-07) | Project rule stricter than Google's terms | Never stored or shown to travelers (NFR-30) |
-| Google Routes (EI-09) | Transit `computeRoutes`, field mask | Information only (FR-69); TA allowed | Route unchanged; one-day memory cache, never in the database; "via Google"; daily cap (NFR-26) |
+| Google Routes (EI-09) | Transit `computeRoutes`, field mask | Transit suggestions and Stage-2 hybrid transit durations (FR-69, CR-11, CR-16); TA allowed | One-day memory cache, never in the database; "via Google"; daily cap (NFR-26) |
+| Open-Meteo (EI-10) | Keyless REST/JSON daily forecast (CR-16) | Weather-aware assistant edits (FR-45); free tier | Fixed central Istanbul coordinates only (NFR-15); memory cache; degrades gracefully if disabled/unreachable (NFR-04) |
 | Map tiles (EI-07) | OSM tiles via Leaflet | Open data | Attribution, no prefetch, configurable URL (FR-57, NFR-29) |
 | Data types | PostGIS `geography(Point, 4326)`, JSON `lat`,`lon`; GeoJSON; decimal strings (`"12.50"`); `YYYY-MM-DD` | Exact end-to-end values | 2-decimal TL, Istanbul time (NFR-28) |
 

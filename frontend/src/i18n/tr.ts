@@ -51,6 +51,7 @@ export const tr: Texts = {
     notAuthenticated: 'Giriş yapılmamış',
     routeNotFound: 'Rota bulunamadı',
     routeChanged: 'Bu rota başka bir yerde değiştirildi. Son hâlini görmek için yeniden yükle.',
+    nothingToUndo: 'Geri alınacak bir asistan düzenlemesi yok',
     placeNotFoundInRoute: 'Bu rotada böyle bir yer yok',
     titleNotVisible: 'Başlıkta en az bir görünür karakter olmalı',
     titleNul: 'Başlık geçersiz bir karakter (NUL) içeremez',
@@ -162,8 +163,8 @@ export const tr: Texts = {
       'Veri sorumlusu Rotala proje ekibidir (İstanbul Teknik Üniversitesi, BLG 411E ders projesi). Sana bir hesap açmak ve rotalarını saklamak için e-posta adresini, konakladığın yer dâhil girdiğin rotaları, şifrenin özetini (hiçbir zaman şifrenin kendisini değil), rolünü, son giriş zamanını ve yazdığın yıldızlı değerlendirme ile yorumları saklarız.',
       'E-posta adresin, rotaların ve konaklaman yalnızca sana görünür. Yıldızlı değerlendirmeler ve yorum metinleri "Gezgin" etiketiyle (e-posta adresin veya hesap kimliğin olmadan) herkese açıktır; yapay zekâ sağlayıcılarına gönderilmez ve uygulama günlüklerine yazılmaz.',
       'Hukuki sebep KVKK’nın 5. maddesinin 2. fıkrasının (c) bendidir: bu verilere, istediğin hesabı ve gezi planlamasını sunmak için ihtiyacımız var; bu yüzden ayrıca açık rıza istemiyoruz.',
-      'Bu veriler Almanya’daki sunucularda (Render ve Neon) saklanır. E-posta adresin, hesabın ve konaklama yerin yapay zekâ sağlayıcılarına (Google Gemini, Groq) hiçbir zaman gönderilmez; düzenleme isteği olarak yazdığın metin ise e-posta adresleri ve telefon numaraları maskelenerek gönderilir.',
-      'Bir rotayı açtığında, toplu taşıma bilgisini bulmak için yollarının konumları (konakladığın yer dâhil) ve planlanan çıkış saatleri Google Routes’a gönderilir. Google’ın yanıtları, rota yeniden açıldığında tekrar sorulmasın diye sunucunun belleğinde en fazla bir gün tutulur; veritabanına hiç yazılmaz. “Google Haritalar’da aç” bağlantısı, bir yolun iki ucunu (konakladığın yer olabilir) google.com’da açar.',
+      'Bu veriler Almanya’daki sunucularda (Render ve Neon) saklanır. E-posta adresin, hesabın ve konaklama yerin yapay zekâ sağlayıcılarına (Google Gemini, Groq) hiçbir zaman gönderilmez; düzenleme veya sohbet mesajı olarak yazdığın metin (ve yalnızca tarayıcı belleğinde tutulup veritabanına hiç yazılmayan son sohbet mesajları) e-posta adresleri ve telefon numaraları maskelenerek gönderilir. Hava durumunu sorduğunda Open-Meteo’ya yalnızca gezi tarihleri ve sabit İstanbul merkez koordinatı gönderilir.',
+      'Bir rota planlanırken veya değiştirilirken, yol sürelerini hesaplamak için mekânların ve konakladığın yerin konumu OpenRouteService’e gönderilir. Toplu taşımalı bir gezi planlanırken ve toplu taşıma gösteren bir rotayı açtığında, yollarının konumları (konakladığın yer dâhil) ve planlanan çıkış saatleri Google Routes’a gönderilir. Google’ın yanıtları, rota yeniden açıldığında tekrar sorulmasın diye sunucunun belleğinde en fazla bir gün tutulur; veritabanına hiç yazılmaz. “Google Haritalar’da aç” bağlantısı, bir yolun iki ucunu (konakladığın yer olabilir) google.com’da açar.',
       'KVKK’nın 11. maddesine göre hakkında ne sakladığımızı sorabilir, bunların düzeltilmesini veya silinmesini isteyebilirsin. Hesabını, tüm rotalarını ve yorumlarını istediğin zaman Hesap sayfasında şifrenle silebilirsin.',
     ],
   },
@@ -210,6 +211,9 @@ export const tr: Texts = {
     visitorType: 'Ziyaretçi türü',
     visitorHint: 'Bazı müzelerde yabancı ziyaretçi ve vatandaş ücretleri farklıdır.',
     visitorTypes: { foreign: 'Yabancı ziyaretçi', citizen: 'T.C. vatandaşı' },
+    transportMode: 'Ulaşım tercihi',
+    transportHint: 'Kısa mesafeler yürünür; uzun geçişler seçtiğin ulaşım türüne göre planlanır.',
+    transportModes: { driving: 'Araç / taksi', transit: 'Toplu taşıma' },
     interests: 'İlgi alanları',
     interestsHint: 'Bir veya daha fazla seç',
     changeStay: 'Konaklamayı değiştir',
@@ -281,6 +285,11 @@ export const tr: Texts = {
     },
     meal: 'Yemek',
     meals: { Lunch: 'Öğle yemeği', Dinner: 'Akşam yemeği' },
+    accommodation: 'Konaklama yerin',
+    accommodationStops: {
+      'Return to accommodation': 'Konaklama yerine dönüş',
+      'Accommodation break': 'Konaklama yerinde mola',
+    },
     dish: (name) => `Önerilen lezzet: ${name}`,
     place: 'Yer',
     updated: 'Güncellendi',
@@ -294,8 +303,27 @@ export const tr: Texts = {
     wayTo: (name) => `${name} için yol`,
     walk: (time) => `Yürüyerek ${time}`,
     drive: (time) => `Taksi/araçla ${time}`,
+    transitLeg: (time) => `Toplu taşıma ${time}`,
+    ferryCrossing: 'Vapur / deniz geçişi',
     fromStay: (move) => `Konaklama yerinden · ${move.toLocaleLowerCase('tr-TR')}`,
+    fromStayShort: 'Konaklama yerinden',
     estimated: (move) => `${move} · tahminî`,
+    preferences: 'Aktif gezi tercihleri',
+    prefStay: 'Konaklama seçili',
+    prefMore: (label) => `Daha çok ${label.toLocaleLowerCase('tr-TR')}`,
+    prefNo: (label) => `${label} hariç`,
+    prefWalk: (minutes) => `Yürüme ≤ ${minutes} dk`,
+    prefLunch: (time) => `Öğle ~${time}`,
+    prefDinner: (time) => `Akşam ~${time}`,
+    prefMealLen: (minutes) => `Yemek ${minutes} dk`,
+    prefTransitMode: {
+      SUBWAY: 'Metro',
+      LIGHT_RAIL: 'Tramvay',
+      TRAIN: 'Tren',
+      RAIL: 'Raylı sistem',
+      BUS: 'Otobüs',
+      FERRY: 'Vapur',
+    },
     categories: {
       museum: 'Müze',
       palace: 'Saray',
@@ -306,6 +334,37 @@ export const tr: Texts = {
       market: 'Çarşı',
       attraction: 'Gezi yeri',
     },
+  },
+
+  card: {
+    label: 'Müze kartı',
+    names: { museum_pass_istanbul: 'MuseumPass İstanbul', muze_kart: 'MüzeKart' },
+    anyCard: 'müze kartı',
+    notNeeded: 'Müze kartı gerekmiyor',
+    compared: (single, card, option, count) =>
+      count === 1
+        ? `Kapsanan müze bileti ${single}, ${card} ile ${option}.`
+        : `Kapsanan müzelerin tek tek biletleri ${single}, ${card} ile ${option}.`,
+    saves: (saving) => `${saving} tasarruf edersin.`,
+    passValidDays: '5 takvim günü geçerlidir.',
+    needed: 'Bu rotanın bir bölümüne yalnızca bu kartla girilir.',
+    unpriced: (card) =>
+      `Bu rotanın bir bölümüne yalnızca ${card} ile girilir ve o ziyaretin ücreti bilinmiyor.`,
+    source: 'Resmî fiyat',
+    checked: (date) => `${date} tarihinde kontrol edildi`,
+    buy: (card) => `${card} satın al`,
+    withCard: 'Kartla',
+    included: 'Dâhil',
+    entryWith: (card) => `${card} ile giriş`,
+    partWith: (card) => `Girişin bir bölümünü ${card} karşılıyor`,
+    onlyWith: (card) => `Yalnızca ${card} ile girilir`,
+    sharedWith: (place) => `${place} biletine dâhil`,
+    charges: { boat_transfer: 'Tekne ulaşımı' },
+    otherCharge: 'Ek ücret',
+    includes: (charge) => `Dâhil: ${charge}`,
+    paidSeparately: (charge) => `${charge}, ayrı ödenir`,
+    priceUnknown: (charge) => `${charge}: fiyatı bilinmiyor`,
+    notConfirmed: (charge) => `${charge} (fiyat doğrulanmadı)`,
   },
 
   changes: {
@@ -415,7 +474,7 @@ export const tr: Texts = {
     heading: 'Neyi değiştirelim?',
     note: 'Türkçe veya İngilizce · Lütfen kişisel bilgi yazma.',
     dismiss: 'Kapat',
-    updating: 'Gezin güncelleniyor…',
+    updating: 'Rotala AI düşünüyor…',
     yourAnswer: 'Cevabın',
     answerPlaceholder: 'Cevabın…',
     describe: 'Bir değişiklik yaz',
@@ -426,6 +485,12 @@ export const tr: Texts = {
     changesLabel: 'Değişiklikler',
     updated: 'Gezin güncellendi.',
     nothingChanged: 'Hiçbir şey değişmedi.',
+    chatLabel: 'Sohbet',
+    clearChat: 'Sohbeti temizle',
+    undo: 'Son düzenlemeyi geri al',
+    undoing: 'Son düzenleme geri alınıyor…',
+    undone: 'Son düzenleme geri alındı.',
+    addSuggestion: (name) => `${name} ekle`,
   },
 
   edits: {
@@ -441,6 +506,71 @@ export const tr: Texts = {
       minutes === null ? 'Yürüme sınırı değişti.' : `Yürüyüşler en fazla ${minutes} dakika.`,
     added: (place, day) => (day === null ? `${place} eklendi.` : `${place} ${day}. güne eklendi.`),
     removed: (place) => `${place} kaldırıldı.`,
+    moved: (place, day) => (day === null ? `${place} taşındı.` : `${place} ${day}. güne taşındı.`),
+    swappedDays: (a, b) =>
+      a !== null && b !== null ? `${a}. ve ${b}. gün yer değiştirildi.` : 'Günler yer değiştirildi.',
+    replaced: (removed, added) => `${removed} yerine ${added} eklendi.`,
+    pace: (pace) => {
+      const names = { relaxed: 'rahat', normal: 'normal', intensive: 'yoğun' }
+      return pace ? `Tempo ${names[pace]} olarak ayarlandı.` : 'Tempo değişti.'
+    },
+    budgetLevel: (level) => {
+      const names = { economy: 'ekonomik', mid_range: 'orta', high: 'yüksek' }
+      return level ? `Bütçe düzeyi ${names[level]} olarak ayarlandı.` : 'Bütçe düzeyi değişti.'
+    },
+    accommodation: (enabled, when, day) => {
+      const label = when === 'midday' ? 'Gün ortası konaklama molası' : 'Konaklama yerine dönüş'
+      const where = day === null ? '' : ` (${day}. gün)`
+      return enabled === false ? `${label} kaldırıldı${where}.` : `${label} eklendi${where}.`
+    },
+    dayHours: (start, end, day = null) => {
+      const where = day === null ? '' : ` (${day}. gün)`
+      if (start !== null && end !== null) {
+        return `Günlük saatler ${start}–${end} olarak ayarlandı${where}.`
+      }
+      if (start !== null) return `Gün başlangıç saati ${start} olarak ayarlandı${where}.`
+      if (end !== null) return `Gün bitiş saati ${end} olarak ayarlandı${where}.`
+      return `Günlük saatler değişti${where}.`
+    },
+    visitDuration: (place, minutes) =>
+      minutes === null
+        ? `${place} için ziyaret süresi değişti.`
+        : `${place} için ziyaret süresi ${minutes} dakika olarak ayarlandı.`,
+    visitorType: (type) => {
+      if (type === 'citizen') return 'Ziyaretçi tipi T.C. vatandaşı olarak güncellendi, ücretler yenilendi.'
+      if (type === 'foreign') return 'Ziyaretçi tipi yabancı ziyaretçi olarak güncellendi, ücretler yenilendi.'
+      return 'Ziyaretçi tipi değişti.'
+    },
+    startDate: (iso) =>
+      iso === null ? 'Başlangıç tarihi değişti.' : `Gezi başlangıç tarihi ${iso} olarak güncellendi.`,
+    transitModes: (modes, transportMode) => {
+      if (transportMode === 'driving') return 'Ulaşım tercihi araç/taksi olarak güncellendi.'
+      if (!modes || modes.length === 0) {
+        return transportMode === 'transit'
+          ? 'Ulaşım tercihi toplu taşıma (tüm araçlar) olarak güncellendi.'
+          : 'Tüm toplu taşıma araçları serbest bırakıldı.'
+      }
+      const labels: Record<string, string> = {
+        SUBWAY: 'metro ve Marmaray',
+        LIGHT_RAIL: 'tramvay',
+        TRAIN: 'tren ve Marmaray',
+        RAIL: 'raylı sistem (metro, Marmaray, tramvay)',
+        BUS: 'otobüs',
+        FERRY: 'vapur',
+      }
+      const list = modes.map((m) => labels[m] ?? m).join(', ')
+      return `Toplu taşıma tercihi güncellendi: ${list}.`
+    },
+    mealTimes: (lunch, dinner, minutes, day = null) => {
+      const where = day === null ? '' : ` (${day}. gün)`
+      const parts: string[] = []
+      if (lunch !== null) parts.push(`öğle ${lunch}`)
+      if (dinner !== null) parts.push(`akşam ${dinner}`)
+      if (minutes !== null) parts.push(`süre ${minutes} dk`)
+      return parts.length > 0
+        ? `Yemek saatleri güncellendi${where} (${parts.join(', ')}).`
+        : `Yemek saatleri güncellendi${where}.`
+    },
   },
 
   editNotices: {
@@ -449,6 +579,21 @@ export const tr: Texts = {
       `${minutes === null ? 'Bu yürüme sınırı' : `${minutes} dakikalık sınır`} kullanılmadı: yürüyüşler hiçbir zaman 20 dakikadan uzun olmaz.`,
     alreadyInRoute: (place) => `${place} zaten rotanda.`,
     notInRoute: (place) => `${place} rotanda değil.`,
+    alreadyOnDay: (place, day) =>
+      `${place} zaten ${day === null ? 'o günde' : `${day}. günde`}.`,
+    sameDaySwap: (day) =>
+      `${day === null ? 'Aynı gün' : `${day}. gün`} kendisiyle yer değiştirilemez.`,
+    noAccommodation:
+      'Bu rota için konaklama yeri girilmedi. Yeni gezi planlarken haritadan konaklama yerini seçebilirsin.',
+    noReplacementFound: (place) =>
+      `${place} yerine koyulabilecek uygun bir mekan veritabanında bulunamadı.`,
+    dayHoursOutOfRange:
+      'Günlük saatler 06:00–14:00 arasında başlamalı, 15:00–24:00 arasında bitmeli ve en az 3 saat sürmeli.',
+    visitDurationOutOfRange: (place, minutes) =>
+      `${place} için ${minutes === null ? 'istenen ziyaret süresi' : `${minutes} dakika`} izin verilen aralığın (15–360 dakika) dışında.`,
+    startDateInPast: 'Gezi başlangıç tarihi geçmiş bir tarih olamaz.',
+    mealTimesOutOfRange:
+      'Öğle yemeği 10:00–16:00, akşam yemeği 16:00–22:00 arasında (arada en az 3 saat) ve yemek süresi 15–180 dakika arasında olmalıdır.',
     notAnInterest: (category) =>
       `${kind(category)} ilgi alanların arasında değil, bu yüzden bir şey değişmedi.`,
     lastVisit: (place, day) =>
@@ -466,6 +611,14 @@ export const tr: Texts = {
       'Kalmasını istediğin yerler günlere sığmıyor. Bir yeri kaldır veya daha fazla gün planla.',
     movedToAnotherDay: (place, day) =>
       `${place} söylediğin günde kalamadı, ${day === null ? 'başka bir güne' : `${day}. güne`} alındı.`,
+    overBudget: (amount, atLeast) =>
+      amount === null
+        ? 'Planlanan masraflar artık bütçeni aşıyor.'
+        : `Planlanan masraflar artık bütçeni ${atLeast ? 'en az ' : ''}${amount} aşıyor.`,
+    dayOverloaded: (day) =>
+      `${day === null ? 'Bir gün' : `${day}. gün`} artık seçtiğin tempoya göre fazla uzun.`,
+    dayTooLate: (day) =>
+      `${day === null ? 'Bir gün' : `${day}. gün`} artık her zamanki bitiş saatini aşıyor.`,
     other: 'İsteğinin bir kısmı hiçbir şeyi değiştirmedi.',
   },
 
@@ -486,6 +639,18 @@ export const tr: Texts = {
     set_max_walking: 'yürüme sınırı',
     add_place: 'yer ekleme',
     remove_place: 'yer kaldırma',
+    move_place: 'bir yeri başka güne taşıma',
+    swap_days: 'iki günü yer değiştirme',
+    replace_place: 'bir yeri başka bir yerle değiştirme',
+    set_pace: 'tempo',
+    set_budget_level: 'bütçe düzeyi',
+    set_accommodation_stop: 'konaklama yerine dönüş veya mola',
+    set_day_hours: 'gün başlangıç ve bitiş saatleri',
+    set_visit_duration: 'bir mekanın ziyaret süresi',
+    set_visitor_type: 'ziyaretçi tipi (yerli veya yabancı)',
+    set_start_date: 'gezi başlangıç tarihi',
+    set_transit_modes: 'toplu taşıma araç tercihi (metro, tramvay, otobüs)',
+    set_meal_times: 'öğle/akşam yemeği saatleri ve süresi',
   },
 
   categories,
@@ -508,8 +673,16 @@ export const tr: Texts = {
     DAY_DOES_NOT_FIT: 'Bu gün planlanamayacak kadar dolu; yer açmak için düzenle',
     PLACE_INACTIVE: 'Bu yer şu anda kullanılamıyor',
     EXPLANATIONS_UNAVAILABLE: 'Bu rota için açıklamalar yok',
+    REQUIRED_PLACE_INACTIVE: 'Eklediğin bir yer şu anda kullanılamıyor',
+    REQUIRED_PLACE_CLOSED: 'Eklediğin bir yer gezinin her günü kapalı',
+    REQUIRED_PLACE_NOT_SCHEDULED: 'Eklediğin bir yer rotaya sığdırılamadı',
   },
   warningClosedPlace: (name) => `${name} planlanan saatte kapalı`,
+  warningRequiredPlace: {
+    REQUIRED_PLACE_INACTIVE: (name) => `${name} şu anda kullanılamıyor`,
+    REQUIRED_PLACE_CLOSED: (name) => `${name} gezinin her günü kapalı`,
+    REQUIRED_PLACE_NOT_SCHEDULED: (name) => `${name} rotaya sığdırılamadı`,
+  },
   warningOther: 'Gitmeden önce bunu kontrol et',
 
   reviews: {

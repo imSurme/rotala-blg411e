@@ -106,11 +106,11 @@ def test_the_openapi_document_declares_retry_after_and_the_default_limit() -> No
 # --- Text edits (FR-29; WBS-6.2, #144) ----------------------------------------------------------
 
 
-def test_the_text_edit_limit_is_20_by_default_and_read_from_the_environment(
+def test_the_text_edit_limit_is_50_by_default_and_read_from_the_environment(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.delenv("TEXT_EDITS_PER_DAY", raising=False)
-    assert Settings(_env_file=None).text_edits_per_day == 20
+    assert Settings(_env_file=None).text_edits_per_day == 50
 
     monkeypatch.setenv("TEXT_EDITS_PER_DAY", "3")
     assert Settings(_env_file=None).text_edits_per_day == 3

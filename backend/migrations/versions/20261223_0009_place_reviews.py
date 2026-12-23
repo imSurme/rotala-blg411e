@@ -4,9 +4,9 @@ Additive migration: introduces `place_reviews` referencing `places` and `users` 
 ON DELETE CASCADE so account deletion removes reviews cleanly (FR-17). The previous release keeps
 working while this migration runs (CONTRIBUTING §6).
 
-Revision ID: 0007
-Revises: 0006
-Create Date: 2026-12-21
+Revision ID: 0009
+Revises: 0008
+Create Date: 2026-12-23
 """
 
 from collections.abc import Sequence
@@ -14,8 +14,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0007"
-down_revision: str | Sequence[str] | None = "0006"
+revision: str = "0009"
+down_revision: str | Sequence[str] | None = "0008"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -53,10 +53,10 @@ def upgrade() -> None:
             name="fk_place_reviews_user_id_users",
             ondelete="CASCADE",
         ),
-        sa.CheckConstraint("rating BETWEEN 1 AND 5", name="ck_place_reviews_rating_range"),
+        sa.CheckConstraint("rating BETWEEN 1 AND 5", name=op.f("ck_place_reviews_rating_range")),
         sa.CheckConstraint(
             "comment IS NULL OR char_length(comment) <= 1000",
-            name="ck_place_reviews_comment_length",
+            name=op.f("ck_place_reviews_comment_length"),
         ),
         sa.UniqueConstraint("place_id", "user_id", name="uq_place_reviews_place_user"),
     )

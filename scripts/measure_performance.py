@@ -46,7 +46,8 @@ GENERATION_SECONDS = 30.0  # NFR-01, NFR-02
 OTHER_SECONDS = 2.0  # NFR-03
 FALLBACK_WARNING = "EXPLANATIONS_UNAVAILABLE"  # FR-26
 WARM_UP_FAILED = "Warm-up: FAILED (measurement invalid)"
-EDIT_STATUSES = frozenset({"applied", "unchanged", "clarification", "rejected"})
+# `reply` (CR-16): a grounded answer that leaves the route unchanged.
+EDIT_STATUSES = frozenset({"applied", "unchanged", "clarification", "rejected", "reply"})
 # Explicit allowlist so no secret or credential can ever be recorded under configuration metadata.
 ALLOWED_CONFIG_KEYS = frozenset(
     {

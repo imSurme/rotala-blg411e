@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | v1.9 (21 Dec 2026): adds `place_reviews` (§3.4, §3.5, migration `0007`; FR-67, FR-68, #173). v1.8 draft (19 Dec 2026): nullable routes admission pricing with migration `0006` (§3.3, #176). v1.7 (17 Dec 2026): open-air monuments without a gate may be stored with `fee_status = 'default'` and resolve to `0.00` TRY (§3.1, §3.7 b; CR-14, #195). v1.6 (28 Nov 2026): each traveler's generations and text edits per Istanbul day on `users` (§3.2, migration `0005`; FR-29, #92). v1.5 (28 Nov 2026): a place with `fee_status = 'unknown'` and no fee rows of its own gets an unknown fee instead of its category's default (§3.1, §3.7 b; Q-59, #40). v1.4 (19 Nov 2026): adds the mark of a place an administrator deactivated (§3.1, migration `0004`, #23 PR C; Q-34). v1.3 (4 Nov 2026): agreed by the team (§6) and implemented (SQLAlchemy models, migrations `0002` and `0003`, pytest tests). The category default values of v1.2 (§3.1) are confirmed by Deniz (Q-16). |
+| **Status** | v1.11 (23 Dec 2026): adds `place_reviews` (§3.4, §3.5, migration `0009`; FR-67, FR-68, #173). v1.10 (22 Dec 2026): CR-16 (#229) adds the nullable `routes.undo_snapshot` for one undo of the last assistant edit (migration `0008`, §3.3). v1.9 (21 Dec 2026): CR-16 (#229) adds `'accommodation'` to `route_stops.kind` (migration `0007`, midday hotel rest and end-of-day return stops with `place_id IS NULL`) and records the new optional keys of `routes.constraints` (accommodation stops, day hours, visit duration overrides, transport/transit modes, meal times; §3.3). v1.8 draft (19 Dec 2026): nullable routes admission pricing with migration `0006` (§3.3, #176). v1.7 (17 Dec 2026): open-air monuments without a gate may be stored with `fee_status = 'default'` and resolve to `0.00` TRY (§3.1, §3.7 b; CR-14, #195). v1.6 (28 Nov 2026): each traveler's generations and text edits per Istanbul day on `users` (§3.2, migration `0005`; FR-29, #92). v1.5 (28 Nov 2026): a place with `fee_status = 'unknown'` and no fee rows of its own gets an unknown fee instead of its category's default (§3.1, §3.7 b; Q-59, #40). v1.4 (19 Nov 2026): adds the mark of a place an administrator deactivated (§3.1, migration `0004`, #23 PR C; Q-34). v1.3 (4 Nov 2026): agreed by the team (§6) and implemented (SQLAlchemy models, migrations `0002` and `0003`, pytest tests). The category default values of v1.2 (§3.1) are confirmed by Deniz (Q-16). |
 | **Owner** | Celil Aslan (WBS-2.1 schema and migrations) |
 | **Reviewers** | Deniz (place data, §3.1), Mustafa (validation needs, travel times), İbrahim (trip request, edits and interests, LLM log), Hikmet (what the screens show) |
 | **Based on** | `docs/Charter.md` (§3 scope, edit types, out of scope), `docs/ProjectPlan.md` (§1.1 data constraints, T-01–T-14, D-01, NFR table, R-07, R-08), Customer Meeting 1 (R3, R4), Week 5 slides (data model, data dictionary) |
@@ -147,6 +147,7 @@ erDiagram
         jsonb constraints "saved edits: walking limit, category weights, removed and required places"
         jsonb warnings "last validation result, as codes"
         jsonb admission_pricing "nullable versioned pricing snapshot"
+        jsonb undo_snapshot "nullable plan of before the last assistant edit"
         integer version "optimistic locking"
         timestamptz created_at
         timestamptz updated_at
@@ -160,8 +161,8 @@ erDiagram
         uuid route_id FK
         smallint day_number "unique together with route_id and position"
         smallint position
-        text kind "visit, meal"
-        bigint place_id FK "null only when kind = meal, once per route"
+        text kind "visit, meal, accommodation"
+        bigint place_id FK "required for visit, null for meal/accommodation, once per route"
         smallint arrival_minute
         smallint departure_minute
         numeric cost_try "null = unknown"
@@ -414,7 +415,8 @@ API runs this delete whenever a user generates a new route; a partial index on d
 | `constraints` | jsonb | not null, default `{}`, must be a JSON object | Edits that must survive regeneration (table below) |
 | `total_cost_try`, `total_travel_minutes` | numeric, integer | null, ≥ 0 | Totals from the last validation |
 | `admission_pricing` | jsonb | nullable, JSON object with shape `AdmissionPricingV1` when populated | Original admission quotes and evidence, effective charges, card comparison and purchase, and explicit transport and day totals (#167, #176) |
-| `warnings` | jsonb | not null, default `[]`, must be a JSON list | Last validation result, e.g. `[{"code": "HOURS_UNVERIFIED", "day": 1, "position": 3}]` |
+| `undo_snapshot` | jsonb | nullable, JSON object with shape `UndoSnapshot` when populated | The plan of before the last assistant edit and the version that edit made (CR-16, below) |
+| `warnings` | jsonb | not null, default `[]`, must be a JSON list | Last validation result, e.g. `[{"code": "HOURS_UNVERIFIED", "day": 1, "position": 3}]`; a warning without a stop may name a place with `place_id`, e.g. a required place left out of the timeline (FR-41, Q-37) |
 | `version` | integer | not null, ≥ 1, default 1 | Optimistic locking: every change to the route or its stops increases it. An edit sent with an old version gets **409 Conflict**, so two open tabs cannot overwrite each other |
 | `created_at`, `updated_at` | timestamptz | not null | A stop edit also updates the route row (version), so `updated_at` is the time of the last edit |
 
@@ -429,6 +431,10 @@ Where each edit type from the charter (§3, natural-language editing) is stored.
 | Days | `routes.day_count`; the service deletes or moves stops of removed days |
 | Add a place | `constraints.required_place_ids` (missing in v0.3) |
 | Remove a place | `constraints.removed_place_ids` |
+| Accommodation stops (CR-16) | `constraints.accommodation_stops` (midday rest and end-of-day return per day) |
+| Day hours & meal times (CR-16) | `constraints.day_start_minute`, `day_end_minute`, `day_hours_overrides`, `lunch_minute`, `dinner_minute`, `meal_minutes`, `meal_times_overrides` |
+| Visit duration overrides (CR-16) | `constraints.visit_duration_overrides` (`place_id` → minutes) |
+| Transport & transit modes (CR-16) | `constraints.transport_mode` (`driving` / `transit`) and `constraints.transit_modes` |
 
 The JSON shapes are defined once, as Pydantic models in the backend (`RouteConstraints`,
 `RouteWarning`; unknown keys rejected). The database only checks that `constraints` is an object
@@ -445,8 +451,8 @@ with a warning).
 |---|---|---|---|
 | `route_id` | uuid | FK → `routes`, delete cascades | |
 | `day_number`, `position` | smallint | day 1–7, position ≥ 1; unique together per route, checked at commit (`uq_route_stops_order`) | Day and order within the day. The check runs at commit, so two stops can swap positions in one edit |
-| `kind` | text | `visit` or `meal` | Meals are breaks with a budget-level cost, not restaurants |
-| `place_id` | bigint | FK → `places`, **required for visits, empty for meals**; **once per route**, checked at commit (`uq_route_stops_place`); a place used in a route cannot be deleted | Guarantees every visited place exists in our database (NFR data correctness) and that the LLM cannot repeat a place |
+| `kind` | text | `visit`, `meal` or `accommodation` (CR-16, migration `0007`) | Meals are breaks with a budget-level cost; accommodation stops mark a midday rest or end-of-day return to the traveler's stay |
+| `place_id` | bigint | FK → `places`, **required for visits, empty for meals and accommodation stops**; **once per route**, checked at commit (`uq_route_stops_place`); a place used in a route cannot be deleted | Guarantees every visited place exists in our database (NFR data correctness) and that the LLM cannot repeat a place |
 | `label` | text | null, 1–200 characters | e.g. "Lunch" for meals |
 | `arrival_minute`, `departure_minute` | smallint | 0–2880, arrival ≤ departure, filled together | Planned times |
 | `travel_minutes_from_previous`, `travel_mode` | smallint, text | null; minutes ≥ 0; `walking` or `driving`; filled together | Leg from the previous stop. For the first stop of a day: from the accommodation if there is one, otherwise both are empty |
@@ -460,6 +466,14 @@ Migration `0006` adds the nullable pricing column. New itinerary totals, stops a
 stored in one transaction. Save and rename retain the snapshot, and reopen reads its explicit
 transport and totals. For legacy rows with SQL `NULL`, the stored stops and total still provide
 transport and day totals. See [Admission pricing](AdmissionPricing.md) for the API and rollout.
+
+Migration `0008` adds the nullable `undo_snapshot` (CR-16, #229). An assistant edit stores the plan
+it replaces there: dates, days, budget, levels, pace, visitor type, interests, `constraints`, stops
+with their planned costs and explanations, totals, warnings and `admission_pricing`. The
+accommodation's name and position are not copied, because an edit never changes them (NFR-15). An
+undo restores the plan as the next version and empties the column; so does any other plan change. It
+is refused (409) unless `routes.version` is still the version the edit made, which also covers a new
+title. A downgrade drops only the kept plans.
 
 The LLM output (days → stops) maps to these rows one to one, so İbrahim's route schema (WBS-4.1)
 and this table must use the same field names.
@@ -754,4 +768,5 @@ None. Hikmet's view on how draft routes appear in the UI (Q-08) goes into the UI
 | 1.6 | 28 Nov 2026 | Each traveler's route generations and text edits per Istanbul day (FR-29, agreed with İbrahim on #64; #92): `users.usage_day`, `generations` and `text_edits` with their CHECKs (migration `0005`), to be counted by route generation in one `UPDATE` (WBS-4.4). §4.2 no longer counts generations from `routes.created_at`. The migration adds one nullable date, two integers that default to 0 and three CHECKs that existing rows meet (Celil, with Claude Code). Follows v1.5 (#89) |
 | 1.7 | 17 Dec 2026 | Open-air monuments without a gate or ticket office (`historic` / `attraction`) may be stored with `fee_status = 'default'` and no `place_fees` rows, resolving to `0.00` TRY (`COALESCE(c.default_fee_try, 0.00)`) with `FEE_ASSUMED_FREE` while gated places with `fee_status = 'unknown'` stay `NULL` (CR-14, #195; Deniz, with Gemini). No schema migration needed |
 | 1.8 draft | 19 Dec 2026 | Add the nullable `AdmissionPricingV1` snapshot in migration `0006` and distinguish the planned visit fee from the effective charge. Card catalog and policy approval are tracked in #176. |
-| 1.9 | 21 Dec 2026 | Added `place_reviews` (FR-67, FR-68, #173: integer `rating` 1..5, optional `comment` <= 1,000 chars, `UNIQUE(place_id, user_id)`, `trg_place_reviews_updated_at`, `ON DELETE CASCADE`) in migration `0007` (`20261221_0007_place_reviews.py`) (Deniz, with Gemini) |
+| 1.10 | 22 Dec 2026 | One undo of the last assistant edit (CR-16, #229): the nullable `routes.undo_snapshot` with `ck_routes_undo_snapshot_object` (migration `0008`, §3.3; İbrahim, with Claude Code). One column instead of a history table, because only one step can be undone |
+| 1.11 | 23 Dec 2026 | Added `place_reviews` (FR-67, FR-68, #173: integer `rating` 1..5, optional `comment` <= 1,000 chars, `UNIQUE(place_id, user_id)`, `trg_place_reviews_updated_at`, `ON DELETE CASCADE`) in migration `0009` (`20261223_0009_place_reviews.py`) (Deniz, with Gemini) |

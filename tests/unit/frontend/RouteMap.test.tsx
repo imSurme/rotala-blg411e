@@ -7,6 +7,7 @@ import L from 'leaflet'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { OSM_TILES, dayPoints, tileUrlFrom } from '@/routes/mapPoints'
+import { routeChanges } from '@/routes/routeChanges'
 import { RouteMap } from '@/routes/RouteMap'
 
 import { STORED } from './storedRoute'
@@ -36,6 +37,30 @@ describe('dayPoints', () => {
 
     expect(points.accommodation).toBeNull()
     expect(points.line).toHaveLength(3)
+  })
+
+  it('routes the polyline through midday and end-of-day accommodation stops without numbering them (CR-16)', () => {
+    const withReturn = structuredClone(STORED)
+    withReturn.route.days[0].stops.push({
+      position: 6,
+      kind: 'accommodation',
+      place_id: null,
+      label: 'Return to accommodation',
+      arrival_minute: 1150,
+      departure_minute: 1150,
+      travel_minutes_from_previous: 10,
+      travel_mode: 'walking',
+      cost_try: '0.00',
+      explanation: null,
+    })
+
+    const points = dayPoints(withReturn, 1)
+
+    expect(points.visits).toHaveLength(3)
+    expect(points.line[0]).toEqual([41.006, 28.976])
+    expect(points.line[points.line.length - 1]).toEqual([41.006, 28.976])
+    expect(points.line).toHaveLength(5)
+    expect(routeChanges(STORED, withReturn)).toMatchObject({ firstDay: 1, firstLeg: -6 })
   })
 })
 

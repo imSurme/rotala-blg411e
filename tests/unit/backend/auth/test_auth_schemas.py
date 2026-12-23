@@ -49,8 +49,9 @@ def test_invalid_emails(email: str) -> None:
     assert error_of(exc) == ("email_invalid", ("email",))
 
 
-def test_email_of_254_characters_is_accepted() -> None:
-    email = "a" * 242 + "@example.com"
+@pytest.mark.parametrize("length", [253, 254])
+def test_email_of_at_most_254_characters_is_accepted(length: int) -> None:
+    email = "a" * (length - len("@example.com")) + "@example.com"
 
     assert RegisterRequest(email=email, password=PASSWORD).email == email
 

@@ -7,8 +7,7 @@ rules and the live-verified (`2026-12-22`, Q-96) `MuseumPass İstanbul` (`105 EU
 9 active DB venues), `MüzeKart` (`300 TRY`, 1 year, 7 mandatory DÖSİMM venues + 9 optional full
 venues + 8 verified exclusions), and Maiden's Tower `110 TRY` boat-transfer extra (verified for
 citizens; `status="unverified"` for foreign visitors).
-`ADMISSION_PRICING_ENABLED` stays `false` by default until frontend display and staging
-Render timing are complete.
+`ADMISSION_PRICING_ENABLED` stays `false` by default until staging Render timing is complete.
 [CR-07 (FR-70)](https://github.com/imSurme/rotala-blg411e/issues/231)
 · [PO review](https://github.com/imSurme/rotala-blg411e/pull/221#pullrequestreview-6423139452)
 · [#176](https://github.com/imSurme/rotala-blg411e/issues/176)
@@ -48,8 +47,10 @@ Render timing are complete.
      Meal times take priority over travel. Reorder days independently when that fixes as many
      violations as the joint order and the joint order would lose a price that the independent
      orders keep.
-3. Optional comparison requires two covered visits and a positive verified ticket subtotal.
-   Equal prices choose single tickets. The engine compares the relevant verified amounts,
+3. Optional comparison requires a covered visit and a positive verified ticket subtotal. With one
+   covered visit, the card is bought when it is cheaper, and otherwise no comparison is shown (PO,
+   22 December, #176). With two or more, the comparison is always shown. Equal prices choose
+   single tickets. The engine compares the relevant verified amounts,
    including the cost of any lost shared ticket. A genuinely card-only visit that the card opens
    requires one card without a comparison. When every card-only visit is late or at night, the
    card is optional for the other visits and the comparison decides. Basilica Cistern has a
@@ -107,6 +108,25 @@ Repair checks many routes before its deadline (BR-12). It quotes each place once
 proposes extra changes only for visits that the card or a shared ticket can affect. A check with
 pricing still takes about two to three times as long as one without it, so a long route can keep
 more violations at the deadline. Time a 7-day repair on the deployment before enabling pricing.
+
+## Fees in the route prompt
+
+The prompt gives the LLM one fee per candidate (`fee_try`, FR-24) and asks it to keep their sum
+within the entry budget. When the route is priced with cards, `engine_fees` sends at most the
+card's price for a place that the traveler's card opens. Otherwise the LLM would avoid the Basilica
+Cistern for citizens: in the verified list of 22 December the ticket costs 2,250 TL, but a 300 TL
+MüzeKart opens it.
+
+- The cap needs a priced card, confirmed coverage and, unless the place is card-only, a verified
+  ticket price, because the engine buys an optional card only for verified tickets.
+- Unknown fees stay unknown. A partly covered place and a place with a separate charge (the boat to
+  Maiden's Tower) keep their ticket price.
+- A route that already has card prices keeps the cap when `ADMISSION_PRICING_ENABLED` is turned
+  off, because its later edits are still priced with cards.
+- The LLM only chooses places. The engine still prices the route with the real tickets and decides
+  about the card, so the cap never reaches a stored cost.
+- The cap is an estimate. Two covered places count as two card prices in the LLM's sum, although
+  the card is paid once. A visit after the card's latest entry time costs its full ticket.
 
 ## Frontend contract
 
@@ -167,9 +187,10 @@ the card and there is nothing else to compare. The accompanying snapshot has `pu
    SQL `NULL` and their existing API shape. Confirm all older route readers and writers have
    drained before allowing snapshot writes.
 2. Verified coverage, entry cutoffs, and tariff reconciliations (`#176`, Q-96) are integrated into
-   `PRODUCTION_CATALOG` and `data/manual/verified_places.json`. Coordinate localized pricing
-   display with Hikmet and staging seven-day repair timing before enabling
-   `ADMISSION_PRICING_ENABLED`. #220's meal suggestions stay presentation-only.
+   `PRODUCTION_CATALOG` and `data/manual/verified_places.json`. The route page shows the prices in
+   English and Turkish (`CardLine.tsx`, `cardPricing.ts`). Check the seven-day repair timing on
+   staging before enabling `ADMISSION_PRICING_ENABLED`. #220's meal suggestions stay
+   presentation-only.
 3. Disable new snapshots to pause rollout and keep a snapshot-aware build serving priced routes.
    The previous image's startup runs Alembic before starting the API. Once revision `0006` is
    applied, that image cannot restart against the database because it lacks the migration file.

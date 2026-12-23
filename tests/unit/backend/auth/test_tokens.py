@@ -55,8 +55,9 @@ def test_token_valid_59_minutes_after_issue() -> None:
     assert decode_access_token(token, SECRET) == USER_ID
 
 
-def test_token_rejected_61_minutes_after_issue() -> None:
-    token = create_access_token(USER_ID, SECRET, now=now() - timedelta(minutes=61))
+@pytest.mark.parametrize("minutes", [60, 61])
+def test_token_rejected_from_60_minutes_after_issue(minutes: int) -> None:
+    token = create_access_token(USER_ID, SECRET, now=now() - timedelta(minutes=minutes))
 
     with pytest.raises(InvalidAccessTokenError):
         decode_access_token(token, SECRET)

@@ -597,3 +597,49 @@ def test_warning_must_point_to_an_existing_stop(warning: dict[str, Any], expecte
 
     assert location == ""
     assert f"{expected}, which is not in the route" in message
+
+
+# FR-41, Q-37 (PO, 5 Dec, #108): a warning may name a place that is not a stop.
+
+
+def test_a_warning_without_a_stop_may_name_a_place() -> None:
+    warnings = [
+        {"code": "REQUIRED_PLACE_CLOSED", "place_id": 7},
+        {"code": "REQUIRED_PLACE_INACTIVE", "day": 1, "place_id": 8},
+    ]
+    parsed = Route.model_validate(route(one_visit_day(1, 1), warnings=warnings))
+
+    assert [(w.code, w.day, w.position, w.place_id) for w in parsed.warnings] == [
+        ("REQUIRED_PLACE_CLOSED", None, None, 7),
+        ("REQUIRED_PLACE_INACTIVE", 1, None, 8),
+    ]
+    assert parsed.model_dump()["warnings"] == [
+        {"code": "REQUIRED_PLACE_CLOSED", "day": None, "position": None, "place_id": 7},
+        {"code": "REQUIRED_PLACE_INACTIVE", "day": 1, "position": None, "place_id": 8},
+    ]
+
+
+def test_a_warning_without_a_place_keeps_its_shape() -> None:
+    parsed = Route.model_validate(route(one_visit_day(1, 1), warnings=[{"code": "X"}]))
+
+    assert parsed.model_dump()["warnings"] == [{"code": "X", "day": None, "position": None}]
+    assert '"warnings":[{"code":"X","day":null,"position":null}]' in parsed.model_dump_json()
+
+
+def test_a_warning_on_a_stop_names_no_place() -> None:
+    warning = {"code": "HOURS_UNKNOWN", "day": 1, "position": 1, "place_id": 1}
+    data = route(one_visit_day(1, 1), warnings=[warning])
+
+    [(location, message)] = validation_errors(data)
+
+    assert location == "warnings.0"
+    assert "a warning on a stop names no place_id" in message
+
+
+@pytest.mark.parametrize("place_id", [0, "7", 1.0])
+def test_a_warnings_place_id_is_a_positive_integer(place_id: object) -> None:
+    data = route(one_visit_day(1, 1), warnings=[{"code": "X", "place_id": place_id}])
+
+    [(location, _)] = validation_errors(data)
+
+    assert location == "warnings.0.place_id"

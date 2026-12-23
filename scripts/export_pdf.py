@@ -19,9 +19,10 @@ next block, and images and table rows whole. IDs (capital letters, a hyphen and 
 WBS-10.1) and ISO dates do not wrap at their hyphen: the printed HTML, not the Markdown, puts them
 in a no-wrap span. A non-breaking hyphen (U+2011) would do the same, but Arial has none, and a
 search for "FR-40" in the PDF would not find it. A whole ID counts as one word, while a wrapped one
-could count as two. Other hyphenated words still wrap, and pdftotext may read a wrapped one as one
-or two words depending on the layout. Table headers are not repeated on later pages, so page breaks
-add no words. For a page break, put
+could count as two. Code of more than 40 characters without a space wraps anywhere in a table cell,
+because the table would run off the page otherwise. Other hyphenated words still wrap, and
+pdftotext may read a wrapped one as one or two words depending on the layout. Table headers are not
+repeated on later pages, so page breaks add no words. For a page break, put
 `<div style="break-before: page"></div>` on a line of its own between blank lines (GitHub shows
 nothing). A table of contents that lists headings on lines of their own takes their place in
 the split. Set EDGE when msedge.exe is installed somewhere else or not on PATH. In some shells
@@ -65,6 +66,9 @@ MARKED = re.compile(
     re.DOTALL,
 )
 
+# Code without a space that is too long for a table column, such as the full name of a test.
+LONG_CODE = re.compile(r"[^<\s]{41}")
+
 PRINT_CSS = """
 @page { size: A4; margin: 18mm 15mm; }
 body { font-family: Arial, sans-serif; font-size: 10pt; line-height: 1.35; }
@@ -78,6 +82,7 @@ p:has(> img) { break-inside: avoid; }
 tr { break-inside: avoid; }
 thead { display: table-row-group; }
 code { font-size: 9pt; }
+td code.long { font-size: 7.5pt; overflow-wrap: anywhere; }
 .one-line { white-space: nowrap; }
 """
 
@@ -202,12 +207,15 @@ def _keep_together(body_html: str) -> str:
     """Mark what the print CSS keeps together; the text stays as written (WBS-11.1, #102).
 
     IDs and ISO dates get a no-wrap span. The bold start of a paragraph gets a class, because a
-    CSS selector cannot tell it from bold words after plain text.
+    CSS selector cannot tell it from bold words after plain text. Long code gets a class too, so
+    that a table with full test names wraps them instead of growing past the page (#237).
     """
 
     def mark(match: re.Match[str]) -> str:
         if match["title"]:
             return f'{match["title"]} class="keep-next"{match["title_end"]}'
+        if match[0] == "<code>" and LONG_CODE.match(body_html, match.end()):
+            return '<code class="long">'
         if match["token"]:
             return f'<span class="one-line">{match["token"]}</span>'
         return match[0]

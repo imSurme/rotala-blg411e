@@ -1,4 +1,4 @@
-/** The map data of a route's day and the tile address (WBS-8.2). */
+/** The map data of a route's day and the tile address (WBS-8.2, CR-16). */
 import type { StoredRoute } from '@/api/savedRoutes'
 import { placeName } from '@/i18n'
 
@@ -6,18 +6,24 @@ export type LatLon = [number, number]
 
 /** What the map of one day shows. */
 export interface MapPoints {
-  /** The day's visits in visit order, numbered 1, 2, 3, ...; meal breaks have no place. */
+  /** The day's visits in visit order, numbered 1, 2, 3, ...; meals and accommodation have no number. */
   visits: { id: number; number: number; name: string; lat: number; lon: number }[]
   accommodation: { name: string | null; lat: number; lon: number } | null
-  /** From the accommodation, when there is one, through the visits in order. */
+  /** From the accommodation, when there is one, through the visits and any accommodation returns. */
   line: LatLon[]
 }
 
-/** The map data of day `dayNumber` of a stored route. Implements FR-56. */
+/** The map data of day `dayNumber` of a stored route. Implements FR-56 and CR-16. */
 export function dayPoints(route: StoredRoute, dayNumber: number): MapPoints {
   const day = route.route.days.find((d) => d.day_number === dayNumber)
+  const accommodation = route.trip.accommodation
   const visits: MapPoints['visits'] = []
+  const line: LatLon[] = accommodation ? [[accommodation.lat, accommodation.lon]] : []
   for (const stop of day?.stops ?? []) {
+    if (stop.kind === 'accommodation' && accommodation) {
+      line.push([accommodation.lat, accommodation.lon])
+      continue
+    }
     const place = stop.place_id == null ? undefined : route.places[String(stop.place_id)]
     if (stop.kind !== 'visit' || !place || stop.place_id == null) continue
     visits.push({
@@ -27,10 +33,8 @@ export function dayPoints(route: StoredRoute, dayNumber: number): MapPoints {
       lat: place.lat,
       lon: place.lon,
     })
+    line.push([place.lat, place.lon])
   }
-  const accommodation = route.trip.accommodation
-  const line: LatLon[] = visits.map((visit) => [visit.lat, visit.lon])
-  if (accommodation) line.unshift([accommodation.lat, accommodation.lon])
   return { visits, accommodation, line }
 }
 

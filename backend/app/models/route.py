@@ -61,6 +61,8 @@ class Route(Base):
     warnings: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, server_default=text("'[]'::jsonb")
     )
+    # The plan of before the last assistant edit (`app.text_edits.undo`, CR-16); null = no undo.
+    undo_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     version: Mapped[int] = mapped_column(Integer, server_default=text("1"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
@@ -97,6 +99,7 @@ class Route(Base):
         CheckConstraint(
             "jsonb_typeof(admission_pricing) = 'object'", name="admission_pricing_object"
         ),
+        CheckConstraint("jsonb_typeof(undo_snapshot) = 'object'", name="undo_snapshot_object"),
         CheckConstraint("version >= 1", name="version_positive"),
         CheckConstraint("status <> 'saved' OR title IS NOT NULL", name="saved_has_title"),
         CheckConstraint(
@@ -137,7 +140,7 @@ class RouteStop(Base):
     __table_args__ = (
         CheckConstraint("day_number BETWEEN 1 AND 7", name="day_number"),
         CheckConstraint("position >= 1", name="position"),
-        CheckConstraint("kind IN ('visit', 'meal')", name="kind"),
+        CheckConstraint("kind IN ('visit', 'meal', 'accommodation')", name="kind"),
         CheckConstraint("char_length(label) BETWEEN 1 AND 200", name="label_length"),
         CheckConstraint("arrival_minute BETWEEN 0 AND 2880", name="arrival_range"),
         CheckConstraint("departure_minute BETWEEN 0 AND 2880", name="departure_range"),
