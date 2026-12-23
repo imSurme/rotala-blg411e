@@ -266,7 +266,7 @@ export default function App() {
       )}
       {formOwner && (
         <main className="page planner" hidden={!session || view !== 'trip'}>
-          <TripForm key={formOwner} onSubmit={planTrip} />
+          <TripForm key={formOwner} onSubmit={planTrip} shown={!!session && view === 'trip'} />
         </main>
       )}
     </FlightContext.Provider>

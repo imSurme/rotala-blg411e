@@ -9,11 +9,21 @@ import mosque from '@/assets/sultanahmet.webp'
 import sophia from '@/assets/sophia.webp'
 
 /** Decorative local Istanbul covers for UI-01, UI-02, UI-03 and UI-07. */
-export function Destination({ children, auth = false }: { children: ReactNode; auth?: boolean }) {
+export function Destination({
+  children,
+  auth = false,
+  photos,
+}: {
+  children: ReactNode
+  auth?: boolean
+  /** Photos over the cover, under the texts. */
+  photos?: ReactNode
+}) {
   const t = useTexts()
   return (
     <div className="destination">
       <img src={auth ? galata : coast} alt="" fetchPriority="high" />
+      {photos}
       <div className="destination-content">
         <p className="country">
           <MapPinIcon weight="fill" aria-hidden="true" />
