@@ -2082,3 +2082,24 @@ def test_a_correction_that_only_drops_visits_is_not_taken() -> None:
 
     assert places(result) == [1, 2]
     assert result.llm_calls == 2
+
+
+def test_a_shorter_correction_that_fixes_a_violation_is_taken(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """When dropping a visit actually removes a budget violation, the correction is accepted."""
+    # Skip deterministic moves so the initial budget violation reaches the LLM correction step.
+    monkeypatch.setattr(repair_module._Search, "repair", lambda self, state: state)
+    d = data([1, 2, 3, 4], fees={1: fee("100.00"), 2: fee("500.00")})
+
+    result = repair_route(
+        [[1, 2]],
+        d,
+        rules(budget="3000.00"),
+        required=set(),
+        candidates=[],
+        correct=lambda visits, warnings, seconds: [day[:1] for day in visits],
+    )
+
+    assert places(result) == [1]
+    assert result.validation.violations == 0

@@ -236,6 +236,7 @@ def test_a_long_test_name_in_a_table_wraps_inside_the_page(tmp_path: Path) -> No
 
     assert result.returncode == 0, result.stderr
     printed = (tmp_path / "export" / "Cases.txt").read_text(encoding="utf-8")
+    assert name not in printed
     assert name in "".join(printed.split())
 
 

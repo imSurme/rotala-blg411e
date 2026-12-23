@@ -226,6 +226,11 @@ def test_long_code_without_a_space_is_marked_to_wrap_in_a_table(tmp_path: Path) 
     assert printed_body(f"<td><code>{name}</code></td>", tmp_path) == (
         f'<td><code class="long">{name}</code></td>'
     )
+    prefixed = f"uv run pytest tests/{name}"
+    assert printed_body(f"<td><code>{prefixed}</code></td>", tmp_path) == (
+        f'<td><code class="long">{prefixed}</code></td>'
+    )
+    assert "td code.long { font-size: 7.5pt; overflow-wrap: anywhere; }" in page_html("", tmp_path)
 
 
 def test_a_list_label_stays_with_its_first_item(tmp_path: Path) -> None:
