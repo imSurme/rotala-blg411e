@@ -204,8 +204,9 @@
   }
 }
 
-/* The standard OpenStreetMap tiles, calmer than the route's lines and pins on top of them. */
-.route-map .leaflet-tile-pane,
-.picker .leaflet-tile-pane {
+/* OpenStreetMap's tiles, the fallback, calmer than the lines and pins on top of them. The default
+   map has its own calm colours (mapStyle.ts). */
+.route-map .leaflet-tile-pane .leaflet-layer,
+.picker .leaflet-tile-pane .leaflet-layer {
   filter: saturate(0.5) contrast(0.92) brightness(1.06);
 }
