@@ -15,9 +15,8 @@ for each measured endpoint a 95th percentile of at most 2 s (our own criterion, 
 import random
 import time
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
-from zoneinfo import ZoneInfo
 
 import gevent
 from gevent.event import Event
@@ -57,7 +56,7 @@ class Traveler(HttpUser):
                 self.stop(force=True)
                 return
             self.client.headers["Authorization"] = f"Bearer {reply.json()['access_token']}"
-        start = (datetime.now(ZoneInfo("Europe/Istanbul")).date() + timedelta(days=14)).isoformat()
+        start = (datetime.now(timezone(timedelta(hours=3))).date() + timedelta(days=14)).isoformat()
         with (
             planning,
             self.client.post(
