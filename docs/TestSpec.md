@@ -67,11 +67,11 @@ The techniques follow the course slides on software testing (weeks 11 and 12), S
 | Integration | API endpoints, SQL queries, schema rules, migrations and the data loader (IT-01 to IT-12) | PostgreSQL 17 with PostGIS 3.6; a scripted LLM and a fake routing client; Google and transit calls blocked | Migrations apply to an empty database | All integration tests pass in CI on the same commit; a skipped test is reported with its reason |
 | System | Main flow in a browser; the composed system; the deployed system | Playwright in Chromium at 360 × 800, 1366 × 768 and 1920 × 1080: against the Compose API, partly with fixed answers, and once with a scripted LLM and no routing or transit service; the Compose smoke test; staging on Render and Neon with the real LLM and routing service | `v1.0.0` tagged; staging deployed from it and warmed up | End-to-end tests pass with no serious or critical axe violation; the manual checks of NFR-20 and NFR-21 and the criteria of §3 are met |
 
-CI runs on every pull request and every push to `main`, in four parallel jobs: backend (lint, format, migrations on an empty database, and pytest over the unit, integration and scenario tests), frontend (type check, lint, unit tests, build), the gitleaks secret scan and the Compose smoke test. The coverage gate requires 80% combined statement and branch coverage of `backend/app` and `data/scripts`; §4.1 reports the two separately, as NFR-22 names line coverage. `main` accepts a merge only when all four jobs pass and a teammate approves, so every change is regression-tested. The end-to-end tests, the manual checks and the tests of §3 run outside CI. A test that CI skips, such as the PDF export that needs Microsoft Edge, is reported with its reason.
+CI runs on every PR and push to `main`: backend (lint, format, empty-DB migrations, pytest over unit, integration and scenario tests), frontend (type check, lint, unit tests, build), gitleaks, and Compose smoke test. The gate requires 80% combined statement and branch coverage of `backend/app` and `data/scripts`; §4.1 reports them separately (NFR-22). `main` merges only when all four jobs pass and a teammate approves. End-to-end, manual and §3 tests run outside CI; CI skips (e.g., PDF export needing Edge) are reported with their reason.
 
-A pytest session that needs the database creates, migrates and drops its own `*_test` database. Most integration tests run in a transaction that is rolled back; tests that must commit delete their rows. End-to-end tests delete the account they register (FR-17). The performance run raises the daily limits of FR-29 where needed and restores them afterwards.
+Database pytest sessions create, migrate and drop their own `*_test` database. Most integration tests roll back; committing tests delete their rows. End-to-end tests delete their account (FR-17). Performance runs raise FR-29 limits and restore them.
 
-A defect becomes a GitHub issue. Its fix adds a test that fails before the fix; CI reruns the suite, and the affected tests outside CI run again under a new run ID.
+Defects become GitHub issues; each fix adds a test that fails beforehand, CI reruns, and affected outside-CI tests get a new run ID.
 
 ### 2.2 Test Subjects
 
@@ -111,7 +111,7 @@ Paths without a folder prefix are under `backend/app/`. A requirement that sever
 
 Paths are relative to `tests/integration/backend/`; a number in brackets counts a folder's test files. Each area is one test ID, passed only when all its tests pass.
 
-The Gherkin scenario tests (`tests/acceptance/`) and the end-to-end tests (`tests/e2e/`) implement black-box cases of §2.3. External services are not test subjects: the LLM providers, the routing service, Google, the transit source, Overpass, Wikidata, the weather service (EI-10, CR-16) <!-- Celil: only if #230 is in v1.0.0; then add `weather/` to CMP-04 --> and the map tiles. Tests of code that calls one use a fake; only the staging runs use the real LLM and routing service.
+The Gherkin scenario tests (`tests/acceptance/`) and the end-to-end tests (`tests/e2e/`) implement black-box cases of §2.3. External services are not test subjects: the LLM providers, the routing service, Google, the transit source, Overpass, Wikidata<!-- Celil: if #230 is in v1.0.0, add `, the weather service (EI-10, CR-16)` and add `weather/` to CMP-04 --> and the map tiles. Tests of code that calls one use a fake; only the staging runs use the real LLM and routing service.
 
 **Traceability matrix**
 
@@ -134,7 +134,7 @@ The Gherkin scenario tests (`tests/acceptance/`) and the end-to-end tests (`test
 
 <!-- Celil, at assembly: fill the empty Black box cells from the owners' final IDs; if #225 is in v1.0.0, fill UC-12 and drop its sentence below. -->
 
-The matrix names the main tests of each use case; `docs/test/requirement-matrix.md` links every requirement to its tests. Known gaps: UC-12 (reviews) is optional and not in this build, and 14 of the 81 Gherkin scenarios have no scenario test of their own: six describe the page, which Vitest and Playwright test instead, two belong to UC-12, two wait for a change request (Q-97), and four are covered in parts by other backend tests. <!-- Celil: 19 on main at 67359e2, 14 with #234, #242 and #244; recount on the tag with `uv run python -m scripts.check_traceability`; add the CR-16 actions if #230 has no scenarios (NFR-24) -->
+The matrix names the main tests of each use case; `docs/test/requirement-matrix.md` links every requirement to its tests. Known gaps: UC-12 (reviews) is optional and not in this build, and 14 of the 81 Gherkin scenarios have no scenario test of their own: six describe the page, which Vitest and Playwright test instead, two belong to UC-12, two wait for a change request, and four are covered in parts by other backend tests. <!-- Celil: 19 on main at 67359e2, 14 after #234 (and 12 after CR-17/#259 for the two @FR-41 Q-97 scenarios); recount on the tag with `uv run python -m scripts.check_traceability`; add the CR-16 actions if #230 has no scenarios (NFR-24); if #225 merges, update 14 -> 12 and SEC-04 for public reviews -->
 
 ### 2.3 Black Box Testing
 
@@ -201,7 +201,7 @@ The classes of an input are disjoint and cover every value: a password string, f
 | BB-96 | UC-11 A2 | Role V1 | Days without requests | 0 requests per day | `test_llm_usage_api.py::test_a_range_without_calls_has_zero_days` |
 | BB-97 | UC-11 E1 | Role I1 | Same operations | 403; nothing changes | `test_SC07_administration.py::test_SC07_a_traveler_cannot_use_administrator_operations` |
 
-Each case changes one input. The other tests in the `auth/` folders cover the remaining classes and boundary points.
+Each case changes one input; `file::function[param]` matches pytest's parametrized ID prefix. Other `auth/` tests cover remaining classes and boundaries. <!-- Celil: BB-91's `test_token_rejected_from_60_minutes_after_issue` and the 3-point boundaries for 9/127-char passwords and 253-char e-mail come from PR #246; merge #246 before running `build_test_results.py`. -->
 
 **Trip planning, text edits, transit and museum card**
 
