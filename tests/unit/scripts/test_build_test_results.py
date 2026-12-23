@@ -386,3 +386,43 @@ def test_a_repeated_id_is_reported_when_its_last_row_is_manual(repo: Path) -> No
     *_, named, _ = collect(repo, {}, spec, [])
 
     assert "the ID is used by more than one row" in named[0].problems
+
+
+def test_markdown_cells_escape_angle_brackets_and_title_pipes(repo: Path) -> None:
+    from scripts.build_test_results import Result, render
+
+    failing = RunCase(
+        "RUN-01",
+        "tests/unit/backend/test_a.py",
+        "test_fail",
+        "Failed",
+        note="got <Response [500]> and <div>",
+    )
+    row = Result("BB-01", "a | b <c>", "Failed", [failing])
+    text = render("v1.0.0", [("RUN-01", "pytest.xml")], [], [], [row], [])
+
+    assert "&lt;Response [500]&gt;" in text
+    assert "&lt;div&gt;" in text
+    assert "a \\| b &lt;c&gt;" in text
+
+
+def test_unclaimed_tests_are_sorted_deterministically(repo: Path) -> None:
+    c1 = RunCase("RUN-02", "tests/misc/test_b.py", "test_z", "Passed")
+    c2 = RunCase("RUN-01", "tests/misc/test_a.py", "test_a", "Passed")
+    c3 = RunCase("RUN-01", "tests/misc/test_a.py", "test_b", "Passed")
+
+    *_, unclaimed = collect(repo, {}, "", [c1, c3, c2])
+
+    assert [(u.file, u.name) for u in unclaimed] == [
+        ("tests/misc/test_a.py", "test_a"),
+        ("tests/misc/test_a.py", "test_b"),
+        ("tests/misc/test_b.py", "test_z"),
+    ]
+
+
+def test_script_file_strips_leading_dot_slash(repo: Path) -> None:
+    from scripts.build_test_results import _script_file
+
+    write(repo, "tests/e2e/smoke.spec.ts", "")
+
+    assert _script_file(repo, "./smoke.spec.ts") == "tests/e2e/smoke.spec.ts"

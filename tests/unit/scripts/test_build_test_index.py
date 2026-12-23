@@ -556,7 +556,7 @@ def test_the_whole_app_package_is_dropped_when_a_module_of_it_is_listed(tmp_path
     )
 
 
-def test_a_test_call_inside_a_string_or_regex_literal_is_not_a_test() -> None:
+def test_a_test_call_inside_a_string_literal_is_not_a_test() -> None:
     source = (
         "const s = \"it('fake in string', () => {})\"\n"
         "const t = `do it('not a test', () => {})`\n"
@@ -564,6 +564,34 @@ def test_a_test_call_inside_a_string_or_regex_literal_is_not_a_test() -> None:
     )
 
     assert typescript_tests(source) == ["real"]
+
+
+def test_expand_ids_supports_shorthand_en_dash_ranges() -> None:
+    from scripts.build_test_index import expand_ids
+
+    assert expand_ids("(FR-44\u201349)") == ["FR-44", "FR-45", "FR-46", "FR-47", "FR-48", "FR-49"]
+    assert expand_ids("(FR-50\u201353)") == ["FR-50", "FR-51", "FR-52", "FR-53"]
+    assert expand_ids("NFR-01\u201303") == ["NFR-01", "NFR-02", "NFR-03"]
+
+
+def test_unclosed_generic_in_it_each_does_not_loop_or_crash() -> None:
+    source = "it.each<Record<string, number\n  ('broken', () => {})\nit('real', () => {})\n"
+
+    assert typescript_tests(source) == ["real"]
+
+
+def test_python_tests_ignores_helpers_named_testing() -> None:
+    from scripts.build_test_index import python_tests
+
+    source = (
+        "def testing_helper(): pass\n"
+        "def test_real(): pass\n"
+        "class TestGroup:\n"
+        "    def testing_method(self): pass\n"
+        "    def test_one(self): pass\n"
+    )
+
+    assert python_tests(source) == ["test_real", "TestGroup::test_one"]
 
 
 def test_typescript_tests_with_nested_types_conditions_and_line_breaks_are_found() -> None:

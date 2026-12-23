@@ -80,8 +80,8 @@ def _python_file(root: Path, classname: str) -> str | None:
 def _script_file(root: Path, classname: str) -> str | None:
     """A Vitest or Playwright file name (relative to `frontend/` or the e2e folder) -> its path."""
     name = classname.replace("\\", "/")
-    while name.startswith("../"):
-        name = name[3:]
+    while name.startswith(("../", "./")):
+        name = name.removeprefix("../").removeprefix("./")
     for rel in (name, f"tests/e2e/{name}", f"frontend/{name}"):
         if (root / rel).is_file():
             return rel
@@ -150,7 +150,7 @@ def spec_cases(text: str) -> tuple[dict[str, list[str]], list[str]]:
 def latest(cases: Iterable[RunCase]) -> list[RunCase]:
     """The last result of each test, with the runs in the order they were given (template §4.1:
     only the latest applicable result counts; earlier runs stay in §4.2 and their run files)."""
-    last: dict[tuple[str, str], RunCase] = {}
+    last: dict[tuple[str, str, str], RunCase] = {}
     for case in cases:
         key = (case.setup, case.file, case.name)
         last.pop(key, None)
@@ -217,6 +217,7 @@ def collect(
             if result.problems and result.status == "Passed":  # a missing test is no pass
                 result.status = "Not run"
             named.append(result)
+    unclaimed.sort(key=lambda t: (t.file, t.name, t.setup, t.run))
     unit_results = sorted(
         (_settle(r) if r.status != "Removed" else r for r in units.values()),
         key=lambda r: _number(r.id),
@@ -236,8 +237,14 @@ def _summary_row(group: str, results: Sequence[Result]) -> str:
 
 
 def _cell(text: str) -> str:
-    """Text that stays inside one Markdown table cell."""
-    return " ".join(text.split()).replace("|", "\\|")
+    """Text that stays inside one Markdown table cell without raw HTML."""
+    return (
+        " ".join(text.split())
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("|", "\\|")
+    )
 
 
 def _table(results: Sequence[Result], heading: str) -> list[str]:
@@ -254,8 +261,8 @@ def _table(results: Sequence[Result], heading: str) -> list[str]:
         )
         notes = [_cell(n) for n in notes]
         lines.append(
-            f"| {r.id} | `{r.title}` | {r.status} | {r.count('Passed')} | {r.count('Failed')} | "
-            f"{r.count('Blocked')} | {', '.join(r.runs) or '\u2013'} | "
+            f"| {r.id} | `{_cell(r.title)}` | {r.status} | {r.count('Passed')} | "
+            f"{r.count('Failed')} | {r.count('Blocked')} | {', '.join(r.runs) or '\u2013'} | "
             f"{'; '.join(notes) or '\u2013'} |"
         )
     return lines

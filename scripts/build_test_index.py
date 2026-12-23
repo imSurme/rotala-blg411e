@@ -41,7 +41,9 @@ ROOT = Path(__file__).resolve().parent.parent
 
 DASH = "\u2013"  # en dash: in ranges such as FR-14 to FR-17, and for an empty table cell
 _ID = re.compile(r"(?<![A-Z])(NFR|FR|BR)-(\d{2,3})(?!\d)")  # IDs have two or three digits
-_RANGE = re.compile(r"(?<![A-Z])(NFR|FR|BR)-(\d{2,3})\s*(?:to|-|\u2013)\s*\1-(\d{2,3})(?!\d)")
+_RANGE = re.compile(
+    r"(?<![A-Z])(NFR|FR|BR)-(\d{2,3})\s*(?:(?:to|-|\u2013)\s*\1-|\u2013)(\d{2,3})(?!\d)"
+)
 _PREFIX_ORDER = {"BR": 0, "FR": 1, "NFR": 2}
 _UNIT_ID = re.compile(r"UNIT-(\d{2,})")
 
@@ -257,14 +259,14 @@ def python_tests(source: str) -> list[str]:
     names: list[str] = []
     for node in ast.parse(source).body:
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-            if node.name.startswith("test"):
+            if node.name.startswith("test_"):
                 names.append(node.name)
         elif isinstance(node, ast.ClassDef) and node.name.startswith("Test"):
             names.extend(
                 f"{node.name}::{item.name}"
                 for item in node.body
                 if isinstance(item, ast.FunctionDef | ast.AsyncFunctionDef)
-                and item.name.startswith("test")
+                and item.name.startswith("test_")
             )
     return names
 
@@ -438,7 +440,7 @@ def _mask_typescript(source: str) -> tuple[str, list[tuple[int, int]]]:
 
 
 def _skip_space(code: str, i: int) -> int:
-    while i < len(code) and code[i].isspace():
+    while 0 <= i < len(code) and code[i].isspace():
         i += 1
     return i
 
