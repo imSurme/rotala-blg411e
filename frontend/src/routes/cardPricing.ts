@@ -86,9 +86,15 @@ export function stopCost(
   if (!visit) return cost(stop.cost_try ?? null)
   const charges = visit.additional_charges ?? []
   const amounts = [visit.effective_admission_try, ...charges.map((c) => c.quote.amount_try)]
-  if (amounts.some((amount) => amount == null)) return cost(null)
+  const known = amounts.filter((amount): amount is string => amount != null)
   // In kuruş, so the sum is exact (NFR-28).
-  const total = amounts.reduce((sum, amount) => sum + kurus(amount ?? '0'), 0) / 100
+  const total = known.reduce((sum, amount) => sum + kurus(amount), 0) / 100
+  if (amounts.some((amount) => amount == null)) {
+    // Match day totals when the admission is known and only an extra charge has no price.
+    if (visit.effective_admission_try != null && total > 0)
+      return texts().route.atLeast(formatLira(total))
+    return cost(null)
+  }
   if (total > 0) return formatLira(total)
   const t = texts().card
   if (visit.admission === 'card' || visit.admission === 'partial_card') return t.withCard
@@ -130,7 +136,11 @@ export function stopPayment(
       charge.included_in_original_fee &&
       visit.effective_admission_try != null &&
       kurus(visit.effective_admission_try) > 0
-    const text = bundled ? t.includes(price) : price
+    const withCard =
+      visit.admission === 'card' ||
+      visit.admission === 'partial_card' ||
+      (visit.requires_card && visit.effective_admission_try == null)
+    const text = bundled ? t.includes(price) : withCard ? t.paidSeparately(price) : price
     return quote.status === 'verified' ? text : t.notConfirmed(text)
   })
   return [admissionText(route, visit), ...charges].filter(Boolean).join(' · ') || undefined

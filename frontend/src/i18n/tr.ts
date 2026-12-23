@@ -309,8 +309,12 @@ export const tr: Texts = {
     names: { museum_pass_istanbul: 'MuseumPass İstanbul', muze_kart: 'MüzeKart' },
     anyCard: 'müze kartı',
     notNeeded: 'Müze kartı gerekmiyor',
-    compared: (single, card, option) => `Tek tek biletler ${single}, ${card} ile ${option}.`,
+    compared: (single, card, option, count) =>
+      count === 1
+        ? `Kapsanan müze bileti ${single}, ${card} ile ${option}.`
+        : `Kapsanan müzelerin tek tek biletleri ${single}, ${card} ile ${option}.`,
     saves: (saving) => `${saving} tasarruf edersin.`,
+    passValidDays: '5 takvim günü geçerlidir.',
     needed: 'Bu rotanın bir bölümüne yalnızca bu kartla girilir.',
     unpriced: (card) =>
       `Bu rotanın bir bölümüne yalnızca ${card} ile girilir ve o ziyaretin ücreti bilinmiyor.`,
@@ -326,6 +330,7 @@ export const tr: Texts = {
     charges: { boat_transfer: 'Tekne ulaşımı' },
     otherCharge: 'Ek ücret',
     includes: (charge) => `Dâhil: ${charge}`,
+    paidSeparately: (charge) => `${charge}, ayrı ödenir`,
     priceUnknown: (charge) => `${charge}: fiyatı bilinmiyor`,
     notConfirmed: (charge) => `${charge} (fiyat doğrulanmadı)`,
   },

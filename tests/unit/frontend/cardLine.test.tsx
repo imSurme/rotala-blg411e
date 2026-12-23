@@ -12,6 +12,7 @@ import { getVisit } from '@/api/visits'
 import { chooseLanguage } from '@/i18n'
 import { RouteView } from '@/routes/RouteView'
 import { routeChanges } from '@/routes/routeChanges'
+import type { TextEditClient } from '@/routes/TextEditor'
 
 import {
   CHEAPER,
@@ -35,12 +36,13 @@ vi.mock('@/api/visits', async (original) => ({
 
 afterEach(() => act(() => chooseLanguage('en')))
 
-function show(pricing: Pricing | null, warnings?: string[]) {
+function show(pricing: Pricing | null, warnings?: string[], editText?: TextEditClient) {
   const route = routeWith(pricing, warnings)
   render(
     <RouteView
       load={() => Promise.resolve({ ok: true, route })}
       save={vi.fn()}
+      editText={editText}
       onBack={() => undefined}
     />,
   )
@@ -56,11 +58,41 @@ describe('the card line', () => {
 
     const card = await line()
     expect(card).toHaveTextContent('MüzeKart: ₺300')
-    expect(card).toHaveTextContent('Single tickets ₺2,450, with the MüzeKart ₺300. You save ₺2,150.')
+    expect(card).toHaveTextContent(
+      'Single tickets for the covered museums ₺2,450, with the MüzeKart ₺300. You save ₺2,150.',
+    )
     expect(card).toHaveTextContent('checked on 22 Dec 2026')
     expect(within(card).getByRole('link', { name: 'Official price' })).toHaveAttribute(
       'href',
       'https://example.test/tariff',
+    )
+  })
+
+  it('uses singular wording when the card comparison covers one museum', async () => {
+    show({
+      ...CHEAPER,
+      visits: [visit(11), covered(12), visit(13), visit(14)],
+      comparison: {
+        ...CHEAPER.comparison!,
+        window: { ...WINDOW, covered_place_ids: [12] },
+        verified_single_tickets_try: '2250.00',
+        verified_saving_try: '1950.00',
+      },
+      purchase: { ...WINDOW, covered_place_ids: [12], quote: CHEAPER.purchase!.quote },
+      explanation: {
+        ...CHEAPER.explanation!,
+        verified_single_tickets_try: '2250.00',
+        verified_saving_try: '1950.00',
+      },
+    })
+
+    const card = await line()
+    expect(card).toHaveTextContent(
+      'Single ticket for the covered museum ₺2,250, with the MüzeKart ₺300. You save ₺1,950.',
+    )
+    act(() => chooseLanguage('tr'))
+    expect(screen.getByRole('region', { name: 'Müze kartı' })).toHaveTextContent(
+      'Kapsanan müze bileti ₺2.250, MüzeKart ile ₺300. ₺1.950 tasarruf edersin.',
     )
   })
 
@@ -69,7 +101,9 @@ describe('the card line', () => {
 
     const card = await line()
     expect(card).toHaveTextContent('No museum card needed')
-    expect(card).toHaveTextContent('Single tickets ₺260, with the MüzeKart ₺300.')
+    expect(card).toHaveTextContent(
+      'Single tickets for the covered museums ₺260, with the MüzeKart ₺300.',
+    )
     expect(card).not.toHaveTextContent(/save/i)
   })
 
@@ -116,7 +150,7 @@ describe('the card line', () => {
     expect(museum.getByText('Entry only with the MüzeKart')).toBeInTheDocument()
   })
 
-  it('shows the euro price of the MuseumPass next to the lira', async () => {
+  it('shows the euro price and five-day validity of the MuseumPass', async () => {
     show({
       ...CHEAPER,
       visitor_type: 'foreign',
@@ -125,7 +159,30 @@ describe('the card line', () => {
       explanation: { ...CHEAPER.explanation!, card_code: 'museum_pass_istanbul' },
     })
 
-    expect(await line()).toHaveTextContent('MuseumPass İstanbul: ₺5,796 (€105)')
+    const card = await line()
+    expect(card).toHaveTextContent('MuseumPass İstanbul: ₺5,796 (€105)')
+    expect(card).toHaveTextContent('Valid for 5 calendar days.')
+    act(() => chooseLanguage('tr'))
+    expect(screen.getByRole('region', { name: 'Müze kartı' })).toHaveTextContent(
+      '5 takvim günü geçerlidir.',
+    )
+  })
+
+  it('does not link an unsafe source URL while keeping the checked date', async () => {
+    show({
+      ...CHEAPER,
+      purchase: {
+        ...WINDOW,
+        quote: {
+          ...CHEAPER.purchase!.quote,
+          source: { source_url: 'javascript:alert(1)', checked_at: '2026-12-22' },
+        },
+      },
+    })
+
+    const card = await line()
+    expect(within(card).queryByRole('link')).not.toBeInTheDocument()
+    expect(card).toHaveTextContent('checked on 22 Dec 2026')
   })
 
   it.each([
@@ -154,7 +211,9 @@ describe('the card line', () => {
     const card = await line()
     expect(card).not.toHaveTextContent('No museum card needed')
     expect(card).toHaveTextContent('MüzeKart: ₺300')
-    expect(card).toHaveTextContent('Single tickets ₺260, with the MüzeKart ₺300.')
+    expect(card).toHaveTextContent(
+      'Single tickets for the covered museums ₺260, with the MüzeKart ₺300.',
+    )
     expect(card).toHaveTextContent('the cost of that visit is not known')
   })
 
@@ -165,7 +224,9 @@ describe('the card line', () => {
     })
 
     const card = await line()
-    expect(card).toHaveTextContent('Single tickets ₺2,450, with the MüzeKart ₺300.')
+    expect(card).toHaveTextContent(
+      'Single tickets for the covered museums ₺2,450, with the MüzeKart ₺300.',
+    )
     expect(card).not.toHaveTextContent(/save|NaN/i)
   })
 
@@ -187,7 +248,9 @@ describe('the card line', () => {
 
     const card = screen.getByRole('region', { name: 'Müze kartı' })
     expect(card).toHaveTextContent('MüzeKart: ₺300')
-    expect(card).toHaveTextContent('Tek tek biletler ₺2.450, MüzeKart ile ₺300. ₺2.150 tasarruf edersin.')
+    expect(card).toHaveTextContent(
+      'Kapsanan müzelerin tek tek biletleri ₺2.450, MüzeKart ile ₺300. ₺2.150 tasarruf edersin.',
+    )
     expect(card).toHaveTextContent('22 Ara 2026')
     expect(card).not.toHaveTextContent(/ticket|card|checked|save/i)
   })
@@ -217,6 +280,21 @@ describe('the costs of the visits and days', () => {
     await user.click(screen.getByRole('tab', { name: /Day 2/ }))
     expect(panel.queryByText('Buy the MüzeKart')).not.toBeInTheDocument()
     expect(stop('Galata Tower').getByText('₺400')).toBeInTheDocument()
+  })
+
+  it('charges the card on a later day when charge_day is greater than 1', async () => {
+    const user = show({
+      ...CHEAPER,
+      purchase: { ...WINDOW, charge_day: 2, quote: CHEAPER.purchase!.quote },
+      days: [day(1, '0.00', '2500.00'), day(2, '300.00', '1200.00')],
+    })
+    await line()
+
+    const panel = within(screen.getByRole('tabpanel'))
+    expect(panel.queryByText('Buy the MüzeKart')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: /Day 2/ }))
+    expect(panel.getByText('Buy the MüzeKart')).toBeInTheDocument()
+    expect(panel.getByText('₺300')).toBeInTheDocument()
   })
 
   it('names the palace whose ticket opens a second place (#167)', async () => {
@@ -258,7 +336,9 @@ describe('the costs of the visits and days', () => {
 
     const palace = stop('Topkapı Palace')
     expect(palace.getByText('₺110')).toBeInTheDocument()
-    expect(palace.getByText('Entry with the MüzeKart · Boat transfer ₺110')).toBeInTheDocument()
+    expect(
+      palace.getByText('Entry with the MüzeKart · Boat transfer ₺110, paid separately'),
+    ).toBeInTheDocument()
     const other = stop('Sultan Ahmed Mosque')
     expect(other.getByText('₺1,110')).toBeInTheDocument()
     expect(other.getByText('Boat transfer ₺110 (price not confirmed)')).toBeInTheDocument()
@@ -291,6 +371,28 @@ describe('the costs of the visits and days', () => {
     expect(unknown.getByText('Unknown')).toBeInTheDocument()
   })
 
+  it('shows "At least" for a visit with known admission and an unknown extra price', async () => {
+    show({
+      ...CHEAPER,
+      visits: [
+        visit(11),
+        visit(12, {
+          effective_admission_try: '1000.00',
+          additional_charges: [
+            { code: 'boat_transfer', quote: fee(null), included_in_original_fee: false },
+          ],
+        }),
+        covered(13),
+        visit(14),
+      ],
+    })
+    await line()
+
+    const palace = stop('Topkapı Palace')
+    expect(palace.getByText('At least ₺1,000')).toBeInTheDocument()
+    expect(palace.getByText('Boat transfer: price unknown')).toBeInTheDocument()
+  })
+
   it('does not say "Includes" for a boat transfer on a card-covered or late citizen visit', async () => {
     const boat = {
       code: 'boat_transfer',
@@ -315,12 +417,16 @@ describe('the costs of the visits and days', () => {
 
     const daytime = stop('Topkapı Palace')
     expect(daytime.getByText('₺110')).toBeInTheDocument()
-    expect(daytime.getByText('Entry with the MüzeKart · Boat transfer ₺110')).toBeInTheDocument()
+    expect(
+      daytime.getByText('Entry with the MüzeKart · Boat transfer ₺110, paid separately'),
+    ).toBeInTheDocument()
     expect(daytime.queryByText(/Includes:/)).not.toBeInTheDocument()
 
     const late = stop('İstanbul Arkeoloji Müzeleri')
     expect(late.getByText('Unknown')).toBeInTheDocument()
-    expect(late.getByText('Entry only with the MüzeKart · Boat transfer ₺110')).toBeInTheDocument()
+    expect(
+      late.getByText('Entry only with the MüzeKart · Boat transfer ₺110, paid separately'),
+    ).toBeInTheDocument()
     expect(late.queryByText(/Includes:/)).not.toBeInTheDocument()
   })
 
@@ -404,4 +510,25 @@ it('marks a visit that an edit moved from its ticket to the card (FR-48)', () =>
 
   expect(changes.get(12)?.()).toBe('₺80 → With the card')
   expect(changes.has(14)).toBe(false)
+})
+
+it('updates CardLine and CardCharge when a text edit is applied (FR-70)', async () => {
+  const editText = vi.fn<TextEditClient>().mockResolvedValue({
+    ok: true,
+    data: {
+      status: 'applied',
+      route: routeWith(CHEAPER),
+      changes: [{ type: 'set_budget', budget_try: '15000.00' }],
+      notices: [],
+    },
+  })
+  const user = show(SINGLE, [], editText)
+  expect(await line()).toHaveTextContent('No museum card needed')
+  expect(within(screen.getByRole('tabpanel')).queryByText('Buy the MüzeKart')).not.toBeInTheDocument()
+
+  await user.type(screen.getByRole('textbox', { name: 'Describe a change' }), 'Raise budget to 15000')
+  await user.click(screen.getByRole('button', { name: 'Apply change' }))
+
+  expect(await line()).toHaveTextContent('MüzeKart: ₺300')
+  expect(within(screen.getByRole('tabpanel')).getByText('Buy the MüzeKart')).toBeInTheDocument()
 })

@@ -29,9 +29,13 @@ export function CardLine({ route }: { route: StoredRoute }) {
     (visit) => visit.requires_card && visit.effective_admission_try == null,
   )
   const cardNeeded = explanation.code !== 'single_tickets' || unpriced
+  const coveredCount =
+    pricing.comparison?.window.covered_place_ids.length ??
+    pricing.purchase?.covered_place_ids.length
   const title = !cardNeeded ? t.notNeeded : quote ? `${name}: ${cardPrice(quote)}` : name
   const link = quote && /^https?:\/\//i.test(quote.source.source_url)
   const checked = quote?.source.checked_at
+  const isPass = explanation.card_code === 'museum_pass_istanbul'
   return (
     <section className="card-line" aria-label={t.label}>
       <IdentificationCardIcon size={20} aria-hidden="true" />
@@ -39,9 +43,10 @@ export function CardLine({ route }: { route: StoredRoute }) {
         <strong>{title}</strong>
         {single && option && (
           <p>
-            {t.compared(single, name, option)} {saving && t.saves(saving)}
+            {t.compared(single, name, option, coveredCount)} {saving && t.saves(saving)}
           </p>
         )}
+        {isPass && <p>{t.passValidDays}</p>}
         {explanation.code === 'mandatory_card' && !unpriced && <p>{t.needed}</p>}
         {unpriced && <p>{t.unpriced(name)}</p>}
         {(link || checked) && (
