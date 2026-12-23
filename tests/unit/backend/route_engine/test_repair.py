@@ -805,6 +805,83 @@ def test_several_paid_visits_are_replaced_when_one_is_not_enough() -> None:
     assert BUDGET_EXCEEDED not in codes(result)
 
 
+# --- cheaper replacements near the day's other visits (#52, asked by İbrahim on 18 Dec) ---------
+
+
+def with_catalog(r: TripRules, pricing_enabled: bool) -> TripRules:
+    return replace(r, admission_catalog=AdmissionCatalog(cards={}) if pricing_enabled else None)
+
+
+def near_day(
+    candidates: Sequence[int], minutes: dict[int, int], day: Sequence[int] = (1, 2)
+) -> PlaceData:
+    """Place 1 is paid; each candidate is `minutes` away from every visit of the day."""
+    d = data([*day, *candidates], fees={1: fee("500.00")})
+    legs = {(a, b): m for c, m in minutes.items() for p in day for a, b in ((p, c), (c, p))}
+    return with_legs(d, legs)
+
+
+@pytest.mark.parametrize("pricing_enabled", [False, True])
+def test_a_cheaper_candidate_near_the_day_comes_before_better_ranked_far_ones(
+    pricing_enabled: bool,
+) -> None:
+    far, near = [11, 12, 13, 14, 15], 16  # five better ones: `near` was never tried before
+    d = near_day([*far, near], {**dict.fromkeys(far, 45), near: 10})
+    r = with_catalog(rules("2500.00"), pricing_enabled)
+
+    repaired = repair_route([[1, 2]], d, r, required={2}, candidates=[*far, near])
+
+    assert places(repaired) == [2, near]
+    assert codes(repaired) == set()
+
+
+@pytest.mark.parametrize("pricing_enabled", [False, True])
+def test_candidates_in_walking_distance_keep_their_ranking(pricing_enabled: bool) -> None:
+    walkable, nearest = [11, 12, 13, 14, 15], 16
+    d = near_day([*walkable, nearest], {**dict.fromkeys(walkable, 15), nearest: 5})
+    r = with_catalog(rules("2500.00"), pricing_enabled)
+
+    repaired = repair_route([[1, 2]], d, r, required={2}, candidates=[*walkable, nearest])
+
+    assert places(repaired) == [2, 11]  # FR-22's order decides, not a few minutes of walking
+
+
+@pytest.mark.parametrize("pricing_enabled", [False, True])
+def test_without_a_walkable_candidate_the_nearest_ones_are_tried(pricing_enabled: bool) -> None:
+    far, nearer = [11, 12, 13, 14, 15], 16
+    d = near_day([*far, nearer], {**dict.fromkeys(far, 60), nearer: 30})
+    r = with_catalog(rules("2500.00"), pricing_enabled)
+
+    repaired = repair_route([[1, 2]], d, r, required={2}, candidates=[*far, nearer])
+
+    assert places(repaired) == [2, nearer]
+
+
+@pytest.mark.parametrize("pricing_enabled", [False, True])
+def test_a_far_candidate_still_repairs_the_budget_when_no_near_one_does(
+    pricing_enabled: bool,
+) -> None:
+    near, far = 11, 12  # a preference, not a new limit: the near one is still too expensive
+    d = near_day([near, far], {near: 5, far: 60})
+    d = replace(d, fees={**d.fees, near: fee("400.00")})
+    r = with_catalog(rules("2500.00"), pricing_enabled)
+
+    repaired = repair_route([[1, 2]], d, r, required={2}, candidates=[near, far])
+
+    assert places(repaired) == [2, far]
+    assert codes(repaired) == set()
+
+
+@pytest.mark.parametrize("pricing_enabled", [False, True])
+def test_the_only_visit_of_a_day_is_replaced_in_ranking_order(pricing_enabled: bool) -> None:
+    d = near_day([11, 12], {11: 60, 12: 5}, day=(1,))
+    r = with_catalog(rules("2500.00"), pricing_enabled)
+
+    repaired = repair_route([[1]], d, r, required=set(), candidates=[11, 12])
+
+    assert places(repaired) == [11]
+
+
 def test_a_required_paid_place_is_kept_over_budget() -> None:
     d = data([1, 2, 3], fees={2: fee("300.00")})
 

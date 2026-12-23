@@ -13,8 +13,9 @@ repaired (FR-53); the caller does not call this module for them.
   1. move a visit: a closed visit to any position of any day; a visit of an overloaded or too
      long day to another day, where it adds the least travel;
   2. replace a visit that is not required with an unused candidate: any candidate for a closed
-     visit; the first five cheaper ones for a paid visit when over budget, the first five shorter
-     ones on a long day (candidates are best first);
+     visit; the first five cheaper ones for a paid visit when over budget, those near the day's
+     other visits first (`_near_first`, #52); the first five shorter ones on a long day
+     (candidates are best first);
   3. remove a visit that is not required (a paid one when over budget).
   A step is taken when it gives fewer violations; of the steps of the first kind that does, the
   best by FR-40 is taken, and the days are reordered again (FR-38). A budget, load or day-window
@@ -70,7 +71,7 @@ from app.route_engine.admissions import ZERO, entry_in_time
 from app.route_engine.costs import lookup_fee
 from app.route_engine.load import day_load_minutes
 from app.route_engine.reorder import day_travel_minutes, reorder_day
-from app.route_engine.timeline import DayCache
+from app.route_engine.timeline import DayCache, choose_leg, walking_limit
 from app.route_engine.validate import VIOLATIONS, PlaceData, TripRules, Validation, validate_route
 from app.route_engine.warning_codes import (
     BUDGET_EXCEEDED,
@@ -550,7 +551,8 @@ class _Search:
                         for c in self._unused(state)
                         if (fee := self.fee[c]) is not None and fee < cost[place]  # type: ignore[operator]
                     ]
-                    yield from self._replace(state, place, cheaper[:REPLACEMENTS_PER_VISIT])
+                    near = self._near_first(state, place, cheaper)
+                    yield from self._replace(state, place, near[:REPLACEMENTS_PER_VISIT])
                 elif kind == "remove":
                     yield from self._remove(state, place)
         elif warning.code in VIOLATIONS and warning.day is not None:  # a day too long or too full
@@ -629,8 +631,39 @@ class _Search:
                 p
                 for p in unused
                 if (fee := self.fee[p]) is not None and (fee < costs[place] or can_change)
-            ][:REPLACEMENTS_PER_VISIT]
-            yield from self._replace(state, place, list(dict.fromkeys([*cheaper, *linked])))
+            ]
+            near = self._near_first(state, place, cheaper)[:REPLACEMENTS_PER_VISIT]
+            yield from self._replace(state, place, list(dict.fromkeys([*near, *linked])))
+
+    def _near_first(self, state: _State, place: int, candidates: list[int]) -> list[int]:
+        """The candidates for the visit's place, those near its day's other visits first (FR-39).
+
+        First the candidates in walking distance of another visit of the day (FR-33's limit), in
+        their own order (FR-22), then the others, the nearest first. A preference only: no
+        candidate is left out. Without it a budget repair took cheap places from other parts of
+        the city (#52, #196).
+        """
+        others = [p for day in state.visits if place in day for p in day if p != place]
+        if not others:
+            return candidates
+        travel, times = self.data.travel, self.rules.times
+        limit = walking_limit(self.rules.max_walking_minutes, times.walking_limit)
+
+        def distance(candidate: int) -> int:
+            legs = [
+                choose_leg(
+                    travel.walking[(other, candidate)],
+                    travel.driving[(other, candidate)],
+                    limit,
+                    times.car_ride_minutes,
+                )
+                for other in others
+            ]
+            if any(mode == "walking" for mode, _ in legs):
+                return 0
+            return min(estimate.minutes for _, estimate in legs)
+
+        return sorted(candidates, key=distance)
 
     def _in_time(self, place: int, arrival_minute: int) -> bool:
         return self.card is None or entry_in_time(
