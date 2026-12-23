@@ -9,7 +9,7 @@ NFR-15 and NFR-27:
    before the first LLM call.
 3. Build a grounded, privacy-safe route context (days, stops with their opening hours on the
    visit day, warnings, `has_accommodation` as a boolean only, up to 20 unused DB candidates with
-   their opening hours on the trip's days, and
+   their opening hours on the trip's days, the engine's museum card figures (FR-70), and
    optional Istanbul weather from Open-Meteo at fixed city-center coordinates — never user PII or
    accommodation coordinates/name, NFR-15).
 4. Parse the message (`parse_edit`, WBS-6.1, CR-16) within `EDIT_PARSE_SECONDS`.
@@ -70,7 +70,12 @@ from app.llm.edit_parser import (
     RoutePlace,
     parse_edit,
 )
-from app.llm.edit_prompts import CandidateHint, RouteMeal, WeatherDaySummary
+from app.llm.edit_prompts import (
+    CandidateHint,
+    MuseumCardFigures,
+    RouteMeal,
+    WeatherDaySummary,
+)
 from app.llm.route_generation import GENERATION_SECONDS
 from app.models import Category, LlmCall, Place, PlaceOpeningHours, Route, RouteStop, User
 from app.places.search import find_places_by_name
@@ -121,6 +126,7 @@ from app.text_edits.apply import (
     merge_edit,
     store_edit,
 )
+from app.text_edits.museum_card import museum_card_context
 from app.text_edits.regenerate import regenerate
 from app.text_edits.undo import snapshot_before_edit
 from app.weather.service import get_trip_weather, get_weather_cache, get_weather_client
@@ -297,15 +303,6 @@ def _answer_cancels(body: TextEditRequest) -> bool:
     answer = _normalized_answer(body.text)
     return any(answer == _normalized_answer(option) for option in CANCEL_OPTIONS.values())
 
-
-# NFR-27: sent while the card comparison (FR-70) is off, so that a question about a museum card is
-# not answered from the model's own knowledge: with only the price named, gpt-oss-120b still advised
-# buying one (22 Dec). Data, so the measured system prompt stays as it is.
-NO_MUSEUM_CARD_PRICES = (
-    "museum card prices, coverage and savings are not in Rotala's data: do not state a price, do"
-    " not say what a card covers or whether it pays off, do not advise for or against a card; say"
-    " only that Rotala has no museum card data and that the official website has it"
-)
 
 TEXT_EDITING_UNAVAILABLE = (
     "Text editing is not available right now. You can still edit the route by hand, or try "
@@ -1326,6 +1323,17 @@ def _context(
         .order_by(RouteStop.day_number, RouteStop.position)
     ).all()
 
+    museum_card = museum_card_context(
+        route.pricing_snapshot(), enabled=settings.admission_pricing_enabled
+    )
+    # These visits have their costs in the card figures; a ticket price beside them would be a
+    # second, different answer to what the traveler pays (FR-70, NFR-27).
+    priced_by_card = (
+        {visit.id for visit in museum_card.visits or ()}
+        if isinstance(museum_card, MuseumCardFigures)
+        else set()
+    )
+
     route_place_ids = {row.id for row in rows}
     from_stay = _legs_from_accommodation(db, route)
     hours = load_place_hours(db, sorted(route_place_ids))
@@ -1346,7 +1354,7 @@ def _context(
             if (row.day_number, row.position) in from_stay
             else row.travel_minutes_from_previous,
             fee_try=None
-            if row.cost_try is None
+            if row.cost_try is None or row.id in priced_by_card
             else int(row.cost_try.to_integral_value(rounding=ROUND_CEILING)),
             indoor=_is_indoor(row.category_code, row.name, row.name_en),
             hours_on_visit_day=_hours_on_visit_day(
@@ -1456,7 +1464,7 @@ def _context(
         candidates=candidates,
         weather_status=weather_status,
         weather=weather_days,
-        museum_card=None if settings.admission_pricing_enabled else NO_MUSEUM_CARD_PRICES,
+        museum_card=museum_card,
     )
 
 
