@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | v1.10 (22 Dec 2026): CR-16 (#229) adds the nullable `routes.undo_snapshot` for one undo of the last assistant edit (migration `0008`, §3.3). v1.9 (21 Dec 2026): CR-16 (#229) adds `'accommodation'` to `route_stops.kind` (migration `0007`, midday hotel rest and end-of-day return stops with `place_id IS NULL`) and records the new optional keys of `routes.constraints` (accommodation stops, day hours, visit duration overrides, transport/transit modes, meal times; §3.3). v1.8 draft (19 Dec 2026): nullable routes admission pricing with migration `0006` (§3.3, #176). v1.7 (17 Dec 2026): open-air monuments without a gate may be stored with `fee_status = 'default'` and resolve to `0.00` TRY (§3.1, §3.7 b; CR-14, #195). v1.6 (28 Nov 2026): each traveler's generations and text edits per Istanbul day on `users` (§3.2, migration `0005`; FR-29, #92). v1.5 (28 Nov 2026): a place with `fee_status = 'unknown'` and no fee rows of its own gets an unknown fee instead of its category's default (§3.1, §3.7 b; Q-59, #40). v1.4 (19 Nov 2026): adds the mark of a place an administrator deactivated (§3.1, migration `0004`, #23 PR C; Q-34). v1.3 (4 Nov 2026): agreed by the team (§6) and implemented (SQLAlchemy models, migrations `0002` and `0003`, pytest tests). The category default values of v1.2 (§3.1) are confirmed by Deniz (Q-16). |
+| **Status** | v1.11 (23 Dec 2026): adds `place_reviews` (§3.4, §3.5, migration `0009`; FR-67, FR-68, #173). v1.10 (22 Dec 2026): CR-16 (#229) adds the nullable `routes.undo_snapshot` for one undo of the last assistant edit (migration `0008`, §3.3). v1.9 (21 Dec 2026): CR-16 (#229) adds `'accommodation'` to `route_stops.kind` (migration `0007`, midday hotel rest and end-of-day return stops with `place_id IS NULL`) and records the new optional keys of `routes.constraints` (accommodation stops, day hours, visit duration overrides, transport/transit modes, meal times; §3.3). v1.8 draft (19 Dec 2026): nullable routes admission pricing with migration `0006` (§3.3, #176). v1.7 (17 Dec 2026): open-air monuments without a gate may be stored with `fee_status = 'default'` and resolve to `0.00` TRY (§3.1, §3.7 b; CR-14, #195). v1.6 (28 Nov 2026): each traveler's generations and text edits per Istanbul day on `users` (§3.2, migration `0005`; FR-29, #92). v1.5 (28 Nov 2026): a place with `fee_status = 'unknown'` and no fee rows of its own gets an unknown fee instead of its category's default (§3.1, §3.7 b; Q-59, #40). v1.4 (19 Nov 2026): adds the mark of a place an administrator deactivated (§3.1, migration `0004`, #23 PR C; Q-34). v1.3 (4 Nov 2026): agreed by the team (§6) and implemented (SQLAlchemy models, migrations `0002` and `0003`, pytest tests). The category default values of v1.2 (§3.1) are confirmed by Deniz (Q-16). |
 | **Owner** | Celil Aslan (WBS-2.1 schema and migrations) |
 | **Reviewers** | Deniz (place data, §3.1), Mustafa (validation needs, travel times), İbrahim (trip request, edits and interests, LLM log), Hikmet (what the screens show) |
 | **Based on** | `docs/Charter.md` (§3 scope, edit types, out of scope), `docs/ProjectPlan.md` (§1.1 data constraints, T-01–T-14, D-01, NFR table, R-07, R-08), Customer Meeting 1 (R3, R4), Week 5 slides (data model, data dictionary) |
@@ -43,12 +43,12 @@ After the review, the same PR adds the SQLAlchemy models, the Alembic migration 
 
 ## 1. The schema in one picture
 
-Eleven tables in four groups. Table names are the real PostgreSQL names.
+Twelve tables in four groups. Table names are the real PostgreSQL names.
 
 - **Place data:** `categories`, `places`, `place_extra_categories`, `place_opening_hours`, `place_fees` (filled by Deniz's pipeline, T-01)
 - **Users:** `users` (T-02)
 - **Routes:** `routes`, `route_interests`, `route_stops` (T-03, T-04, T-06, T-07, T-09)
-- **Supporting:** `travel_times` (distance cache, WBS-5.1) and `llm_calls` (LLM usage log)
+- **Supporting:** `travel_times` (distance cache, WBS-5.1), `llm_calls` (LLM usage log) and `place_reviews` (place ratings and reviews, WBS-12.1 / #173)
 
 ```mermaid
 erDiagram
@@ -57,6 +57,8 @@ erDiagram
     categories ||--o{ place_extra_categories : "is extra category in"
     places ||--o{ place_opening_hours : "is open at"
     places ||--o{ place_fees : "charges"
+    places ||--o{ place_reviews : "reviewed in"
+    users ||--o{ place_reviews : "writes"
     users ||--o{ routes : "owns"
     routes ||--o{ route_interests : "asks for"
     categories ||--o{ route_interests : "is chosen as"
@@ -186,6 +188,15 @@ erDiagram
         integer latency_ms
         text outcome "ok, invalid_output, timeout, rate_limited, error"
         timestamptz created_at
+    }
+    place_reviews {
+        bigint id PK
+        bigint place_id FK "unique together with user_id"
+        uuid user_id FK "ON DELETE CASCADE"
+        smallint rating "1 to 5 (CHECK)"
+        text comment "nullable, <= 1000 chars"
+        timestamptz created_at
+        timestamptz updated_at
     }
 ```
 
@@ -488,6 +499,13 @@ for the calls of a failed generation, and becomes empty when the route is delete
 stays; it holds no personal data). It gives real numbers for the AI-usage/cost report and the
 30-second performance target. Prompts and answers are **not** stored (privacy, size).
 
+**`place_reviews`** (Deniz, WBS-12.1 / #173; FR-67, FR-68): one row per `(place_id, user_id)` with
+`rating` (`SMALLINT`, `CHECK (rating BETWEEN 1 AND 5)`), optional `comment` (`TEXT`,
+`CHECK (comment IS NULL OR char_length(comment) <= 1000)`), `created_at` and `updated_at`
+(maintained by `trg_place_reviews_updated_at`). `ON DELETE CASCADE` on both `places.id` and
+`users.id` ensures account deletion removes reviews cleanly (FR-17). Public reads expose only a
+neutral author label (`"Traveler"`), never emails or user IDs.
+
 ### 3.5 Indexes
 
 Besides the primary keys and unique constraints:
@@ -497,8 +515,9 @@ Besides the primary keys and unique constraints:
 - the GiST index of the opening-hours overlap rule, which also serves lookups by place;
 - `routes (user_id, updated_at DESC)` for "my routes" and `routes (updated_at) WHERE status = 'draft'`
   for the draft cleanup;
-- `route_stops (place_id)`, `travel_times (destination_place_id)` and `llm_calls (route_id)`, so
-  deleting a place or a route does not scan these tables.
+- `route_stops (place_id)`, `travel_times (destination_place_id)`, `llm_calls (route_id)`,
+  `place_reviews (place_id)` and `place_reviews (user_id)`, so deleting a place, user or route
+  does not scan these tables.
 
 Every other foreign key is the first column of a primary key or unique constraint, except the
 references to `categories`, which are never deleted.
@@ -750,3 +769,4 @@ None. Hikmet's view on how draft routes appear in the UI (Q-08) goes into the UI
 | 1.7 | 17 Dec 2026 | Open-air monuments without a gate or ticket office (`historic` / `attraction`) may be stored with `fee_status = 'default'` and no `place_fees` rows, resolving to `0.00` TRY (`COALESCE(c.default_fee_try, 0.00)`) with `FEE_ASSUMED_FREE` while gated places with `fee_status = 'unknown'` stay `NULL` (CR-14, #195; Deniz, with Gemini). No schema migration needed |
 | 1.8 draft | 19 Dec 2026 | Add the nullable `AdmissionPricingV1` snapshot in migration `0006` and distinguish the planned visit fee from the effective charge. Card catalog and policy approval are tracked in #176. |
 | 1.10 | 22 Dec 2026 | One undo of the last assistant edit (CR-16, #229): the nullable `routes.undo_snapshot` with `ck_routes_undo_snapshot_object` (migration `0008`, §3.3; İbrahim, with Claude Code). One column instead of a history table, because only one step can be undone |
+| 1.11 | 23 Dec 2026 | Added `place_reviews` (FR-67, FR-68, #173: integer `rating` 1..5, optional `comment` <= 1,000 chars, `UNIQUE(place_id, user_id)`, `trg_place_reviews_updated_at`, `ON DELETE CASCADE`) in migration `0009` (`20261223_0009_place_reviews.py`) (Deniz, with Gemini) |

@@ -210,6 +210,7 @@ _G01 = "test_SC01_route_generation.py::"
 _G08 = "test_SC08_route_generation.py::"
 _M03 = "test_SC03_manual_editing.py::"
 _N02 = "test_SC02_natural_language_editing.py::"
+_X10 = "test_SC10_place_reviews.py::"
 _X11 = "test_SC11_public_transport.py::"
 _X11_PAGE = "the API's answer; the page's texts and map are tested in transit.test.tsx (Vitest)"
 _R01 = "test_SC01_meal_dishes.py::"
@@ -343,7 +344,13 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
         _N02 + "test_SC02_caner_switches_from_the_car_to_public_transport",
         "the API's answer with the changes; the summary's text is a page step (WBS-6.3)",
     ),
-    # optional_extensions.feature (CR-11, R17 #177)
+    # optional_extensions.feature (WBS-12.1, #173; CR-11, R17 #177)
+    ("optional_extensions.feature", "Anyone can read reviews"): _one(
+        _X10 + "test_SC10_anyone_can_read_reviews"
+    ),
+    ("optional_extensions.feature", "Writing a review needs a login"): _one(
+        _X10 + "test_SC10_writing_a_review_needs_a_login"
+    ),
     (
         "optional_extensions.feature",
         "A leg gets a public transport suggestion where one exists",
