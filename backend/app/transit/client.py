@@ -22,7 +22,7 @@ import re
 import socket
 import threading
 import urllib.parse
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
@@ -65,6 +65,55 @@ FIELD_MASK = ",".join(
 
 _DURATION = re.compile(r"^(\d+(?:\.\d+)?)s$")
 _COLOR = re.compile(r"^#[0-9A-Fa-f]{6}$")
+_GOOGLE_TRANSIT_MODES = frozenset({"SUBWAY", "LIGHT_RAIL", "TRAIN", "RAIL", "BUS"})
+_METRO_AND_TRAIN = frozenset(
+    {"SUBWAY", "METRO_RAIL", "COMMUTER_TRAIN", "HEAVY_RAIL", "RAIL", "TRAIN", "FUNICULAR"}
+)
+_MODE_VEHICLES: dict[str, frozenset[str]] = {
+    # In Istanbul, travelers treat Metro (M1-M11), Marmaray (COMMUTER_TRAIN/HEAVY_RAIL) and
+    # funiculars (F1/F2/F4) as one unified metro/train network.
+    "SUBWAY": _METRO_AND_TRAIN,
+    "TRAIN": _METRO_AND_TRAIN,
+    "LIGHT_RAIL": frozenset({"LIGHT_RAIL", "TRAM", "FUNICULAR", "CABLE_CAR", "GONDOLA_LIFT"}),
+    "RAIL": _METRO_AND_TRAIN | frozenset({"LIGHT_RAIL", "TRAM", "CABLE_CAR", "GONDOLA_LIFT"}),
+    "BUS": frozenset({"BUS", "TROLLEYBUS"}),
+    "FERRY": frozenset({"FERRY"}),
+}
+
+
+def _google_allowed_modes(allowed_modes: Sequence[str]) -> list[str]:
+    """Map Rotala's modes to valid Google Routes `TransitTravelMode` values.
+    Treats `SUBWAY` and `TRAIN` as one unified metro/Marmaray group, and omits `FERRY`
+    (not a Google Routes enum; enforced server-side when filtering alternatives).
+    """
+    if "FERRY" in allowed_modes:
+        # Google has no FERRY enum; sending non-ferry enums would bias Google away from ferries.
+        return []
+    out: list[str] = []
+    for mode in allowed_modes:
+        if mode in ("SUBWAY", "TRAIN"):
+            for m in ("SUBWAY", "TRAIN"):
+                if m not in out:
+                    out.append(m)
+        elif mode in _GOOGLE_TRANSIT_MODES and mode not in out:
+            out.append(mode)
+    return out
+
+
+def _matches_modes(suggestion: TransitSuggestion, allowed_modes: Sequence[str]) -> bool:
+    if not allowed_modes:
+        return True
+    if not suggestion.lines:
+        return False
+    # Choosing "ferry only" in Istanbul means preferring routes that include a ferry ride
+    # (inland stops still need a feeder metro/bus/tram to reach the pier).
+    if tuple(allowed_modes) == ("FERRY",):
+        return any(line.vehicle == "FERRY" for line in suggestion.lines)
+    allowed_vehicles: set[str] = set()
+    for mode in allowed_modes:
+        allowed_vehicles.update(_MODE_VEHICLES.get(mode, (mode,)))
+    return all(line.vehicle in allowed_vehicles for line in suggestion.lines)
+
 
 # (url, headers, body, timeout seconds) -> response body; raises TransitUnavailableError.
 PostJson = Callable[[str, dict[str, str], bytes, float], bytes]
@@ -87,6 +136,7 @@ class TransitClient(Protocol):
         departure: datetime,
         *,
         timeout: float,
+        allowed_modes: Sequence[str] = (),
     ) -> TransitSuggestion | None: ...
 
 
@@ -252,8 +302,13 @@ def _line(step: dict[str, Any], seconds: float) -> TransitLine:
     )
 
 
-def parse_answer(raw: bytes) -> TransitSuggestion | None:
-    """The first route of Google's answer; None when Google found no route (`{}` or no routes).
+def parse_answer(raw: bytes, *, allowed_modes: Sequence[str] = ()) -> TransitSuggestion | None:
+    """The first route of Google's answer matching `allowed_modes` (or the first route when none
+    are restricted); None when Google found no matching route (`{}` or no routes).
+
+    Google treats `transitPreferences.allowedTravelModes` as a soft preference and may still
+    return bus routes as a fallback; when `allowed_modes` is set, every returned alternative is
+    checked and routes using disallowed vehicles are discarded (CR-16).
 
     Raises TransitUnavailableError for an answer it cannot read or trust, including one with any
     field other than `routes` (an error body sent with HTTP 200 is not "no transit").
@@ -265,19 +320,31 @@ def parse_answer(raw: bytes) -> TransitSuggestion | None:
     except (ValueError, RecursionError):
         raise TransitUnavailableError("not JSON") from None
     try:
-        return _suggestion(answer)
+        return _suggestion(answer, allowed_modes=allowed_modes)
     except ValueError:  # a model's check, e.g. a value Pydantic refuses
         raise _unexpected() from None
 
 
-def _suggestion(answer: object) -> TransitSuggestion | None:
+def _suggestion(answer: object, *, allowed_modes: Sequence[str] = ()) -> TransitSuggestion | None:
     # The field mask asks only for `routes`; anything else is not an answer to this request.
     if not isinstance(answer, dict) or set(answer) - {"routes"}:
         raise _unexpected()
     routes = _list(answer.get("routes"))
     if not routes:
         return None
-    route = _object(routes[0])
+    if not allowed_modes:
+        return _parse_route(_object(routes[0]))
+    walk_only: TransitSuggestion | None = None
+    for item in routes:
+        parsed = _parse_route(_object(item))
+        if _matches_modes(parsed, allowed_modes):
+            return parsed
+        if not parsed.lines and walk_only is None:
+            walk_only = parsed
+    return walk_only
+
+
+def _parse_route(route: dict[str, Any]) -> TransitSuggestion:
     total = _seconds(route.get("duration"))
     walking = 0.0
     lines: list[TransitLine] = []
@@ -342,22 +409,27 @@ class GoogleRoutesClient:
         departure: datetime,
         *,
         timeout: float | None = None,
+        allowed_modes: Sequence[str] = (),
     ) -> TransitSuggestion | None:
         """The transit route at `departure`, None when there is none; `timeout` shortens the
-        client's own (the time the caller's deadline leaves).
+        client's own (the time the caller's deadline leaves). Optional `allowed_modes` passes
+        Google Routes `transitPreferences.allowedTravelModes` (CR-16).
 
         Raises TransitUnavailableError when the request fails or the answer cannot be read.
         """
         if departure.tzinfo is None:
             raise ValueError("the departure needs a time zone")
-        body = {
+        body: dict[str, Any] = {
             "origin": _location(origin),
             "destination": _location(destination),
             "travelMode": "TRANSIT",
             "departureTime": departure.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "languageCode": LANGUAGE,
-            "computeAlternativeRoutes": False,
+            "computeAlternativeRoutes": bool(allowed_modes),
         }
+        google_modes = _google_allowed_modes(allowed_modes)
+        if google_modes:
+            body["transitPreferences"] = {"allowedTravelModes": google_modes}
         headers = {
             "X-Goog-Api-Key": self._api_key,
             "X-Goog-FieldMask": FIELD_MASK,
@@ -367,4 +439,4 @@ class GoogleRoutesClient:
         # `TRANSPORT` is read at each call, so the tests' guard holds for every client.
         post = self._post if self._post is not None else TRANSPORT
         raw = post(ROUTES_URL, headers, json.dumps(body).encode(), seconds)
-        return parse_answer(raw)
+        return parse_answer(raw, allowed_modes=allowed_modes)

@@ -38,6 +38,7 @@ import logging
 import time
 import uuid
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from datetime import datetime
 from typing import Any
 
@@ -59,6 +60,7 @@ from app.generation.usage import count_generation, daily_limit_reached, has_gene
 from app.llm.call_log import DbCallRecorder
 from app.llm.client import route_client
 from app.llm.prompts import TripPreferences
+from app.llm.repair_prompts import make_repair_callback
 from app.llm.route_generation import GENERATION_SECONDS, REPAIR_SECONDS, generate_llm_route
 from app.models import LlmCall, User
 from app.route_engine.admission_catalog import admission_catalog
@@ -69,14 +71,15 @@ from app.route_engine.distance import (
     straight_line_from_settings,
 )
 from app.route_engine.load import daily_load_limit
-from app.route_engine.timeline import day_plan_times
-from app.route_engine.validate import TripRules, load_place_data
+from app.route_engine.timeline import day_plan_times, with_transit_travel_times
+from app.route_engine.validate import TripRules, load_place_data, validate_route, visits_of
 from app.saved_routes.service import create_draft
 from app.schemas.candidate import CandidateQueryParams
 from app.schemas.llm_route import LLMRoute
 from app.schemas.route import Route
 from app.schemas.stored_route import StoredRoute
 from app.schemas.trip import TripRequest
+from app.transit import service as transit_service
 
 logger = logging.getLogger(__name__)
 
@@ -188,12 +191,15 @@ def _generate_route(
     # The fees the route engine checks (BR-01), so the prompt and the repair read one source;
     # as a text edit's regeneration does (Deniz on #194).
     fees = engine_fees(data, rules)
+    prefs = _preferences(trip, rules)
+    prompt_candidates = [prompt_candidate(c, fees) for c in candidates]
     recorder = DbCallRecorder(sessions)
+    llm = route_client(settings, recorder, completion=completion)
     try:
         result = generate_llm_route(
-            _preferences(trip, rules),
-            [prompt_candidate(c, fees) for c in candidates],
-            client=route_client(settings, recorder, completion=completion),
+            prefs,
+            prompt_candidates,
+            client=llm,
             deadline=llm_deadline,
         )
     except SQLAlchemyError as error:  # the call log could not be written (FR-28)
@@ -209,17 +215,30 @@ def _generate_route(
             result.attempts,
         )
 
+    repair_correct = (
+        None
+        if result.route is None
+        else make_repair_callback(prefs, prompt_candidates, client=llm, clock=time.monotonic)
+    )
+    # Stage 1 (CR-16): when planning for public transport, scale motorized legs with calibrated
+    # Istanbul transit overhead so repair_route and opening-hour checks never overpack a day.
+    planning_data = (
+        replace(data, travel=with_transit_travel_times(data.travel))
+        if trip.transport_mode == "transit"
+        else data
+    )
     checked = repair_or_own_route(
         None
         if result.route is None
         else [[stop.place_id for stop in day.stops] for day in result.route.days],
-        data,
+        planning_data,
         rules,
         day_count=trip.day_count,
         candidates=[candidate.id for candidate in candidates],
         required=set(),  # a trip request has no required places (TripRequest)
         deadline=deadline,
         clock=time.monotonic,  # the clock of `started` (Q-77 (a))
+        correct=repair_correct,
     )
     if isinstance(checked, DayDoesNotFit):
         logger.warning(
@@ -237,11 +256,51 @@ def _generate_route(
             "Route generation uses Rotala's own route (FR-26, Q-87): a day of the LLM's route"
             " still does not fit after the repair"
         )
-    plan = with_explanations(checked.route, None if checked.own_ordering else result.route)
+    built_route = checked.route
+    # Stage 2 (CR-16): refine only the final route's motorized legs with live Google Transit
+    # durations (warming the shared TransitCache at zero extra quota when the page opens).
+    if trip.transport_mode == "transit":
+        stay_coord = (
+            None
+            if trip.accommodation is None
+            else Coordinate(lat=trip.accommodation.lat, lon=trip.accommodation.lon)
+        )
+        pairs, from_start, to_start = transit_service.fetch_transit_durations(
+            db,
+            built_route.days,
+            start_date=trip.start_date,
+            accommodation=stay_coord,
+            allowed_modes=(),
+            settings=settings,
+            account=user.id,
+            now=now,
+            day_start=rules.times.day_start,
+            deadline_seconds=stage2_seconds(deadline, time.monotonic()),
+        )
+        if pairs or from_start or to_start:
+            refined_data = replace(
+                data,
+                travel=with_transit_travel_times(
+                    data.travel,
+                    actual_transit=pairs,
+                    actual_from_start=from_start,
+                    actual_to_start=to_start,
+                ),
+            )
+            refined = validate_route(visits_of(built_route), refined_data, rules)
+            if refined.route is not None:
+                built_route = refined.route
+    plan = with_explanations(built_route, None if checked.own_ordering else result.route)
     stored = create_draft(db, user, trip, plan, now=now)
     _link_calls(db, recorder.ids, stored.id)
     db.commit()
     return stored
+
+
+def stage2_seconds(deadline: float, now: float) -> float:
+    """Seconds Stage 2 (CR-16) may wait for Google: at most 5 s, and never past the generation's
+    own deadline (BR-12)."""
+    return min(5.0, max(0.0, deadline - now))
 
 
 def with_explanations(route: Route, answer: LLMRoute | None) -> Route:

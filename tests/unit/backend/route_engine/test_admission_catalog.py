@@ -504,14 +504,18 @@ def test_citizen_mandatory_muzekart_covers_other_eligible_visits_without_saving_
 
 
 def test_citizen_basilica_cistern_uses_ordinary_comparison_not_mandatory() -> None:
-    """CR-07: Basilica Cistern alone stays single ticket; with Beylerbeyi MüzeKart saves 2,150."""
+    """CR-07: the Cistern is not card-only, but the MüzeKart is cheaper, also for it alone (PO,
+    22 Dec); with Beylerbeyi it saves 2,150."""
     alone = _run_production_pricing([[(BASILICA_CISTERN, 600)]], visitor_type="citizen")
     alone_snap = alone.route.admission_pricing
     assert alone_snap is not None
     assert alone_snap.mandatory is False
-    assert alone_snap.selected_option == "single_tickets"
-    assert alone_snap.comparison is None
-    assert alone.total_try == D("2250.00")
+    assert alone_snap.selected_option == "card"
+    assert alone_snap.comparison is not None
+    assert alone_snap.comparison.verified_saving_try == D("1950.00")
+    assert alone_snap.explanation is not None
+    assert alone_snap.explanation.code == "card_cheaper"
+    assert alone.total_try == D("300.00")
 
     paired = _run_production_pricing(
         [[(BASILICA_CISTERN, 600), (BEYLERBEYI, 780)]],
@@ -525,6 +529,30 @@ def test_citizen_basilica_cistern_uses_ordinary_comparison_not_mandatory() -> No
     assert paired_snap.comparison.verified_single_tickets_try == D("2450.00")
     assert paired_snap.comparison.verified_saving_try == D("2150.00")
     assert paired.total_try == D("300.00")
+
+
+def test_citizen_card_for_the_cistern_as_the_only_covered_visit() -> None:
+    """The PO's example of 22 Dec (#176): 500 + 250 + 300 for the card, not 3,000."""
+    checked = _run_production_pricing(
+        [[(TOPKAPI, 600), (BASILICA_CISTERN, 780), (DOLMABAHCE, 900)]], visitor_type="citizen"
+    )
+    snap = checked.route.admission_pricing
+    assert snap is not None
+    assert snap.purchase is not None
+    assert snap.purchase.covered_place_ids == (2,)
+    assert checked.total_try == D("1050.00")
+
+
+def test_citizen_single_covered_visit_below_the_card_price_shows_no_comparison() -> None:
+    checked = _run_production_pricing([[(BEYLERBEYI, 600)]], visitor_type="citizen")
+    snap = checked.route.admission_pricing
+    assert snap is not None
+    assert (snap.selected_option, snap.comparison, snap.explanation) == (
+        "single_tickets",
+        None,
+        None,
+    )
+    assert checked.total_try == D("200.00")
 
 
 def test_citizen_cheap_milli_saraylar_venues_stay_on_single_tickets() -> None:
@@ -694,8 +722,8 @@ def test_maidens_tower_legacy_route_withholds_card_without_mutating_stored_fee()
     assert foreign_checked.total_try == D("5280.00")
 
 
-def test_citizen_shared_painting_museum_waiver_does_not_satisfy_two_visit_threshold() -> None:
-    """Dolmabahçe waives Painting Museum first, leaving only 1 optional MüzeKart visit."""
+def test_citizen_painting_museum_waiver_leaves_one_ticket_cheaper_than_the_card() -> None:
+    """Dolmabahçe's ticket includes the Painting Museum, so the card would replace only 200 TL."""
     checked = _run_production_pricing(
         [[(DOLMABAHCE, 600), (PAINTING_MUSEUM, 780), (BEYLERBEYI, 960)]],
         visitor_type="citizen",

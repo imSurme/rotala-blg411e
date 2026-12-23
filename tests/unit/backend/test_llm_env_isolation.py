@@ -17,6 +17,7 @@ REPO = Path(__file__).resolve().parents[3]
 CONFTEST = REPO / "tests" / "conftest.py"
 SYNTHETIC = {
     "LLM_ROUTE_MODELS": "gemini/synthetic-model",
+    "LLM_EDIT_MODELS": "gemini/synthetic-edit-model",
     "GEMINI_API_KEY": "synthetic-gemini-key",
     "GOOGLE_API_KEY": "synthetic-google-key",  # LiteLLM prefers it to GEMINI_API_KEY
     "PALM_API_KEY": "synthetic-palm-key",  # LiteLLM's last choice for Gemini
@@ -40,6 +41,7 @@ settings = Settings(_env_file=None)
 print(json.dumps({
     "environment": [name for name in os.environ if name.upper() in sys.argv[2:]],
     "route_models": settings.llm_route_models,
+    "edit_models": settings.llm_edit_models,
     "has_gemini_key": settings.gemini_api_key is not None,
     "has_groq_key": settings.groq_api_key is not None,
 }))
@@ -81,6 +83,7 @@ def test_llm_settings_of_the_developer_do_not_reach_the_tests(tmp_path: Path, so
     assert seen == {
         "environment": [],
         "route_models": None,
+        "edit_models": None,
         "has_gemini_key": False,
         "has_groq_key": False,
     }

@@ -14,8 +14,10 @@ route with the kept places as required places when no usable LLM answer comes):
 - **Time:** one `deadline` on one `clock` (the caller's `time.monotonic()` value, GENERATION_SECONDS
   after the request started) bounds the whole repair (BR-12, Q-77 (a)); after it the route is
   still checked once and returned with its warnings. Generation ends its LLM calls
-  `REPAIR_SECONDS` earlier, so the repair has time left (Q-77). No LLM corrections yet
-  (`correct=None`, Q-77, a later PR C).
+  `REPAIR_SECONDS` earlier, so the repair has time left (Q-77).
+- **LLM corrections (FR-39, BR-12):** `correct`, if given, may be asked at most twice for new
+  visits when violations remain in the LLM's route. Only route generation gives it (CR-16);
+  Rotala's own route is repaired without the LLM.
 - **No route** is a typed result, never an exception: `DayDoesNotFit` when a day of Rotala's own
   route still ends after 48:00 after the repair (FR-36), `RequiredPlacesDoNotFit` when the
   required places are more than the days hold at 13 visits (BR-04). A trip request has no
@@ -31,7 +33,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from app.route_engine.fallback import RequiredPlacesDoNotFitError, own_route
-from app.route_engine.repair import Repair, repair_route
+from app.route_engine.repair import Correct, Repair, repair_route
 from app.route_engine.validate import PlaceData, TripRules
 from app.route_engine.warning_codes import DAY_DOES_NOT_FIT, EXPLANATIONS_UNAVAILABLE
 from app.schemas.route import Route, RouteWarning
@@ -43,7 +45,7 @@ class RepairedRoute:
 
     route: Route
     own_ordering: bool
-    llm_calls: int  # the repair's LLM corrections (none until PR C)
+    llm_calls: int  # how often the repair asked `correct`
 
 
 @dataclass(frozen=True)
@@ -77,6 +79,7 @@ def repair_or_own_route(
     deadline: float,
     clock: Callable[[], float] = time.monotonic,
     arrange: Callable[[list[list[int]]], list[list[int]]] | None = None,
+    correct: Correct | None = None,
 ) -> RepairOutcome:
     """Repair the LLM's visits, or build and repair Rotala's own route without them.
 
@@ -92,21 +95,21 @@ def repair_or_own_route(
     if visits_by_day is not None and len(visits_by_day) != day_count:
         raise ValueError(f"the answer has {len(visits_by_day)} days, the trip {day_count}")
 
-    def repaired(visits: Sequence[Sequence[int]]) -> Repair:
+    def repaired(visits: Sequence[Sequence[int]], *, allow_llm: bool) -> Repair:
         return repair_route(
             visits,
             data,
             rules,
             required=required,
             candidates=candidates,
-            correct=None,
+            correct=correct if allow_llm else None,
             deadline=deadline,
             clock=clock,
         )
 
     llm_calls = 0
     if visits_by_day is not None:
-        repair = repaired(visits_by_day)
+        repair = repaired(visits_by_day, allow_llm=True)
         if repair.validation.route is not None:
             return RepairedRoute(
                 route=repair.validation.route, own_ordering=False, llm_calls=repair.llm_calls
@@ -120,7 +123,7 @@ def repair_or_own_route(
             required=sum(place in required for place in dict.fromkeys(candidates)),
             day_count=day_count,
         )
-    repair = repaired(own if arrange is None else arrange(own))
+    repair = repaired(own if arrange is None else arrange(own), allow_llm=False)
     route = repair.validation.route
     if route is None:
         days = {w.day for w in repair.validation.warnings if w.code == DAY_DOES_NOT_FIT and w.day}

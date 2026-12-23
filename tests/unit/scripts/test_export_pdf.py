@@ -210,6 +210,8 @@ def test_ids_in_inline_code_headings_and_links_are_kept_whole_too(tmp_path: Path
         "<STYLE>.T-1 { color: red; }</STYLE>",
         "<svg><text>FR-40</text></svg>",
         "<textarea>FR-40</textarea>",
+        f'<a href="#x" title="<code>{"a" * 41}</code>">x</a>',
+        f"<td><code>{'a' * 40}</code></td>",
         "<p>e-mail, Top-100, ui-03, 60-minute, 2026-27, 12026-11-290</p>",
     ],
 )
@@ -217,6 +219,18 @@ def test_attributes_comments_and_other_hyphens_are_left_as_written(
     body: str, tmp_path: Path
 ) -> None:
     assert printed_body(body, tmp_path) == body
+
+
+def test_long_code_without_a_space_is_marked_to_wrap_in_a_table(tmp_path: Path) -> None:
+    name = "test_register.py::" + "a" * 23
+    assert printed_body(f"<td><code>{name}</code></td>", tmp_path) == (
+        f'<td><code class="long">{name}</code></td>'
+    )
+    prefixed = f"uv run pytest tests/{name}"
+    assert printed_body(f"<td><code>{prefixed}</code></td>", tmp_path) == (
+        f'<td><code class="long">{prefixed}</code></td>'
+    )
+    assert "td code.long { font-size: 7.5pt; overflow-wrap: anywhere; }" in page_html("", tmp_path)
 
 
 def test_a_list_label_stays_with_its_first_item(tmp_path: Path) -> None:

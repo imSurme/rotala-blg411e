@@ -554,5 +554,46 @@ def get_travel_from_point(
     }
 
 
+def get_travel_to_point(
+    session: Session,
+    place_ids: Sequence[int],
+    destination: Coordinate,
+    mode: Mode,
+    client: OrsClient | None,
+    *,
+    straight_line: StraightLine = BR_11_STRAIGHT_LINE,
+) -> dict[int, TravelEstimate]:
+    """Travel estimates from each place to a point (the accommodation); never cached.
+
+    Implements FR-31 and CR-16 (midday hotel breaks and end-of-day returns). Falls back to
+    straight-line estimates like `get_travel_from_point`; a leg between the Princes' Islands and
+    the mainland is always one, not asked from ORS (FR-22, Q-79).
+    """
+    ids = list(dict.fromkeys(place_ids))
+    if not ids:
+        return {}
+    coordinates = _coordinates(session, ids)
+    dest_on_island = _on_island(destination)
+    routed = [p for p in ids if _on_island(coordinates[p]) == dest_on_island]
+    rows = (
+        _ask_ors(
+            client,
+            [destination, *(coordinates[p] for p in routed)],
+            list(range(1, len(routed) + 1)),
+            [0],
+            mode,
+            len(routed),
+        )
+        if routed
+        else None
+    )
+    answers = {p: rows[i][0] for i, p in enumerate(routed)} if rows is not None else {}
+    return {
+        p: answers.get(p)
+        or straight_line_estimate(coordinates[p], destination, mode, straight_line)
+        for p in ids
+    }
+
+
 def _on_island(point: Coordinate) -> bool:
     return is_princes_island(point.lat, point.lon)

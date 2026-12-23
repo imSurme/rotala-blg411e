@@ -12,6 +12,7 @@ import json
 import re
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -20,17 +21,23 @@ from typing import Any
 from app.core.text import fold
 from app.llm.client import LLMClient
 from app.llm.edit_parser import (
+    AccommodationEdit,
     Clarification,
+    DaySwap,
     EditAccepted,
     EditClarification,
     EditNotice,
     EditParseResult,
     EditRejected,
+    EditReply,
     EditRequest,
     EditRouteContext,
     PlaceAddition,
+    PlaceMove,
+    PlaceReplacement,
     RouteEdit,
     RoutePlace,
+    VisitDurationEdit,
     parse_edit,
 )
 from app.llm.edit_prompts import build_edit_messages
@@ -109,6 +116,7 @@ ROUTE = EditRouteContext(
     interests=["museum", "viewpoint", "historic"],
     constraints=RouteConstraints(category_weights={"viewpoint": 2}),
     places=[route_place(GALATA, 1), route_place(TOPKAPI, 1), route_place(HAGIA_SOPHIA, 2)],
+    has_accommodation=True,
 )
 
 
@@ -155,6 +163,77 @@ def add(name: str, **extra: Any) -> dict[str, Any]:
 
 def remove(name: str, **extra: Any) -> dict[str, Any]:
     return {"type": "remove_place", "place_name": name, **extra}
+
+
+def move(name: str, target_day: int, **extra: Any) -> dict[str, Any]:
+    return {"type": "move_place", "place_name": name, "target_day": target_day, **extra}
+
+
+def swap(day_a: int, day_b: int) -> dict[str, Any]:
+    return {"type": "swap_days", "day_a": day_a, "day_b": day_b}
+
+
+def replace_place(remove_name: str, add_name: str, **extra: Any) -> dict[str, Any]:
+    return {
+        "type": "replace_place",
+        "remove_place_name": remove_name,
+        "add_place_name": add_name,
+        **extra,
+    }
+
+
+def pace(value: str) -> dict[str, Any]:
+    return {"type": "set_pace", "pace": value}
+
+
+def budget_level(value: str) -> dict[str, Any]:
+    return {"type": "set_budget_level", "budget_level": value}
+
+
+def accommodation(enabled: bool, when: str = "end", **extra: Any) -> dict[str, Any]:
+    return {"type": "set_accommodation_stop", "enabled": enabled, "when": when, **extra}
+
+
+def day_hours(start_time: str | None = None, end_time: str | None = None) -> dict[str, Any]:
+    payload: dict[str, Any] = {"type": "set_day_hours"}
+    if start_time is not None:
+        payload["start_time"] = start_time
+    if end_time is not None:
+        payload["end_time"] = end_time
+    return payload
+
+
+def visit_duration(name: str, minutes: int, **extra: Any) -> dict[str, Any]:
+    return {"type": "set_visit_duration", "place_name": name, "minutes": minutes, **extra}
+
+
+def visitor_type(value: str) -> dict[str, Any]:
+    return {"type": "set_visitor_type", "visitor_type": value}
+
+
+def start_date(iso: str | None = None, *, shift_days: int | None = None) -> dict[str, Any]:
+    if iso is not None:
+        return {"type": "set_start_date", "start_date": iso}
+    return {"type": "set_start_date", "shift_days": shift_days}
+
+
+def transit_modes(*modes: str) -> dict[str, Any]:
+    return {"type": "set_transit_modes", "modes": list(modes)}
+
+
+def meal_times(
+    lunch_time: str | None = None,
+    dinner_time: str | None = None,
+    meal_minutes: int | None = None,
+) -> dict[str, Any]:
+    payload: dict[str, Any] = {"type": "set_meal_times"}
+    if lunch_time is not None:
+        payload["lunch_time"] = lunch_time
+    if dinner_time is not None:
+        payload["dinner_time"] = dinner_time
+    if meal_minutes is not None:
+        payload["meal_minutes"] = meal_minutes
+    return payload
 
 
 def accepted(notices: Sequence[EditNotice] = (), **edit: Any) -> EditAccepted:
@@ -226,6 +305,206 @@ EXAMPLES = [
         "Galata Kulesi'ni çıkar",
         [remove("Galata Kulesi", place_id=101)],
         {"remove_place_ids": [101]},
+    ),
+    # move a place (CR-16)
+    (
+        "Move Galata Tower to day 2",
+        [move("Galata Tower", 2, place_id=101)],
+        {"move_places": [PlaceMove(place_id=101, target_day=2)]},
+    ),
+    (
+        "Put Topkapı Palace at the start of day 2",
+        [move("Topkapı Palace", 2, place_id=102, position="start")],
+        {"move_places": [PlaceMove(place_id=102, target_day=2, position="start")]},
+    ),
+    (
+        "Move Hagia Sophia to the end of day 1",
+        [move("Hagia Sophia", 1, place_id=103, position="end")],
+        {"move_places": [PlaceMove(place_id=103, target_day=1, position="end")]},
+    ),
+    (
+        "Galata Kulesi'ni 2. güne taşı",
+        [move("Galata Kulesi", 2, place_id=101)],
+        {"move_places": [PlaceMove(place_id=101, target_day=2)]},
+    ),
+    # swap days (CR-16)
+    ("Swap day 1 and day 2", [swap(1, 2)], {"swap_days": [DaySwap(day_a=1, day_b=2)]}),
+    ("Switch days 2 and 1", [swap(2, 1)], {"swap_days": [DaySwap(day_a=2, day_b=1)]}),
+    (
+        "Trade day 1's schedule with day 2",
+        [swap(1, 2)],
+        {"swap_days": [DaySwap(day_a=1, day_b=2)]},
+    ),
+    ("1. gün ile 2. günü değiştir", [swap(1, 2)], {"swap_days": [DaySwap(day_a=1, day_b=2)]}),
+    # replace a place (CR-16)
+    (
+        "Replace Galata Tower with Dolmabahçe Palace",
+        [replace_place("Galata Tower", "Dolmabahçe Palace", remove_place_id=101)],
+        {"replace_places": [PlaceReplacement(remove_place_id=101, add_place_id=106)]},
+    ),
+    (
+        "Swap Topkapı Palace for Süleymaniye Mosque",
+        [replace_place("Topkapı Palace", "Süleymaniye Mosque", remove_place_id=102)],
+        {"replace_places": [PlaceReplacement(remove_place_id=102, add_place_id=105)]},
+    ),
+    (
+        "Change Hagia Sophia to Istanbul Archaeology Museums",
+        [replace_place("Hagia Sophia", "Istanbul Archaeology Museums", remove_place_id=103)],
+        {"replace_places": [PlaceReplacement(remove_place_id=103, add_place_id=104)]},
+    ),
+    (
+        "Galata Kulesi yerine Dolmabahçe Sarayı'nı koy",
+        [replace_place("Galata Kulesi", "Dolmabahçe Sarayı", remove_place_id=101)],
+        {"replace_places": [PlaceReplacement(remove_place_id=101, add_place_id=106)]},
+    ),
+    # set pace (CR-16)
+    ("Make the pace relaxed", [pace("relaxed")], {"pace": "relaxed"}),
+    ("Switch to an intensive pace", [pace("intensive")], {"pace": "intensive"}),
+    ("Set the trip pace to normal", [pace("normal")], {"pace": "normal"}),
+    ("Gezi temposunu rahat yap", [pace("relaxed")], {"pace": "relaxed"}),
+    # set budget level (CR-16)
+    ("Switch to economy budget level", [budget_level("economy")], {"budget_level": "economy"}),
+    ("Make it a high budget trip", [budget_level("high")], {"budget_level": "high"}),
+    ("Use mid-range budget level", [budget_level("mid_range")], {"budget_level": "mid_range"}),
+    ("Bütçe seviyesini ekonomik yap", [budget_level("economy")], {"budget_level": "economy"}),
+    # set accommodation stop (CR-16)
+    (
+        "Return to my hotel at the end of each day",
+        [accommodation(True, "end")],
+        {"accommodation_edits": [AccommodationEdit(enabled=True, when="end")]},
+    ),
+    (
+        "Add a 60 minute midday rest at my hotel on day 1",
+        [accommodation(True, "midday", day=1, minutes=60)],
+        {
+            "accommodation_edits": [
+                AccommodationEdit(enabled=True, when="midday", day=1, minutes=60)
+            ]
+        },
+    ),
+    (
+        "Remove the end-of-day hotel return on day 2",
+        [accommodation(False, "end", day=2)],
+        {"accommodation_edits": [AccommodationEdit(enabled=False, when="end", day=2)]},
+    ),
+    (
+        "Her günün sonunda otele dönmek istiyorum",
+        [accommodation(True, "end")],
+        {"accommodation_edits": [AccommodationEdit(enabled=True, when="end")]},
+    ),
+    # set day hours (CR-16)
+    (
+        "Start the day at 10:30",
+        [day_hours(start_time="10:30")],
+        {"day_start_minute": 10 * 60 + 30},
+    ),
+    (
+        "Finish sightseeing by 19:00",
+        [day_hours(end_time="19:00")],
+        {"day_end_minute": 19 * 60},
+    ),
+    (
+        "Start at 11:00 and end at 20:30",
+        [day_hours(start_time="11:00", end_time="20:30")],
+        {"day_start_minute": 11 * 60, "day_end_minute": 20 * 60 + 30},
+    ),
+    (
+        "Sabah 11'de başlayıp akşam 19:30'da bitirelim",
+        [day_hours(start_time="11:00", end_time="19:30")],
+        {"day_start_minute": 11 * 60, "day_end_minute": 19 * 60 + 30},
+    ),
+    # set visit duration (CR-16)
+    (
+        "Spend 3 hours at Topkapı Palace",
+        [visit_duration("Topkapı Palace", 180, place_id=102)],
+        {"visit_durations": [VisitDurationEdit(place_id=102, minutes=180)]},
+    ),
+    (
+        "Keep Galata Tower short, just 30 minutes",
+        [visit_duration("Galata Tower", 30, place_id=101)],
+        {"visit_durations": [VisitDurationEdit(place_id=101, minutes=30)]},
+    ),
+    (
+        "Stay 90 minutes at Hagia Sophia",
+        [visit_duration("Hagia Sophia", 90, place_id=103)],
+        {"visit_durations": [VisitDurationEdit(place_id=103, minutes=90)]},
+    ),
+    (
+        "Topkapı Sarayı'nda 2 saat kalalım",
+        [visit_duration("Topkapı Sarayı", 120, place_id=102)],
+        {"visit_durations": [VisitDurationEdit(place_id=102, minutes=120)]},
+    ),
+    # set visitor type (CR-16)
+    ("I am a Turkish citizen", [visitor_type("citizen")], {"visitor_type": "citizen"}),
+    ("Switch fees to foreign visitor", [visitor_type("foreign")], {"visitor_type": "foreign"}),
+    (
+        "Recalculate prices for a local resident",
+        [visitor_type("citizen")],
+        {"visitor_type": "citizen"},
+    ),
+    (
+        "Ben yerli ziyaretçiyim, ücretleri güncelle",
+        [visitor_type("citizen")],
+        {"visitor_type": "citizen"},
+    ),
+    # set start date (CR-16)
+    (
+        "Move the start date to 2099-05-10",
+        [start_date("2099-05-10")],
+        {"start_date": date(2099, 5, 10)},
+    ),
+    (
+        "Change trip start date to 2099-06-15",
+        [start_date("2099-06-15")],
+        {"start_date": date(2099, 6, 15)},
+    ),
+    (
+        "Start the trip on 2099-07-01 instead",
+        [start_date("2099-07-01")],
+        {"start_date": date(2099, 7, 1)},
+    ),
+    (
+        "Gezi başlangıç tarihini 2099-05-20 yap",
+        [start_date("2099-05-20")],
+        {"start_date": date(2099, 5, 20)},
+    ),
+    # set transit modes (CR-16)
+    (
+        "Use metro only, no buses",
+        [transit_modes("SUBWAY")],
+        {"transport_mode": "transit", "transit_modes": ["SUBWAY"]},
+    ),
+    (
+        "Prefer metro and tram for public transport",
+        [transit_modes("SUBWAY", "LIGHT_RAIL")],
+        {"transport_mode": "transit", "transit_modes": ["SUBWAY", "LIGHT_RAIL"]},
+    ),
+    ("Allow all public transport modes again", [transit_modes()], {"transit_modes": []}),
+    (
+        "Ben metro kullanmak istiyorum, otobüs değil",
+        [transit_modes("SUBWAY")],
+        {"transport_mode": "transit", "transit_modes": ["SUBWAY"]},
+    ),
+    # set meal times (CR-16)
+    (
+        "Have lunch around 13:30",
+        [meal_times(lunch_time="13:30")],
+        {"lunch_minute": 13 * 60 + 30},
+    ),
+    (
+        "Move dinner to 20:30",
+        [meal_times(dinner_time="20:30")],
+        {"dinner_minute": 20 * 60 + 30},
+    ),
+    (
+        "Keep meal breaks short, 45 minutes each",
+        [meal_times(meal_minutes=45)],
+        {"meal_minutes": 45},
+    ),
+    (
+        "Öğle yemeğini 14:00'te yiyelim, yemekler 45 dakika sürsün",
+        [meal_times(lunch_time="14:00", meal_minutes=45)],
+        {"lunch_minute": 14 * 60, "meal_minutes": 45},
     ),
     # two changes in one sentence
     (
@@ -470,12 +749,19 @@ def result_code(result: EditParseResult) -> str:
 
 
 def matches(expected: EditParseResult, actual: EditParseResult, language: str = "en") -> bool:
-    """An accepted edit must be equal; any clarification question in the traveler's language
-    (English unless `language` is "tr", CR-05) counts for an expected one (the LLM or the parser
-    may ask it); a rejection must give the same reason.
+    """An accepted edit must match in edit and notices (an optional LLM confirmation reply is
+    allowed unless `expected.reply` is explicitly pinned); any clarification question or reply in
+    the traveler's language (English unless `language` is "tr", CR-05) counts; a rejection must
+    give the same reason.
     """
     if isinstance(expected, EditAccepted):
-        return actual == expected
+        if not isinstance(actual, EditAccepted):
+            return False
+        if actual.edit != expected.edit or actual.notices != expected.notices:
+            return False
+        return expected.reply is None or actual.reply == expected.reply
+    if isinstance(expected, EditReply):
+        return isinstance(actual, EditReply) and in_language(actual.reply, language)
     if isinstance(expected, EditClarification):
         return isinstance(actual, EditClarification) and in_language(actual.question, language)
     if isinstance(expected, EditRejected):

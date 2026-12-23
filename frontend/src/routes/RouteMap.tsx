@@ -88,6 +88,8 @@ interface RouteMapProps {
   onSelect?: (id: number) => void
   updates?: ReadonlyMap<number, unknown>
   selected?: number
+  /** Selected leg key (visit place id or negative accommodation stop position). */
+  selectedLeg?: number
   /**
    * The day's legs, each drawn in its own style instead of one line through the visits: a public
    * transport suggestion as its walks (dotted) and rides (in their lines' colours), a walk dotted,
@@ -133,6 +135,7 @@ export function RouteMap({
   onSelect,
   updates,
   selected = -1,
+  selectedLeg,
   legs,
   onPickLeg,
   focus = 0,
@@ -140,7 +143,7 @@ export function RouteMap({
   const t = useTexts()
   const language = useLanguage()
   const suggested = !!legs?.some((leg) => leg.transit)
-  const chosenVisit = points.visits[selected]?.id
+  const chosenLeg = selectedLeg ?? points.visits[selected]?.id
   const container = useRef<HTMLDivElement>(null)
   const [unavailable, setUnavailable] = useState(false)
 
@@ -465,11 +468,11 @@ export function RouteMap({
   // Before the drawing below, so the first drawing already has the legs.
   useEffect(() => {
     try {
-      drawLegs.current?.(legs, chosenVisit)
+      drawLegs.current?.(legs, chosenLeg)
     } catch {
       setUnavailable(true)
     }
-  }, [legs, chosenVisit, tileUrl])
+  }, [legs, chosenLeg, tileUrl])
   useEffect(() => {
     try {
       draw.current?.(points, onSelect)
@@ -482,7 +485,7 @@ export function RouteMap({
   useEffect(() => {
     if (focus !== framed.current) {
       framed.current = focus
-      frame.current?.(chosenVisit)
+      frame.current?.(chosenLeg)
     }
     // Only a new choice moves the camera, not a new drawing.
     // eslint-disable-next-line react-hooks/exhaustive-deps

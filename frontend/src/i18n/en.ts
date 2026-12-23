@@ -62,6 +62,7 @@ const apiMessages = {
   notAuthenticated: 'Not authenticated',
   routeNotFound: 'Route not found',
   routeChanged: 'This route was changed elsewhere. Reload to see the latest version.',
+  nothingToUndo: 'There is no assistant edit to undo',
   placeNotFoundInRoute: 'Place not found in this route',
   titleNotVisible: 'The title needs at least one visible character',
   titleNul: 'The title cannot contain a NUL character',
@@ -171,8 +172,8 @@ export const en = {
     privacy: [
       'The Rotala project team (BLG 411E course project, Istanbul Technical University) is the data controller. To give you an account and keep your routes, we store the e-mail address and the routes you enter, including where you stay, a hash of your password (never the password itself), your role and the time of your last login.',
       'The legal basis is KVKK Article 5(2)(c): we need this data to provide the account and the trip planning you ask for, so we do not ask for a separate consent.',
-      'This data is stored on servers in Germany (Render and Neon). Your e-mail address, your account and your accommodation are never sent to the AI providers (Google Gemini, Groq); text you type as an edit request is, with e-mail addresses and phone numbers masked.',
-      "When you open a route, the positions of its legs, including where you stay, and the planned departure times are sent to Google Routes to look up public transport. Google's answers are kept for up to a day in the server's memory, so reopening a route does not ask again, and never written to the database. \"Open in Google Maps\" opens google.com with the two ends of a leg, which can be where you stay.",
+      'This data is stored on servers in Germany (Render and Neon). Your e-mail address, your account and your accommodation are never sent to the AI providers (Google Gemini, Groq); text you type as an edit or chat message (and recent turns of the open chat, which stay only in your browser memory and are never stored in the database) is sent with e-mail addresses and phone numbers masked. When you ask about weather, only the trip dates and fixed Istanbul city-center coordinates are sent to Open-Meteo.',
+      "When a route is planned or changed, the positions of its places and where you stay are sent to OpenRouteService to work out travel times. When a public transport trip is planned, and when you open a route that shows public transport, the positions of its legs, including where you stay, and the planned departure times are sent to Google Routes. Google's answers are kept for up to a day in the server's memory, so reopening a route does not ask again, and never written to the database. \"Open in Google Maps\" opens google.com with the two ends of a leg, which can be where you stay.",
       'Under KVKK Article 11 you can ask what we store about you and have it corrected or deleted. You can delete your account and all your routes at any time under Account, with your password.',
     ],
   },
@@ -219,6 +220,9 @@ export const en = {
     visitorType: 'Visitor type',
     visitorHint: 'Some museums charge foreign visitors and citizens different prices.',
     visitorTypes: { foreign: 'Foreign visitor', citizen: 'Turkish citizen' },
+    transportMode: 'Getting around',
+    transportHint: 'Short legs are walked; longer legs follow your choice here.',
+    transportModes: { driving: 'Car or taxi', transit: 'Public transport' },
     interests: 'Interests',
     interestsHint: 'Choose one or more',
     changeStay: 'Change stay',
@@ -298,6 +302,11 @@ export const en = {
     },
     meal: 'Meal',
     meals: { Lunch: 'Lunch', Dinner: 'Dinner' } as Record<string, string>,
+    accommodation: 'Your accommodation',
+    accommodationStops: {
+      'Return to accommodation': 'Return to accommodation',
+      'Accommodation break': 'Accommodation break',
+    } as Record<string, string>,
     /** The dish of a meal break (CR-06): never a restaurant or a price. */
     dish: (name: string) => `Dish to try: ${name}`,
     place: 'Place',
@@ -314,8 +323,29 @@ export const en = {
     walk: (time: string) => `Walk ${time}`,
     /** A driving leg: a taxi for most travelers, who have no car in Istanbul. */
     drive: (time: string) => `By taxi or car ${time}`,
+    /** A motorized leg on a route planned for public transport (CR-16). */
+    transitLeg: (time: string) => `By public transport ${time}`,
+    /** Sea crossing to/from Princes' Islands (straight-line car minutes are omitted). */
+    ferryCrossing: 'Ferry crossing',
     fromStay: (move: string) => `From your accommodation · ${lower(move)}`,
+    fromStayShort: 'From your accommodation',
     estimated: (move: string) => `${move} · estimated`,
+    preferences: 'Active trip preferences',
+    prefStay: 'Stay set',
+    prefMore: (label: string) => `More ${lower(label)}`,
+    prefNo: (label: string) => `No ${lower(label)}`,
+    prefWalk: (minutes: number) => `Walk ≤ ${minutes} min`,
+    prefLunch: (time: string) => `Lunch ~${time}`,
+    prefDinner: (time: string) => `Dinner ~${time}`,
+    prefMealLen: (minutes: number) => `Meals ${minutes} min`,
+    prefTransitMode: {
+      SUBWAY: 'Metro',
+      LIGHT_RAIL: 'Tram',
+      TRAIN: 'Train',
+      RAIL: 'Rail',
+      BUS: 'Bus',
+      FERRY: 'Ferry',
+    } as Record<string, string>,
     /** A stop's category in the singular ("Place of worship · 09:06–09:51"). */
     categories: {
       museum: 'Museum',
@@ -327,6 +357,39 @@ export const en = {
       market: 'Market',
       attraction: 'Attraction',
     } as Record<string, string>,
+  },
+
+  /** Museum cards, shared tickets and extra charges (FR-70, R16 #176, #167). */
+  card: {
+    label: 'Museum card',
+    names: { museum_pass_istanbul: 'MuseumPass İstanbul', muze_kart: 'MüzeKart' },
+    anyCard: 'museum card',
+    notNeeded: 'No museum card needed',
+    compared: (single: string, card: string, option: string, count?: number) =>
+      count === 1
+        ? `Single ticket for the covered museum ${single}, with the ${card} ${option}.`
+        : `Single tickets for the covered museums ${single}, with the ${card} ${option}.`,
+    saves: (saving: string) => `You save ${saving}.`,
+    passValidDays: 'Valid for 5 calendar days.',
+    needed: 'Part of this route opens only with this card.',
+    unpriced: (card: string) =>
+      `Part of this route opens only with the ${card}, and the cost of that visit is not known.`,
+    source: 'Official price',
+    checked: (date: string) => `checked on ${date}`,
+    buy: (card: string) => `Buy the ${card}`,
+    /** The cost of a stop that the card pays for, and of one with a palace's ticket. */
+    withCard: 'With the card',
+    included: 'Included',
+    entryWith: (card: string) => `Entry with the ${card}`,
+    partWith: (card: string) => `The ${card} pays a part of the entry`,
+    onlyWith: (card: string) => `Entry only with the ${card}`,
+    sharedWith: (place: string) => `Included in the ticket of ${place}`,
+    charges: { boat_transfer: 'Boat transfer' },
+    otherCharge: 'Extra charge',
+    includes: (charge: string) => `Includes: ${charge}`,
+    paidSeparately: (charge: string) => `${charge}, paid separately`,
+    priceUnknown: (charge: string) => `${charge}: price unknown`,
+    notConfirmed: (charge: string) => `${charge} (price not confirmed)`,
   },
 
   changes: {
@@ -441,7 +504,7 @@ export const en = {
     heading: 'What would you change?',
     note: 'English or Turkish · No personal information, please.',
     dismiss: 'Dismiss',
-    updating: 'Updating your trip…',
+    updating: 'Rotala AI is thinking…',
     yourAnswer: 'Your answer',
     answerPlaceholder: 'Your answer…',
     describe: 'Describe a change',
@@ -452,9 +515,15 @@ export const en = {
     changesLabel: 'Changes',
     updated: 'Your trip was updated.',
     nothingChanged: 'Nothing was changed.',
+    chatLabel: 'Conversation',
+    clearChat: 'Clear chat',
+    undo: 'Undo last edit',
+    undoing: 'Undoing the last edit…',
+    undone: 'The last edit was undone.',
+    addSuggestion: (name: string) => `Add ${name}`,
   },
 
-  /** One sentence per change of a text edit (FR-48). */
+  /** One sentence per change of a text edit (FR-48, CR-16). */
   edits: {
     place: 'A place',
     budget: (amount: string | null) =>
@@ -471,15 +540,107 @@ export const en = {
     added: (place: string, day: number | null) =>
       `${place} added${day === null ? '' : ` to day ${day}`}.`,
     removed: (place: string) => `${place} removed.`,
+    moved: (place: string, day: number | null) =>
+      `${place} moved${day === null ? '' : ` to day ${day}`}.`,
+    swappedDays: (a: number | null, b: number | null) =>
+      a !== null && b !== null ? `Day ${a} and day ${b} swapped.` : 'Days swapped.',
+    replaced: (removed: string, added: string) => `${removed} replaced with ${added}.`,
+    pace: (pace: 'relaxed' | 'normal' | 'intensive' | null | undefined) => {
+      const names = { relaxed: 'relaxed', normal: 'normal', intensive: 'intensive' }
+      return pace ? `Pace set to ${names[pace]}.` : 'Pace changed.'
+    },
+    budgetLevel: (level: 'economy' | 'mid_range' | 'high' | null | undefined) => {
+      const names = { economy: 'economy', mid_range: 'mid-range', high: 'high' }
+      return level ? `Budget level set to ${names[level]}.` : 'Budget level changed.'
+    },
+    accommodation: (
+      enabled: boolean | null | undefined,
+      when: 'midday' | 'end' | null | undefined,
+      day: number | null,
+    ) => {
+      const kindLabel = when === 'midday' ? 'Midday accommodation break' : 'Return to accommodation'
+      const where = day === null ? '' : ` on day ${day}`
+      return enabled === false ? `${kindLabel} removed${where}.` : `${kindLabel} added${where}.`
+    },
+    dayHours: (start: string | null, end: string | null, day: number | null = null) => {
+      const subject = day === null ? 'Days' : `Day ${day}`
+      const where = day === null ? '' : ` (day ${day})`
+      if (start !== null && end !== null) return `Daily hours set to ${start}–${end}${where}.`
+      if (start !== null) return `${subject} now ${day === null ? 'start' : 'starts'} at ${start}.`
+      if (end !== null) return `${subject} now ${day === null ? 'end' : 'ends'} by ${end}.`
+      return `Daily hours changed${where}.`
+    },
+    visitDuration: (place: string, minutes: number | null) =>
+      minutes === null
+        ? `Visit time at ${place} changed.`
+        : `Visit time at ${place} set to ${count(minutes, 'minute')}.`,
+    visitorType: (type: 'foreign' | 'citizen' | null | undefined): string => {
+      if (type === 'citizen') return 'Visitor type set to Turkish citizen and fees updated.'
+      if (type === 'foreign') return 'Visitor type set to foreign visitor and fees updated.'
+      return 'Visitor type changed.'
+    },
+    startDate: (iso: string | null) =>
+      iso === null ? 'Start date changed.' : `Trip start date moved to ${iso}.`,
+    transitModes: (
+      modes: readonly string[] | null | undefined,
+      transportMode?: 'driving' | 'transit' | null,
+    ): string => {
+      if (transportMode === 'driving') return 'Transport mode switched to car or taxi.'
+      if (!modes || modes.length === 0) {
+        return transportMode === 'transit'
+          ? 'Transport mode switched to public transport (all modes).'
+          : 'All public transport modes allowed.'
+      }
+      const labels: Record<string, string> = {
+        SUBWAY: 'metro & Marmaray',
+        LIGHT_RAIL: 'tram',
+        TRAIN: 'train & Marmaray',
+        RAIL: 'rail (metro, Marmaray, tram)',
+        BUS: 'bus',
+        FERRY: 'ferry',
+      }
+      const list = modes.map((m) => labels[m] ?? m).join(', ')
+      return `Public transport filtered to: ${list}.`
+    },
+    mealTimes: (
+      lunch: string | null,
+      dinner: string | null,
+      minutes: number | null,
+      day: number | null = null,
+    ): string => {
+      const where = day === null ? '' : ` (day ${day})`
+      const parts: string[] = []
+      if (lunch !== null) parts.push(`lunch around ${lunch}`)
+      if (dinner !== null) parts.push(`dinner around ${dinner}`)
+      if (minutes !== null) parts.push(`${count(minutes, 'minute')} per meal`)
+      return parts.length > 0
+        ? `Meal times updated${where} (${parts.join(', ')}).`
+        : `Meal times updated${where}.`
+    },
   },
 
-  /** What a part of a text edit did not change, and why (BR-13). */
+  /** What a part of a text edit did not change, and why (BR-13, CR-16). */
   editNotices: {
     place: 'The place',
     walkingLimit: (minutes: number | null) =>
       `${minutes === null ? 'That walking limit' : `A limit of ${count(minutes, 'minute')}`} was not used: walks are never longer than 20 minutes.`,
     alreadyInRoute: (place: string) => `${place} is already in your route.`,
     notInRoute: (place: string) => `${place} is not in your route.`,
+    alreadyOnDay: (place: string, day: number | null) =>
+      `${place} is already on ${day === null ? 'that day' : `day ${day}`}.`,
+    sameDaySwap: (day: number | null) =>
+      `${day === null ? 'That day' : `Day ${day}`} cannot be swapped with itself.`,
+    noAccommodation:
+      'No accommodation location was set for this route. Pick one on the map when planning a trip.',
+    noReplacementFound: (place: string) =>
+      `No suitable replacement place was found in our database for ${place}.`,
+    dayHoursOutOfRange:
+      'Daily hours must start between 06:00 and 14:00, end between 15:00 and 24:00, and last at least 3 hours.',
+    visitDurationOutOfRange: (place: string, minutes: number | null) =>
+      `${minutes === null ? `The requested visit duration for ${place}` : `${count(minutes, 'minute')} at ${place}`} is outside the allowed range (15 to 360 minutes).`,
+    startDateInPast: 'The trip start date cannot be in the past.',
+    mealTimesOutOfRange:
+      'Lunch must be between 10:00 and 16:00, dinner between 16:00 and 22:00 (at least 3 hours apart), and meal length between 15 and 180 minutes.',
     notAnInterest: (category: Category | null | undefined) =>
       `${kind(category)} are not one of your interests, so nothing changed for them.`,
     lastVisit: (place: string, day: number | null) =>
@@ -499,6 +660,15 @@ export const en = {
       'You asked to keep more places than the days can hold. Remove a place or plan more days.',
     movedToAnotherDay: (place: string, day: number | null) =>
       `${place} could not stay on the day you named and is now planned on ${day === null ? 'another day' : `day ${day}`}.`,
+    // Warnings the edit caused (FR-42, CR-16); a closed place uses `warningClosedPlace`.
+    overBudget: (amount: string | null, atLeast: boolean) =>
+      amount === null
+        ? 'The planned costs are now above your budget.'
+        : `The planned costs are now ${atLeast ? 'at least ' : ''}${amount} above your budget.`,
+    dayOverloaded: (day: number | null) =>
+      `${day === null ? 'A day' : `Day ${day}`} is now longer than your pace allows.`,
+    dayTooLate: (day: number | null) =>
+      `${day === null ? 'A day' : `Day ${day}`} now runs past its usual end.`,
     other: 'A part of your request changed nothing.',
   },
 
@@ -520,6 +690,18 @@ export const en = {
     set_max_walking: 'the walking limit',
     add_place: 'adding a place',
     remove_place: 'removing a place',
+    move_place: 'moving a place to another day',
+    swap_days: 'swapping two days',
+    replace_place: 'replacing a place',
+    set_pace: 'the pace',
+    set_budget_level: 'the budget level',
+    set_accommodation_stop: 'returning to your accommodation',
+    set_day_hours: 'daily start and end hours',
+    set_visit_duration: 'visit duration for a place',
+    set_visitor_type: 'visitor type (citizen or foreign)',
+    set_start_date: 'trip start date',
+    set_transit_modes: 'preferred public transport modes (metro, tram, bus)',
+    set_meal_times: 'lunch, dinner times and meal length',
   },
 
   categories,
@@ -548,8 +730,17 @@ export const en = {
     PLACE_INACTIVE: 'This place is currently not available',
     // Planned with WBS-4.4 (Q-75, #108): a route ordered without the LLM.
     EXPLANATIONS_UNAVAILABLE: 'Explanations are not available for this route',
+    // FR-41 (Q-37): a required place left out of the timeline; with its name when it is known.
+    REQUIRED_PLACE_INACTIVE: 'A place you added is currently not available',
+    REQUIRED_PLACE_CLOSED: 'A place you added is closed on every day of your trip',
+    REQUIRED_PLACE_NOT_SCHEDULED: 'A place you added could not be fitted into the route',
   },
   warningClosedPlace: (name: string) => `${name} is closed at the planned time`,
+  warningRequiredPlace: {
+    REQUIRED_PLACE_INACTIVE: (name: string) => `${name} is currently not available`,
+    REQUIRED_PLACE_CLOSED: (name: string) => `${name} is closed on every day of your trip`,
+    REQUIRED_PLACE_NOT_SCHEDULED: (name: string) => `${name} could not be fitted into the route`,
+  },
   warningOther: 'Check this before you go',
 }
 

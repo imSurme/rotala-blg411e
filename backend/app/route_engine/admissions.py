@@ -59,7 +59,7 @@ def entry_in_time(policy: CardPolicy, rule: Coverage, arrival_minute: int) -> bo
     )
 
 
-def _quote(
+def card_quote(
     policy: CardPolicy,
     visitor_type: VisitorType,
     previous: CardPurchase | None,
@@ -274,10 +274,11 @@ def _comparison(
     quote: CardQuote,
     window: CardWindow,
 ) -> CardComparison | None:
-    """Compare only eligible visits and any charges restored when a bundle is no longer paid."""
+    """Compare only eligible visits and any charges restored when a bundle is no longer paid.
+
+    One covered visit is compared only when the card is cheaper (PO, 22 Dec, #176).
+    """
     covered = {v.place_id for v in card if v.admission in {"card", "partial_card"}}
-    if len(covered) < 2:
-        return None
     single_try = ZERO
     option_try = quote.price_try
     for before, after in zip(single, card, strict=True):
@@ -293,7 +294,7 @@ def _comparison(
         elif after.admission == "partial_card" and after.effective_admission_try is not None:
             # The remaining published charge still has to be paid.
             option_try += after.effective_admission_try
-    if single_try == ZERO:
+    if single_try == ZERO or (len(covered) < 2 and single_try <= option_try):
         return None
     return CardComparison(
         card_quote=quote,
@@ -398,7 +399,7 @@ def price_admissions(
     single = selected = _admissions(visits, amounts, parents, mandatory, {}, cache)
     comparison = None
     purchase = None
-    if policy and (quote := _quote(policy, visitor_type, previous_purchase, eur_try_rate)):
+    if policy and (quote := card_quote(policy, visitor_type, previous_purchase, eur_try_rate)):
         eligible = {
             visit.place_id: rule
             for visit in visits
