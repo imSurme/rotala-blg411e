@@ -11,12 +11,13 @@ import {
   MinusIcon,
   PlusIcon,
   WarningCircleIcon,
+  XIcon,
 } from '@phosphor-icons/react'
 import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { SOMETHING_WENT_WRONG } from '@/api/trips'
 
-import { messageText, useTexts } from '@/i18n'
+import { messageText, placeName, useTexts } from '@/i18n'
 
 import { BUDGET_FORMAT_MESSAGE, DAILY_ESTIMATE_TRY, normalizeBudget } from './budget'
 import { InterestIcon } from './icons'
@@ -41,6 +42,7 @@ import {
   type Pace,
   type SubmitResult,
   type TransportMode,
+  type TripPlace,
   type TripRequest,
 } from './types'
 import { usePlanningShow } from './usePlanningShow'
@@ -91,6 +93,9 @@ function withDefaults(
 interface TripFormProps {
   /** The form starts with these; they may arrive, or change, after it is shown. */
   defaults?: TripDefaults
+  /** The places the traveler chose for this trip (CR-19). */
+  places?: TripPlace[]
+  onRemovePlace?: (placeId: number) => void
   onSubmit: (request: TripRequest) => Promise<SubmitResult & { open?: () => void }>
   /** Whether the page with the form is the open one. */
   shown?: boolean
@@ -103,7 +108,13 @@ interface TripFormProps {
  * It starts with the traveler's saved preferences, which never replace a choice made here (CR-19).
  * Implements FR-18, FR-20 and FR-21.
  */
-export function TripForm({ defaults, onSubmit, shown = true }: TripFormProps) {
+export function TripForm({
+  defaults,
+  places = [],
+  onRemovePlace,
+  onSubmit,
+  shown = true,
+}: TripFormProps) {
   const t = useTexts()
   const [request, setRequest] = useState<TripRequest>(() =>
     withDefaults(EMPTY_REQUEST, defaults, new Set()),
@@ -202,6 +213,7 @@ export function TripForm({ defaults, onSubmit, shown = true }: TripFormProps) {
     try {
       const stay = request.accommodation
       const payload = { ...request }
+      if (places.length > 0) payload.required_place_ids = places.map((place) => place.place_id)
       if (stay) payload.accommodation = { ...stay, name: stay.name?.trim() || null }
       const result = await onSubmit(payload)
       // After a 401 the app shows the login page; the form keeps its values and messages.
@@ -284,6 +296,25 @@ export function TripForm({ defaults, onSubmit, shown = true }: TripFormProps) {
       </Destination>
       <div className="trip-sections">
         <h1>{t.form.heading}</h1>
+        {places.length > 0 && (
+          <Section id="Places" title={t.form.places} hint={t.form.placesHint}>
+            <ul className="trip-places">
+              {places.map((place) => (
+                <li key={place.place_id}>
+                  <span>{placeName(place)}</span>
+                  <button
+                    type="button"
+                    aria-label={t.form.removePlace(placeName(place))}
+                    disabled={submitting}
+                    onClick={() => onRemovePlace?.(place.place_id)}
+                  >
+                    <XIcon size={14} weight="bold" aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
         <Section id="When" title={t.form.when} hint={t.form.whenHint}>
           <div className="row">
             <div className="field">

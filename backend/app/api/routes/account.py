@@ -8,17 +8,24 @@
 - GET  /api/v1/account/usage   200: what is left of today's limits (CR-19, FR-29)
 - GET  /api/v1/account/reviews 200: the traveler's own reviews (CR-19, FR-67)
 - GET, PUT /api/v1/account/preferences 200: the usual choices for a new trip (CR-19)
+- GET  /api/v1/account/favorites 200: the favorite places; PUT and DELETE
+  .../favorites/{place_id} answer with the new list (CR-19, #173)
 - GET  /api/v1/account/export  200: the account, routes and reviews as JSON (CR-19)
 
 The password goes in the body, never in the URL, so the operation is a POST.
 """
 
-from fastapi import APIRouter, HTTPException, Response, status
+from typing import Annotated
+
+from fastapi import APIRouter, HTTPException, Path, Response, status
 
 from app.account.service import (
+    add_favorite,
     export_account,
+    favorites_of,
     my_reviews,
     preferences_of,
+    remove_favorite,
     save_preferences,
     saved_places,
     usage_today,
@@ -29,14 +36,24 @@ from app.api.routes.auth import token_for
 from app.auth.passwords import verify_password
 from app.auth.service import ROLE_ADMIN, change_password, delete_account
 from app.core.clock import today_in_istanbul
-from app.schemas.account import AccountExport, DailyUsage, MyPlaces, MyReviews, Preferences
+from app.schemas.account import (
+    AccountExport,
+    DailyUsage,
+    Favorites,
+    MyPlaces,
+    MyReviews,
+    Preferences,
+)
 from app.schemas.auth import AccountDeletionRequest, PasswordChangeRequest, TokenResponse
+from app.schemas.manual_edit import BIGINT_MAX
 
 router = APIRouter(prefix="/account", tags=["account"])
 
 ADMIN_DELETION = "Administrator accounts are removed with the setup command, not through the app"
 PASSWORD_INCORRECT = "Password is incorrect"  # noqa: S105 - a message, not a secret
 TOO_MANY_WRONG_PASSWORDS = "Too many wrong passwords. Try again in {wait}."
+PLACE_NOT_FOUND = "Place not found"
+FavoritePlaceId = Annotated[int, Path(ge=1, le=BIGINT_MAX)]
 AUTH_REQUIRED = {
     status.HTTP_401_UNAUTHORIZED: {
         "description": f'`{{"detail": "{NOT_AUTHENTICATED}"}}` with `WWW-Authenticate: '
@@ -168,6 +185,43 @@ def replace_my_preferences(body: Preferences, user: CurrentUser, db: DbSession) 
     """Replace the caller's preferences; what is left out becomes no preference.
     Implements CR-19 and NFR-12."""
     return save_preferences(db, user, body)
+
+
+@router.get("/favorites", summary="List my favorite places", responses=AUTH_REQUIRED)
+def my_favorites(user: CurrentUser, db: DbSession) -> Favorites:
+    """The caller's favorite places, last added first. Implements CR-19."""
+    return favorites_of(db, user)
+
+
+@router.put(
+    "/favorites/{place_id}",
+    summary="Add a favorite place",
+    responses={
+        **AUTH_REQUIRED,
+        status.HTTP_404_NOT_FOUND: {"description": PLACE_NOT_FOUND},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response("The place id is not valid"),
+    },
+)
+def add_my_favorite(place_id: FavoritePlaceId, user: CurrentUser, db: DbSession) -> Favorites:
+    """Mark an active place as a favorite of the caller. Implements CR-19."""
+    if not add_favorite(db, user, place_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=PLACE_NOT_FOUND)
+    return favorites_of(db, user)
+
+
+@router.delete(
+    "/favorites/{place_id}",
+    summary="Remove a favorite place",
+    responses={
+        **AUTH_REQUIRED,
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response("The place id is not valid"),
+    },
+)
+def remove_my_favorite(place_id: FavoritePlaceId, user: CurrentUser, db: DbSession) -> Favorites:
+    """Take a place out of the caller's favorites; nothing changes when it was not there.
+    Implements CR-19."""
+    remove_favorite(db, user, place_id)
+    return favorites_of(db, user)
 
 
 @router.get("/export", summary="Download my account, routes and reviews", responses=AUTH_REQUIRED)

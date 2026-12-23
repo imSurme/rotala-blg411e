@@ -216,6 +216,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/account/favorites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List my favorite places
+         * @description The caller's favorite places, last added first. Implements CR-19.
+         */
+        get: operations["my_favorites_api_v1_account_favorites_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account/favorites/{place_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Add a favorite place
+         * @description Mark an active place as a favorite of the caller. Implements CR-19.
+         */
+        put: operations["add_my_favorite_api_v1_account_favorites__place_id__put"];
+        post?: never;
+        /**
+         * Remove a favorite place
+         * @description Take a place out of the caller's favorites; nothing changes when it was not there.
+         *     Implements CR-19.
+         */
+        delete: operations["remove_my_favorite_api_v1_account_favorites__place_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/account/export": {
         parameters: {
             query?: never;
@@ -656,6 +701,8 @@ export interface components {
         AccountExport: {
             account: components["schemas"]["AccountRecord"];
             preferences: components["schemas"]["Preferences"];
+            /** Favorites */
+            favorites: components["schemas"]["Favorite"][];
             /** Routes */
             routes: components["schemas"]["StoredRoute"][];
             /** Reviews */
@@ -942,6 +989,33 @@ export interface components {
              * Format: date-time
              */
             deactivated_by_admin_at: string;
+        };
+        /**
+         * Favorite
+         * @description A favorite place; one that is no longer active cannot be put into a new trip.
+         */
+        Favorite: {
+            /** Place Id */
+            place_id: number;
+            /** Name */
+            name: string;
+            /** Name En */
+            name_en: string | null;
+            /**
+             * Category Code
+             * @enum {string}
+             */
+            category_code: "museum" | "palace" | "historic" | "place_of_worship" | "viewpoint" | "park" | "market" | "attraction";
+            /** Is Active */
+            is_active: boolean;
+        };
+        /**
+         * Favorites
+         * @description The traveler's favorite places, last added first.
+         */
+        Favorites: {
+            /** Favorites */
+            favorites: components["schemas"]["Favorite"][];
         };
         /**
          * FeeQuote
@@ -2080,6 +2154,11 @@ export interface components {
              */
             transport_mode?: ("driving" | "transit") | null;
             /**
+             * Required Place Ids
+             * @description Places the route must keep, e.g. favorites (CR-19); one that cannot be planned is named in a warning (FR-41)
+             */
+            required_place_ids?: number[];
+            /**
              * Language
              * @description The language of the route's explanations (CR-05); English if left out
              * @enum {string}
@@ -2559,6 +2638,116 @@ export interface operations {
                 content?: never;
             };
             /** @description An unknown value or an unexpected field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+        };
+    };
+    my_favorites_api_v1_account_favorites_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Favorites"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    add_my_favorite_api_v1_account_favorites__place_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                place_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Favorites"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Place not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The place id is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+        };
+    };
+    remove_my_favorite_api_v1_account_favorites__place_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                place_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Favorites"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The place id is not valid */
             422: {
                 headers: {
                     [name: string]: unknown;

@@ -39,6 +39,9 @@ export const tr: Texts = {
     interestsEmpty: 'En az bir ilgi alanı seç',
     stayOutsideIstanbul: 'Konaklama yeri İstanbul’da olmalı',
     nameNul: 'Ad geçersiz bir karakter (NUL) içeremez',
+    requiredPlaceGone: 'Eklediğin bir yer artık Rotala’da yok. Onu çıkarıp tekrar planla.',
+    requiredPlacesDoNotFit:
+      'Eklediğin yerler geziye sığmıyor. Bazılarını çıkar veya gün ekle.',
     tooFewPlaces:
       'İlgi alanlarına uyan yerler {days} günlük bir gezi için çok az. Daha fazla ilgi alanı veya daha az gün seç.',
     dailyRoutes:
@@ -160,7 +163,7 @@ export const tr: Texts = {
     passwordRules: '8 ile 128 karakter arası. Yaygın şifreler kabul edilmez.',
     privacyTitle: 'Aydınlatma metni',
     privacy: [
-      'Veri sorumlusu Rotala proje ekibidir (İstanbul Teknik Üniversitesi, BLG 411E ders projesi). Sana bir hesap açmak ve rotalarını saklamak için e-posta adresini, konakladığın yer dâhil girdiğin rotaları, kaydettiğin gezi tercihlerini, şifrenin özetini (hiçbir zaman şifrenin kendisini değil), rolünü, son giriş zamanını ve yazdığın yıldızlı değerlendirme ile yorumları saklarız.',
+      'Veri sorumlusu Rotala proje ekibidir (İstanbul Teknik Üniversitesi, BLG 411E ders projesi). Sana bir hesap açmak ve rotalarını saklamak için e-posta adresini, konakladığın yer dâhil girdiğin rotaları, kaydettiğin gezi tercihlerini ve favori yerleri, şifrenin özetini (hiçbir zaman şifrenin kendisini değil), rolünü, son giriş zamanını ve yazdığın yıldızlı değerlendirme ile yorumları saklarız.',
       'E-posta adresin, rotaların ve konaklaman yalnızca sana görünür. Yıldızlı değerlendirmeler ve yorum metinleri "Gezgin" etiketiyle (e-posta adresin veya hesap kimliğin olmadan) herkese açıktır; yapay zekâ sağlayıcılarına gönderilmez ve uygulama günlüklerine yazılmaz.',
       'Hukuki sebep KVKK’nın 5. maddesinin 2. fıkrasının (c) bendidir: bu verilere, istediğin hesabı ve gezi planlamasını sunmak için ihtiyacımız var; bu yüzden ayrıca açık rıza istemiyoruz.',
       'Bu veriler Almanya’daki sunucularda (Render ve Neon) saklanır. E-posta adresin, hesabın ve konaklama yerin yapay zekâ sağlayıcılarına (Google Gemini, Groq) hiçbir zaman gönderilmez; düzenleme veya sohbet mesajı olarak yazdığın metin (ve yalnızca tarayıcı belleğinde tutulup veritabanına hiç yazılmayan son sohbet mesajları) e-posta adresleri ve telefon numaraları maskelenerek gönderilir. Hava durumunu sorduğunda Open-Meteo’ya yalnızca gezi tarihleri ve sabit İstanbul merkez koordinatı gönderilir.',
@@ -211,6 +214,21 @@ export const tr: Texts = {
       none: 'Tercih yok',
       saved: 'Tercihlerin kaydedildi.',
     },
+    favorites: {
+      title: 'Favori yerlerim',
+      hint: 'Yeni bir geziye bir seferde en fazla 10 tanesini ekle.',
+      none: 'Henüz favorin yok. Bir rotadaki ziyareti açıp kalbe dokun.',
+      inactive: 'Şu anda kullanılamıyor',
+      add: 'Favorilere ekle',
+      remove: 'Favorilerden çıkar',
+      addToTrip: 'Yeni geziye ekle',
+      inTrip: 'Yeni gezinde',
+      removeFromTrip: 'Geziden çıkar',
+      addToTripOf: (place) => `Yeni geziye ekle: ${place}`,
+      removeFromTripOf: (place) => `Geziden çıkar: ${place}`,
+      removeOf: (place) => `Favorilerden çıkar: ${place}`,
+      plan: (places) => `${places} yerle gezi planla`,
+    },
     password: {
       title: 'Şifre değiştir',
       hint: 'Değiştirince diğer tüm cihazlarından çıkış yapılır.',
@@ -225,7 +243,7 @@ export const tr: Texts = {
       stored: [
         'E-posta adresin ve şifrenin özeti; şifrenin kendisi hiçbir zaman saklanmaz',
         'Rotaların ve taslakların, girdiysen konakladığın yerle birlikte',
-        'Puanların, yorumların ve gezi tercihlerin',
+        'Puanların, yorumların, favori yerlerin ve gezi tercihlerin',
         'Son giriş zamanın ve günlük haklarından ne kadarını kullandığın',
       ],
       notSentTitle: 'Yapay zekâya hiç gitmeyenler',
@@ -235,7 +253,7 @@ export const tr: Texts = {
       notice: 'Aydınlatma metninin tamamını oku',
       download: 'Verilerimi indir',
       downloading: 'Hazırlanıyor…',
-      downloadHint: 'Hesabın, tercihlerin, rotaların, taslakların ve yorumların tek bir JSON dosyasında.',
+      downloadHint: 'Şifre özeti dışında bu listedeki her şey tek bir JSON dosyasında.',
       ready: 'Verilerin indirildi.',
     },
     places: {
@@ -285,6 +303,9 @@ export const tr: Texts = {
     transportMode: 'Ulaşım tercihi',
     transportHint: 'Kısa mesafeler yürünür; uzun geçişler seçtiğin ulaşım türüne göre planlanır.',
     transportModes: { driving: 'Araç / taksi', transit: 'Toplu taşıma' },
+    places: 'Eklediğin yerler',
+    placesHint: 'Gezi günlerinin hepsinde kapalı olmayan her yer rotada kalır.',
+    removePlace: (place) => `${place}: geziden çıkar`,
     interests: 'İlgi alanları',
     interestsHint: 'Bir veya daha fazla seç',
     changeStay: 'Konaklamayı değiştir',

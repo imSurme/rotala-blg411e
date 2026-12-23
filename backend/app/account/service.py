@@ -6,17 +6,20 @@ Every query filters by the traveler, so no other account's data is read (FR-15).
 from datetime import date
 
 from geoalchemy2 import Geometry
-from sqlalchemy import cast, func, select
+from sqlalchemy import cast, delete, func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.candidates.selection import resolve_district
-from app.models import Place, PlaceReview, Route, RouteStop, User
+from app.models import Place, PlaceFavorite, PlaceReview, Route, RouteStop, User
 from app.saved_routes.service import stored_route
 from app.schemas.account import (
     AccountExport,
     AccountRecord,
     DailyAllowance,
     DailyUsage,
+    Favorite,
+    Favorites,
     MyPlace,
     MyPlaces,
     MyReview,
@@ -101,6 +104,41 @@ def my_reviews(db: Session, user: User) -> MyReviews:
     return MyReviews(reviews=[MyReview.model_validate(row, from_attributes=True) for row in rows])
 
 
+def favorites_of(db: Session, user: User) -> Favorites:
+    """The user's favorite places, last added first. Implements CR-19."""
+    rows = db.execute(
+        select(
+            PlaceFavorite.place_id, Place.name, Place.name_en, Place.category_code, Place.is_active
+        )
+        .join(Place, Place.id == PlaceFavorite.place_id)
+        .where(PlaceFavorite.user_id == user.id)
+        .order_by(PlaceFavorite.created_at.desc(), PlaceFavorite.place_id)
+    )
+    return Favorites(favorites=[Favorite.model_validate(row, from_attributes=True) for row in rows])
+
+
+def add_favorite(db: Session, user: User, place_id: int) -> bool:
+    """Mark an active place; False when there is none. Adding it again changes nothing.
+    Implements CR-19."""
+    if db.scalar(select(Place.id).where(Place.id == place_id, Place.is_active)) is None:
+        return False
+    db.execute(
+        insert(PlaceFavorite).values(user_id=user.id, place_id=place_id).on_conflict_do_nothing()
+    )
+    db.commit()
+    return True
+
+
+def remove_favorite(db: Session, user: User, place_id: int) -> None:
+    """Take a place out of the user's favorites, if it is there. Implements CR-19."""
+    db.execute(
+        delete(PlaceFavorite).where(
+            PlaceFavorite.user_id == user.id, PlaceFavorite.place_id == place_id
+        )
+    )
+    db.commit()
+
+
 def preferences_of(user: User) -> Preferences:
     """The user's saved preferences, or empty ones. Implements CR-19."""
     return Preferences.model_validate(user.preferences or {})
@@ -114,7 +152,7 @@ def save_preferences(db: Session, user: User, preferences: Preferences) -> Prefe
 
 
 def export_account(db: Session, user: User) -> AccountExport:
-    """The user's account, preferences, routes, drafts and reviews. Implements CR-19 (KVKK 11).
+    """All the user's data that the page describes. Implements CR-19 (KVKK Art. 11).
 
     A new table or column with data about a traveler belongs here too, and in the privacy notice
     (NFR-16).
@@ -125,6 +163,7 @@ def export_account(db: Session, user: User) -> AccountExport:
     return AccountExport(
         account=AccountRecord.model_validate(user, from_attributes=True),
         preferences=preferences_of(user),
+        favorites=favorites_of(db, user).favorites,
         routes=[stored_route(db, route) for route in routes.all()],
         reviews=my_reviews(db, user).reviews,
     )

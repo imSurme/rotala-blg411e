@@ -4,7 +4,9 @@ The steps of UC-03 for one trip request:
 
 1. Refuse early when the traveler has no generation left today (FR-29).
 2. Select the candidates (WBS-4.2, Deniz); fewer than the trip has days give no route and a
-   422 on `interests` (FR-22, Q-76): no LLM call, nothing counted.
+   422 on `interests` (FR-22, Q-76): no LLM call, nothing counted. The places the traveler put
+   into the trip (CR-19) are always candidates; one the LLM leaves out is added to its nearest
+   day (Q-83), and one that cannot be planned is named in a warning (FR-41).
 3. Load the candidates' hours, fees, visit and travel times (`load_place_data`, Mustafa) and
    commit the travel-time cache at once, so no lock is held during the LLM calls.
 4. Count the generation in its own committed session, just before the first LLM call (FR-29),
@@ -71,14 +73,17 @@ from app.route_engine.distance import (
     straight_line_from_settings,
 )
 from app.route_engine.load import daily_load_limit
+from app.route_engine.required import required_place_reasons, with_required_warnings
 from app.route_engine.timeline import day_plan_times, with_transit_travel_times
 from app.route_engine.validate import TripRules, load_place_data, validate_route, visits_of
+from app.route_engine.warning_codes import REQUIRED_PLACE_NOT_SCHEDULED
 from app.saved_routes.service import create_draft
-from app.schemas.candidate import CandidateQueryParams
+from app.schemas.candidate import CandidateQueryParams, RouteConstraints
 from app.schemas.llm_route import LLMRoute
 from app.schemas.route import Route
 from app.schemas.stored_route import StoredRoute
 from app.schemas.trip import TripRequest
+from app.text_edits.regenerate import with_left_out
 from app.transit import service as transit_service
 
 logger = logging.getLogger(__name__)
@@ -87,6 +92,8 @@ SessionFactory = Callable[[], Session]
 Completion = Callable[..., Any]
 
 ROUTE_UNAVAILABLE = "Rotala could not plan a route right now. Please try again in a few minutes."
+PLACE_GONE = "A place you added is no longer in Rotala. Remove it and plan again."
+PLACES_DO_NOT_FIT = "The places you added do not fit into the trip. Remove some or add days."
 
 
 def get_session_factory() -> SessionFactory:
@@ -157,7 +164,14 @@ def _generate_route(
     if not has_generations_left(user, today_in_istanbul(now), limit=limit):
         raise daily_limit_reached(limit, now)
 
-    candidates = select_candidates(db, _candidate_query(trip, settings))
+    blocked = _blocked_required_places(db, trip)
+    candidates = [
+        candidate
+        for candidate in select_candidates(db, _candidate_query(trip, settings))
+        if candidate.id not in blocked
+    ]
+    # The traveler's places that can be planned (CR-19); the others are named at the end (FR-41).
+    required = set(trip.required_place_ids) & {candidate.id for candidate in candidates}
     if len(candidates) < trip.day_count:
         raise field_error(
             "interests",
@@ -191,7 +205,7 @@ def _generate_route(
     # The fees the route engine checks (BR-01), so the prompt and the repair read one source;
     # as a text edit's regeneration does (Deniz on #194).
     fees = engine_fees(data, rules)
-    prefs = _preferences(trip, rules)
+    prefs = _preferences(trip, rules, required)
     prompt_candidates = [prompt_candidate(c, fees) for c in candidates]
     recorder = DbCallRecorder(sessions)
     llm = route_client(settings, recorder, completion=completion)
@@ -227,15 +241,24 @@ def _generate_route(
         if trip.transport_mode == "transit"
         else data
     )
-    checked = repair_or_own_route(
+    visits = (
         None
         if result.route is None
-        else [[stop.place_id for stop in day.stops] for day in result.route.days],
+        else with_left_out(
+            db,
+            [[stop.place_id for stop in day.stops] for day in result.route.days],
+            required,
+            planning_data,
+            rules,
+        )
+    )
+    checked = repair_or_own_route(
+        visits,
         planning_data,
         rules,
         day_count=trip.day_count,
         candidates=[candidate.id for candidate in candidates],
-        required=set(),  # a trip request has no required places (TripRequest)
+        required=required,
         deadline=deadline,
         clock=time.monotonic,  # the clock of `started` (Q-77 (a))
         correct=repair_correct,
@@ -246,8 +269,10 @@ def _generate_route(
             " of Rotala's own route",
             ", ".join(str(day) for day in checked.days) or "unknown",
         )
+        if required:  # the traveler can change this one, unlike Rotala's own choice of places
+            raise field_error("required_place_ids", "required_places_do_not_fit", PLACES_DO_NOT_FIT)
         raise _unavailable()
-    if not isinstance(checked, RepairedRoute):  # RequiredPlacesDoNotFit: only edits (WBS-6.2)
+    if not isinstance(checked, RepairedRoute):  # RequiredPlacesDoNotFit: never with 10 places
         logger.warning("Route generation stored no route: required places do not fit")
         raise _unavailable()
 
@@ -291,6 +316,9 @@ def _generate_route(
             if refined.route is not None:
                 built_route = refined.route
     plan = with_explanations(built_route, None if checked.own_ordering else result.route)
+    plan = with_required_warnings(  # FR-41
+        db, plan, trip.required_place_ids, trip.start_date, trip.day_count
+    )
     stored = create_draft(db, user, trip, plan, now=now)
     _link_calls(db, recorder.ids, stored.id)
     db.commit()
@@ -332,6 +360,15 @@ def with_explanations(route: Route, answer: LLMRoute | None) -> Route:
     return route.model_copy(update={"days": days})
 
 
+def _blocked_required_places(db: Session, trip: TripRequest) -> set[int]:
+    """The places the traveler put into the trip that no day of it can hold: not active, or closed
+    on every day (FR-41, Q-90). An id that is not a place gets a 422. Implements CR-19."""
+    reasons = required_place_reasons(db, trip.required_place_ids, trip.start_date, trip.day_count)
+    if len(reasons) < len(trip.required_place_ids):
+        raise field_error("required_place_ids", "place_not_found", PLACE_GONE)
+    return {p for p, reason in reasons.items() if reason != REQUIRED_PLACE_NOT_SCHEDULED}
+
+
 def _candidate_query(trip: TripRequest, settings: Settings) -> CandidateQueryParams:
     accommodation = trip.accommodation
     return CandidateQueryParams(
@@ -339,11 +376,12 @@ def _candidate_query(trip: TripRequest, settings: Settings) -> CandidateQueryPar
         visitor_type=trip.visitor_type,
         accommodation_lon=None if accommodation is None else accommodation.lon,
         accommodation_lat=None if accommodation is None else accommodation.lat,
+        constraints=RouteConstraints(required_place_ids=trip.required_place_ids),
         eur_try_rate=settings.eur_try_rate,
     )
 
 
-def _preferences(trip: TripRequest, rules: TripRules) -> TripPreferences:
+def _preferences(trip: TripRequest, rules: TripRules, required: set[int]) -> TripPreferences:
     """Only what the prompt may carry (NFR-15): no accommodation, budget amount or visitor type;
     the entry budget and the visit minutes of a day come from `rules` (#189)."""
     return trip_preferences(
@@ -352,6 +390,7 @@ def _preferences(trip: TripRequest, rules: TripRules) -> TripPreferences:
         pace=trip.pace,
         budget_level=trip.budget_level,
         rules=rules,
+        required_ids=frozenset(required),
         language=trip.language,  # CR-05: only the wording of the explanation rule
     )
 

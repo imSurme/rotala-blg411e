@@ -36,6 +36,7 @@
   margin-top: -8px;
 }
 .account-section[data-section='trips'],
+.account-section[data-section='usage'],
 .account-section[data-section='places'],
 .account-section[data-section='data'],
 .account-grid > .danger-zone {
@@ -94,6 +95,11 @@
   font-size: 26px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
+}
+.usage-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 14px 28px;
 }
 .usage-row {
   display: flex;
@@ -210,4 +216,46 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 14px;
   }
+}
+.favorite-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 18px;
+}
+.favorite-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  color: var(--blue);
+  font-weight: 680;
+}
+.trip-places {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.trip-places li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding-left: 14px;
+  border: 1px solid #6a8ee9;
+  border-radius: 24px;
+  background: var(--wash);
+  color: var(--blue);
+  font-size: 14px;
+  font-weight: 640;
+  overflow-wrap: anywhere;
+}
+.trip-places button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  color: inherit;
 }
