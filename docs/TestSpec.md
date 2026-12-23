@@ -137,21 +137,21 @@ The classes do not overlap, and every value is in one of them: a string is in V1
 | Input | Rule | Valid classes | Invalid classes | Boundary values |
 |---|---|---|---|---|
 | Start date | FR-19 | V1: from today (Istanbul) | I1: missing; I2: wrong type; I3: wrong format; I4: past | Yesterday, today, tomorrow |
-| Days | FR-19 | V1: 1–7 | I1: missing; I2: wrong type; I3: under 1; I4: over 7 | 0, 1, 2; 6, 7, 8 |
-| Budget | FR-19 | V1: above 0 TL | I1: missing; I2: not an amount; I3: 0 or less | −0.01, 0, 0.01 |
-| Interests | FR-19 | V1: 1–8 categories | I1: none; I2: anything else | 0, 1, 2; 7, 8 |
+| Days | FR-19 | V1: 1–7 | I1: missing; I2: wrong type; I3: under 1; I4: over 7 | 0/1/2; 6/7/8 |
+| Budget | FR-19 | V1: above 0 TL | I1: missing; I2: not an amount; I3: 0 or less | −0.01/0/0.01 |
+| Interests | FR-19 | V1: 1–8 | I1: none; I2: anything else | 0/1/2; 7/8 |
 | Budget level, pace | FR-18 | V1: listed | I1: missing; I2: anything else | – |
-| Visitor type, transport | FR-18 | V1: listed; V2: missing | I1: anything else | – |
+| Visitor type, transport | FR-18, FR-69 | V1: listed; V2: missing | I1: anything else | – |
 | Accommodation | FR-19 | V1: in Istanbul; V2: none | I1: elsewhere; I2: not a point | – |
-| Matching places | FR-22 | V1: up to 60, all used; V2: more, best 60 | I1: fewer than days | 2, 3, 4 (3 days); 59–61 |
-| LLM answer | FR-25 | V1: right format, candidates once each, 1–13 daily | I1: wrong format; I2: unknown place; I3: repeated place; I4: visit count | 0, 1, 2; 12, 13, 14 |
-| Used today | FR-29 | V1: under 5 plans, 50 edits | I1: limit reached | 4, 5, 6; 49, 50, 51 |
-| Edit request | FR-45, FR-46 | V1: supported change; V2: change needing confirmation; V3: question | I1: unclear; I2: unsupported; I3: unknown place | – |
-| Walking limit | BR-13 | V1: 0–20 minutes | I1: over 20 | 19, 20, 21 |
+| Matching places | FR-22 | V1: days–60, all used; V2: over 60 | I1: fewer than days | 2/3/4 (3 days); 59/60/61 |
+| LLM answer | FR-25 | V1: right format, candidates once, 1–13 daily | I1: wrong format; I2: unknown place; I3: repeated place; I4: visit count | 0/1/2; 12/13/14 |
+| Used today | FR-29 | V1: under 5 plans, 50 edits | I1: limit reached | 3/4/5; 48/49/50 |
+| Edit request | FR-45, FR-46 | V1: supported change; V2: needing confirmation; V3: question | I1: unclear; I2: unsupported; I3: unknown place | – |
+| Walking limit | BR-13 | V1: 0–20 minutes | I1: under 0; I2: over 20 | −1/0/1; 19/20/21 |
 | Route version | FR-63 | V1: stored | I1: another | – |
 | Transit answer | FR-69 | V1: a ride | I1: no connection; I2: walking as fast; I3: limit; I4: none | – |
 
-The classes are disjoint; date and budget have no upper limit.
+The classes are disjoint. FR-19 caps neither date nor budget; storage and calendar do. <!-- İbrahim: only with #230 (CR-16): the transport input, edit requests V2 and V3, and the 50 edits a day (`main`: 20, so 18/19/20). -->
 
 **Route view in the browser**
 
@@ -184,23 +184,23 @@ BB-80 changes only the password; the e-mail stays valid, so the rejection can on
 | ID | Use case and flow | Classes | Input | Expected result | Test |
 |---|---|---|---|---|---|
 | BB-01 | UC-03 main | All V1 | 3-day trip | Draft of candidates, explained | `test_SC01_route_generation.py::test_SC01_elena_gets_a_3_day_route_made_only_of_database_places` |
-| BB-02 | UC-03 A1 | Date I4, days I3, I4, budget I3, interests I1, accommodation I1 | Each alone | 422 on the field; form kept | `test_SC05_trip_request.py::test_SC05_an_invalid_trip_request_is_rejected_with_a_message_for_the_field`, `TripForm.test.tsx::TripForm > keeps the entered values and names the invalid field after a rejection (FR-20, SC-05)` |
-| BB-03 | UC-03 A2 | Places V1, V2 | 14; 70 | 14; 60 used | `test_candidates.py::test_ranking_fewer_than_30_qualifying_uses_all_of_them`, `test_candidates.py::test_select_candidates_ranks_citywide_and_caps_at_60_suitable_places` |
+| BB-02 | UC-03 A1 | Date I4, days I3–I4, budget I3, interests I1, accommodation I1 | Each alone | 422 on the field; form kept | `test_SC05_trip_request.py::test_SC05_an_invalid_trip_request_is_rejected_with_a_message_for_the_field`, `TripForm.test.tsx::TripForm > keeps the entered values and names the invalid field after a rejection (FR-20, SC-05)` |
+| BB-03 | UC-03 A2 | Places V1, V2 | 14; 70 | 14; 60 used | `unit/backend/test_candidates.py::test_ranking_fewer_than_30_qualifying_uses_all_of_them`, `integration/backend/test_candidates.py::test_select_candidates_ranks_citywide_and_caps_at_60_suitable_places` |
 | BB-04 | UC-03 A3 | Places I1 | 2; 3 days | 422, advice | `test_SC01_route_generation.py::test_SC01_fewer_matching_places_than_trip_days_give_no_route` |
 | BB-05 | UC-03 A4 | Answer I4 | 14-visit day | Asked again | `test_SC01_route_generation.py::test_SC01_an_llm_day_with_more_than_13_visits_is_not_accepted` |
 | BB-06 | UC-03 A5 | – | Model rate-limited | Fallback's route | `test_SC08_route_generation.py::test_SC08_the_fallback_provider_is_used_when_the_main_provider_is_rate_limited` |
 | BB-07 | UC-03 A6 | Answer I2 | Three times | Own order, notice | `test_SC08_route_generation.py::test_SC08_invalid_llm_answers_are_retried_and_then_replaced_by_rotalas_own_ordering` |
-| BB-08 | UC-03 A7 | Used V1, I1 | Plans 4–6 | Sixth: 429 | `test_generation_api.py::test_the_5th_generation_of_a_day_is_the_last` |
+| BB-08 | UC-03 A7 | Used V1, I1 | 3/4/5 plans | 429 at 5 | `test_generation_api.py::test_the_5th_generation_of_a_day_is_the_last` |
 | BB-09 | UC-03 E1 | – | Database fails | 503; no draft | `test_generation_api.py::test_a_database_error_after_the_draft_is_flushed_stores_and_deletes_nothing` |
 | BB-10 | UC-05 main | Request V1 | 2,600 TL without Galata Tower; a move | Applied | `test_SC02_natural_language_editing.py::test_SC02_caner_lowers_the_budget_and_removes_a_place_in_one_sentence`, `test_SC02_natural_language_editing.py::test_SC02_caner_moves_a_place_to_another_day` |
 | BB-11 | UC-05 main | Request V2 | Start at 14:00 | Confirmed first | `test_SC02_natural_language_editing.py::test_SC02_a_change_that_meets_a_closed_place_is_applied_only_when_caner_confirms_it` |
 | BB-12 | UC-05 main | Request V3 | Galata Tower's hours | Stored hours | `test_SC02_natural_language_editing.py::test_SC02_a_question_is_answered_with_the_opening_hours_of_the_database` |
-| BB-13 | UC-05 main | Walking V1, I1 | 19–21 | 21 ignored | `test_llm_edit_parser.py::test_walking_limit_of_20_minutes_is_the_highest_kept` |
-| BB-14 | UC-05 main | Used V1, I1 | Edits 49–51 | 51st: 429 | `test_text_edit_api.py::test_the_50th_text_edit_of_a_day_is_the_last` |
+| BB-13 | UC-05 main | Walking V1, I2 | 19/20/21 | 21 ignored | `test_llm_edit_parser.py::test_walking_limit_of_20_minutes_is_the_highest_kept` |
+| BB-14 | UC-05 main | Used V1, I1 | 48/49/50 edits | 429 at 50 | `test_text_edit_api.py::test_the_50th_text_edit_of_a_day_is_the_last` |
 | BB-15 | UC-05 A1 | Request I1 | “make it cheaper” | Question | `test_SC02_natural_language_editing.py::test_SC02_an_unclear_request_gets_a_clarification_question` |
 | BB-16 | UC-05 A2 | Request I2 | Hotel booking | Changes listed | `test_llm_edit_parser.py::test_unsupported_and_manipulative_requests_list_the_supported_changes` |
 | BB-17 | UC-05 A3 | Request I3 | Eiffel Tower | Rejected | `test_llm_edit_parser.py::test_place_not_in_the_database_is_rejected` |
-| BB-18 | UC-05 A4 | Days I3, I4 | 0; 8 | Rejected | `test_llm_edit_parser.py::test_days_outside_1_to_7_change_nothing` |
+| BB-18 | UC-05 A4 | Days I3–I4 | 0; 8 | Rejected | `test_llm_edit_parser.py::test_days_outside_1_to_7_change_nothing` |
 | BB-19 | UC-05 A5 | Budget V1 | 1,000 | Applied; warning | `test_text_edit_api.py::test_a_budget_below_the_estimates_is_applied_with_a_warning` |
 | BB-20 | UC-05 A6 | Request V1 | In Turkish | Applied | `test_SC02_natural_language_editing.py::test_SC02_an_edit_request_in_turkish_is_understood` |
 | BB-21 | UC-05 A7 | Version V1 | Undo | Earlier plan | `test_SC02_natural_language_editing.py::test_SC02_caner_undoes_the_last_assistant_edit` |
@@ -211,7 +211,7 @@ BB-80 changes only the password; the e-mail stays valid, so the rejection can on
 | BB-26 | UC-13 A2 | Transit V1 | Asked twice | One request | `test_SC11_public_transport.py::test_SC11_a_leg_asked_for_a_short_time_before_comes_from_the_cache` |
 | BB-27 | UC-13 E1 | – | Source fails | One message | `test_SC11_public_transport.py::test_SC11_public_transport_information_is_not_available` |
 
-Rejected edits and transit answers leave the route unchanged. UC-03 E2 is UC-02 A3 (BB-91). Unit tests cover most other classes and points; 59–61 places have none. **UC-14 (FR-70):** out of scope; the museum cards are off in `v1.0.0`. <!-- İbrahim: needs #230: the transport input, the 50 edits a day, the tests of BB-08, BB-13, BB-14 and BB-19, and the CR-16 cases (BB-10 to BB-12, BB-21). If the cards are on at the Code Freeze, replace the UC-14 sentence with cases from BB-28. -->
+Rejected edits and transit answers change no route. UC-03 E2 is UC-02 A3 (BB-91). Unit tests cover most other classes and points, not 59/60/61 places. **UC-14 (FR-70):** out of scope; museum cards are off in `v1.0.0`. <!-- İbrahim: these tests are on #230 (`6de499e`), not yet on `main`: BB-08, BB-13, BB-14, BB-19 and the CR-16 cases BB-10 (the move), BB-11, BB-12 and BB-21. If #230 is not in `v1.0.0`, delete the CR-16 cases and name the tests of `main`: BB-08 `test_generation_api.py::test_at_the_limit_the_answer_is_429_until_midnight_in_istanbul`, BB-13 `test_llm_edit_parser.py::test_walking_limit_above_20_minutes_is_ignored_and_said`, BB-14 `test_text_edit_api.py::test_the_daily_limit_of_text_edits_gives_429_with_retry_after` (20 edits), BB-19 `test_repair.py::test_a_budget_below_the_estimates_keeps_the_visits_and_warns`. If the cards are on at the Code Freeze, replace the UC-14 sentence with cases from BB-28. -->
 
 **Route view in the browser**
 
@@ -279,7 +279,7 @@ pytest and Vitest run the tests, coverage.py measures them, Playwright with axe 
 | SEC-13 | Contact data sent to an LLM | NFR-15 | `test_llm_edit_parser.py::test_email_never_reaches_a_provider_with_the_rate_limited_main_model`, `test_llm_edit_parser.py::test_phone_numbers_are_masked_in_every_field_of_a_clarification` | Masked in every call |
 | SEC-14 | Accommodation or account sent to an LLM | NFR-15 | `test_generation_api.py::test_only_candidates_are_sent_and_the_accommodation_never_is`, `test_smart_assistant_safeguards.py::test_no_leg_from_the_accommodation_reaches_the_llm` | Absent from every prompt |
 
-SEC-10 to SEC-14 run with pytest and a scripted LLM; the staging part of SEC-10 asks the real models and has its own run file.
+SEC-10 to SEC-14 run with pytest and a scripted LLM; the staging part of SEC-10 asks the real models and has its own run file. <!-- İbrahim: the second test of SEC-14 is on #230, not yet on `main`. If #230 is not in `v1.0.0`, name `test_text_edit_api.py::test_only_the_day_count_and_the_routes_places_reach_the_parser` instead. -->
 
 <!-- Celil, then Hikmet: rows in ID order in the one table above, and one sentence each under it. -->
 
