@@ -3,8 +3,8 @@
 The tests read the operations from the app's OpenAPI document, so endpoints added later
 (WBS-3.1, 4.4, 6.2, 7.1, 9.1) are checked automatically, without relying on FastAPI's internal
 route classes. The public list follows Q-51 (the operations table of Requirements Spec §3.1):
-register and log in; reading place reviews joins it when FR-67 is built. Any other change to
-PUBLIC_ENDPOINTS needs a change request.
+register, log in and read place reviews (FR-67). Any other change to PUBLIC_ENDPOINTS needs a
+change request.
 """
 
 import re
