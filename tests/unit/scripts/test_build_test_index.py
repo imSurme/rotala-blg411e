@@ -696,13 +696,12 @@ def test_update_ids_keeps_the_id_of_a_removed_module(repo: Path) -> None:
     assert read_ids(out / "unit-ids.csv") == before
 
 
-def test_a_mention_on_the_ignore_list_is_not_a_link() -> None:
-    from scripts.build_test_index import _mentions
-
+def test_reading_reviews_without_login_is_linked_to_its_requirement() -> None:
+    """The public endpoint list has the reviews since #225, so its test belongs to FR-67 too."""
     path = "tests/unit/backend/auth/test_protected_endpoints.py"
+    units = build(Path(__file__).parents[3], {}).units
 
-    assert _mentions(path, "reviews join it when FR-67 is built; FR-08") == {"FR-08"}
-    assert _mentions("tests/unit/other.py", "FR-67") == {"FR-67"}
+    assert {"FR-14", "FR-67"} <= set(next(u for u in units if u.path == path).requirements)
 
 
 def test_more_than_three_modules_of_one_package_are_shown_as_the_package() -> None:

@@ -120,10 +120,6 @@ SOURCE_OVERRIDES = {
         "frontend/src/api/schema.d.ts",
     ),
 }
-# Mentions that are not links: the file names a requirement that the build does not have yet.
-IGNORED_MENTIONS = {
-    ("tests/unit/backend/auth/test_protected_endpoints.py", "FR-67"),  # "when FR-67 is built"
-}
 
 # Integration areas of Test Specification §2.2: (ID, title, path prefixes under tests/integration/).
 AREAS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
@@ -583,10 +579,6 @@ def scenario_requirements(root: Path) -> dict[str, set[str]]:
     return dict(sorted(found.items()))
 
 
-def _mentions(rel: str, source: str) -> set[str]:
-    return {r for r in expand_ids(source) if (rel, r) not in IGNORED_MENTIONS}
-
-
 def build(root: Path, ids: Mapping[str, str]) -> Index:
     """Collects the unit modules, integration areas and the requirement matrix of a repository."""
     units: list[UnitModule] = []
@@ -600,7 +592,7 @@ def build(root: Path, ids: Mapping[str, str]) -> Index:
                 unit_component(rel, source),
                 code_under_test(root, rel, source),
                 tuple(tests),
-                tuple(sorted(_mentions(rel, source), key=_key)),
+                tuple(sorted(set(expand_ids(source)), key=_key)),
             )
         )
     units.sort(key=lambda u: (u.id == "", _number(u.id) if u.id else 0, u.path))
@@ -616,7 +608,7 @@ def build(root: Path, ids: Mapping[str, str]) -> Index:
             continue
         source = _read(root / rel)
         areas[area].append((rel, len(python_tests(source))))
-        area_reqs[area] |= _mentions(rel, source)
+        area_reqs[area] |= set(expand_ids(source))
 
     scenario_reqs = scenario_requirements(root)
     spec = _read(root / "docs" / "RequirementsSpec.md")
