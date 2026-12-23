@@ -109,18 +109,30 @@ class RouteDay(BaseModel):
 
 
 class RouteWarning(BaseModel):
-    """A validation finding, e.g. {"code": "HOURS_UNKNOWN", "day": 1, "position": 3}."""
+    """A validation finding, e.g. {"code": "HOURS_UNKNOWN", "day": 1, "position": 3}.
+
+    `place_id` names a place that is not a stop, e.g. a required place left out of the timeline
+    (FR-41; Q-37, PO 5 Dec): only a warning without a position has one, since a stop already
+    names its place.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     code: WarningCode
     day: Annotated[StrictInt, Field(ge=1)] | None = None  # None = the whole route
     position: Annotated[StrictInt, Field(ge=1)] | None = None  # None = the whole day
+    # A place that is not a stop; left out of the output when null, so the other warnings keep
+    # their shape (stored rows, API answers).
+    place_id: Annotated[StrictInt, Field(ge=1)] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
     @model_validator(mode="after")
     def _check_place(self) -> Self:
         if self.position is not None and self.day is None:
             raise ValueError("a warning with a position also needs a day")
+        if self.position is not None and self.place_id is not None:
+            raise ValueError("a warning on a stop names no place_id; the stop names the place")
         return self
 
 

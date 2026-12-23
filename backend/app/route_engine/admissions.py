@@ -59,7 +59,7 @@ def entry_in_time(policy: CardPolicy, rule: Coverage, arrival_minute: int) -> bo
     )
 
 
-def _quote(
+def card_quote(
     policy: CardPolicy,
     visitor_type: VisitorType,
     previous: CardPurchase | None,
@@ -176,6 +176,8 @@ def _admissions(
         parent_uses_card = parent in coverage
         if cache is not None:
             # Within one pricing call, only card coverage for this visit or its parent varies.
+            # `_windows` gives a place the same Coverage object in every window. If that ever
+            # changes, the key needs the rule itself.
             key = (index, rule is not None, parent_uses_card)
             if key in cache:
                 priced.append(cache[key])
@@ -272,10 +274,11 @@ def _comparison(
     quote: CardQuote,
     window: CardWindow,
 ) -> CardComparison | None:
-    """Compare only eligible visits and any charges restored when a bundle is no longer paid."""
+    """Compare only eligible visits and any charges restored when a bundle is no longer paid.
+
+    One covered visit is compared only when the card is cheaper (PO, 22 Dec, #176).
+    """
     covered = {v.place_id for v in card if v.admission in {"card", "partial_card"}}
-    if len(covered) < 2:
-        return None
     single_try = ZERO
     option_try = quote.price_try
     for before, after in zip(single, card, strict=True):
@@ -291,7 +294,7 @@ def _comparison(
         elif after.admission == "partial_card" and after.effective_admission_try is not None:
             # The remaining published charge still has to be paid.
             option_try += after.effective_admission_try
-    if single_try == ZERO:
+    if single_try == ZERO or (len(covered) < 2 and single_try <= option_try):
         return None
     return CardComparison(
         card_quote=quote,
@@ -389,13 +392,14 @@ def price_admissions(
     }
     mandatory = {place_id for place_id, rule in rules.items() if rule.mode == "mandatory"}
     parents = _shared_parents(visits, catalog.shared_tickets, amounts, mandatory)
+    # The caller passes one transport entry per route day, also for a day without travel.
     trip_days = len(transport_per_day_try)
     optimize_start = bool(policy and policy.code == "museum_pass_istanbul" and trip_days in {6, 7})
     cache = {} if optimize_start else None
     single = selected = _admissions(visits, amounts, parents, mandatory, {}, cache)
     comparison = None
     purchase = None
-    if policy and (quote := _quote(policy, visitor_type, previous_purchase, eur_try_rate)):
+    if policy and (quote := card_quote(policy, visitor_type, previous_purchase, eur_try_rate)):
         eligible = {
             visit.place_id: rule
             for visit in visits
@@ -415,25 +419,15 @@ def price_admissions(
             if optimize_start:
                 if not card_needed and candidate is None:
                     continue
-                # A lost shared waiver with no ticket quote cannot establish a cheaper window.
-                # Optional comparisons already reject this. A mandatory window can still win
-                # when it is needed to cover more card-only visits.
-                restored_unknown_count = (
-                    sum(
-                        before.admission == "shared_ticket"
-                        and after.effective_admission_try is None
-                        for before, after in zip(single, card, strict=True)
-                    )
-                    if card_needed
-                    else 0
-                )
                 # Prefer any verified winning option over a window shown only for comparison.
-                # Extras, transport and meals are fixed across windows. The admission subtotal
-                # is a lower bound when a charge is unknown (FR-35).
+                # The admission subtotal is a lower bound when a fee is unknown (FR-35), so fewer
+                # unknown admissions come before a lower subtotal (PO, #233). This also counts a
+                # lost shared waiver with no ticket quote. Extras, transport and meals are fixed
+                # across windows.
                 rank = (
                     not buys_card,
                     -len(mandatory & coverage.keys()),
-                    restored_unknown_count,
+                    sum(v.effective_admission_try is None for v in card),
                     sum((v.effective_admission_try or ZERO for v in card), quote.price_try),
                     window.charge_day,
                 )

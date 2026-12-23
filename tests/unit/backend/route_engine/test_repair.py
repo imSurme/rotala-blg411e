@@ -629,7 +629,7 @@ def test_free_visits_are_left_alone_when_no_card_visit_is_late(
 
 
 def test_budget_repair_moves_a_late_card_visit_before_its_cutoff() -> None:
-    """Place 3 comes after the last entry, so the card covers one visit only and is not bought."""
+    """Place 3 comes after the last entry, so it needs its ticket next to the card for place 2."""
     fees = {2: covered_fee(2, "900"), 3: covered_fee(3, "900")}
     d = data([1, 2, 3], fees=fees, minutes={1: 120})
     r = replace(
@@ -638,12 +638,15 @@ def test_budget_repair_moves_a_late_card_visit_before_its_cutoff() -> None:
     start = validate_route([[2, 1, 3]], d, r)
     assert start.route is not None
     assert start.route.admission_pricing is not None
-    assert start.route.admission_pricing.purchase is None
+    assert start.route.admission_pricing.purchase is not None
+    assert start.route.admission_pricing.purchase.covered_place_ids == (2,)
+    assert start.violations == 1
     repaired = repair_route([[2, 1, 3]], d, r, required={1, 2, 3}, candidates=[])
     route = repaired.validation.route
     assert route is not None
     assert route.admission_pricing is not None
     assert route.admission_pricing.purchase is not None
+    assert set(route.admission_pricing.purchase.covered_place_ids) == {2, 3}
     assert places(repaired) == [1, 2, 3]
     assert repaired.validation.violations == 0
 
@@ -1982,3 +1985,23 @@ def test_a_spare_with_a_hidden_excess_does_not_hide_one_with_a_visible_excess(
     monkeypatch.setattr(search, "_reordered", lambda state: state)
 
     assert search.repair(start) == visible
+
+
+# --- An LLM correction never trades visits for a shorter way (review of #230) ---------------------
+
+
+def test_a_correction_that_only_drops_visits_is_not_taken() -> None:
+    """The budget cannot be met whatever the answer, so a thinner route only travels less."""
+    d = data([1, 2, 3, 4], fees={1: fee("300.00"), 2: fee("300.00")})
+
+    result = repair_route(
+        [[1, 2]],
+        d,
+        rules(budget="2000.00"),
+        required=set(),
+        candidates=[3, 4],
+        correct=lambda visits, warnings, seconds: [day[:1] for day in visits],
+    )
+
+    assert places(result) == [1, 2]
+    assert result.llm_calls == 2

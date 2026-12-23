@@ -405,7 +405,7 @@ API runs this delete whenever a user generates a new route; a partial index on d
 | `total_cost_try`, `total_travel_minutes` | numeric, integer | null, ≥ 0 | Totals from the last validation |
 | `admission_pricing` | jsonb | nullable, JSON object with shape `AdmissionPricingV1` when populated | Original admission quotes and evidence, effective charges, card comparison and purchase, and explicit transport and day totals (#167, #176) |
 | `undo_snapshot` | jsonb | nullable, JSON object with shape `UndoSnapshot` when populated | The plan of before the last assistant edit and the version that edit made (CR-16, below) |
-| `warnings` | jsonb | not null, default `[]`, must be a JSON list | Last validation result, e.g. `[{"code": "HOURS_UNVERIFIED", "day": 1, "position": 3}]` |
+| `warnings` | jsonb | not null, default `[]`, must be a JSON list | Last validation result, e.g. `[{"code": "HOURS_UNVERIFIED", "day": 1, "position": 3}]`; a warning without a stop may name a place with `place_id`, e.g. a required place left out of the timeline (FR-41, Q-37) |
 | `version` | integer | not null, ≥ 1, default 1 | Optimistic locking: every change to the route or its stops increases it. An edit sent with an old version gets **409 Conflict**, so two open tabs cannot overwrite each other |
 | `created_at`, `updated_at` | timestamptz | not null | A stop edit also updates the route row (version), so `updated_at` is the time of the last edit |
 

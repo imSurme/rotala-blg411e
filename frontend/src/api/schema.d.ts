@@ -1070,6 +1070,10 @@ export interface components {
         /**
          * RouteWarning
          * @description A validation finding, e.g. {"code": "HOURS_UNKNOWN", "day": 1, "position": 3}.
+         *
+         *     `place_id` names a place that is not a stop, e.g. a required place left out of the timeline
+         *     (FR-41; Q-37, PO 5 Dec): only a warning without a position has one, since a stop already
+         *     names its place.
          */
         RouteWarning: {
             /** Code */
@@ -1078,6 +1082,8 @@ export interface components {
             day?: number | null;
             /** Position */
             position?: number | null;
+            /** Place Id */
+            place_id?: number | null;
         };
         /** SourceEvidence */
         SourceEvidence: {
@@ -1185,7 +1191,7 @@ export interface components {
             route: components["schemas"]["Route"];
             /**
              * Places
-             * @description The visited places by `place_id`
+             * @description The visited places, and the places a warning names (FR-41), by `place_id`
              */
             places: {
                 [key: string]: components["schemas"]["StoredPlace"];
