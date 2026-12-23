@@ -218,6 +218,14 @@ export const en = {
       deleteOf: (place: string) => `Delete your review of ${place}`,
       confirm: (place: string) => `Delete your review of ${place}? This cannot be undone.`,
     },
+    password: {
+      title: 'Change password',
+      hint: 'Changing it logs you out on all your other devices.',
+      current: 'Current password',
+      next: 'New password',
+      action: 'Change my password',
+      changed: 'Your password has been changed. Your other devices are logged out.',
+    },
     data: {
       title: 'My data and privacy',
       storedTitle: 'What we store',

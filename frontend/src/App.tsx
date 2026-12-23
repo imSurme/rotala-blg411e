@@ -265,6 +265,7 @@ export default function App() {
           onLogOut={logOut}
         >
           <AccountSections
+            owner={session.userId}
             onOpenRoute={(id) => {
               setOpenId(id)
               setView('routes')

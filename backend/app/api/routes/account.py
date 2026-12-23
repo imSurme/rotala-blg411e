@@ -2,6 +2,8 @@
 
 - POST /api/v1/account/delete  204; 422 for a wrong password; 403 for an administrator;
   429 after 10 wrong passwords or failed logins for the account from one IP address (Q-52)
+- POST /api/v1/account/password 200 and a new token; 422 for a wrong current password or a new one
+  that breaks the rules; 429 as above (CR-19)
 - GET  /api/v1/account/places  200: the places of the traveler's saved routes (CR-19)
 - GET  /api/v1/account/usage   200: what is left of today's limits (CR-19, FR-29)
 - GET  /api/v1/account/reviews 200: the traveler's own reviews (CR-19, FR-67)
@@ -15,11 +17,12 @@ from fastapi import APIRouter, HTTPException, Response, status
 from app.account.service import export_account, my_reviews, saved_places, usage_today
 from app.api.deps import NOT_AUTHENTICATED, AppSettings, ClientIp, CurrentUser, DbSession, Throttle
 from app.api.errors import field_error, field_error_response, too_many_attempts
+from app.api.routes.auth import token_for
 from app.auth.passwords import verify_password
-from app.auth.service import ROLE_ADMIN, delete_account
+from app.auth.service import ROLE_ADMIN, change_password, delete_account
 from app.core.clock import today_in_istanbul
 from app.schemas.account import AccountExport, DailyUsage, MyPlaces, MyReviews
-from app.schemas.auth import AccountDeletionRequest
+from app.schemas.auth import AccountDeletionRequest, PasswordChangeRequest, TokenResponse
 
 router = APIRouter(prefix="/account", tags=["account"])
 
@@ -73,6 +76,44 @@ def delete_my_account(
     delete_account(db, user)
     throttle.record_success(user.email, ip)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/password",
+    summary="Change my password and log out my other devices",
+    responses={
+        **AUTH_REQUIRED,
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
+            "The current password is wrong (`password_incorrect`), or the new one is too short, "
+            "too long or too common (`password_too_common`)"
+        ),
+        status.HTTP_429_TOO_MANY_REQUESTS: {
+            "description": "10 wrong passwords or failed logins for this account from this IP "
+            "within 15 minutes; `Retry-After` gives the seconds to wait"
+        },
+    },
+)
+def change_my_password(
+    body: PasswordChangeRequest,
+    user: CurrentUser,
+    db: DbSession,
+    settings: AppSettings,
+    throttle: Throttle,
+    ip: ClientIp,
+) -> TokenResponse:
+    """Change the caller's password and return a new token. Implements CR-19, NFR-08 and NFR-09.
+
+    Every token issued before is rejected from then on, so only this device stays logged in. A
+    wrong current password is a 422 on its field and counts for the login's attempt limit, as in
+    the deletion (Q-42, Q-52, NFR-11).
+    """
+    wait = throttle.begin_attempt(user.email, ip)
+    if wait is not None:
+        raise too_many_attempts(TOO_MANY_WRONG_PASSWORDS, wait)
+    if not change_password(db, user, body.current_password, body.new_password):
+        raise field_error("current_password", "password_incorrect", PASSWORD_INCORRECT)
+    throttle.record_success(user.email, ip)
+    return token_for(user, settings)
 
 
 @router.get("/places", summary="List the places of my saved routes", responses=AUTH_REQUIRED)
