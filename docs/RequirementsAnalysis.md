@@ -11,7 +11,7 @@
 | **Group members** | Deniz İnan Doğan (150220115), İbrahim Mert Sürme (150220052), Celil Aslan (150210703), Mustafa Çağşak (150220060), Hikmet Gültekin (150220321) |
 | **Instructor** | Prof. Dr. Tolga Ovatman, Assoc. Prof. Dr. Ayşe Tosun |
 | **Submission date** | 2026-11-29 |
-| **Document version** | 1.7 |
+| **Document version** | 1.8 |
 
 ---
 
@@ -41,6 +41,7 @@
 | 1.5 | 2026-12-18 | İbrahim&nbsp;Mert&nbsp;Sürme | §2 | Updated | CR-15: 15 s per route LLM call (BR-12) |
 | 1.6 | 2026-12-18 | İbrahim&nbsp;Mert&nbsp;Sürme | §2–§3, §5.2 | Updated | CR-11: transit suggestions (FR-69, EI-09) |
 | 1.7 | 2026-12-20 | İbrahim&nbsp;Mert&nbsp;Sürme | §2, §5.1–§5.2 | Updated | CR-16 (#229): smart assistant (FR-45, FR-29, BR-12, NFR-15), hybrid transit (FR-69), Open-Meteo (EI-10), `accommodation` stops |
+| 1.8 | 2026-12-23 | Celil Aslan | §2–§5 | Updated | CR-18 (#271): OpenFreeMap map, OSM tiles as fallback (EI-07, UT-09, FR-57) |
 
 ---
 
@@ -114,7 +115,7 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 | FR-54 | T-08 | D-05 | Days **shall** list stops (name, category, times, leg time and mode, cost, explanation, warnings) and day and route totals (cost, transport, travel, remaining budget). | Must | E2E; component |
 | FR-55 | T-08 | D-05 | Selecting a visit **shall** show address, website, date hours and status, planned cost and current visitor-type fee with source or `synthetic`. | Must | Component; E2E |
 | FR-56 | T-08 | D-05 | Daily visits **shall** appear numbered and connected on a map with accommodation marker; meals have no marker. | Must | `@SC-01` |
-| FR-57 | T-08 | D-05 | Maps and OSM-data pages **shall** show "© OpenStreetMap contributors" linked to copyright page. | Must | `@SC-01` |
+| FR-57 | T-08 | D-05 | Maps and OSM-data pages **shall** show "© OpenStreetMap contributors" linked to copyright page; the default map also "© OpenMapTiles". | Must | `@SC-01` |
 | FR-58 | T-08 | D-05 | Rotala **shall** show every warning as plain-language text beside its stop, day or route, never codes. | Must | `@SC-01` |
 | FR-59 | T-09 | D-02, D-05 | Rotala **shall** let travelers save drafts with 1–200-character titles; saved routes **shall** persist until deleted, auto-saving edits. | Must | `@SC-04` |
 | FR-60 | T-09 | D-02, D-05 | Saved routes **shall** list newest-changed first (title, start date, days, last-change date), drafts separately with expiry; routes open as stored, inactive places flagged. | Must | `@SC-04`, `@SC-07` |
@@ -198,7 +199,7 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 | UT-06 | Routing service | External: OpenRouteService (ORS, EI-03) | Walk/drive times | FR-31, FR-32 |
 | UT-07 | Place data sources | External: Overpass, Wikidata (EI-04, EI-05) | Raw place data | FR-01, FR-02, FR-06 |
 | UT-08 | Google Places API | External (EI-06) | Live hours and status verification | FR-07 |
-| UT-09 | Map tile server | External: OpenStreetMap (OSM) tiles (EI-07) | Map images | FR-56, FR-57 |
+| UT-09 | Map tile server | External: OpenFreeMap; OpenStreetMap (OSM) tiles as fallback (EI-07) | Map data, images | FR-56, FR-57 |
 
 **Access or role distinctions:** travelers see and change only their own routes (FR-15); setup-command administrators (BR-08) deactivate or reactivate places via the API (FR-16, FR-65); maintainers update places offline.
 
@@ -401,7 +402,7 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
 - **Pre-condition:** Traveler opens own route.
 - **Main:**
     1. System shows day 1 totals, budget and stops with text warnings.
-    2. System maps numbered visits, accommodation and OSM credit.
+    2. System maps numbered visits, accommodation and map credits.
     3. Traveler picks a day or stop.
     4. System shows that day or stop details.
 - **Alternative flows:**
@@ -581,7 +582,7 @@ Mobile-first responsive web app (admin operations are API-only, FR-65, FR-66). E
 <img src="images/ui/ui-03-route-desktop.png" alt="UI-03 Route view on a desktop" width="85%">
 
 - **Purpose:** Day list and map for travelers (stacked on phones, side-by-side on desktop).
-- **Components:** Day tabs (switch day); cost, travel time, remaining budget; numbered map with accommodation and OSM credit; tappable stops and meals with times, legs ("estimated"), costs ("free" or "unknown"), reasons, warnings.
+- **Components:** Day tabs (switch day); cost, travel time, remaining budget; numbered map with accommodation and map credits; tappable stops and meals with times, legs ("estimated"), costs ("free" or "unknown"), reasons, warnings.
 - **Navigation:** Switch day tabs; tap stop → UI-04; "Edit stops" → UI-06; "Edit by text" → UI-05; "Save" → UI-07.
 - **States:** Repair summary; no explanations on LLM failure (FR-26); inactive stop (FR-60); map unavailable; "Route not found".
 
@@ -667,7 +668,7 @@ Each place has one main category (0..N places per category); extra categories an
 | Google Places (EI-06) | Live maintainer check (FR-07) | Project rule stricter than Google's terms | Never stored or shown to travelers (NFR-30) |
 | Google Routes (EI-09) | Transit `computeRoutes`, field mask | Transit suggestions and Stage-2 hybrid transit durations (FR-69, CR-11, CR-16); TA allowed | One-day memory cache, never in the database; "via Google"; daily cap (NFR-26) |
 | Open-Meteo (EI-10) | Keyless REST/JSON daily forecast (CR-16) | Weather-aware assistant edits (FR-45); free tier | Fixed central Istanbul coordinates only (NFR-15); memory cache; degrades gracefully if disabled/unreachable (NFR-04) |
-| Map tiles (EI-07) | OSM tiles via Leaflet | Open data | Attribution, no prefetch, configurable URL (FR-57, NFR-29) |
+| Map tiles (EI-07) | OpenFreeMap via MapLibre GL in Leaflet; OSM tiles as fallback | Open data | Attribution, no prefetch, configurable URL (FR-57, NFR-29) |
 | Data types | PostGIS `geography(Point, 4326)`, JSON `lat`,`lon`; GeoJSON; decimal strings (`"12.50"`); `YYYY-MM-DD` | Exact end-to-end values | 2-decimal TL, Istanbul time (NFR-28) |
 
 Validation runs at entry: requests in API, LLM outputs (FR-25, FR-39, FR-45), place files in loader.
@@ -680,7 +681,7 @@ The diagrams use **Gane & Sarson** notation. Bullets separate flows that share a
 
 ![DFD Level 0](images/dfd/level-0.png)
 
-Level 0 shows Rotala with §3.1's nine actors: guests exchange credentials for tokens or errors; travelers send trip, edit, route and deletion requests for notices, replies, views and deletion results; admins send admin requests for admin replies; maintainers send collection commands, verified top-100 hours and fees and verification requests for summaries and discrepancy lists. External actors supply itineraries, parsed changes and corrections (LLM), travel times (ORS), tiles (OSM), raw places (Overpass, Wikidata) and live hours and business status (Google Places). Level 1 keeps these boundary flows.
+Level 0 shows Rotala with §3.1's nine actors: guests exchange credentials for tokens or errors; travelers send trip, edit, route and deletion requests for notices, replies, views and deletion results; admins send admin requests for admin replies; maintainers send collection commands, verified top-100 hours and fees and verification requests for summaries and discrepancy lists. External actors supply itineraries, parsed changes and corrections (LLM), travel times (ORS), tiles (OpenFreeMap, OSM), raw places (Overpass, Wikidata) and live hours and business status (Google Places). Level 1 keeps these boundary flows.
 
 #### 5.3.2 Level 1
 
