@@ -32,6 +32,7 @@ The cover names the course, the project, the group with each member's student ID
 | 0.3 | 2026-12-22 | İbrahim Mert Sürme (with Claude) | §2.3, §3.1 | Added | Black-box partitions and cases of UC-03, UC-05 and UC-13, scope of UC-14; security tests of the LLM input and output (SEC-10 to SEC-14) |
 | 0.3 | 2026-12-22 | Mustafa Çağşak (with Claude) | §2.3, §2.4.2, §3.2, §3.3 | Added | Black-box cases of UC-08, unit test table, test doubles, white-box example, performance and load plans |
 | 0.3 | 2026-12-23 | Hikmet Gültekin (with Claude) | §2.3, §3.1 | Added | Partitions and black-box cases of UC-04 and the browser checks (NFR-19 to NFR-21); web app security tests (SEC-15 to SEC-17) |
+| 0.3 | 2026-12-23 | Celil Aslan (with Claude) | §1, §2.1, §2.2, §2.4.1, §2.4.3, §3.1 | Updated | Aligned with `main` after CR-16, place reviews and the browser tests: weather and review modules, IT-13, black-box IDs in the traceability matrix, module counts, tool versions, SEC-04 |
 
 Each row is one revision: its version and date, who made it, which sections changed, whether they were added, removed or updated, and why. AI help is named in brackets.
 
@@ -45,7 +46,7 @@ Rotala plans day-by-day trips in Istanbul. An LLM selects, orders and explains p
 
 The build under test is the release `v1.0.0` on `main`, tagged at the Code Freeze on 24 December 2026 (moved from 25 December, the date in the Charter and the Project Plan). Section 4 reports only results observed on that build. A test that was not executed is **Not run**; a test that could not run is **Blocked**, with the reason.
 
-Requirement, business rule, use case and external interface IDs (`FR-`, `NFR-`, `BR-`, `UC-`, `EI-`) come from the Requirements Specification v1.13 <!-- Celil: the version on v1.0.0; v1.15 with #230 as of 22 Dec -->, component IDs (`CMP-`) from the Design Specification v1.0, and risk IDs (`R-`) from the Project Plan. Tests have their own IDs: `UNIT-##` (unit test modules), `IT-##` (integration areas), `BB-##` (black-box cases), and `SEC-##`, `PERF-##`, `LOAD-##` and `UAT-##` for the additional tests. Each execution is a run, `RUN-##`. An ID keeps its meaning once used; a retest gets a new run ID.
+Requirement, business rule, use case and external interface IDs (`FR-`, `NFR-`, `BR-`, `UC-`, `EI-`) come from the Requirements Specification v1.15, component IDs (`CMP-`) from the Design Specification v1.0, and risk IDs (`R-`) from the Project Plan. Tests have their own IDs: `UNIT-##` (unit test modules), `IT-##` (integration areas), `BB-##` (black-box cases), and `SEC-##`, `PERF-##`, `LOAD-##` and `UAT-##` for the additional tests. Each execution is a run, `RUN-##`. An ID keeps its meaning once used; a retest gets a new run ID.
 
 The techniques follow the course slides on software testing (weeks 11 and 12), Schach (8th ed.), Ch. 6, and Pressman and Maxim (9th ed.), Ch. 19–21.
 
@@ -64,7 +65,7 @@ The techniques follow the course slides on software testing (weeks 11 and 12), S
 | Stage | Components or behaviors under test | Environment and test data | Entry condition | Completion criterion |
 |---|---|---|---|---|
 | Unit | Functions and classes of CMP-01 to CMP-08, the API entry point and shared support | pytest with hand-written fakes installed by `monkeypatch`; Vitest with jsdom, Testing Library and a stubbed `fetch` | The module and its tests are in a pull request | All unit tests pass in CI |
-| Integration | API endpoints, SQL queries, schema rules, migrations and the data loader (IT-01 to IT-12) | PostgreSQL 17 with PostGIS 3.6; a scripted LLM and a fake routing client; Google and transit calls blocked | Migrations apply to an empty database | All integration tests pass in CI on the same commit; a skipped test is reported with its reason |
+| Integration | API endpoints, SQL queries, schema rules, migrations and the data loader (IT-01 to IT-13) | PostgreSQL 17 with PostGIS 3.6; a scripted LLM and a fake routing client; Google and transit calls blocked | Migrations apply to an empty database | All integration tests pass in CI on the same commit; a skipped test is reported with its reason |
 | System | Main flow in a browser; the composed system; the deployed system | Playwright in Chromium at 360 × 800, 1366 × 768 and 1920 × 1080: against the Compose API, partly with fixed answers, and once with a scripted LLM and no routing or transit service; the Compose smoke test; staging on Render and Neon with the real LLM and routing service | `v1.0.0` tagged; staging deployed from it and warmed up | End-to-end tests pass with no serious or critical axe violation; the manual checks of NFR-20 and NFR-21 and the criteria of §3 are met |
 
 CI runs on every PR and push to `main`: backend (lint, format, empty-DB migrations, pytest over unit, integration and scenario tests), frontend (type check, lint, unit tests, build), gitleaks, and Compose smoke test. The gate requires 80% combined statement and branch coverage of `backend/app` and `data/scripts`; §4.1 reports them separately (NFR-22). `main` merges only when all four jobs pass and a teammate approves. End-to-end, manual and §3 tests run outside CI; CI skips (e.g., PDF export needing Edge) are reported with their reason.
@@ -84,9 +85,9 @@ The test subjects are the eight components of the Design Specification and the c
 | CMP-01 | Web app | `frontend/src/` | Unit (Vitest); end-to-end | FR-13, FR-18–FR-21, FR-44, FR-48, FR-54–FR-58, FR-69 (display), NFR-16, NFR-18–NFR-21, NFR-31 |
 | CMP-02 | Accounts and administration | `auth/`, `admin/` | Unit; IT-01, IT-02 | FR-08–FR-12, FR-14–FR-17, FR-65, FR-66, NFR-07–NFR-11 |
 | CMP-03 | Candidate selection and place search | `candidates/`, `places/`, `geo/` | Unit; IT-03 | FR-22, FR-23, FR-52 |
-| CMP-04 | Route generation and text edits | `generation/`, `llm/`, `text_edits/` | Unit; IT-04, IT-05 | FR-18, FR-19, FR-24–FR-29, FR-45–FR-49, NFR-14, NFR-15 |
+| CMP-04 | Route generation and text edits | `generation/`, `llm/`, `text_edits/`, `weather/` | Unit; IT-04, IT-05 | FR-18, FR-19, FR-24–FR-29, FR-45–FR-49, NFR-14, NFR-15 |
 | CMP-05 | Route engine | `route_engine/` | Unit; IT-06 | FR-30–FR-43, FR-69 (timeline), FR-70, NFR-28 |
-| CMP-06 | Saved routes and manual edits | `saved_routes/`, `manual_edits/`, `meals/`, `transit/` | Unit; IT-07, IT-08 | FR-37 (dishes), FR-43 (after manual edits), FR-50–FR-53, FR-55, FR-59–FR-64, FR-69 (suggestions) |
+| CMP-06 | Saved routes and manual edits | `saved_routes/`, `manual_edits/`, `meals/`, `transit/`, `community/` | Unit; IT-07, IT-08, IT-13 | FR-37 (dishes), FR-43 (after manual edits), FR-50–FR-53, FR-55, FR-59–FR-64, FR-67, FR-68, FR-69 (suggestions) |
 | CMP-07 | Place data pipeline | `data/scripts/` | Unit; IT-09 | FR-01–FR-07, NFR-30 |
 | CMP-08 | Data model | `models/`, `db/`, `backend/migrations/` | Unit; IT-09, IT-10 | Storage rules of FR-01, FR-63 (route version) and BR-09; NFR-27 |
 | – | API entry point and shared support | `main.py`, `api/`, `core/`, `schemas/errors.py`, `schemas/dates.py` | Unit; IT-11 | FR-63 (stale version rejected), NFR-04, NFR-10, NFR-23, NFR-32 |
@@ -100,18 +101,19 @@ Paths without a folder prefix are under `backend/app/`. A requirement that sever
 | IT-02 | Administrator place and usage endpoints | `test_admin_places_api.py`, `test_llm_usage_api.py` | CMP-02 |
 | IT-03 | Candidate selection and place search | `test_candidates.py`, `places/` | CMP-03 |
 | IT-04 | Trip request, generation, LLM call log | `generation/` (3), `test_trip_request_api.py`, `test_llm_call_log.py` | CMP-04 |
-| IT-05 | Text edits | `text_edits/` (3) | CMP-04 |
-| IT-06 | Hours, fees, travel times and admission prices with SQL | `route_engine/` (6), `test_admission_pricing_api.py`, `test_car_ride_minutes.py`, `test_configured_straight_line.py` | CMP-05 |
+| IT-05 | Text edits | `text_edits/` (8), `test_admission_pricing_text_edits.py` | CMP-04 |
+| IT-06 | Hours, fees, travel times and admission prices with SQL | `route_engine/` (6), `test_admission_pricing_api.py`, `test_museum_card_routes.py`, `test_car_ride_minutes.py`, `test_configured_straight_line.py` | CMP-05 |
 | IT-07 | Manual edits | `manual_edits/` (12) | CMP-06 |
 | IT-08 | Drafts, saved routes, visit details, transit | `saved_routes/` (7) | CMP-06 |
 | IT-09 | Loading places and category defaults | `test_load_places.py`, `test_category_defaults.py` | CMP-07, CMP-08 |
 | IT-10 | Schema rules, example queries, migrations | `test_schema_*.py` (3), `test_migrations.py` | CMP-08 |
 | IT-11 | Database health check; Compose configuration | `test_health_db.py`, `../compose/` | Shared support |
 | IT-12 | PDF export of the documents | `../scripts/test_export_pdf_cli.py` | Test tooling |
+| IT-13 | Place reviews | `test_reviews_api.py` | CMP-06 |
 
 Paths are relative to `tests/integration/backend/`; a number in brackets counts a folder's test files. Each area is one test ID, passed only when all its tests pass.
 
-The Gherkin scenario tests (`tests/acceptance/`) and the end-to-end tests (`tests/e2e/`) implement black-box cases of §2.3. External services are not test subjects: the LLM providers, the routing service, Google, the transit source, Overpass, Wikidata<!-- Celil: if #230 is in v1.0.0, add `, the weather service (EI-10, CR-16)` and add `weather/` to CMP-04 --> and the map tiles. Tests of code that calls one use a fake; only the staging runs use the real LLM and routing service.
+The Gherkin scenario tests (`tests/acceptance/`) and the end-to-end tests (`tests/e2e/`) implement black-box cases of §2.3. External services are not test subjects: the LLM providers, the routing service, Google, the transit source, Overpass, Wikidata, the weather service (EI-10) and the map tiles. Tests of code that calls one use a fake; only the staging runs use the real LLM and routing service.
 
 **Traceability matrix**
 
@@ -119,22 +121,22 @@ The Gherkin scenario tests (`tests/acceptance/`) and the end-to-end tests (`test
 |---|---|---|---|---|
 | UC-01 | FR-08–FR-10 | CMP-01, CMP-02, CMP-08 | IT-01 | BB-80–BB-86 |
 | UC-02 | FR-11–FR-14, FR-17 | CMP-01, CMP-02, CMP-08 | IT-01 | BB-86–BB-92 |
-| UC-03 | FR-18–FR-43, FR-64 | CMP-01–CMP-06, CMP-08 | IT-03, IT-04, IT-06 |  |
-| UC-04 | FR-54–FR-58, FR-60 | CMP-01, CMP-02, CMP-05, CMP-06, CMP-08 | IT-08 |  |
-| UC-05 | FR-23, FR-43–FR-49, FR-63 | CMP-01–CMP-06, CMP-08 | IT-05 |  |
-| UC-06 | FR-43, FR-50–FR-53, FR-63 | CMP-01–CMP-03, CMP-05, CMP-06, CMP-08 | IT-03, IT-07 |  |
-| UC-07 | FR-15, FR-59–FR-64 | CMP-01, CMP-02, CMP-05, CMP-06, CMP-08 | IT-01, IT-08 |  |
-| UC-08 | FR-30–FR-43 | CMP-03–CMP-06, CMP-08 | IT-06 |  |
-| UC-09 | FR-01, FR-02, FR-04, FR-06, FR-65 | CMP-07, CMP-08 | IT-09 |  |
-| UC-10 | FR-03, FR-05, FR-07 | CMP-07, CMP-08 | – |  |
+| UC-03 | FR-18–FR-43, FR-64 | CMP-01–CMP-06, CMP-08 | IT-03, IT-04, IT-06 | BB-01–BB-09 |
+| UC-04 | FR-54–FR-58, FR-60 | CMP-01, CMP-02, CMP-05, CMP-06, CMP-08 | IT-08 | BB-70–BB-77 |
+| UC-05 | FR-23, FR-43–FR-49, FR-63 | CMP-01–CMP-06, CMP-08 | IT-05 | BB-10–BB-23 |
+| UC-06 | FR-43, FR-50–FR-53, FR-63 | CMP-01–CMP-03, CMP-05, CMP-06, CMP-08 | IT-03, IT-07 | BB-40–BB-47 |
+| UC-07 | FR-15, FR-59–FR-64 | CMP-01, CMP-02, CMP-05, CMP-06, CMP-08 | IT-01, IT-08 | BB-48–BB-57 |
+| UC-08 | FR-30–FR-43 | CMP-03–CMP-06, CMP-08 | IT-06 | BB-100–BB-107 |
+| UC-09 | FR-01, FR-02, FR-04, FR-06, FR-65 | CMP-07, CMP-08 | IT-09 | BB-58–BB-62 |
+| UC-10 | FR-03, FR-05, FR-07 | CMP-07, CMP-08 | – | BB-63–BB-68 |
 | UC-11 | FR-16, FR-60, FR-65, FR-66 | CMP-02, CMP-03, CMP-06, CMP-08 | IT-02, IT-08 | BB-93–BB-97 |
-| UC-12 | FR-67, FR-68 | – | – | – |
-| UC-13 | FR-69 | CMP-01, CMP-02, CMP-06, CMP-08 | IT-08 |  |
+| UC-12 | FR-67, FR-68 | CMP-01, CMP-02, CMP-06, CMP-08 | IT-13 | <!-- Deniz: final IDs, from BB-69 and BB-110 --> |
+| UC-13 | FR-69 | CMP-01, CMP-02, CMP-06, CMP-08 | IT-08 | BB-24–BB-27 |
 | UC-14 | FR-05, FR-70 | CMP-01, CMP-04–CMP-06, CMP-08 | IT-06 |  |
 
-<!-- Celil, at assembly: fill the empty Black box cells from the owners' final IDs; if #225 is in v1.0.0, fill UC-12 and drop its sentence below. -->
+<!-- Celil, at assembly: UC-12 from Deniz; UC-14 from İbrahim: the museum cards stay on in v1.0.0 (#176), so its cases start at BB-28. -->
 
-The matrix names the main tests of each use case; `docs/test/requirement-matrix.md` links every requirement to its tests. Known gaps: UC-12 (reviews) is optional and not in this build, and 14 of the 81 Gherkin scenarios have no scenario test of their own: six describe the page, which Vitest and Playwright test instead, two belong to UC-12, two wait for a change request, and four are covered in parts by other backend tests. <!-- Celil: 19 on main at 67359e2, 14 after #234 (and 12 after CR-17/#259 for the two @FR-41 Q-97 scenarios); recount on the tag with `uv run python -m scripts.check_traceability`; add the CR-16 actions if #230 has no scenarios (NFR-24); if #225 merges, update 14 -> 12 and SEC-04 for public reviews -->
+The matrix names the main tests of each use case; `docs/test/requirement-matrix.md` links every requirement to its tests. Known gaps: 10 of the 86 Gherkin scenarios have no scenario test of their own. Six describe the page, which Vitest and Playwright test instead; the other four are covered in parts by other backend tests. <!-- Celil: counted on main at 50767b4 with `uv run python -m scripts.check_traceability`; recount on the tag -->
 
 ### 2.3 Black Box Testing
 
@@ -313,18 +315,18 @@ The boundaries of the other inputs are in UNIT-15, UNIT-18 and UNIT-24.
 
 | Component | Packages and modules | Classes | Functions | Logic that needs verification |
 |---|---|---:|---:|---|
-| CMP-01 | `frontend/src/` (53 modules) | 0 | 246 | Session and form state; warnings; map failures |
+| CMP-01 | `frontend/src/` (59 modules) | 0 | 289 | Session and form state; warnings; map failures |
 | CMP-02 | `auth/`, `admin/` (8) | 8 | 39 | Password rules, tokens, throttling, roles |
-| CMP-03 | `candidates/`, `places/`, `geo/` (3) | 1 | 24 | Ranking, district cap, name search |
-| CMP-04 | `generation/`, `llm/`, `text_edits/` (15) | 35 | 149 | Checking LLM answers, retries, fallback, merging edits |
-| CMP-05 | `route_engine/` (12) | 33 | 130 | Timeline, hours, fees, budget, repair |
-| CMP-06 | `saved_routes/`, `manual_edits/`, `meals/`, `transit/` (7) | 13 | 86 | Versions, recalculation, draft cleanup |
+| CMP-03 | `candidates/`, `places/`, `geo/` (3) | 1 | 25 | Ranking, district cap, name search |
+| CMP-04 | `generation/`, `llm/`, `text_edits/`, `weather/` (20) | 57 | 217 | Checking LLM answers, retries, fallback, merging and undoing edits |
+| CMP-05 | `route_engine/` (13) | 34 | 150 | Timeline, hours, fees, budget, repair |
+| CMP-06 | `saved_routes/`, `manual_edits/`, `meals/`, `transit/`, `community/` (8) | 13 | 98 | Versions, recalculation, draft cleanup, one review per place |
 | CMP-07 | `data/scripts/` (4) | 16 | 73 | Deduplication, opening hours, deactivation |
-| CMP-08 | `models/`, `db/`, `backend/migrations/` (14) | 12 | 23 | Constraints, migration order |
-| Shared | `main.py`, `api/`, `core/`, `schemas/` (29) | 76 | 100 | Input validation, error answers |
-| Test tooling | `scripts/` (6) | 18 | 91 | Scenario tracing, measurements |
+| CMP-08 | `models/`, `db/`, `backend/migrations/` (18) | 13 | 29 | Constraints, migration order |
+| Shared | `main.py`, `api/`, `core/`, `schemas/` (31) | 101 | 116 | Input validation, error answers |
+| Test tooling | `scripts/` (8) | 25 | 147 | Scenario tracing, measurements |
 
-<!-- Celil: counted on main at 67359e2 with Python's `ast` and the TypeScript compiler; recount on the tag (#230, #225 and #239 add modules). -->
+<!-- Celil: counted on main at 50767b4 plus #239 and #265 with Python's `ast` and the TypeScript compiler; recount on the tag. -->
 
 The numbers in brackets count modules, without declaration files and `__init__.py` files. Classes include Pydantic schemas, dataclasses and database models; functions include methods and named inner functions. React components are functions, so CMP-01 has no class; `frontend/vendor/` is third-party code and not counted. CMP-04 and CMP-05 need the closest verification: LLM answers are not deterministic, and every route passes the engine's checks, whatever the LLM returned.
 
@@ -505,7 +507,7 @@ The table lists the tools used to run the tests and the versions locked in `uv.l
 | Docker Compose, GitHub Actions | – | Local system and CI |
 | `scripts/measure_performance.py`, `check_traceability.py`, `warm_up.py`, `smoke_staging.py` | – | Performance measurement, scenario traceability, warm-up and staging smoke test |
 
-pytest and Vitest run the tests, coverage.py measures them, Playwright with axe drives the browser, and Ruff and gitleaks check the code without running it. The test doubles are mostly hand-written classes, such as a scripted LLM, a fake routing client and a fake clock, installed with pytest's `monkeypatch`; §2.4.2 lists them. Planned for §3 and §4 and not used yet: Locust (load test), `@vitest/coverage-v8` (frontend coverage), and `pip-audit` and `npm audit` (dependency audit). Their versions are recorded with the runs.
+pytest and Vitest run the tests, coverage.py measures them, Playwright with axe drives the browser, and Ruff and gitleaks check the code without running it. The test doubles are mostly hand-written classes, such as a scripted LLM, a fake routing client and a fake clock, installed with pytest's `monkeypatch`; §2.4.2 lists them. §3 and §4 also use Locust 2.48.0 (load test), `@vitest/coverage-v8` 5.1.0 (frontend coverage), and `pip-audit` and `npm audit` (dependency audit), whose versions are recorded with the runs.
 
 ---
 
@@ -520,7 +522,7 @@ pytest and Vitest run the tests, coverage.py measures them, Playwright with axe 
 | SEC-01 | Stolen password store | NFR-07 | `test_register.py::test_register_stores_an_argon2id_hash_not_the_password` | Argon2id hash only |
 | SEC-02 | Personal data in logs | NFR-07, NFR-15 | `test_login.py::test_logs_contain_no_email_password_hash_or_token`; search of the staging logs for the test account's address and token | No match |
 | SEC-03 | Forged token | NFR-10 | `test_current_user.py::test_tampered_token_gets_401`, `test_current_user.py::test_token_signed_with_another_key_gets_401`, `test_tokens.py::test_alg_none_rejected` | Rejected |
-| SEC-04 | Route access without login | FR-14 | `test_protected_endpoints.py::test_every_other_api_v1_endpoint_answers_401_without_a_token` | 401 on every endpoint except registration and login |
+| SEC-04 | Route access without login | FR-14 | `test_protected_endpoints.py::test_every_other_api_v1_endpoint_answers_401_without_a_token` | 401 on every `/api/v1` endpoint except registration, login and reading place reviews (FR-67) |
 | SEC-05 | Reading another traveler's route | FR-15 | `test_SC04_accounts.py::test_SC04_a_traveler_cannot_open_another_travelers_route` | 404 |
 | SEC-06 | Raised privileges | FR-16 | `test_admin_role.py::test_the_role_comes_from_the_database_not_from_the_token`, `test_admin_places_api.py::test_a_traveler_gets_403_and_the_place_does_not_change` | 403 |
 | SEC-07 | Password guessing with a forged address | NFR-11 | `test_login_throttling_behind_proxy.py::test_a_forged_x_forwarded_for_does_not_lift_the_block` | 429 |
