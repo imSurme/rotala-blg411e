@@ -1243,7 +1243,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -1824,8 +1824,8 @@
     "osm_type": "node",
     "osm_id": 2246566959,
     "wikidata_id": null,
-    "name": "Istanbul Sapphire",
-    "name_en": null,
+    "name": "Istanbul Sapphire Seyir Terası",
+    "name_en": "Istanbul Sapphire Observation Deck",
     "description": null,
     "category_code": "viewpoint",
     "extra_categories": [],
@@ -1919,7 +1919,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -2943,23 +2943,23 @@
         "valid_to": null
       }
     ],
-    "fee_status": "synthetic",
+    "fee_status": "verified",
     "fees": [
       {
         "visitor_type": "foreign",
-        "amount": 250.0,
+        "amount": 300.0,
         "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
+        "is_synthetic": false,
+        "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/18/Yildiz-Cini-ve-Porselen-Fabrikasi",
+        "checked_at": "2026-12-22"
       },
       {
         "visitor_type": "citizen",
         "amount": 100.0,
         "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
+        "is_synthetic": false,
+        "source_url": "https://www.millisaraylar.gov.tr/Lokasyon/18/Yildiz-Cini-ve-Porselen-Fabrikasi",
+        "checked_at": "2026-12-22"
       }
     ]
   },
@@ -3949,7 +3949,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -4377,7 +4377,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -4541,7 +4541,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -4949,23 +4949,23 @@
   {
     "osm_type": "node",
     "osm_id": 4540946906,
-    "wikidata_id": null,
-    "name": "Eyüp Tepesi",
-    "name_en": null,
-    "description": null,
+    "wikidata_id": "Q6581129",
+    "name": "Pierre Loti Tepesi",
+    "name_en": "Pierre Loti Hill",
+    "description": "Hilltop viewpoint overlooking the Golden Horn in Eyüpsultan, Istanbul",
     "category_code": "viewpoint",
     "extra_categories": [],
     "lat": 41.0536303,
     "lon": 28.933621,
     "address": null,
     "website": null,
-    "wikidata_sitelinks": null,
+    "wikidata_sitelinks": 4,
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
     "is_active": true,
     "hours_source_url": null,
-    "popularity_score": 0.0214,
+    "popularity_score": 0.2934,
     "hours_status": "default",
     "opening_hours_intervals": [
       {
@@ -7064,8 +7064,57 @@
     "is_active": true,
     "hours_source_url": null,
     "popularity_score": 0.5337,
-    "hours_status": "unknown",
-    "opening_hours_intervals": [],
+    "hours_status": "osm",
+    "opening_hours_intervals": [
+      {
+        "weekday": 1,
+        "opens_minute": 570,
+        "closes_minute": 1020,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 2,
+        "opens_minute": 570,
+        "closes_minute": 1020,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 3,
+        "opens_minute": 570,
+        "closes_minute": 1020,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 4,
+        "opens_minute": 570,
+        "closes_minute": 1020,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 5,
+        "opens_minute": 570,
+        "closes_minute": 1020,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 6,
+        "opens_minute": 570,
+        "closes_minute": 1020,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      }
+    ],
     "fee_status": "synthetic",
     "fees": [
       {
@@ -7091,7 +7140,7 @@
     "osm_id": 5108828689,
     "wikidata_id": null,
     "name": "Sarayburnu Manzarası",
-    "name_en": null,
+    "name_en": "Sarayburnu Viewpoint",
     "description": null,
     "category_code": "viewpoint",
     "extra_categories": [],
@@ -7301,7 +7350,7 @@
     "osm_tag_completeness": 0.2857,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0429,
     "hours_status": "default",
@@ -9111,8 +9160,65 @@
     "is_active": true,
     "hours_source_url": null,
     "popularity_score": 0.0643,
-    "hours_status": "unknown",
-    "opening_hours_intervals": [],
+    "hours_status": "osm",
+    "opening_hours_intervals": [
+      {
+        "weekday": 0,
+        "opens_minute": 600,
+        "closes_minute": 1320,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 1,
+        "opens_minute": 600,
+        "closes_minute": 1320,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 2,
+        "opens_minute": 600,
+        "closes_minute": 1320,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 3,
+        "opens_minute": 600,
+        "closes_minute": 1320,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 4,
+        "opens_minute": 600,
+        "closes_minute": 1320,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 5,
+        "opens_minute": 600,
+        "closes_minute": 1320,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 6,
+        "opens_minute": 600,
+        "closes_minute": 1320,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      }
+    ],
     "fee_status": "unknown",
     "fees": []
   },
@@ -9308,7 +9414,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -10297,7 +10403,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -10543,7 +10649,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -10625,7 +10731,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -11661,7 +11767,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -11978,23 +12084,23 @@
         "valid_to": null
       }
     ],
-    "fee_status": "synthetic",
+    "fee_status": "verified",
     "fees": [
       {
         "visitor_type": "foreign",
-        "amount": 250.0,
-        "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
+        "amount": 13.0,
+        "currency": "EUR",
+        "is_synthetic": false,
+        "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html",
+        "checked_at": "2026-12-22"
       },
       {
         "visitor_type": "citizen",
-        "amount": 100.0,
-        "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
+        "amount": 13.0,
+        "currency": "EUR",
+        "is_synthetic": false,
+        "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html",
+        "checked_at": "2026-12-22"
       }
     ]
   },
@@ -12015,7 +12121,7 @@
     "osm_tag_completeness": 0.2857,
     "opening_hours_raw": null,
     "fee_raw": "yes",
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0429,
     "hours_status": "default",
@@ -12242,23 +12348,23 @@
         "valid_to": null
       }
     ],
-    "fee_status": "synthetic",
+    "fee_status": "verified",
     "fees": [
       {
         "visitor_type": "foreign",
-        "amount": 250.0,
+        "amount": 0.0,
         "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
+        "is_synthetic": false,
+        "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html",
+        "checked_at": "2026-12-22"
       },
       {
         "visitor_type": "citizen",
-        "amount": 100.0,
+        "amount": 0.0,
         "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
+        "is_synthetic": false,
+        "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html",
+        "checked_at": "2026-12-22"
       }
     ]
   },
@@ -13304,7 +13410,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -13468,7 +13574,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -14151,7 +14257,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -14744,7 +14850,7 @@
     "osm_tag_completeness": 0.2857,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0429,
     "hours_status": "default",
@@ -15336,7 +15442,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -15418,7 +15524,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -16241,7 +16347,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -16580,7 +16686,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -16687,7 +16793,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -16769,7 +16875,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -17029,23 +17135,23 @@
         "valid_to": null
       }
     ],
-    "fee_status": "synthetic",
+    "fee_status": "verified",
     "fees": [
       {
         "visitor_type": "foreign",
-        "amount": 250.0,
-        "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
+        "amount": 25.0,
+        "currency": "EUR",
+        "is_synthetic": false,
+        "source_url": "https://dosim.ktb.gov.tr/Eklenti/142675,ayasofyabilet-cretlerisonnpdf.pdf?0",
+        "checked_at": "2026-12-22"
       },
       {
         "visitor_type": "citizen",
-        "amount": 100.0,
-        "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
+        "amount": 12.5,
+        "currency": "EUR",
+        "is_synthetic": false,
+        "source_url": "https://muze.gov.tr/muze-detay?DistId=MRK&SectionId=YSM01",
+        "checked_at": "2026-12-22"
       }
     ]
   },
@@ -17444,16 +17550,16 @@
     "website": "https://www.millisaraylar.gov.tr/Lokasyon/16/Dolmabahce-Clock-Museum",
     "wikidata_sitelinks": null,
     "osm_tag_completeness": 0.5714,
-    "opening_hours_raw": "Tu-Su 09:00-17:00",
+    "opening_hours_raw": null,
     "fee_raw": "yes",
-    "is_active": true,
-    "hours_source_url": "https://www.millisaraylar.gov.tr/Lokasyon/16/Dolmabahce-Saat-Muzesi",
+    "is_active": false,
+    "hours_source_url": null,
     "popularity_score": 0.0857,
-    "hours_status": "verified",
+    "hours_status": "default",
     "opening_hours_intervals": [
       {
         "weekday": 1,
-        "opens_minute": 540,
+        "opens_minute": 600,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -17461,7 +17567,7 @@
       },
       {
         "weekday": 2,
-        "opens_minute": 540,
+        "opens_minute": 600,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -17469,7 +17575,7 @@
       },
       {
         "weekday": 3,
-        "opens_minute": 540,
+        "opens_minute": 600,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -17477,7 +17583,7 @@
       },
       {
         "weekday": 4,
-        "opens_minute": 540,
+        "opens_minute": 600,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -17485,7 +17591,7 @@
       },
       {
         "weekday": 5,
-        "opens_minute": 540,
+        "opens_minute": 600,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
@@ -17493,33 +17599,15 @@
       },
       {
         "weekday": 6,
-        "opens_minute": 540,
+        "opens_minute": 600,
         "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "synthetic",
-    "fees": [
-      {
-        "visitor_type": "foreign",
-        "amount": 250.0,
-        "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
-      },
-      {
-        "visitor_type": "citizen",
-        "amount": 100.0,
-        "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
-      }
-    ],
-    "hours_checked_at": "2026-11-24"
+    "fee_status": "unknown",
+    "fees": []
   },
   {
     "osm_type": "node",
@@ -18565,7 +18653,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -19674,7 +19762,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -20917,7 +21005,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -21090,7 +21178,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -21755,7 +21843,7 @@
     "osm_tag_completeness": 0.1429,
     "opening_hours_raw": null,
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.0214,
     "hours_status": "default",
@@ -22434,7 +22522,9 @@
     "name_en": "Maiden's Tower",
     "description": "lighthouse at the southern entrance of the Bosphorus in Turkey",
     "category_code": "attraction",
-    "extra_categories": [],
+    "extra_categories": [
+      "viewpoint"
+    ],
     "lat": 41.0211108,
     "lon": 29.0040638,
     "address": "Üsküdar",
@@ -22444,7 +22534,7 @@
     "opening_hours_raw": "Mo-Su 09:00-18:00",
     "fee_raw": null,
     "is_active": true,
-    "hours_source_url": "https://muze.gov.tr/muze-detay?SectionId=KZK02&DistId=MRK",
+    "hours_source_url": "https://muze.gov.tr/muze-detay?distId=MRK&sectionId=KZK02",
     "popularity_score": 0.7326,
     "hours_status": "verified",
     "opening_hours_intervals": [
@@ -22513,18 +22603,18 @@
         "currency": "EUR",
         "is_synthetic": false,
         "source_url": "https://dosim.ktb.gov.tr/TR-218202/muze-ve-oren-yeri-ucretleri.html",
-        "checked_at": "2026-11-24"
+        "checked_at": "2026-12-22"
       },
       {
         "visitor_type": "citizen",
         "amount": 110.0,
         "currency": "TRY",
         "is_synthetic": false,
-        "source_url": "https://muze.gov.tr/muze-detay?SectionId=KZK02&DistId=MRK",
-        "checked_at": "2026-11-24"
+        "source_url": "https://muze.gov.tr/muze-detay?distId=MRK&sectionId=KZK02",
+        "checked_at": "2026-12-22"
       }
     ],
-    "hours_checked_at": "2026-11-24"
+    "hours_checked_at": "2026-12-22"
   },
   {
     "osm_type": "relation",
@@ -23157,7 +23247,8 @@
     "description": "Ottoman castle in Istanbul",
     "category_code": "museum",
     "extra_categories": [
-      "historic"
+      "historic",
+      "viewpoint"
     ],
     "lat": 41.0849152,
     "lon": 29.0560944,
@@ -24171,7 +24262,9 @@
     "name_en": "Büyük Çamlıca Hill",
     "description": "one of the seven hills of Istanbul",
     "category_code": "park",
-    "extra_categories": [],
+    "extra_categories": [
+      "viewpoint"
+    ],
     "lat": 41.0267563,
     "lon": 29.067676,
     "address": null,
@@ -25568,7 +25661,8 @@
     "category_code": "museum",
     "extra_categories": [
       "attraction",
-      "historic"
+      "historic",
+      "viewpoint"
     ],
     "lat": 41.0256344,
     "lon": 28.974213,
@@ -27891,7 +27985,9 @@
     "name_en": "Ulus Park",
     "description": null,
     "category_code": "park",
-    "extra_categories": [],
+    "extra_categories": [
+      "viewpoint"
+    ],
     "lat": 41.0638646,
     "lon": 29.0323242,
     "address": null,
@@ -30088,30 +30184,13 @@
     "osm_tag_completeness": 0.7143,
     "opening_hours_raw": "closed",
     "fee_raw": null,
-    "is_active": true,
+    "is_active": false,
     "hours_source_url": null,
     "popularity_score": 0.4784,
     "hours_status": "unknown",
     "opening_hours_intervals": [],
-    "fee_status": "synthetic",
-    "fees": [
-      {
-        "visitor_type": "foreign",
-        "amount": 250.0,
-        "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
-      },
-      {
-        "visitor_type": "citizen",
-        "amount": 100.0,
-        "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
-      }
-    ]
+    "fee_status": "unknown",
+    "fees": []
   },
   {
     "osm_type": "way",
@@ -34354,8 +34433,8 @@
     "osm_type": "way",
     "osm_id": 175523076,
     "wikidata_id": "Q20051041",
-    "name": "Milli Saraylar Resim Müzesi;Resim Müzesi",
-    "name_en": "National Palaces Painting Museum;Painting Museum",
+    "name": "Milli Saraylar Resim Müzesi",
+    "name_en": "National Palaces Painting Museum",
     "description": "museum in Beşiktaş, Istanbul, Turkey",
     "category_code": "palace",
     "extra_categories": [
@@ -42353,13 +42432,62 @@
     "website": null,
     "wikidata_sitelinks": 0,
     "osm_tag_completeness": 0.4286,
-    "opening_hours_raw": null,
+    "opening_hours_raw": "Mo-Sa 09:00-19:00",
     "fee_raw": null,
     "is_active": true,
     "hours_source_url": null,
     "popularity_score": 0.0643,
-    "hours_status": "unknown",
-    "opening_hours_intervals": [],
+    "hours_status": "osm",
+    "opening_hours_intervals": [
+      {
+        "weekday": 0,
+        "opens_minute": 540,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 1,
+        "opens_minute": 540,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 2,
+        "opens_minute": 540,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 3,
+        "opens_minute": 540,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 4,
+        "opens_minute": 540,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 5,
+        "opens_minute": 540,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      }
+    ],
     "fee_status": "default",
     "fees": []
   },
@@ -42378,13 +42506,62 @@
     "website": null,
     "wikidata_sitelinks": 2,
     "osm_tag_completeness": 0.2857,
-    "opening_hours_raw": null,
+    "opening_hours_raw": "Mo-Sa 09:00-19:00",
     "fee_raw": null,
     "is_active": true,
     "hours_source_url": null,
     "popularity_score": 0.2285,
-    "hours_status": "unknown",
-    "opening_hours_intervals": [],
+    "hours_status": "osm",
+    "opening_hours_intervals": [
+      {
+        "weekday": 0,
+        "opens_minute": 540,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 1,
+        "opens_minute": 540,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 2,
+        "opens_minute": 540,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 3,
+        "opens_minute": 540,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 4,
+        "opens_minute": 540,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 5,
+        "opens_minute": 540,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      }
+    ],
     "fee_status": "default",
     "fees": []
   },
@@ -60227,13 +60404,62 @@
     "website": null,
     "wikidata_sitelinks": 0,
     "osm_tag_completeness": 0.4286,
-    "opening_hours_raw": null,
+    "opening_hours_raw": "Mo-Sa 09:00-19:00",
     "fee_raw": null,
     "is_active": true,
     "hours_source_url": null,
     "popularity_score": 0.0643,
-    "hours_status": "unknown",
-    "opening_hours_intervals": [],
+    "hours_status": "osm",
+    "opening_hours_intervals": [
+      {
+        "weekday": 0,
+        "opens_minute": 540,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 1,
+        "opens_minute": 540,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 2,
+        "opens_minute": 540,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 3,
+        "opens_minute": 540,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 4,
+        "opens_minute": 540,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      },
+      {
+        "weekday": 5,
+        "opens_minute": 540,
+        "closes_minute": 1140,
+        "last_entry_minute": null,
+        "valid_from": null,
+        "valid_to": null
+      }
+    ],
     "fee_status": "default",
     "fees": []
   },
@@ -60730,7 +60956,8 @@
     "description": "Castle near Istanbul/Tyrkey",
     "category_code": "historic",
     "extra_categories": [
-      "attraction"
+      "attraction",
+      "viewpoint"
     ],
     "lat": 41.1785364,
     "lon": 29.094834,
@@ -61059,7 +61286,9 @@
     "name_en": "Aydos Castle",
     "description": "ruined castle near Istanbul, Turkey",
     "category_code": "historic",
-    "extra_categories": [],
+    "extra_categories": [
+      "viewpoint"
+    ],
     "lat": 40.9496996,
     "lon": 29.2581482,
     "address": null,
@@ -76150,7 +76379,9 @@
     "name_en": "Camlica TV Tower",
     "description": "telecommunications towers in Istanbul, Turkey",
     "category_code": "attraction",
-    "extra_categories": [],
+    "extra_categories": [
+      "viewpoint"
+    ],
     "lat": 41.0163724,
     "lon": 29.0655409,
     "address": null,
@@ -80075,7 +80306,9 @@
     "name_en": "Mihrabat Nature Park",
     "description": "protected area of natural habitats and historically significant structures in Turkey",
     "category_code": "park",
-    "extra_categories": [],
+    "extra_categories": [
+      "viewpoint"
+    ],
     "lat": 41.0950547,
     "lon": 29.073408,
     "address": null,
@@ -89103,7 +89336,7 @@
         "valid_to": null
       }
     ],
-    "fee_status": "synthetic",
+    "fee_status": "verified",
     "fees": [
       {
         "visitor_type": "foreign",
@@ -89111,18 +89344,18 @@
         "currency": "TRY",
         "is_synthetic": false,
         "source_url": "https://yerebatansarnici.gov.tr/en/buy-ticket/",
-        "checked_at": "2026-12-13"
+        "checked_at": "2026-12-22"
       },
       {
         "visitor_type": "citizen",
-        "amount": 100.0,
+        "amount": 2250.0,
         "currency": "TRY",
-        "is_synthetic": true,
-        "source_url": null,
-        "checked_at": null
+        "is_synthetic": false,
+        "source_url": "https://yerebatansarnici.gov.tr/tr/bilet-satin-al/",
+        "checked_at": "2026-12-22"
       }
     ],
-    "hours_checked_at": "2026-12-13"
+    "hours_checked_at": "2026-12-22"
   },
   {
     "osm_type": "way",
@@ -97366,17 +97599,17 @@
     "website": null,
     "wikidata_sitelinks": 0,
     "osm_tag_completeness": 0.2857,
-    "opening_hours_raw": null,
+    "opening_hours_raw": "Mo-Sa 09:00-19:00",
     "fee_raw": null,
     "is_active": true,
     "hours_source_url": null,
     "popularity_score": 0.0429,
-    "hours_status": "default",
+    "hours_status": "osm",
     "opening_hours_intervals": [
       {
         "weekday": 0,
         "opens_minute": 540,
-        "closes_minute": 1020,
+        "closes_minute": 1140,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -97384,7 +97617,7 @@
       {
         "weekday": 1,
         "opens_minute": 540,
-        "closes_minute": 1020,
+        "closes_minute": 1140,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -97392,7 +97625,7 @@
       {
         "weekday": 2,
         "opens_minute": 540,
-        "closes_minute": 1020,
+        "closes_minute": 1140,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -97400,7 +97633,7 @@
       {
         "weekday": 3,
         "opens_minute": 540,
-        "closes_minute": 1020,
+        "closes_minute": 1140,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -97408,7 +97641,7 @@
       {
         "weekday": 4,
         "opens_minute": 540,
-        "closes_minute": 1020,
+        "closes_minute": 1140,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
@@ -97416,15 +97649,7 @@
       {
         "weekday": 5,
         "opens_minute": 540,
-        "closes_minute": 1020,
-        "last_entry_minute": null,
-        "valid_from": null,
-        "valid_to": null
-      },
-      {
-        "weekday": 6,
-        "opens_minute": 540,
-        "closes_minute": 1020,
+        "closes_minute": 1140,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null

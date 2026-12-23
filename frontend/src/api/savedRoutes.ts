@@ -116,6 +116,7 @@ export function hasItinerary(route: StoredRoute | null): route is StoredRoute {
         day.stops.every(
           (stop) =>
             stop?.kind === 'meal' ||
+            stop?.kind === 'accommodation' ||
             (stop?.kind === 'visit' && stop.place_id != null && !!route.places[stop.place_id]),
         )
       )

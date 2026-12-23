@@ -32,10 +32,17 @@ from concurrent.futures import CancelledError, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from functools import partial
+from typing import Any
 
 from fastapi import Request
+from geoalchemy2 import Geometry
+from sqlalchemy import cast, func, select
+from sqlalchemy.orm import Session
 
+from app.core import clock
 from app.core.clock import ISTANBUL
+from app.core.config import Settings
+from app.models import Place
 from app.route_engine.distance import Coordinate
 from app.schemas.route import RouteDay
 from app.schemas.transit import (
@@ -78,22 +85,31 @@ CACHE_TTL_SECONDS = 24 * 60 * 60 - CACHE_SWEEP_SECONDS
 CACHE_MAX_ENTRIES = 5000
 
 # Exactly what Google is asked: origin lat, lon, destination lat, lon (5 decimals, about 1 m, the
-# same coordinates the request carries, `_rounded`) and the departure in UTC to the minute.
-CacheKey = tuple[float, float, float, float, str]
+# same coordinates the request carries, `_rounded`), the departure in UTC to the minute, and
+# optionally any sorted `allowed_modes` filter (CR-16).
+CacheKey = (
+    tuple[float, float, float, float, str] | tuple[float, float, float, float, str, tuple[str, ...]]
+)
 
 
 def _rounded(point: Coordinate) -> Coordinate:
     return Coordinate(lat=round(point.lat, 5), lon=round(point.lon, 5))
 
 
-def _key(origin: Coordinate, destination: Coordinate, departure: datetime) -> CacheKey:
-    return (
+def _key(
+    origin: Coordinate,
+    destination: Coordinate,
+    departure: datetime,
+    allowed_modes: tuple[str, ...] = (),
+) -> CacheKey:
+    base = (
         origin.lat,
         origin.lon,
         destination.lat,
         destination.lon,
         departure.astimezone(UTC).strftime("%Y-%m-%dT%H:%MZ"),
     )
+    return (*base, allowed_modes) if allowed_modes else base
 
 
 class TransitBusyError(TransitUnavailableError):
@@ -363,7 +379,8 @@ class _Leg:
     day_number: int
     # None: the leg starts at the accommodation.
     from_id: int | None
-    to_id: int
+    # None: the leg ends at the accommodation (CR-16).
+    to_id: int | None
     to_position: int
     departure: datetime
     # The departure is on another date than the trip's (`departure_time`).
@@ -372,10 +389,11 @@ class _Leg:
     ends: tuple[Coordinate, Coordinate] | None
     # The planned walk of a walking leg; None for a driving leg.
     planned_walk: int | None
+    allowed_modes: tuple[str, ...] = ()
 
     @property
     def key(self) -> CacheKey | None:
-        return None if self.ends is None else _key(*self.ends, self.departure)
+        return None if self.ends is None else _key(*self.ends, self.departure, self.allowed_modes)
 
 
 def _legs(
@@ -385,6 +403,7 @@ def _legs(
     places: Mapping[int, Coordinate],
     accommodation: Coordinate | None,
     day_start: int,
+    allowed_modes: tuple[str, ...] = (),
 ) -> list[_Leg]:
     """Every leg of each day to a visit, from the last visit or the accommodation, with its
     departure: when the stop before it ends, or for a day's first leg when the day starts (the
@@ -394,9 +413,38 @@ def _legs(
         trip_date = start_date + timedelta(days=day.day_number - 1)
         last_visit: int | None = None
         for previous, stop in zip([None, *day.stops], day.stops, strict=False):
-            if stop.kind != "visit" or stop.place_id is None:
+            if stop.kind == "meal":
                 continue
             travel = stop.travel_minutes_from_previous
+            if stop.kind == "accommodation":
+                if (
+                    last_visit is not None
+                    and accommodation is not None
+                    and travel is not None
+                    and stop.travel_mode is not None
+                ):
+                    start = previous.departure_minute if previous else day_start
+                    departure, estimated = departure_time(trip_date, start, now)
+                    origin = places.get(last_visit)
+                    legs.append(
+                        _Leg(
+                            day_number=day.day_number,
+                            from_id=last_visit,
+                            to_id=None,
+                            to_position=stop.position,
+                            departure=departure,
+                            estimated=estimated,
+                            ends=None
+                            if origin is None
+                            else (_rounded(origin), _rounded(accommodation)),
+                            planned_walk=travel if stop.travel_mode == "walking" else None,
+                            allowed_modes=allowed_modes,
+                        )
+                    )
+                last_visit = None  # any next visit after a midday break departs from accommodation
+                continue
+            if stop.kind != "visit" or stop.place_id is None:
+                continue
             has_origin = last_visit is not None or accommodation is not None
             if has_origin and travel is not None and stop.travel_mode is not None:
                 start = previous.departure_minute if previous else day_start
@@ -415,6 +463,7 @@ def _legs(
                         if origin is None or destination is None
                         else (_rounded(origin), _rounded(destination)),
                         planned_walk=travel if stop.travel_mode == "walking" else None,
+                        allowed_modes=allowed_modes,
                     )
                 )
             last_visit = stop.place_id
@@ -434,7 +483,10 @@ def _call(
     left = deadline - clock()
     if left <= 0 or leg.ends is None or leg.key is None:
         raise TransitUnavailableError("deadline passed before the call started")
-    answer = _thinned(client.transit(*leg.ends, leg.departure, timeout=min(TIMEOUT_SECONDS, left)))
+    kwargs: dict[str, Any] = {"timeout": min(TIMEOUT_SECONDS, left)}
+    if leg.allowed_modes:
+        kwargs["allowed_modes"] = leg.allowed_modes
+    answer = _thinned(client.transit(*leg.ends, leg.departure, **kwargs))
     cache.put(leg.key, answer)
     return answer
 
@@ -453,23 +505,34 @@ def suggest_transit(
     calls: TransitCalls | None = None,
     account: Hashable | None = None,
     day_start: int = DAY_START_MINUTE,
+    allowed_modes: Sequence[str] = (),
     clock: Callable[[], float] = time.monotonic,
+    cached_only: bool = False,
 ) -> RouteTransit:
     """A transit suggestion, or the reason there is none, for every leg between two visits and,
     with an accommodation, for each day's first leg from it, for the route's `version`.
+
+    `cached_only`: answer from the cache alone and never ask Google, for callers that hold a
+    route's row lock (CR-16 edits).
 
     Implements FR-69 (R17, #177) and NFR-04; information only, the route does not change.
     """
     calls = calls if calls is not None else get_transit_calls()
     deadline = clock() + deadline_seconds
     today = now.astimezone(ISTANBUL).date()
-    legs = _legs(days, start_date, now, places, accommodation, day_start)
+    modes = tuple(sorted(set(allowed_modes)))
+    legs = _legs(days, start_date, now, places, accommodation, day_start, modes)
     answers: dict[CacheKey, TransitSuggestion | None] = {}
     pending: dict[CacheKey, Future[TransitSuggestion | None]] = {}
     limited: set[CacheKey] = set()
     for leg in legs if client is not None else []:
         key = leg.key
         if key is None or key in answers or key in pending:
+            continue
+        if cached_only:
+            found, cached = cache.get(key)
+            if found:
+                answers[key] = cached
             continue
         hit, future = calls.ask(
             key,
@@ -532,3 +595,70 @@ def suggest_transit(
             )
         )
     return RouteTransit(version=version, available=available, legs=result)
+
+
+def fetch_transit_durations(
+    db: Session,
+    days: Sequence[RouteDay],
+    *,
+    start_date: date,
+    accommodation: Coordinate | None,
+    allowed_modes: Sequence[str],
+    settings: Settings,
+    account: Hashable | None = None,
+    now: datetime | None = None,
+    day_start: int = DAY_START_MINUTE,
+    deadline_seconds: float = 5.0,
+    cached_only: bool = False,
+) -> tuple[dict[tuple[int, int], int], dict[int, int], dict[int, int]]:
+    """Stage-2 Google Transit durations for the motorized legs of a built route (CR-16).
+
+    `cached_only`: only answers already in the transit cache (warmed by generation and the
+    route's transit endpoint), with no call to Google: an edit holds the route's row lock and
+    must not wait on the network or use the account's daily transit calls (NFR-04).
+
+    Returns `(pair_minutes, from_start_minutes, to_start_minutes)`. When `GOOGLE_ROUTES_API_KEY`
+    is not set, returns empty dicts immediately without network I/O (offline tests).
+    """
+    key = settings.google_routes_api_key
+    if key is None or deadline_seconds <= 0.2:
+        return {}, {}, {}
+    place_ids = sorted(
+        {stop.place_id for day in days for stop in day.stops if stop.place_id is not None}
+    )
+    if not place_ids:
+        return {}, {}, {}
+    geometry = cast(Place.location, Geometry)
+    rows = db.execute(
+        select(Place.id, func.ST_Y(geometry), func.ST_X(geometry)).where(Place.id.in_(place_ids))
+    ).all()
+    places = {pid: Coordinate(lat=lat, lon=lon) for pid, lat, lon in rows}
+    client = GoogleRoutesClient(key.get_secret_value())
+    result = suggest_transit(
+        days,
+        start_date,
+        places,
+        client=client,
+        cache=get_transit_cache(),
+        calls=get_transit_calls(),
+        now=now or clock.utcnow(),
+        accommodation=accommodation,
+        account=account,
+        day_start=day_start,
+        allowed_modes=allowed_modes,
+        deadline_seconds=deadline_seconds,
+        cached_only=cached_only,
+    )
+    pairs: dict[tuple[int, int], int] = {}
+    from_start: dict[int, int] = {}
+    to_start: dict[int, int] = {}
+    for leg in result.legs:
+        if leg.status != "suggested" or leg.suggestion is None:
+            continue
+        if leg.from_place_id is None and leg.to_place_id is not None:
+            from_start[leg.to_place_id] = leg.suggestion.minutes
+        elif leg.from_place_id is not None and leg.to_place_id is None:
+            to_start[leg.from_place_id] = leg.suggestion.minutes
+        elif leg.from_place_id is not None and leg.to_place_id is not None:
+            pairs[(leg.from_place_id, leg.to_place_id)] = leg.suggestion.minutes
+    return pairs, from_start, to_start

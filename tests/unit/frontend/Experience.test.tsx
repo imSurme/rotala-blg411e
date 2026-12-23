@@ -312,7 +312,7 @@ it('sends a sentence to the API and keeps the manual buttons locked meanwhile (F
   await user.click(screen.getByRole('button', { name: 'Apply change' }))
 
   expect(fetcher.mock.calls[0][0]).toBe('/api/v1/routes/' + STORED.id + '/text-edits')
-  expect(screen.getByText('Updating your trip…')).toBeVisible()
+  expect(screen.getByText('Rotala AI is thinking…')).toBeVisible()
   expect(screen.getByRole('button', { name: 'Remove Topkapı Palace' })).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Add a place' })).toBeDisabled()
 
@@ -382,4 +382,37 @@ it('says that a place is closed all day, not only outside its hours (FR-55)', as
   )
   await user.click(await screen.findByRole('button', { name: 'Details for Sultan Ahmed Mosque' }))
   expect(await screen.findByText('Closed on this day')).toBeVisible()
+})
+
+it('undoes the last assistant edit from the route page and shows the old plan (CR-16)', async () => {
+  const fetcher = vi.fn<typeof fetch>()
+  vi.stubGlobal('fetch', fetcher)
+  saveSession(fakeToken('owner'), 3600, 'test@example.invalid')
+  const user = userEvent.setup()
+  const updated = structuredClone(draft)
+  updated.version++
+  updated.route.days[1].stops[0].arrival_minute += 15
+  const restored = { ...structuredClone(draft), version: draft.version + 2 }
+  fetcher.mockResolvedValueOnce(response(restored))
+  render(
+    <RouteView
+      load={async () => ({ ok: true, route: draft })}
+      save={vi.fn()}
+      onBack={vi.fn()}
+      editText={async () => ({
+        ok: true,
+        data: { status: 'applied', route: updated, changes: [], notices: [], reply: 'Done.' },
+      })}
+    />,
+  )
+  await user.type(await screen.findByLabelText('Describe a change'), 'Later{Enter}')
+  expect(await screen.findByText('09:20 → 09:35')).toBeVisible()
+
+  await user.click(screen.getByRole('button', { name: 'Undo last edit' }))
+
+  expect(await screen.findByText('The last edit was undone.')).toBeVisible()
+  expect(screen.queryByText('09:20 → 09:35')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Undo last edit' })).toBeNull()
+  expect(fetcher).toHaveBeenCalledOnce()
+  expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toEqual({ version: updated.version })
 })

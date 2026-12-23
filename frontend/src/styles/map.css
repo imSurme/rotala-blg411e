@@ -2,8 +2,8 @@
   grid-column: 2;
   grid-row: 1/3;
   position: sticky;
-  top: calc(var(--bar) + 16px);
-  height: calc(100svh - var(--bar) - 76px);
+  top: calc(var(--bar) + 56px);
+  height: calc(100svh - var(--bar) - 80px);
   min-height: 400px;
 }
 .route-map,

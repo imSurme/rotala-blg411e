@@ -233,3 +233,22 @@ it('refuses incomplete days instead of opening a broken map (FR-54, FR-56)', asy
     })
   }
 })
+
+it('accepts routes containing accommodation stops when opening or applying edits (CR-16)', async () => {
+  const withStayStop = structuredClone(STORED)
+  withStayStop.route.days[0].stops.push({
+    position: 6,
+    kind: 'accommodation',
+    place_id: null,
+    label: 'Return to accommodation',
+    arrival_minute: 1150,
+    departure_minute: 1150,
+    travel_minutes_from_previous: 10,
+    travel_mode: 'walking',
+    cost_try: '0.00',
+    explanation: null,
+  })
+  stubFetch(json(200, withStayStop))
+
+  expect(await openRoute(STORED.id, 't')).toEqual({ ok: true, route: withStayStop })
+})
