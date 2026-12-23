@@ -3,7 +3,8 @@
 The prompt carries the masked request (and optional multi-turn chat history, NFR-15), the route's
 structured summary (days, stops, categories, areas, timings, opening hours on the visit day,
 warnings, pace, budget level and a boolean `has_accommodation` — never the accommodation's
-location or name!), compact DB candidate places for grounded recommendations, and optional
+location or name!), compact DB candidate places for grounded recommendations, the route engine's
+museum card figures (FR-70) or a note that there are none, and optional
 Istanbul weather forecast from Open-Meteo (fixed city-center coordinates, never user data).
 
 Questions, replies and their options are written in the language the traveler chose (CR-05, CR-16,
@@ -159,6 +160,44 @@ class WeatherDaySummary(BaseModel):
     condition: str
 
 
+# Whole lira as a number, any other amount as text with both decimals ("4252.50"); never a float.
+Lira = int | str
+
+
+class MuseumCardVisit(BaseModel):
+    """What the traveler pays at a visit that is not simply entered with its own ticket (FR-70)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: PlaceId
+    entry: str
+    pays_try: Lira | None = None  # with its extras, without the card's price; None = unknown
+    ticket_try: Lira | None = None  # its published single ticket
+    extras: list[str] | None = None
+
+
+class MuseumCardFigures(BaseModel):
+    """The route engine's museum card result for the route (FR-70, NFR-27); None = not sent.
+
+    The names of the fields are the keys the assistant sees, and `rule` says how to use them.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    rule: str
+    result: str
+    card: str | None = None
+    card_price_try: Lira | None = None
+    card_price_eur: Lira | None = None
+    single_tickets_try: Lira | None = None
+    with_card_try: Lira | None = None
+    saving_try: Lira | None = None
+    compared_ids: list[PlaceId] | None = None
+    buy_on_day: int | None = None
+    valid_on_trip_days: list[int] | None = None
+    visits: list[MuseumCardVisit] | None = None
+
+
 class EditRouteContext(BaseModel):
     """The route an edit/chat applies to. Never holds accommodation coordinates/name or user PII."""
 
@@ -192,8 +231,8 @@ class EditRouteContext(BaseModel):
     candidates: list[CandidateHint] = Field(default_factory=list)
     weather_status: str = "disabled"
     weather: list[WeatherDaySummary] = Field(default_factory=list)
-    # What the assistant may say about museum cards while Rotala has no prices for them (NFR-27).
-    museum_card: str | None = None
+    # The engine's museum card figures, or a note on what to say while there are none (NFR-27).
+    museum_card: MuseumCardFigures | str | None = None
 
 
 _LANGUAGE_RULE: dict[Language, str] = {
@@ -503,7 +542,9 @@ def build_edit_messages(
         data["weather"] = [_weather_data(w) for w in route.weather]
     elif route.weather_status not in ("disabled", "not_requested"):
         data["weather_status"] = route.weather_status
-    if route.museum_card is not None:
+    if isinstance(route.museum_card, MuseumCardFigures):
+        data["museum_card"] = route.museum_card.model_dump(exclude_none=True)
+    elif route.museum_card is not None:
         data["museum_card"] = route.museum_card
     if request.history:
         data["history"] = [
