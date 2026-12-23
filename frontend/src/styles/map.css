@@ -204,8 +204,8 @@
   }
 }
 
-/* The standard OpenStreetMap tiles, a little calmer under the route's line and pins. */
+/* The standard OpenStreetMap tiles, calmer than the route's lines and pins on top of them. */
 .route-map .leaflet-tile-pane,
 .picker .leaflet-tile-pane {
-  filter: saturate(0.72) brightness(1.03);
+  filter: saturate(0.5) contrast(0.92) brightness(1.06);
 }

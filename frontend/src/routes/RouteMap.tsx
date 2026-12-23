@@ -71,6 +71,8 @@ const still = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').ma
 
 const ISTANBUL: LatLon = [41.0082, 28.9784]
 const WALK_COLOR = '#1f2937'
+/** How much wider than its path a leg's white casing is, in pixels. */
+const CASING = 4
 
 const pin = (className: string, text: string) =>
   L.divIcon({
@@ -201,17 +203,24 @@ export function RouteMap({
       let chosen: number | undefined
       const look = (leg: MapLeg) => {
         const full = chosen === undefined || leg.visit === chosen
-        return { opacity: full ? 0.9 : 0.3, thinner: full ? 0 : 1 }
+        return { opacity: full ? 0.95 : 0.45, thinner: full ? 0 : 1 }
       }
-      const walk = (points: LatLon[], { opacity, thinner }: ReturnType<typeof look>) =>
+      // A leg's path on a white casing, as on transit maps, so it stands out from the streets.
+      const path = (
+        points: LatLon[],
+        { opacity, thinner }: ReturnType<typeof look>,
+        { weight, ...line }: L.PolylineOptions & { weight: number },
+      ) => {
+        const shared = { opacity, interactive: false }
         L.polyline(points, {
-          color: WALK_COLOR,
-          weight: 4 - thinner,
-          opacity,
-          dashArray: '1 8',
-          lineCap: 'round',
-          interactive: false,
+          ...shared,
+          color: '#ffffff',
+          weight: weight + CASING - thinner,
         }).addTo(routeLine)
+        return L.polyline(points, { ...shared, ...line, weight: weight - thinner }).addTo(routeLine)
+      }
+      const walk = (points: LatLon[], style: ReturnType<typeof look>) =>
+        path(points, style, { color: WALK_COLOR, weight: 4, dashArray: '1 7', lineCap: 'round' })
       // `places`: a drawing of the day's places, which also notes its legs for the next one.
       const drawLine = (trace: boolean, places = false) => {
         routeLine.clearLayers()
@@ -263,35 +272,13 @@ export function RouteMap({
           if (leg.transit) {
             for (const points of leg.transit.walks) show(walk(points, style))
             for (const ride of leg.transit.rides) {
-              // A white casing under the ride, as on transit maps, so any line colour stands out.
-              L.polyline(ride.points, {
-                color: '#ffffff',
-                weight: 8 - style.thinner,
-                opacity: style.opacity,
-                interactive: false,
-              }).addTo(routeLine)
-              show(
-                L.polyline(ride.points, {
-                  color: lineColors(ride.color).path,
-                  weight: 5 - style.thinner,
-                  opacity: style.opacity,
-                  interactive: false,
-                }).addTo(routeLine),
-              )
+              show(path(ride.points, style, { color: lineColors(ride.color).path, weight: 6 }))
             }
             const parts = [...leg.transit.walks, ...leg.transit.rides.map((r) => r.points)]
             for (const part of parts.length ? parts : [[leg.from, leg.to]]) hit(part)
           } else {
             if (leg.mode === 'walking') show(walk([leg.from, leg.to], style))
-            else
-              show(
-                L.polyline([leg.from, leg.to], {
-                  color: '#2349b8',
-                  weight: 3 - style.thinner,
-                  opacity: style.opacity,
-                  interactive: false,
-                }).addTo(routeLine),
-              )
+            else show(path([leg.from, leg.to], style, { color: '#2349b8', weight: 4 }))
             hit([leg.from, leg.to])
           }
         }
