@@ -117,7 +117,9 @@ def stored_route(db: Session, route: Route) -> StoredRoute:
 
     Costs are the planned ones stored with the stops, never the current fees (BR-01). Each visit
     of a place that is no longer active adds a `PLACE_INACTIVE` warning after the stored ones
-    (FR-60, FR-65). The route is read in several queries, so the caller holds a lock on its row
+    (FR-60, FR-65). A place a warning names with its `place_id` (a required place left out of
+    the timeline, FR-41) is in `places` too, so the route view can name it. The route is read in
+    several queries, so the caller holds a lock on its row
     (`get_owned_route_or_404(..., lock_for_reading=True)` or `lock_route_for_change`).
 
     Every day from 1 to `day_count` has a visit (FR-50), so a stored route that does not is an
@@ -139,8 +141,12 @@ def stored_route(db: Session, route: Route) -> StoredRoute:
         raise ValueError(
             f"route {route.id} has stops on days {day_numbers}, not on each of 1-{route.day_count}"
         )
-    places = _places(db, [stop.place_id for stop in stops if stop.place_id is not None])
     warnings = [route_format.RouteWarning.model_validate(warning) for warning in route.warnings]
+    places = _places(
+        db,
+        [stop.place_id for stop in stops if stop.place_id is not None]
+        + [w.place_id for w in warnings if w.place_id is not None],  # FR-41: named, not visited
+    )
     warnings += [
         warning for warning in inactive_place_warnings(days, places) if warning not in warnings
     ]

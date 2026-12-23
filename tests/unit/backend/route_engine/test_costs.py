@@ -451,3 +451,131 @@ def test_a_place_with_unknown_fee_status_gets_fee_unknown() -> None:
     )
     assert not result.complete
     assert codes(result.warnings) == [(FEE_UNKNOWN, 1, 3), (BUDGET_INCOMPLETE, None, None)]
+
+
+# --- Q-54 (#167): visits already paid by a palace ticket ---------------------------------------
+# Hagia Irene costs 0 TL when Topkapı Palace is visited on the same day; the Painting Museum costs
+# 0 TL when Dolmabahçe Palace is in the same route; both visitor types (PO, 15 Dec, #167).
+
+
+def placed(identity: tuple[str, int], *rows: FeeRow, status: str = "verified") -> PlaceFees:
+    return PlaceFees(rows=rows, default_fee_try=None, fee_status=status, identity=identity)
+
+
+TOPKAPI_PALACE = placed(
+    ("way", 335415778),
+    FeeRow("foreign", Decimal("2750.00"), "TRY"),
+    FeeRow("citizen", Decimal("500.00"), "TRY"),
+)
+HAGIA_IRENE = placed(
+    ("relation", 4742554),
+    FeeRow("foreign", Decimal("1050.00"), "TRY"),
+    FeeRow("citizen", Decimal("350.00"), "TRY"),
+)
+DOLMABAHCE = placed(
+    ("way", 24826707),
+    FeeRow("foreign", Decimal("2000.00"), "TRY"),
+    FeeRow("citizen", Decimal("250.00"), "TRY"),
+)
+PAINTING_MUSEUM = placed(
+    ("way", 175523076),
+    FeeRow("foreign", Decimal("600.00"), "TRY"),
+    FeeRow("citizen", Decimal("200.00"), "TRY"),
+)
+PALACES = {
+    1: TOPKAPI_PALACE,
+    2: FREE_KNOWN,
+    11: HAGIA_IRENE,
+    12: DOLMABAHCE,
+    13: PAINTING_MUSEUM,
+    14: FREE_KNOWN,
+}
+
+
+def priced(trip: Route, visitor_type: str = "foreign", places: dict[int, PlaceFees] = PALACES):
+    return check_costs(
+        trip,
+        places=places,
+        visitor_type=visitor_type,  # type: ignore[arg-type]
+        budget_try=Decimal("100000"),
+        plan=ECONOMY,
+        eur_try_rate=RATE,
+    )
+
+
+def cost_of(result: Any, place_id: int) -> Decimal | None:
+    (cost,) = (s.cost_try for d in result.route.days for s in d.stops if s.place_id == place_id)
+    return cost
+
+
+@pytest.mark.parametrize("visitor_type", ["foreign", "citizen"])
+def test_hagia_irene_is_free_on_the_day_of_topkapi_palace(visitor_type: str) -> None:
+    result = priced(route(day_of(1, 11)), visitor_type)
+    topkapi = {"foreign": Decimal("2750.00"), "citizen": Decimal("500.00")}[visitor_type]
+
+    assert cost_of(result, 11) == Decimal("0.00")
+    assert cost_of(result, 1) == topkapi
+    assert result.total_try == topkapi + Decimal("1050.00")  # the palace and one day's estimates
+    assert result.complete
+    assert result.warnings == []
+
+
+def test_hagia_irene_on_another_day_than_topkapi_palace_costs_its_own_ticket() -> None:
+    result = priced(route(day_of(1, 2), day_of(11, 14)))
+    assert cost_of(result, 11) == Decimal("1050.00")
+    assert cost_of(result, 1) == Decimal("2750.00")
+
+
+@pytest.mark.parametrize("visitor_type", ["foreign", "citizen"])
+def test_the_painting_museum_is_free_with_dolmabahce_palace_on_any_day(visitor_type: str) -> None:
+    result = priced(route(day_of(13, 2), day_of(12, 14)), visitor_type)
+    assert cost_of(result, 13) == Decimal("0.00")
+    assert (
+        cost_of(result, 12)
+        == {"foreign": Decimal("2000.00"), "citizen": Decimal("250.00")}[visitor_type]
+    )
+
+
+def test_without_their_palace_both_museums_cost_their_own_ticket() -> None:
+    result = priced(route(day_of(11, 13)))
+    assert cost_of(result, 11) == Decimal("1050.00")
+    assert cost_of(result, 13) == Decimal("600.00")
+
+
+def test_the_palace_ticket_does_not_cover_the_other_palaces_museum() -> None:
+    result = priced(route(day_of(1, 13), day_of(12, 11)))  # Topkapı with the Painting Museum
+    assert cost_of(result, 13) == Decimal("0.00")  # Dolmabahçe is in the route (day 2)
+    assert cost_of(result, 11) == Decimal("1050.00")  # Topkapı is on day 1, Hagia Irene on day 2
+
+
+def test_a_covered_visit_with_an_unknown_or_synthetic_fee_gets_no_fee_warning() -> None:
+    unknown_irene = placed(("relation", 4742554), status="unknown")
+    synthetic_museum = placed(("way", 175523076), FeeRow("standard", Decimal("100"), "TRY", True))
+    result = priced(
+        route(day_of(1, 11), day_of(12, 13)),
+        places={**PALACES, 11: unknown_irene, 13: synthetic_museum},
+    )
+    assert cost_of(result, 11) == Decimal("0.00")
+    assert cost_of(result, 13) == Decimal("0.00")
+    assert result.complete
+    assert result.warnings == []
+
+
+def test_a_place_without_its_identity_is_priced_as_before() -> None:
+    no_identity = {**PALACES, 1: TOPKAPI, 11: fees(FeeRow("foreign", Decimal("1050"), "TRY"))}
+    result = priced(route(day_of(1, 11)), places=no_identity)
+    assert cost_of(result, 11) == Decimal("1050.00")
+
+
+@pytest.mark.parametrize("fee", [None, "0.00"], ids=["unknown", "free"])
+def test_a_palace_without_a_paid_ticket_covers_nothing(fee: str | None) -> None:
+    """Review of #235: as `price_admissions` does, only a ticket that is paid covers the museum."""
+    rows = () if fee is None else (FeeRow("foreign", Decimal(fee), "TRY"),)
+    status = "unknown" if fee is None else "verified"
+    palace = placed(("way", 335415778), *rows, status=status)
+
+    result = priced(route(day_of(1, 11)), places={**PALACES, 1: palace})
+
+    assert cost_of(result, 11) == Decimal("1050.00")
+    assert result.total_try == Decimal("1050.00") + Decimal("1050.00")
+    assert result.complete is (fee is not None)

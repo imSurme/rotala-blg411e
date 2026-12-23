@@ -540,8 +540,17 @@ export const en = {
     PLACE_INACTIVE: 'This place is currently not available',
     // Planned with WBS-4.4 (Q-75, #108): a route ordered without the LLM.
     EXPLANATIONS_UNAVAILABLE: 'Explanations are not available for this route',
+    // FR-41 (Q-37): a required place left out of the timeline; with its name when it is known.
+    REQUIRED_PLACE_INACTIVE: 'A place you added is currently not available',
+    REQUIRED_PLACE_CLOSED: 'A place you added is closed on every day of your trip',
+    REQUIRED_PLACE_NOT_SCHEDULED: 'A place you added could not be fitted into the route',
   },
   warningClosedPlace: (name: string) => `${name} is closed at the planned time`,
+  warningRequiredPlace: {
+    REQUIRED_PLACE_INACTIVE: (name: string) => `${name} is currently not available`,
+    REQUIRED_PLACE_CLOSED: (name: string) => `${name} is closed on every day of your trip`,
+    REQUIRED_PLACE_NOT_SCHEDULED: (name: string) => `${name} could not be fitted into the route`,
+  },
   warningOther: 'Check this before you go',
 }
 
