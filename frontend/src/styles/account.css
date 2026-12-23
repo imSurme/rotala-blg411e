@@ -94,6 +94,36 @@
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
+.usage-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  font-size: 15px;
+}
+.usage-row strong {
+  font-variant-numeric: tabular-nums;
+}
+.usage-row progress {
+  flex: 1 0 100%;
+  appearance: none;
+  height: 8px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 8px;
+  background: var(--mist);
+}
+.usage-row progress::-webkit-progress-bar {
+  background: var(--mist);
+}
+.usage-row progress::-webkit-progress-value {
+  border-radius: 8px;
+  background: var(--blue);
+}
+.usage-row progress::-moz-progress-bar {
+  border-radius: 8px;
+  background: var(--blue);
+}
 .places-map {
   /* Leaflet's layers stay under the header. */
   isolation: isolate;

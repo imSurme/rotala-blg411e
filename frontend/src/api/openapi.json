@@ -219,6 +219,36 @@
         ]
       }
     },
+    "/api/v1/account/usage": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Read what is left of my daily limits",
+        "description": "Routes and assistant messages left until midnight in Istanbul. Implements CR-19, FR-29.",
+        "operationId": "my_usage_api_v1_account_usage_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyUsage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/routes": {
       "get": {
         "tags": [
@@ -2089,6 +2119,42 @@
         ],
         "title": "CurrentFee",
         "description": "The place's fee for the route's visitor type today (BR-01), with where it comes from."
+      },
+      "DailyAllowance": {
+        "properties": {
+          "left": {
+            "type": "integer",
+            "title": "Left"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "left",
+          "limit"
+        ],
+        "title": "DailyAllowance",
+        "description": "What is left of one daily limit (FR-29)."
+      },
+      "DailyUsage": {
+        "properties": {
+          "routes": {
+            "$ref": "#/components/schemas/DailyAllowance"
+          },
+          "messages": {
+            "$ref": "#/components/schemas/DailyAllowance"
+          }
+        },
+        "type": "object",
+        "required": [
+          "routes",
+          "messages"
+        ],
+        "title": "DailyUsage",
+        "description": "What the traveler can still do today, Istanbul time (FR-29)."
       },
       "DayAdmissionPricing": {
         "properties": {

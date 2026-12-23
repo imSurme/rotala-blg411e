@@ -3,13 +3,15 @@
 Every query filters by the traveler, so no other account's data is read (FR-15).
 """
 
+from datetime import date
+
 from geoalchemy2 import Geometry
 from sqlalchemy import cast, func, select
 from sqlalchemy.orm import Session
 
 from app.candidates.selection import resolve_district
 from app.models import Place, Route, RouteStop, User
-from app.schemas.account import MyPlace, MyPlaces
+from app.schemas.account import DailyAllowance, DailyUsage, MyPlace, MyPlaces
 
 
 def saved_places(db: Session, user: User) -> MyPlaces:
@@ -48,3 +50,19 @@ def saved_places(db: Session, user: User) -> MyPlaces:
         for row in rows
     ]
     return MyPlaces(places=places, district_count=len({place.district for place in places}))
+
+
+def usage_today(user: User, today: date, *, routes: int, messages: int) -> DailyUsage:
+    """What is left of the user's daily limits `routes` and `messages`. Implements CR-19, FR-29.
+
+    The counts of an earlier day no longer count, and a limit lowered during the day leaves 0.
+    """
+    counted = user.usage_day == today
+    return DailyUsage(
+        routes=DailyAllowance(
+            left=max(0, routes - (user.generations if counted else 0)), limit=routes
+        ),
+        messages=DailyAllowance(
+            left=max(0, messages - (user.text_edits if counted else 0)), limit=messages
+        ),
+    )

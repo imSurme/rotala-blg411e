@@ -190,6 +190,13 @@ export const tr: Texts = {
       drafts: 'Taslak',
       days: 'Gezi günü',
     },
+    usage: {
+      title: 'Bugün kalan hakkın',
+      routes: 'Rota',
+      messages: 'Asistan mesajı',
+      left: (left, limit) => `${left} / ${limit}`,
+      hint: 'İkisi de İstanbul saatiyle gece yarısı yenilenir. Rotayı elle düzenlemek sınırsızdır.',
+    },
     places: {
       title: 'Kayıtlı rotalarımdaki yerler',
       total: (districts, places) => `${districts} ilçe, ${places} yer`,

@@ -13,3 +13,13 @@ export const getSavedPlaces = () =>
     '/api/v1/account/places',
     (v) => Array.isArray(v.places) && typeof v.district_count === 'number',
   )
+
+export type DailyUsage = Models['DailyUsage']
+
+/** The routes and assistant messages left today (FR-29). */
+export const getUsage = () =>
+  sendAuth<DailyUsage>(
+    'GET',
+    '/api/v1/account/usage',
+    (v) => typeof v.routes?.left === 'number' && typeof v.messages?.left === 'number',
+  )
