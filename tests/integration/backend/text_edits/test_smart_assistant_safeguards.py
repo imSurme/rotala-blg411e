@@ -12,14 +12,14 @@ import json
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import text
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 from tests.integration.backend.generation.support import ScriptedLLM, use_llm
 from tests.integration.backend.saved_routes.route_data import visit
 from tests.integration.backend.text_edits import test_smart_assistant_api as smart
 from tests.integration.backend.text_edits.test_smart_assistant_api import make_trip, send
 
-from app.models import Route, User
+from app.models import Place, Route, User
 
 pytestmark = pytest.mark.integration
 
@@ -205,6 +205,44 @@ def test_no_leg_from_the_accommodation_reaches_the_llm(
             assert "time" in place
         else:
             assert "leg" in place, place
+
+
+def test_a_warning_about_a_place_left_out_of_the_route_names_it(
+    app: FastAPI,
+    api_client: TestClient,
+    db_session: Session,
+    traveler: User,
+    headers: dict[str, str],
+    places: dict[str, int],
+) -> None:
+    """FR-41, NFR-27: a required place that is not in the timeline is in no other part of the
+    route data, so without its name the assistant could only guess which place is meant."""
+    route = _route(db_session, traveler, places)
+    left_out = db_session.scalar(select(Place.name).where(Place.id == places["suleymaniye_mosque"]))
+    db_session.execute(
+        text("UPDATE routes SET warnings = CAST(:w AS jsonb) WHERE id = :id"),
+        {
+            "w": json.dumps(
+                [
+                    {"code": "REQUIRED_PLACE_CLOSED", "place_id": places["suleymaniye_mosque"]},
+                    {"code": "HOURS_UNVERIFIED", "day": 1, "position": 2},
+                    {"code": "BUDGET_INCOMPLETE"},
+                ]
+            ),
+            "id": route.id,
+        },
+    )
+    db_session.refresh(route)
+    llm = ScriptedLLM(json.dumps({"kind": "reply", "reply": "Tamam."}))
+    use_llm(app, llm)
+
+    send(api_client, route, headers, "Neden uyarı var?")
+
+    assert json.loads(llm.calls[0][1][-1]["content"])["route"]["warnings"] == [
+        f"route: REQUIRED_PLACE_CLOSED ({left_out})",
+        "day 1 stop 2: HOURS_UNVERIFIED",
+        "route: BUDGET_INCOMPLETE",
+    ]
 
 
 def test_a_lookup_hop_shares_the_three_llm_attempts_of_a_text_edit(

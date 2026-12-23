@@ -1238,7 +1238,17 @@ def _with_trip_hours(
     ]
 
 
-def _format_warnings(warnings: Sequence[Mapping[str, Any]]) -> list[str]:
+def _format_warnings(db: Session, warnings: Sequence[Mapping[str, Any]]) -> list[str]:
+    """The stored warnings as short lines for the assistant (NFR-27).
+
+    A warning about a place left out of the timeline (FR-41) names it: the place is in no other
+    part of the route data.
+    """
+    ids = {w["place_id"] for w in warnings if w.get("place_id") is not None}
+    names: dict[int, str] = {}
+    if ids:
+        for place_id, name in db.execute(select(Place.id, Place.name).where(Place.id.in_(ids))):
+            names[place_id] = name
     result: list[str] = []
     for w in warnings:
         code = w.get("code")
@@ -1250,6 +1260,8 @@ def _format_warnings(warnings: Sequence[Mapping[str, Any]]) -> list[str]:
             result.append(f"day {day} stop {pos}: {code}")
         elif day is not None:
             result.append(f"day {day}: {code}")
+        elif (name := names.get(w.get("place_id"))) is not None:
+            result.append(f"route: {code} ({name})")
         else:
             result.append(f"route: {code}")
     return result
@@ -1437,7 +1449,7 @@ def _context(
         transit_modes=list(constraints.transit_modes),
         total_cost_try=route.total_cost_try,
         total_travel_minutes=route.total_travel_minutes,
-        warnings=_format_warnings(route.warnings or []),
+        warnings=_format_warnings(db, route.warnings or []),
         trip_month=route.start_date.month,
         day_weekdays=day_weekdays,
         focus_area=None if focus_area is None else focus_area[0],
