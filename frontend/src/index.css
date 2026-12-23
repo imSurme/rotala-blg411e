@@ -1,5 +1,6 @@
 @import './styles/base.css';
 @import './styles/planner.css';
+@import './styles/account.css';
 @import './styles/routes.css';
 @import './styles/map.css';
 @import '../vendor/liquid-glass/utilities.css';

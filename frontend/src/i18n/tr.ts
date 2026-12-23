@@ -175,6 +175,21 @@ export const tr: Texts = {
     deleteTitle: 'Hesabı sil',
     deleteHint: 'Hesabın ve tüm rotaların silinir. Bu işlem geri alınamaz.',
     deleteAction: 'Hesabımı sil',
+    loading: 'Yükleniyor…',
+    trips: {
+      title: 'Gezilerim',
+      when: (daysLeft) =>
+        daysLeft < 0
+          ? `Bugün ${1 - daysLeft}. gün`
+          : daysLeft === 0
+            ? 'Bugün başlıyor'
+            : `${daysLeft} gün kaldı`,
+      open: (title) => `${title}: aç`,
+      none: 'Önünde kayıtlı bir gezin yok.',
+      saved: 'Kayıtlı rota',
+      drafts: 'Taslak',
+      days: 'Gezi günü',
+    },
   },
 
   form: {

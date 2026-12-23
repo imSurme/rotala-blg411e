@@ -1,5 +1,5 @@
 import { WarningCircleIcon } from '@phosphor-icons/react'
-import { useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 
 import { SOMETHING_WENT_WRONG } from '@/api/http'
 import { messageText, useTexts } from '@/i18n'
@@ -13,14 +13,17 @@ interface AccountPageProps {
   email: string
   submitDeletion: DeleteSubmit
   onLogOut: () => void
+  /** The sections about the traveler's trips and data (CR-19). */
+  children?: ReactNode
 }
 
 /**
- * UI-08: who is logged in, "Log out", and deleting the account after the password is confirmed.
+ * UI-08: who is logged in, "Log out", the sections given as `children`, and, last, deleting the
+ * account after the password is confirmed.
  * A wrong password is named next to the field and deletes nothing; an administrator account
  * (BR-08) and too many attempts (NFR-11) get the API's message. Implements FR-13 and FR-17.
  */
-export function AccountPage({ email, submitDeletion, onLogOut }: AccountPageProps) {
+export function AccountPage({ email, submitDeletion, onLogOut, children }: AccountPageProps) {
   const t = useTexts()
   const [password, setPassword] = useState('')
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
@@ -50,17 +53,22 @@ export function AccountPage({ email, submitDeletion, onLogOut }: AccountPageProp
   }
 
   return (
-    <main className="page auth">
-      <div className="auth-card">
-        <h1>{t.common.account}</h1>
-        <div className="account-who">
-          <span className="hint">{t.account.loggedInAs}</span>
-          <strong>{email}</strong>
+    <main className="page account-page">
+      <div className="account-head">
+        <div>
+          <h1>{t.common.account}</h1>
+          <div className="account-who">
+            <span className="hint">{t.account.loggedInAs}</span>
+            <strong>{email}</strong>
+          </div>
         </div>
         <button type="button" className="secondary" onClick={onLogOut}>
           {t.account.logOut}
         </button>
+      </div>
 
+      <div className="account-grid">
+        {children}
         <section className="danger-zone" aria-labelledby="delete-title">
           <h2 id="delete-title">{t.account.deleteTitle}</h2>
           <p className="hint">{t.account.deleteHint}</p>

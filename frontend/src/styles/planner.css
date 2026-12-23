@@ -192,14 +192,6 @@
 .danger-zone h2 {
   font-size: 19px;
 }
-.auth:not(.entry) {
-  max-width: 540px;
-  margin-top: 6vh;
-}
-.auth:not(.entry) .auth-card {
-  max-width: 100%;
-  justify-items: start;
-}
 .account-who {
   display: grid;
   gap: 4px;
