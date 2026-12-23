@@ -42,7 +42,14 @@ from app.core.clock import ISTANBUL
 from app.core.config import Settings
 from app.models import Category, Place, PlaceFee
 from app.route_engine.admission_catalog import SHARED_TICKETS, AdmissionCatalog, OsmIdentity
-from app.route_engine.admissions import CENT, ZERO, AdmissionVisit, price_admissions, to_lira
+from app.route_engine.admissions import (
+    CENT,
+    ZERO,
+    AdmissionVisit,
+    card_quote,
+    price_admissions,
+    to_lira,
+)
 from app.route_engine.warning_codes import (
     BUDGET_BELOW_ESTIMATES,
     BUDGET_EXCEEDED,
@@ -169,6 +176,39 @@ def lookup_fee(place: PlaceFees, visitor_type: VisitorType, eur_try_rate: Decima
     if place.fee_status != "unknown" and place.default_fee_try is not None:
         return Fee(to_lira(place.default_fee_try), assumed_free=True)
     return Fee(None)
+
+
+def card_price_caps(
+    places: Mapping[int, PlaceFees],
+    *,
+    visitor_type: VisitorType,
+    catalog: AdmissionCatalog | None,
+    previous_purchase: CardPurchase | None,
+    eur_try_rate: Decimal,
+) -> dict[int, Decimal]:
+    """The card's price for each place whose ticket the card can replace (FR-70, #176).
+
+    For choosing places before a route exists, never for pricing one: `price_admissions` decides
+    from the visits and their arrival times. As there, a card-only place needs the card, and
+    another place needs a verified ticket. A partly covered place and a place with a charge
+    besides its ticket are left out.
+    """
+    policy = catalog.cards.get(visitor_type) if catalog is not None else None
+    quote = policy and card_quote(policy, visitor_type, previous_purchase, eur_try_rate)
+    if catalog is None or policy is None or quote is None:
+        return {}
+    extras = catalog.additional_charges.get(visitor_type, {})
+    capped = []
+    for place_id, place in places.items():
+        rule = None if place.identity is None else policy.coverage.get(place.identity)
+        if rule is None or not rule.confirmed or rule.mode == "partial":
+            continue
+        if place.retained_additional or extras.get(place.identity):
+            continue
+        fee = lookup_fee(place, visitor_type, eur_try_rate)
+        if rule.mode == "mandatory" or (place.retained_quote or fee.quote(eur_try_rate)).verified:
+            capped.append(place_id)
+    return dict.fromkeys(capped, quote.price_try)
 
 
 def day_plan_costs(settings: Settings, level: BudgetLevel) -> DayPlanCosts:
