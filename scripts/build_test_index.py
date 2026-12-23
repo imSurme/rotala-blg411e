@@ -100,6 +100,7 @@ OVERRIDES = {
     "tests/unit/backend/test_generation_route_inputs.py": "CMP-04",  # generation/route_inputs.py
     "tests/unit/backend/test_route.py": "CMP-05",  # the route schema the engine returns
     "tests/unit/backend/test_llm_env_isolation.py": "CMP-04",  # LLM client, in a subprocess
+    "tests/unit/backend/test_text_edit_planned_fees.py": "CMP-04",  # text_edits/apply.py
 }
 # Unit modules that reach their code without importing it: a subprocess, Alembic, a file, a fixture.
 SOURCE_OVERRIDES = {
@@ -476,6 +477,8 @@ def typescript_tests(source: str) -> list[str]:
                 i = _skip_space(code, i)
                 if i < len(code) and code[i] == "<":  # it.each<Record<string, number>>(...)
                     i = _skip_space(code, _matching(code, i, "<", ">"))
+                if i < 0:
+                    break
                 if i < len(code) and code[i] == "`":  # it.each`table`
                     i = starts.get(i, -1)
                 elif i < len(code) and code[i] == "(":

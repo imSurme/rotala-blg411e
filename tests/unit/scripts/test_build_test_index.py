@@ -576,8 +576,10 @@ def test_expand_ids_supports_shorthand_en_dash_ranges() -> None:
 
 def test_unclosed_generic_in_it_each_does_not_loop_or_crash() -> None:
     source = "it.each<Record<string, number\n  ('broken', () => {})\nit('real', () => {})\n"
+    eof_paren = "f())('stolen', () => {})\nit.each<T("
 
     assert typescript_tests(source) == ["real"]
+    assert typescript_tests(eof_paren) == []
 
 
 def test_python_tests_ignores_helpers_named_testing() -> None:

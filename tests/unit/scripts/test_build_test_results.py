@@ -388,7 +388,7 @@ def test_a_repeated_id_is_reported_when_its_last_row_is_manual(repo: Path) -> No
     assert "the ID is used by more than one row" in named[0].problems
 
 
-def test_markdown_cells_escape_angle_brackets_and_title_pipes(repo: Path) -> None:
+def test_markdown_cells_escape_angle_brackets_and_title_pipes() -> None:
     from scripts.build_test_results import Result, render
 
     failing = RunCase(
@@ -398,12 +398,19 @@ def test_markdown_cells_escape_angle_brackets_and_title_pipes(repo: Path) -> Non
         "Failed",
         note="got <Response [500]> and <div>",
     )
-    row = Result("BB-01", "a | b <c>", "Failed", [failing])
+    row = Result(
+        "BB-01",
+        "a | b <c>",
+        "Failed",
+        [failing],
+        problems=["no run has `App.test.tsx::App > logs out | now`"],
+    )
     text = render("v1.0.0", [("RUN-01", "pytest.xml")], [], [], [row], [])
 
     assert "&lt;Response [500]&gt;" in text
     assert "&lt;div&gt;" in text
-    assert "a \\| b &lt;c&gt;" in text
+    assert "`a \\| b <c>`" in text
+    assert "no run has `App.test.tsx::App > logs out \\| now`" in text
 
 
 def test_unclaimed_tests_are_sorted_deterministically(repo: Path) -> None:

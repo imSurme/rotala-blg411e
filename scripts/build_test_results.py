@@ -236,6 +236,11 @@ def _summary_row(group: str, results: Sequence[Result]) -> str:
     return f"| {group} | {len(counted)} | {' | '.join(cells)} |"
 
 
+def _code(text: str) -> str:
+    """Text inside a Markdown code span in a table cell (no HTML escaping)."""
+    return " ".join(text.split()).replace("|", "\\|")
+
+
 def _cell(text: str) -> str:
     """Text that stays inside one Markdown table cell without raw HTML."""
     return (
@@ -245,6 +250,13 @@ def _cell(text: str) -> str:
         .replace(">", "&gt;")
         .replace("|", "\\|")
     )
+
+
+def _note(text: str) -> str:
+    """Escape a note for a table cell while keeping missing-ref code spans literal."""
+    if text.startswith("no run has `") and text.endswith("`"):
+        return f"no run has `{_code(text[12:-1])}`"
+    return _cell(text)
 
 
 def _table(results: Sequence[Result], heading: str) -> list[str]:
@@ -259,9 +271,9 @@ def _table(results: Sequence[Result], heading: str) -> list[str]:
         notes = r.problems + sorted(
             {f"{t.name}: {t.note}" for t in r.tests if t.status != "Passed"}
         )
-        notes = [_cell(n) for n in notes]
+        notes = [_note(n) for n in notes]
         lines.append(
-            f"| {r.id} | `{_cell(r.title)}` | {r.status} | {r.count('Passed')} | "
+            f"| {r.id} | `{_code(r.title)}` | {r.status} | {r.count('Passed')} | "
             f"{r.count('Failed')} | {r.count('Blocked')} | {', '.join(r.runs) or '\u2013'} | "
             f"{'; '.join(notes) or '\u2013'} |"
         )
