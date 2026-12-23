@@ -21,6 +21,7 @@ from app.schemas.account import (
     MyPlaces,
     MyReview,
     MyReviews,
+    Preferences,
 )
 
 
@@ -100,8 +101,20 @@ def my_reviews(db: Session, user: User) -> MyReviews:
     return MyReviews(reviews=[MyReview.model_validate(row, from_attributes=True) for row in rows])
 
 
+def preferences_of(user: User) -> Preferences:
+    """The user's saved preferences, or empty ones. Implements CR-19."""
+    return Preferences.model_validate(user.preferences or {})
+
+
+def save_preferences(db: Session, user: User, preferences: Preferences) -> Preferences:
+    """Replace the user's preferences. Implements CR-19."""
+    user.preferences = preferences.model_dump(mode="json")
+    db.commit()
+    return preferences
+
+
 def export_account(db: Session, user: User) -> AccountExport:
-    """The user's account, saved routes, drafts and reviews. Implements CR-19 (KVKK Art. 11).
+    """The user's account, preferences, routes, drafts and reviews. Implements CR-19 (KVKK 11).
 
     A new table or column with data about a traveler belongs here too, and in the privacy notice
     (NFR-16).
@@ -111,6 +124,7 @@ def export_account(db: Session, user: User) -> AccountExport:
     )
     return AccountExport(
         account=AccountRecord.model_validate(user, from_attributes=True),
+        preferences=preferences_of(user),
         routes=[stored_route(db, route) for route in routes.all()],
         reviews=my_reviews(db, user).reviews,
     )

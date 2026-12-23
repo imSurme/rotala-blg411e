@@ -173,7 +173,7 @@ export const en = {
     passwordRules: '8 to 128 characters. Common passwords are not accepted.',
     privacyTitle: 'Privacy notice',
     privacy: [
-      'The Rotala project team (BLG 411E course project, Istanbul Technical University) is the data controller. To give you an account and keep your routes, we store the e-mail address and the routes you enter, including where you stay, a hash of your password (never the password itself), your role, the time of your last login, and any star ratings or reviews you post.',
+      'The Rotala project team (BLG 411E course project, Istanbul Technical University) is the data controller. To give you an account and keep your routes, we store the e-mail address, the routes you enter, including where you stay, the trip preferences you save, a hash of your password (never the password itself), your role, the time of your last login, and any star ratings or reviews you post.',
       'Your e-mail address, routes and accommodation are private to your account. Review ratings and review text are public under the neutral label "Traveler" (without your e-mail address or account ID) and are never sent to AI providers or written to application logs.',
       'The legal basis is KVKK Article 5(2)(c): we need this data to provide the account and the trip planning you ask for, so we do not ask for a separate consent.',
       'This data is stored on servers in Germany (Render and Neon). Your e-mail address, your account and your accommodation are never sent to the AI providers (Google Gemini, Groq); text you type as an edit or chat message (and recent turns of the open chat, which stay only in your browser memory and are never stored in the database) is sent with e-mail addresses and phone numbers masked. When you ask about weather, only the trip dates and fixed Istanbul city-center coordinates are sent to Open-Meteo.',
@@ -218,6 +218,12 @@ export const en = {
       deleteOf: (place: string) => `Delete your review of ${place}`,
       confirm: (place: string) => `Delete your review of ${place}? This cannot be undone.`,
     },
+    preferences: {
+      title: 'My trip preferences',
+      hint: 'A new trip form starts with these. You can still change them for each trip.',
+      none: 'No preference',
+      saved: 'Your preferences have been saved.',
+    },
     password: {
       title: 'Change password',
       hint: 'Changing it logs you out on all your other devices.',
@@ -232,7 +238,7 @@ export const en = {
       stored: [
         'Your e-mail address, and a hash of your password, never the password itself',
         'Your routes and drafts, with where you stay if you entered it',
-        'Your ratings and reviews',
+        'Your ratings and reviews, and your trip preferences',
         'Your last login and what you used of the daily limits',
       ],
       notSentTitle: 'What never goes to the AI',
@@ -246,7 +252,7 @@ export const en = {
       notice: 'Read the whole privacy notice',
       download: 'Download my data',
       downloading: 'Preparing…',
-      downloadHint: 'One JSON file with your account, routes, drafts and reviews.',
+      downloadHint: 'One JSON file with your account, preferences, routes, drafts and reviews.',
       ready: 'Your data has been downloaded.',
     },
     places: {
