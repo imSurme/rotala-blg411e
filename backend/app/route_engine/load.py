@@ -14,6 +14,7 @@ Shortening such a day is WBS-5.3's job (repair); this module only reports. A day
 48:00 never reaches this check: `build_timeline` gives no route and `DAY_DOES_NOT_FIT` for it.
 """
 
+from collections.abc import Mapping
 from typing import Literal
 
 from app.core.config import Settings
@@ -39,7 +40,10 @@ def day_load_minutes(day: RouteDay) -> int:
 
 
 def check_day_load(
-    route: Route, limit: int, day_end: int = DayPlanTimes.day_end
+    route: Route,
+    limit: int,
+    day_end: int = DayPlanTimes.day_end,
+    day_ends: Mapping[int, int] | None = None,
 ) -> list[RouteWarning]:
     """Daily load and day window warnings, in day order. Implements FR-36, FR-42 (BR-11).
 
@@ -51,7 +55,8 @@ def check_day_load(
     for day in route.days:
         if day_load_minutes(day) > limit:
             warnings.append(RouteWarning(code=DAY_OVERLOADED, day=day.day_number))
-        late = next((s for s in day.stops if s.departure_minute > day_end), None)
+        end = day_end if day_ends is None else day_ends.get(day.day_number, day_end)
+        late = next((s for s in day.stops if s.departure_minute > end), None)
         if late is not None:
             warnings.append(
                 RouteWarning(code=DAY_WINDOW_EXCEEDED, day=day.day_number, position=late.position)

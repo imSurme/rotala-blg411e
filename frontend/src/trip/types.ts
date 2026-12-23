@@ -12,6 +12,8 @@ export const PACES = ['relaxed', 'normal', 'intensive'] as const
 
 export const VISITOR_TYPES = ['foreign', 'citizen'] as const
 
+export const TRANSPORT_MODES = ['driving', 'transit'] as const
+
 /** The eight place categories (DatabaseSchema §3.1, category codes v0.2). */
 export const INTERESTS = [
   'museum',
@@ -27,6 +29,7 @@ export const INTERESTS = [
 export type BudgetLevel = (typeof BUDGET_LEVELS)[number]
 export type Pace = (typeof PACES)[number]
 export type VisitorType = (typeof VISITOR_TYPES)[number]
+export type TransportMode = (typeof TRANSPORT_MODES)[number]
 export type Interest = (typeof INTERESTS)[number]
 
 export interface TripRequest {
@@ -38,6 +41,7 @@ export interface TripRequest {
   budget_level: BudgetLevel | ''
   pace: Pace | ''
   visitor_type: VisitorType
+  transport_mode: TransportMode
   interests: Interest[]
   accommodation?: Accommodation
 }

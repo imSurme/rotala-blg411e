@@ -16,3 +16,8 @@ export function clock(minute: number) {
     (minute >= 1440 ? ' (+1)' : '')
   )
 }
+
+/** A decimal amount of lira in kuruş, so sums are exact (NFR-28). */
+export function kurus(amount: string): number {
+  return Math.round(Number(amount) * 100)
+}

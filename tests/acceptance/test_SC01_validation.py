@@ -5,9 +5,8 @@ the way the validator builds it: visits, hours and fees from the database, trave
 `get_travel_matrix` without an ORS client (straight-line estimates) or from stored travel times,
 then the checks, the reordering and the repair. The generation and edit endpoints do not exist
 yet (WBS-4.4, WBS-7.1), so the visits are given directly where a scenario says "the LLM plans" or
-"after a manual edit". Completed later: the two scenarios tagged FR-41 need a place reference in
-warnings (Q-37, WBS-5.3d), and "Travel times are estimated when the routing service is down"
-(FR-32) belongs to WBS-5.1.
+"after a manual edit". The two scenarios tagged FR-41 are in test_SC01_required_places.py (CR-17);
+"Travel times are estimated when the routing service is down" (FR-32) belongs to WBS-5.1.
 """
 
 import time

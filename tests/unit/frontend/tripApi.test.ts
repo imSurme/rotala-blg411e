@@ -20,6 +20,7 @@ const FILLED: TripRequest = {
   budget_level: 'mid_range',
   pace: 'relaxed',
   visitor_type: 'citizen',
+  transport_mode: 'transit',
   interests: ['museum', 'viewpoint'],
 }
 
@@ -30,6 +31,7 @@ const EMPTY: TripRequest = {
   budget_level: '',
   pace: '',
   visitor_type: 'foreign',
+  transport_mode: 'driving',
   interests: [],
 }
 
@@ -72,6 +74,7 @@ describe('submitTripRequest', () => {
       budget_level: 'mid_range',
       pace: 'relaxed',
       visitor_type: 'citizen',
+      transport_mode: 'transit',
       interests: ['museum', 'viewpoint'],
       language: 'en',
     })
@@ -93,6 +96,7 @@ describe('submitTripRequest', () => {
 
     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
       visitor_type: 'foreign',
+      transport_mode: 'driving',
       interests: [],
       language: 'en',
     })

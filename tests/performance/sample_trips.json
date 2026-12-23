@@ -26,7 +26,8 @@
     "interests": [
       "historic",
       "place_of_worship"
-    ]
+    ],
+    "transport_mode": "transit"
   },
   {
     "start_in_days": 16,
@@ -60,7 +61,8 @@
       "lat": 41.0255,
       "lon": 28.9744,
       "name": "Karaköy"
-    }
+    },
+    "transport_mode": "transit"
   },
   {
     "start_in_days": 18,
@@ -73,7 +75,8 @@
       "museum",
       "historic",
       "viewpoint"
-    ]
+    ],
+    "transport_mode": "transit"
   },
   {
     "start_in_days": 14,
@@ -108,7 +111,8 @@
       "lat": 41.0422,
       "lon": 29.0067,
       "name": "Beşiktaş"
-    }
+    },
+    "transport_mode": "transit"
   },
   {
     "start_in_days": 16,

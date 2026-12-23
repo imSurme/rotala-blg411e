@@ -1,9 +1,13 @@
 # Admission pricing (R16, #176 and #167)
 
 The backend implements the Product Owner's 17–20 December pricing decisions and the paid combined
-tickets agreed on #167. CR-07 tracks the Requirements Specification and SC-09 wording. The runtime
-catalog contains the two shared-ticket rules. Card behavior uses test tariffs until Deniz's
-verified venue coverage and fee classifications are integrated.
+tickets agreed on #167. CR-07 tracks the Requirements Specification and SC-09 wording.
+`PRODUCTION_CATALOG` (`backend/app/route_engine/admission_catalog.py`) holds the two shared-ticket
+rules and the live-verified (`2026-12-22`, Q-96) `MuseumPass İstanbul` (`105 EUR`, 5 calendar days,
+9 active DB venues), `MüzeKart` (`300 TRY`, 1 year, 7 mandatory DÖSİMM venues + 9 optional full
+venues + 8 verified exclusions), and Maiden's Tower `110 TRY` boat-transfer extra (verified for
+citizens; `status="unverified"` for foreign visitors).
+`ADMISSION_PRICING_ENABLED` stays `false` by default until staging Render timing is complete.
 [CR-07 (FR-70)](https://github.com/imSurme/rotala-blg411e/issues/231)
 · [PO review](https://github.com/imSurme/rotala-blg411e/pull/221#pullrequestreview-6423139452)
 · [#176](https://github.com/imSurme/rotala-blg411e/issues/176)
@@ -43,12 +47,15 @@ verified venue coverage and fee classifications are integrated.
      Meal times take priority over travel. Reorder days independently when that fixes as many
      violations as the joint order and the joint order would lose a price that the independent
      orders keep.
-3. Optional comparison requires two covered visits and a positive verified ticket subtotal.
-   Equal prices choose single tickets. The engine compares the relevant verified amounts,
+3. Optional comparison requires a covered visit and a positive verified ticket subtotal. With one
+   covered visit, the card is bought when it is cheaper, and otherwise no comparison is shown (PO,
+   22 December, #176). With two or more, the comparison is always shown. Equal prices choose
+   single tickets. The engine compares the relevant verified amounts,
    including the cost of any lost shared ticket. A genuinely card-only visit that the card opens
    requires one card without a comparison. When every card-only visit is late or at night, the
    card is optional for the other visits and the comparison decides. Basilica Cistern has a
-   citizen single-ticket option and belongs in ordinary comparison once its tariff is ready.
+   verified `2,250 TRY` citizen single-ticket option (`yerebatansarnici.gov.tr`) and belongs in
+   ordinary comparison.
    Unresolved coverage leaves the original admission price in the budget and contributes no
    saving.
 4. Catalog extras use independent quotes. Set `included_in_original_fee` only when verified data
@@ -72,13 +79,17 @@ the first actual card scan on each eligible Istanbul date. A visit using a paid 
 waiver is not a scan. If the card can open a card-only visit, candidate windows must cover one
 or more of those visits. The engine first maximizes the number covered.
 
-A window that removes paid shared-ticket waivers and restores unpriced tickets has a lower
-bound for its cost. With equal card-only coverage, the engine prefers fewer unpriced restored
-tickets, then the lowest known itinerary admission cost, then the earliest start day. A window
-can still restore more unpriced tickets when that is necessary to cover more card-only visits.
-It shows each restored ticket as unknown (FR-35).
+An unknown admission makes the cost of a window a lower bound (FR-35), so it never counts as a
+cheaper one. With equal card-only coverage, the engine prefers the window that leaves fewer
+visits on the whole route with an unknown admission, then the lowest known itinerary admission
+cost, then the earliest start day. An unpriced ticket restored by a lost shared-ticket waiver
+counts as unknown too. A window can still leave more unknown admissions when that is necessary
+to cover more card-only visits.
+[PO review on #233](https://github.com/imSurme/rotala-blg411e/pull/233#pullrequestreview-6449868528)
 
-The optional card still needs a verified saving under point 3. Visits outside the chosen window
+The optional card still needs a verified saving under point 3. A window with one comes before
+any window without one. When no window has one, single tickets stay selected and the comparison
+shown is the best window by the same ranking, not always the first one. Visits outside the chosen window
 keep their applicable single-ticket or shared-ticket prices. The card is charged on the selected
 itinerary day through `purchase.charge_day`, and a card-only visit outside the window remains an
 unknown admission. The first actual scan still starts the card on trips of up to five days
@@ -87,7 +98,9 @@ and for annual MüzeKart. [Option B approval on #176](https://github.com/imSurme
 With a 300 TL test card and single tickets of 10 TL on day 1 and 1,100 TL and 1,000 TL on day 7,
 the card starts on day 7 and admissions total 310 TL. With a 100 TL ticket on day 1 and two
 card-only visits on days 4 and 7, the card starts on day 4 and admissions total 400 TL with both
-card-only visits priced.
+card-only visits priced. With an unknown fee and two 500 TL tickets on day 1 and two 510 TL
+tickets on day 7, the card starts on day 1 and admissions total 1,320 TL. Starting on day 7
+would give "at least 1,300 TL".
 
 ## Repair time
 
@@ -95,6 +108,25 @@ Repair checks many routes before its deadline (BR-12). It quotes each place once
 proposes extra changes only for visits that the card or a shared ticket can affect. A check with
 pricing still takes about two to three times as long as one without it, so a long route can keep
 more violations at the deadline. Time a 7-day repair on the deployment before enabling pricing.
+
+## Fees in the route prompt
+
+The prompt gives the LLM one fee per candidate (`fee_try`, FR-24) and asks it to keep their sum
+within the entry budget. When the route is priced with cards, `engine_fees` sends at most the
+card's price for a place that the traveler's card opens. Otherwise the LLM would avoid the Basilica
+Cistern for citizens: in the verified list of 22 December the ticket costs 2,250 TL, but a 300 TL
+MüzeKart opens it.
+
+- The cap needs a priced card, confirmed coverage and, unless the place is card-only, a verified
+  ticket price, because the engine buys an optional card only for verified tickets.
+- Unknown fees stay unknown. A partly covered place and a place with a separate charge (the boat to
+  Maiden's Tower) keep their ticket price.
+- A route that already has card prices keeps the cap when `ADMISSION_PRICING_ENABLED` is turned
+  off, because its later edits are still priced with cards.
+- The LLM only chooses places. The engine still prices the route with the real tickets and decides
+  about the card, so the cap never reaches a stored cost.
+- The cap is an estimate. Two covered places count as two card prices in the LLM's sum, although
+  the card is paid once. A visit after the card's latest entry time costs its full ticket.
 
 ## Frontend contract
 
@@ -154,9 +186,11 @@ the card and there is nothing else to compare. The accompanying snapshot has `pu
 1. Keep `ADMISSION_PRICING_ENABLED` disabled and apply the additive migration. Legacy rows keep
    SQL `NULL` and their existing API shape. Confirm all older route readers and writers have
    drained before allowing snapshot writes.
-2. Coordinate verified coverage and tariff reconciliation with Deniz, and localized pricing
-   display with Hikmet. #220's meal suggestions stay presentation-only. Enable the relevant
-   pricing only after independent review and deployment verification.
+2. Verified coverage, entry cutoffs, and tariff reconciliations (`#176`, Q-96) are integrated into
+   `PRODUCTION_CATALOG` and `data/manual/verified_places.json`. The route page shows the prices in
+   English and Turkish (`CardLine.tsx`, `cardPricing.ts`). Check the seven-day repair timing on
+   staging before enabling `ADMISSION_PRICING_ENABLED`. #220's meal suggestions stay
+   presentation-only.
 3. Disable new snapshots to pause rollout and keep a snapshot-aware build serving priced routes.
    The previous image's startup runs Alembic before starting the API. Once revision `0006` is
    applied, that image cannot restart against the database because it lacks the migration file.

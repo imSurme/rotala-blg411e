@@ -18,6 +18,8 @@ and in #71).
   request in a sentence (FR-44 to FR-48, WBS-6.2); 200 with a `status` (`applied`, `unchanged`,
   `clarification`, `rejected`), 429 at the daily limit of text edits (FR-29), 503 when no LLM
   provider answers (UC-05 E2).
+- POST /api/v1/routes/{route_id}/text-edits/undo  `{"version"}`: the plan of before the last
+  assistant edit as the next version (CR-16); 409 when there is none or the route changed since.
 - GET /api/v1/routes/{route_id}/transit?version=  information-only public transport suggestions
   for the legs between visits from Google Routes (FR-69, R17 #177); the route never changes.
 
@@ -61,11 +63,13 @@ from app.saved_routes.service import (
     stored_route,
     visit_details,
 )
+from app.schemas.candidate import RouteConstraints
 from app.schemas.stored_route import MyRoutes, StoredRoute, TitleChange, VisitDetails
-from app.schemas.text_edit import TextEditRequest, TextEditResult
+from app.schemas.text_edit import TextEditRequest, TextEditResult, TextEditUndo
 from app.schemas.transit import RouteTransit
 from app.schemas.trip import TripRequest
 from app.text_edits.service import TEXT_EDITING_UNAVAILABLE, edit_route_by_text
+from app.text_edits.undo import NOTHING_TO_UNDO, undo_last_edit
 from app.transit.client import TransitClient
 from app.transit.service import (
     TransitCache,
@@ -294,11 +298,12 @@ def visit_of_place(
 
 @router.post(
     "/{route_id}/text-edits",
-    summary="Edit a route with a sentence",
-    response_description="What the sentence did: `applied` with the next version of the route, "
-    "the changes (FR-48) and notices; `unchanged` with the notices that say why; "
-    "`clarification` with a question and `options` to pick; `rejected` with the supported "
-    "changes (FR-46). Notices, reasons and changes are codes, never texts",
+    summary="Chat with Rotala AI or edit a route in natural language",
+    response_description="What the message did: `applied` with the next version of the route, "
+    "the changes (FR-48), notices and optional `reply`; `unchanged` with the notices that say "
+    "why; `reply` with a grounded conversational reply, verified `suggested_places` from our "
+    "database and quick follow-up `options` (CR-16); `clarification` with a question and "
+    "`options` to pick (FR-46); `rejected` with the supported changes (FR-46).",
     responses={
         **_NOT_FOUND,
         **_CHANGED,
@@ -308,9 +313,9 @@ def visit_of_place(
         ),
         status.HTTP_429_TOO_MANY_REQUESTS: {
             "description": "The daily limit of text edits is reached (FR-29). The limit is the "
-            'setting `TEXT_EDITS_PER_DAY`; with its default of 20: `{"detail": "You have used '
-            "your 20 text edits today. You can edit by text again after midnight, Istanbul time. "
-            'Manual editing is still available."}`',
+            "setting `TEXT_EDITS_PER_DAY`; with its default of 50: "
+            '`{"detail": "You have used your 50 text edits today. You can edit by text again '
+            'after midnight, Istanbul time. Manual editing is still available."}`',
             "headers": {
                 "Retry-After": {
                     "description": "Seconds until midnight in Istanbul, when the count starts "
@@ -356,6 +361,34 @@ def edit_by_text(
     )
 
 
+@router.post(
+    "/{route_id}/text-edits/undo",
+    summary="Undo the last assistant edit",
+    response_description="The route with the plan of before the edit, as its next version",
+    responses={
+        **_NOT_FOUND,
+        status.HTTP_409_CONFLICT: {
+            "description": f'`{{"detail": "{ROUTE_CHANGED}"}}`: `version` is not the stored '
+            f'version; `{{"detail": "{NOTHING_TO_UNDO}"}}`: the last change of the route was not '
+            "an assistant edit, or it was undone already; nothing is changed"
+        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
+            "`route_id` is not a UUID, `version` is missing or not a positive integer, or the "
+            "body has another field"
+        ),
+    },
+)
+def undo_text_edit(
+    route_id: uuid.UUID, body: TextEditUndo, user: CurrentUser, db: DbSession
+) -> StoredRoute:
+    """Take back the last assistant edit, one step only (CR-16, BR-10, FR-63).
+
+    The costs are the ones planned then (BR-01). It uses no LLM call and no text edit of the
+    day (FR-29).
+    """
+    return undo_last_edit(db, user, route_id, body.version)
+
+
 @router.get(
     "/{route_id}/transit",
     summary="Public transport suggestions for the route's legs",
@@ -394,6 +427,9 @@ def transit_suggestions(
     if route.version != version:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=ROUTE_CHANGED)
     stored = stored_route(db, route)
+    route_constraints = RouteConstraints.model_validate(route.constraints)
+    custom_day_start = route_constraints.day_start_minute
+    allowed_transit_modes = route_constraints.transit_modes
     # Ends the read lock: Google may take seconds, and a change must not wait for it (FR-63).
     db.commit()
     response.headers["Cache-Control"] = "private, no-store"
@@ -403,6 +439,7 @@ def transit_suggestions(
     }
     # The accommodation goes to Google for the day's first leg (PO decision, 18 Dec).
     stay = stored.trip.accommodation
+    default_day_start = settings.day_window_start.hour * 60 + settings.day_window_start.minute
     return suggest_transit(
         stored.route.days,
         stored.trip.start_date,
@@ -414,5 +451,6 @@ def transit_suggestions(
         accommodation=(None if stay is None else Coordinate(lat=stay.lat, lon=stay.lon)),
         calls=calls,
         account=user.id,
-        day_start=settings.day_window_start.hour * 60 + settings.day_window_start.minute,
+        day_start=default_day_start if custom_day_start is None else custom_day_start,
+        allowed_modes=allowed_transit_modes,
     )
