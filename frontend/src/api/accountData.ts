@@ -30,3 +30,13 @@ export type OwnReviews = Models['MyReviews']
 /** The traveler's own reviews, last changed first (FR-67). */
 export const getMyReviews = () =>
   sendAuth<OwnReviews>('GET', '/api/v1/account/reviews', (v) => Array.isArray(v.reviews))
+
+export type AccountExport = Models['AccountExport']
+
+/** The traveler's account, routes and reviews, for the download. */
+export const getAccountExport = () =>
+  sendAuth<AccountExport>(
+    'GET',
+    '/api/v1/account/export',
+    (v) => !!v.account && Array.isArray(v.routes) && Array.isArray(v.reviews),
+  )

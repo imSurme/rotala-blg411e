@@ -167,6 +167,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/account/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download my account, routes and reviews
+         * @description The caller's account, routes and reviews as JSON; never the password hash.
+         *     Implements CR-19 (KVKK Art. 11).
+         */
+        get: operations["export_my_data_api_v1_account_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routes": {
         parameters: {
             query?: never;
@@ -577,6 +598,41 @@ export interface components {
         AccountDeletionRequest: {
             /** Password */
             password: string;
+        };
+        /**
+         * AccountExport
+         * @description One traveler's data, for the download (KVKK Art. 11). A route is as its page shows it, so its
+         *     internal edit settings (`routes.constraints`) are not part of it.
+         */
+        AccountExport: {
+            account: components["schemas"]["AccountRecord"];
+            /** Routes */
+            routes: components["schemas"]["StoredRoute"][];
+            /** Reviews */
+            reviews: components["schemas"]["MyReview"][];
+        };
+        /**
+         * AccountRecord
+         * @description The account itself, without the password hash (NFR-07).
+         */
+        AccountRecord: {
+            /** Email */
+            email: string;
+            /** Role */
+            role: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Last Login At */
+            last_login_at: string | null;
+            /** Usage Day */
+            usage_day: string | null;
+            /** Generations */
+            generations: number;
+            /** Text Edits */
+            text_edits: number;
         };
         /**
          * AdditionalCharge
@@ -2309,6 +2365,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MyReviews"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    export_my_data_api_v1_account_export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountExport"];
                 };
             };
             /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */

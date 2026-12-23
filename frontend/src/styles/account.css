@@ -37,6 +37,7 @@
 }
 .account-section[data-section='trips'],
 .account-section[data-section='places'],
+.account-section[data-section='data'],
 .account-grid > .danger-zone {
   grid-column: 1 / -1;
 }
@@ -145,6 +146,31 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px 18px;
+}
+.data-lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 18px 28px;
+}
+.data-lists h3 {
+  margin-bottom: 8px;
+  font-size: 15px;
+}
+.data-lists ul {
+  display: grid;
+  gap: 6px;
+  padding-left: 18px;
+  list-style: disc;
+}
+.data-notice summary {
+  color: var(--blue);
+  font-size: 14px;
+  font-weight: 680;
+}
+.data-notice p {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 14px;
 }
 .places-map {
   /* Leaflet's layers stay under the header. */
