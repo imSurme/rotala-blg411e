@@ -31,7 +31,7 @@ The cover names the course, the project, the group with each member's student ID
 |  |  | Deniz İnan Doğan |  |  |  |
 | 0.3 | 2026-12-22 | İbrahim Mert Sürme (with Claude) | §2.3, §3.1 | Added | Black-box partitions and cases of UC-03, UC-05 and UC-13, scope of UC-14; security tests of the LLM input and output (SEC-10 to SEC-14) |
 | 0.3 | 2026-12-22 | Mustafa Çağşak (with Claude) | §2.3, §2.4.2, §3.2, §3.3 | Added | Black-box cases of UC-08, unit test table, test doubles, white-box example, performance and load plans |
-|  |  | Hikmet Gültekin |  |  |  |
+| 0.3 | 2026-12-23 | Hikmet Gültekin (with Claude) | §2.3, §3.1 | Added | Partitions and black-box cases of UC-04 and the browser checks (NFR-19 to NFR-21); web app security tests (SEC-15 to SEC-17) |
 
 Each row is one revision: its version and date, who made it, which sections changed, whether they were added, removed or updated, and why. AI help is named in brackets.
 
@@ -181,7 +181,16 @@ The classes are disjoint. FR-19 caps neither date nor budget; storage and calend
 
 **Route view in the browser**
 
-<!-- Hikmet: same columns as the example above. -->
+| Input | Rule | Valid classes | Invalid classes | Boundary values |
+|---|---|---|---|---|
+| Route | FR-15 | V1: own | I1: missing or another's; I2: no login | – |
+| Place | FR-60 | V1: active | I1: inactive | – |
+| Map tiles | FR-56 | V1: some load | I1: none | 0, 1 |
+| Link | NFR-12 | V1: `http(s)`; V2: none | I1: other | – |
+| Width (px) | NFR-19 | V1: 360–1920 | I1: narrower; I2: wider | 360, 1920 |
+| Browser | NFR-21 | V1: Chrome, Edge, Firefox, Safari | I1: other | – |
+
+Other widths and browsers have no requirement, so no case.
 
 **Manual edits, saved routes and place data**
 
@@ -264,7 +273,18 @@ Rejected edits and transit answers change no route. UC-03 E2 is UC-02 A3 (BB-91)
 
 **Route view in the browser**
 
-<!-- Hikmet: same columns as the example above. -->
+| ID | Use case and flow | Classes | Input | Expected result | Test |
+|---|---|---|---|---|---|
+| BB-70 | UC-04 main | All V1 | Stored route | Day 1, totals | `RouteView.test.tsx::RouteView > shows the route with its dates, totals and remaining budget (FR-54)` |
+| BB-71 | UC-04 main | All V1 | Another day, a marker | Pins in order | `journey.spec.ts::seven dates, keyboard markers, mobile list and place search (FR-52, FR-56–57)` |
+| BB-72 | UC-04 main | Link I1 | Visit details | Hours, fee; no link | `Experience.test.tsx::loads visit facts and filters unsafe URLs (FR-55)` |
+| BB-73 | UC-04 A1 | Place I1 | Day 2 | "Currently not available" | `RouteView.test.tsx::RouteView > switches days and marks estimated legs and places no longer available (FR-32, FR-60)` |
+| BB-74 | UC-04 A2 | Tiles I1 | No tiles | List works | `RouteView.test.tsx::RouteView > keeps the list usable when the map is not available, and on the next day (UC-04 A2)` |
+| BB-75 | UC-04 A3 | Width V1 | 360, 1366, 1920 | No sideways scrolling | `journey.spec.ts::plan, move a visit, save and reopen on any screen` |
+| BB-76 | UC-04 E1 | Route I1 | 404 | "Route not found" | `RouteView.test.tsx::RouteView > says "Route not found" and leads back to My routes (UC-04 E1)` |
+| BB-77 | UC-04 E2 | Route I2 | Session ended | Login, then the route | `App.test.tsx::App > after planning a trip (UC-03 step 9) > closes the open route for another account and keeps it for the same one (NFR-15, UC-02 A3)` |
+| BB-78 | NFR-20 | – | Keyboard only | Trip requested | `keyboard.spec.ts::the login and the trip form work with the keyboard alone (NFR-20)` |
+| BB-79 | NFR-21 | Browser V1 | Main flow, also on Android and iOS | Works | Manual |
 
 **Manual edits, saved routes and place data**
 
@@ -511,12 +531,15 @@ pytest and Vitest run the tests, coverage.py measures them, Playwright with axe 
 | SEC-12 | Invented places | NFR-14 | `test_llm_route_generation.py::test_check_names_every_place_that_is_not_a_candidate`, `test_llm_edit_parser.py::test_place_id_outside_the_route_is_asked_again_with_the_error` | Answer refused |
 | SEC-13 | Contact data sent to an LLM | NFR-15 | `test_llm_edit_parser.py::test_email_never_reaches_a_provider_with_the_rate_limited_main_model`, `test_llm_edit_parser.py::test_phone_numbers_are_masked_in_every_field_of_a_clarification` | Masked in every call |
 | SEC-14 | Accommodation or account sent to an LLM | NFR-15 | `test_generation_api.py::test_only_candidates_are_sent_and_the_accommodation_never_is`, `test_smart_assistant_safeguards.py::test_no_leg_from_the_accommodation_reaches_the_llm` | Absent from every prompt |
+| SEC-15 | Script in place or LLM text | NFR-12 | `web_security.spec.ts::a place name and an explanation with a script are shown as plain text (NFR-12)` | Plain text |
+| SEC-16 | Unsafe link from OpenStreetMap | NFR-12 | `Experience.test.tsx::loads visit facts and filters unsafe URLs (FR-55)`, `cardLine.test.tsx::the card line > does not link an unsafe source URL while keeping the checked date` | No `javascript:` link |
+| SEC-17 | Unknown or oversized input | NFR-12, BR-09 | `test_trip_request.py::test_an_unknown_field_is_rejected`, `test_saved_routes_api.py::test_an_invalid_change_gets_422_on_its_field_and_changes_nothing` | Rejected |
 
 SEC-01 to SEC-08 run with pytest; the parts of SEC-02 and SEC-08 on staging and SEC-09 are run by hand, with a run file. An ID passes only if all its parts pass. Vulnerabilities in development-only packages are listed in §4.3.
 
 SEC-10 to SEC-14 run with pytest and a scripted LLM; the staging part of SEC-10 asks the real models and has its own run file.
 
-<!-- Hikmet: rows in ID order in the one table above, and one sentence under it. -->
+SEC-15 runs in a real browser (Playwright), SEC-16 with Vitest, SEC-17 with pytest.
 
 ### 3.2 Performance Testing
 
