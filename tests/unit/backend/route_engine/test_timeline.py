@@ -894,3 +894,52 @@ def test_an_estimated_car_ride_from_the_accommodation_keeps_travel_estimated() -
     )
     assert stops_of(route)[0] == ("visit", 4, 562, 622, 22, "driving")  # 09:00 + 12 + 10
     assert codes(warnings) == [(TRAVEL_ESTIMATED, 1, 1)]
+
+
+def test_with_transit_travel_times_keeps_walks_scales_driving_and_applies_actual_minutes() -> None:
+    """CR-16: Stage-1 transit planning scales non-walking legs with Istanbul overhead while
+    leaving walking legs unchanged; Stage-2 replaces legs with real Google Transit durations
+    and does not double-add car-ride boarding overhead (CR-08)."""
+    from app.route_engine.timeline import estimate_transit_minutes, with_transit_travel_times
+
+    assert estimate_transit_minutes(0) == 0
+    assert estimate_transit_minutes(15) == 37  # round(15 * 1.8) + 10
+
+    raw = TravelTimes(
+        walking={
+            (1, 2): TravelEstimate(900, 1100, "ors"),
+            (2, 1): TravelEstimate(2400, 3000, "ors"),
+        },
+        driving={
+            (1, 2): TravelEstimate(300, 1200, "ors"),
+            (2, 1): TravelEstimate(900, 3200, "ors"),
+        },
+        walking_from_start={1: TravelEstimate(2100, 2600, "ors")},
+        driving_from_start={1: TravelEstimate(600, 2700, "ors")},
+    )
+    stage1 = with_transit_travel_times(raw)
+    assert stage1.transit is True
+    # Walking legs stay untouched (still 15 min -> walked under 20-min limit).
+    assert stage1.walking[(1, 2)].minutes == 15
+    # Non-walking driving leg (15 min -> 37 min calibrated transit).
+    assert stage1.driving[(2, 1)].minutes == 37
+    assert stage1.driving_from_start[1].minutes == 28
+
+    # Stage-2: exact Google Transit durations override the calibrated estimate.
+    stage2 = with_transit_travel_times(raw, actual_transit={(2, 1): 46}, actual_from_start={1: 31})
+    assert stage2.driving[(2, 1)].minutes == 46
+    assert stage2.driving[(2, 1)].estimated is False
+    assert stage2.driving_from_start[1].minutes == 31
+    assert stage2.driving[(1, 2)].minutes == 19  # unrefined leg keeps calibrated estimate
+
+    # CR-08 car_ride_minutes must not be added on top of transit durations.
+    route, _ = build_timeline(
+        [[1]],
+        start_date=SATURDAY,
+        visit_minutes={1: 60},
+        travel=stage2,
+        hours={1: ALWAYS_OPEN},
+        plan=PLAN,
+        times=DayPlanTimes(car_ride_minutes=10),
+    )
+    assert stops_of(route)[0] == ("visit", 1, 571, 631, 31, "driving")  # 09:00 + 31 (no +10)

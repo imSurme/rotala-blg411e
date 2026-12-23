@@ -252,6 +252,9 @@ def check_costs(
         meals[day.day_number] = ZERO
         stops = []
         for stop in day.stops:
+            if stop.kind == "accommodation":
+                stops.append(stop.model_copy(update={"cost_try": Decimal("0.00")}))
+                continue
             if stop.kind == "meal":
                 if stop.cost_try is None:
                     raise ValueError(

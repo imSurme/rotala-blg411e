@@ -100,6 +100,8 @@ describe('AuthPage', () => {
     const notice = within(screen.getByRole('region', { name: 'Privacy notice' }))
     const routes = notice.getByText(/Google Routes/)
     expect(routes).toHaveTextContent(/including where you stay/)
+    expect(routes).toHaveTextContent(/When a public transport trip is planned/) // CR-16
+    expect(routes).toHaveTextContent(/where you stay are sent to OpenRouteService/) // FR-31
     expect(routes).toHaveTextContent(/planned departure times/)
     expect(routes).toHaveTextContent(/up to a day in the server's memory/)
     expect(routes).toHaveTextContent(/never written to the database/)
@@ -108,6 +110,8 @@ describe('AuthPage', () => {
     act(() => chooseLanguage('tr'))
     const turkish = notice.getByText(/Google Routes/)
     expect(turkish).toHaveTextContent(/konakladığın yer dâhil/)
+    expect(turkish).toHaveTextContent(/Toplu taşımalı bir gezi planlanırken/)
+    expect(turkish).toHaveTextContent(/konakladığın yerin konumu OpenRouteService’e/)
     expect(turkish).toHaveTextContent(/planlanan çıkış saatleri/)
     expect(turkish).toHaveTextContent(/sunucunun belleğinde en fazla bir gün/)
     expect(turkish).toHaveTextContent(/veritabanına hiç yazılmaz/)

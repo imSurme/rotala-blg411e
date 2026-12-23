@@ -313,6 +313,36 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
         "natural_language_editing.feature",
         "An e-mail address in an edit request does not reach an LLM provider",
     ): _one(_N02 + "test_SC02_an_email_address_in_an_edit_request_does_not_reach_an_llm_provider"),
+    ("natural_language_editing.feature", "Caner moves a place to another day"): _one(
+        _N02 + "test_SC02_caner_moves_a_place_to_another_day",
+        "the API's answer with the changes; the summary's text is a page step (WBS-6.3)",
+    ),
+    (
+        "natural_language_editing.feature",
+        "A change that meets a closed place is applied only when Caner confirms it",
+    ): _one(
+        _N02
+        + "test_SC02_a_change_that_meets_a_closed_place_is_applied_only_when_caner_confirms_it",
+        "the API's answer; showing the question and its options is a page step (WBS-6.3)",
+    ),
+    ("natural_language_editing.feature", "Caner undoes the last assistant edit"): _one(
+        _N02 + "test_SC02_caner_undoes_the_last_assistant_edit"
+    ),
+    (
+        "natural_language_editing.feature",
+        "A question is answered with the opening hours of the database",
+    ): _one(
+        _N02 + "test_SC02_a_question_is_answered_with_the_opening_hours_of_the_database",
+        "the hours the LLM is sent and the API's answer; the LLM is scripted, so whether a real"
+        " model repeats the hours is not checked",
+    ),
+    (
+        "natural_language_editing.feature",
+        "Caner switches from the car to public transport",
+    ): _one(
+        _N02 + "test_SC02_caner_switches_from_the_car_to_public_transport",
+        "the API's answer with the changes; the summary's text is a page step (WBS-6.3)",
+    ),
     # optional_extensions.feature (CR-11, R17 #177)
     (
         "optional_extensions.feature",

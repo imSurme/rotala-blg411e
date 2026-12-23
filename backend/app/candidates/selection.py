@@ -42,6 +42,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.text import fold
 from app.schemas.candidate import (
     DEFAULT_MAX_CANDIDATES,
     DEFAULT_REFERENCE_RADIUS_METERS,
@@ -270,6 +271,49 @@ _DISTRICT_ANCHORS: tuple[tuple[float, float, str, str], ...] = (
     (40.8160, 29.3000, "Tuzla", "as"),
     (41.1750, 29.6100, "Şile", "as"),
 )
+
+_AREA_CENTERS: dict[str, tuple[float, float]] = {"Adalar": (40.8740, 29.1280)}
+for _lat, _lon, _district, _ in _DISTRICT_ANCHORS:
+    _AREA_CENTERS.setdefault(_district, (_lat, _lon))
+
+# Folded area/neighborhood tokens (longest first) mapped to (display_name, lat, lon).
+# Used by zero-cost PostGIS retrieval in the assistant (CR-16) when a traveler names a district
+# or neighborhood (e.g. "Maltepe'ye yakın mekanlar", "Moda'da ne var"); arbitrary landmarks are
+# resolved dynamically via the `places` table and 1-hop `lookup_area`.
+_AREA_TOKENS: tuple[tuple[str, str, float, float], ...] = tuple(
+    sorted(
+        [
+            *((fold(d), d, *_AREA_CENTERS[d]) for d in ISTANBUL_DISTRICTS if d in _AREA_CENTERS),
+            *(
+                (fold(n), d, *_AREA_CENTERS[d])
+                for n, d in _NEIGHBORHOOD_TO_DISTRICT
+                if d in _AREA_CENTERS
+            ),
+        ],
+        key=lambda item: len(item[0]),
+        reverse=True,
+    )
+)
+_TR_AREA_SUFFIX = (
+    r"(?:daki|deki|taki|teki|dan|den|tan|ten|nin|nun|da|de|ta|te|ya|ye|yi|yu|in|un|li|lu|a|e|i|u)?"
+)
+_AREA_TOKEN_PATTERNS: tuple[tuple[re.Pattern[str], str, float, float], ...] = tuple(
+    (re.compile(rf"(?:^|\W){re.escape(token)}{_TR_AREA_SUFFIX}(?=\W|$)"), name, lat, lon)
+    for token, name, lat, lon in _AREA_TOKENS
+    if token
+)
+
+
+def find_area_anchor(text: str) -> tuple[str, float, float] | None:
+    """Return `(district_name, lat, lon)` if `text` names an Istanbul district or neighborhood."""
+    folded = fold(text)
+    if not folded:
+        return None
+    for pattern, name, lat, lon in _AREA_TOKEN_PATTERNS:
+        if pattern.search(folded):
+            return name, lat, lon
+    return None
+
 
 CANDIDATE_QUERY_SQL = """
 SELECT

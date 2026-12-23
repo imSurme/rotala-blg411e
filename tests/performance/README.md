@@ -63,19 +63,23 @@ and `NFR-03 manual` also evaluates manual edits on their own.
 - Output and results JSON never contain the e-mail address, password, token, raw error text or
   response body.
 
-## CR-16 compatibility (PR #230, not yet merged)
+## CR-16 compatibility (PR #230)
 
-This harness targets current `main` (the 6 core FR-45 actions and the 4 `TextEditResult.status`
-values). When CR-16 (#229 / PR #230) merges, review and adjust:
+PR #230 adapted the harness to CR-16 (#229):
 
-- `sample_edits.json` to cover newly added FR-45 actions (18 actions total), conversational
-  `reply` responses and `schedule_conflict` clarifications.
-- `measure_performance.py` `EDIT_STATUSES` to include `"reply"`, and optionally send `history` and
-  `active_day`.
-- `sample_trips.json` to cover `transport_mode` (`driving` / `transit`).
-- Staging `--config` to record `LLM_EDIT_MODELS` and `WEATHER_ENABLED`, and note that FR-29 raises
-  default `TEXT_EDITS_PER_DAY` from 20 to 50.
-- `RouteStop.kind == "accommodation"` stops are already ignored by the `kind == "visit"` filter.
+- `measure_performance.py` accepts the `reply` status (a grounded answer that leaves the route
+  as it is) in `EDIT_STATUSES`.
+- `sample_edits.json` keeps 20 edits and the six core FR-45 actions, and replaces four repeats
+  with CR-16 cases: `set_pace`, `set_day_hours` (a `schedule_conflict` clarification is an
+  accepted answer), `swap_days` in Turkish, and a question answered with `reply`.
+- `sample_trips.json` plans four of the 20 trips with `transport_mode: "transit"`, one for each
+  visitor type and accommodation combination. Trip 1, whose route the edits change, stays a
+  driving trip, so NFR-02 times stay comparable with earlier runs. A transit generation asks
+  Google Routes for its legs (Stage 2) and counts against the account's daily transit calls;
+  edits use only cached Google answers.
+- Record `LLM_EDIT_MODELS` and `WEATHER_ENABLED` with `--config`. CR-16 raises the default
+  `TEXT_EDITS_PER_DAY` from 20 to 50 (FR-29).
+- `RouteStop.kind == "accommodation"` stops are ignored by the `kind == "visit"` filter.
 
 ## Evidence for the other requirements of #151
 

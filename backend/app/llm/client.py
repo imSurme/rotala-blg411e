@@ -35,10 +35,15 @@ ROUTE_MODELS: tuple[str, ...] = (
 # Choosing and ordering candidates needs little reasoning; "low" cut Groq's latency and tokens to
 # about a third in the same measurements. LiteLLM maps it to Gemini 3's thinking level.
 ROUTE_REASONING_EFFORT = "low"
-# BR-12: text edits use Flash Lite and Groq only (the 20 requests per day of 3.8 Flash are kept
-# for route generation); parsing a sentence needs little reasoning as well. Fixed and independent
-# of LLM_ROUTE_MODELS (#27): the recorded answers and the --edit check use exactly these two.
-EDIT_MODELS: tuple[str, ...] = ("gemini/gemini-3.5-flash-lite", "groq/openai/gpt-oss-120b")
+# BR-12, CR-16: free-tier default matches ROUTE_MODELS (Flash Lite first for fast free-tier
+# local runs, Groq fallback, 3.8 Flash last resort). Staging and the demo (paid Gemini tier,
+# CR-13) set `LLM_EDIT_MODELS` with `gemini/gemini-3.8-flash` first (measured 109/114, 1.79 s
+# median, 43 output tokens).
+EDIT_MODELS: tuple[str, ...] = (
+    "gemini/gemini-3.5-flash-lite",
+    "groq/openai/gpt-oss-120b",
+    "gemini/gemini-3.8-flash",
+)
 EDIT_REASONING_EFFORT = "low"
 # BR-12, CR-15 (#216): a route call (generation and a text edit's regeneration) may take 15 s.
 # Gemini 3.8 Flash, first on staging and the demo (CR-13), took 8.8-12.6 s for 7-day trips on
@@ -166,6 +171,11 @@ class LLMClient:
         # three (Q-88).
         self.attempts_started = 0
 
+    @property
+    def clock(self) -> Callable[[], float]:
+        """The monotonic clock used to enforce call deadlines."""
+        return self._clock
+
     def attempt[T](
         self,
         purpose: Purpose,
@@ -288,12 +298,13 @@ def edit_client(
     *,
     completion: Callable[..., Any] = litellm.completion,
 ) -> LLMClient:
-    """The client for edit parsing (WBS-6.1), with the API keys from the settings.
+    """The client for edit parsing and assistant chat (WBS-6.1, CR-16), with the API keys from the
+    settings.
 
-    Each call may take `EDIT_CALL_SECONDS` (BR-12, CR-15).
+    Uses `LLM_EDIT_MODELS` when set, else `EDIT_MODELS`. Each call may take `EDIT_CALL_SECONDS`.
     """
     return LLMClient(
-        EDIT_MODELS,
+        settings.llm_edit_models or EDIT_MODELS,
         record,
         api_keys=_api_keys(settings),
         completion=completion,

@@ -101,8 +101,25 @@ describe('TripForm', () => {
       budget_level: 'mid_range',
       pace: 'relaxed',
       visitor_type: 'citizen',
+      transport_mode: 'driving',
       interests: ['museum', 'viewpoint'],
     })
+  })
+
+  it('sends the transport mode it shows as chosen when the traveler does not touch it (CR-16)', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi
+      .fn<(r: TripRequest) => Promise<SubmitResult>>()
+      .mockResolvedValue({ ok: true })
+    render(<TripForm onSubmit={onSubmit} />)
+
+    expect(screen.getByLabelText('Car or taxi')).toBeChecked()
+    await fillValidForm(user)
+    await user.click(screen.getByRole('button', { name: 'Plan my trip' }))
+
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ transport_mode: 'driving' }),
+    )
   })
 
   it('keeps the entered values and names the invalid field after a rejection (FR-20, SC-05)', async () => {
@@ -383,6 +400,24 @@ describe('the start date (FR-19, #179)', () => {
     expect(await screen.findByText(message)).toBeVisible()
     expect(startDate()).toHaveAccessibleDescription(message)
     expect(startDate()).toHaveValue('1993-05-01')
+  })
+
+  it('sends transport_mode when the traveler chooses public transport (CR-16)', async () => {
+    const user = userEvent.setup()
+    const onSubmit = vi
+      .fn<(r: TripRequest) => Promise<SubmitResult>>()
+      .mockResolvedValue({ ok: true })
+    render(<TripForm onSubmit={onSubmit} />)
+
+    await fillValidForm(user)
+    await user.click(screen.getByLabelText('Public transport'))
+    await user.click(screen.getByRole('button', { name: 'Plan my trip' }))
+
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        transport_mode: 'transit',
+      }),
+    )
   })
 })
 

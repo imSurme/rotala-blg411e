@@ -25,6 +25,7 @@ The LLM is a script (`ScriptedLLM`); travel times are straight-line estimates (`
 import json
 import time
 from collections.abc import Callable, Sequence
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -983,3 +984,36 @@ def test_a_required_place_of_a_dropped_day_without_room_is_named_once(
     assert places["hagia_sophia"] not in all_visits(result.plan)
     named = [n for n in result.notices if n.code == "required_place_unavailable"]
     assert named == [Notice(code="required_place_unavailable", place_id=places["hagia_sophia"])]
+
+
+def test_a_regenerated_and_moved_trip_gives_a_required_places_reason_for_its_new_days(
+    db_session: Session, caner: Any, places: dict[str, int], api_settings: Any
+) -> None:
+    """FR-41 with CR-16's start date: Pera Museum is open on the old days (Saturday to Monday)
+    and closed on the new ones (Tuesday to Thursday)."""
+    db_session.execute(
+        text("DELETE FROM place_opening_hours WHERE place_id = :id AND weekday IN (1, 2, 3)"),
+        {"id": places["pera"]},
+    )
+    route = stored(
+        db_session,
+        caner,
+        [[visit(places["hagia_sophia"])], [visit(places["galata"])]],
+        interests=("place_of_worship", "viewpoint", "museum"),
+        constraints={"required_place_ids": [places["pera"]]},
+    )
+    client, _ = llm(from_prompt())
+
+    result = run(
+        db_session,
+        route,
+        RouteEdit(day_count=3, start_date=date(2026, 12, 29)),
+        api_settings,
+        client,
+    )
+
+    assert isinstance(result, Applied)
+    assert places["pera"] not in all_visits(result.plan)
+    assert [(w.code, w.place_id) for w in result.plan.warnings if w.place_id] == [
+        ("REQUIRED_PLACE_CLOSED", places["pera"])
+    ]

@@ -225,6 +225,39 @@ describe('RouteView with public transport', () => {
     expect(galata.getByText(/taksi\/araçla 25 dk/)).toBeInTheDocument()
   })
 
+  it('shows a suggestion on a trip by car, in the list and on the map, and keeps the car time (SC-11)', async () => {
+    const byCar = structuredClone(STORED)
+    byCar.trip.transport_mode = 'driving'
+    const galata = byCar.route.days[1].stops.find((s) => s.travel_mode === 'driving')!
+    const suggested = {
+      ...leg(galata.position, 'suggested', null, galata.place_id!),
+      day_number: 2,
+    }
+    const tips = vi.spyOn(L.Layer.prototype, 'bindTooltip')
+    render(
+      <RouteView
+        load={vi.fn<() => Promise<RouteResult>>().mockResolvedValue({ ok: true, route: byCar })}
+        save={save()}
+        onBack={vi.fn()}
+        loadTransit={vi
+          .fn<TransitLoader>()
+          .mockResolvedValue({ ok: true, data: { ...DAY_ONE, legs: [suggested] } })}
+      />,
+    )
+    await screen.findByRole('heading', { name: 'Cultural Istanbul' })
+    fireEvent.click(screen.getByRole('tab', { name: /Day 2/ }))
+
+    const row = way('Galata Tower')
+    expect(await row.findByText(/Public transport ~26 min: T1/)).toBeInTheDocument()
+    expect(row.getByText(/by taxi or car 25 min/)).toBeInTheDocument()
+    expect(screen.getAllByText(/via Google/).length).toBeGreaterThan(0)
+    await waitFor(() =>
+      expect(
+        tips.mock.calls.some(([content]) => (content as HTMLElement).textContent?.includes('T1')),
+      ).toBe(true),
+    )
+  })
+
   it('shows a suggestion under the leg from the accommodation too', async () => {
     const fromStay = { ...DAY_ONE, legs: [leg(1, 'suggested', null, 11), ...DAY_ONE.legs] }
     setup(vi.fn<TransitLoader>().mockResolvedValue({ ok: true, data: fromStay }))

@@ -383,6 +383,19 @@ def test_opening_a_route_returns_it_as_it_was_stored(
             "visitor_type": "foreign",
             "interests": ["museum", "palace"],
             "accommodation": {"name": "Hotel in Sultanahmet", "lat": 41.0055, "lon": 28.9768},
+            "transport_mode": None,
+        },
+        "preferences": {
+            "max_walking_minutes": None,
+            "category_weights": {},
+            "transit_modes": [],
+            "day_start_minute": None,
+            "day_end_minute": None,
+            "day_hours_overrides": {},
+            "lunch_minute": None,
+            "dinner_minute": None,
+            "meal_minutes": None,
+            "meal_times_overrides": {},
         },
         "route": {
             "days": [

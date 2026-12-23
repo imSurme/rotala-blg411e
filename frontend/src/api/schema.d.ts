@@ -214,13 +214,36 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Edit a route with a sentence
+         * Chat with Rotala AI or edit a route in natural language
          * @description Apply an edit request typed as a sentence. Implements FR-23, FR-44 to FR-48, FR-63, BR-10,
          *     BR-13 (UC-05, Q-82 to Q-90).
          *
          *     The steps are in `app.text_edits.service.edit_route_by_text`.
          */
         post: operations["edit_by_text_api_v1_routes__route_id__text_edits_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/{route_id}/text-edits/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo the last assistant edit
+         * @description Take back the last assistant edit, one step only (CR-16, BR-10, FR-63).
+         *
+         *     The costs are the ones planned then (BR-01). It uses no LLM call and no text edit of the
+         *     day (FR-29).
+         */
+        post: operations["undo_text_edit_api_v1_routes__route_id__text_edits_undo_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -579,6 +602,19 @@ export interface components {
             covered_place_ids: number[];
         };
         /**
+         * ChatTurn
+         * @description One recent message from the current route chat session (CR-16, masked before LLM calls).
+         */
+        ChatTurn: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /** Text */
+            text: string;
+        };
+        /**
          * Clarification
          * @description The earlier request and the question Rotala asked about it, sent back by the frontend
          *     with the traveler's answer, so the server keeps nothing between the two requests (BR-13, Q-62).
@@ -628,6 +664,16 @@ export interface components {
             /** Card Charge Try */
             card_charge_try: string;
             total: components["schemas"]["PricingTotal"];
+        };
+        /**
+         * DayHoursOverride
+         * @description Per-day touring window override stored in `routes.constraints` (CR-16).
+         */
+        DayHoursOverride: {
+            /** Start Minute */
+            start_minute?: number | null;
+            /** End Minute */
+            end_minute?: number | null;
         };
         /**
          * DayTotal
@@ -828,6 +874,18 @@ export interface components {
             name_en: string;
         };
         /**
+         * MealTimesOverride
+         * @description Per-day meal window / duration override stored in `routes.constraints` (CR-16).
+         */
+        MealTimesOverride: {
+            /** Lunch Minute */
+            lunch_minute?: number | null;
+            /** Dinner Minute */
+            dinner_minute?: number | null;
+            /** Meal Minutes */
+            meal_minutes?: number | null;
+        };
+        /**
          * MyRoutes
          * @description The traveler's saved routes and drafts, each most recently changed first (FR-60).
          */
@@ -945,7 +1003,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "visit" | "meal";
+            kind: "visit" | "meal" | "accommodation";
             /** Place Id */
             place_id?: number | null;
             /** Label */
@@ -1068,6 +1126,38 @@ export interface components {
             is_active: boolean;
         };
         /**
+         * StoredPreferences
+         * @description Traveler-chosen active schedule/transport preferences shown on the route page (CR-16).
+         */
+        StoredPreferences: {
+            /** Max Walking Minutes */
+            max_walking_minutes?: number | null;
+            /** Category Weights */
+            category_weights?: {
+                [key: string]: number;
+            };
+            /** Transit Modes */
+            transit_modes?: ("SUBWAY" | "LIGHT_RAIL" | "TRAIN" | "RAIL" | "BUS" | "FERRY")[];
+            /** Day Start Minute */
+            day_start_minute?: number | null;
+            /** Day End Minute */
+            day_end_minute?: number | null;
+            /** Day Hours Overrides */
+            day_hours_overrides?: {
+                [key: string]: components["schemas"]["DayHoursOverride"];
+            };
+            /** Lunch Minute */
+            lunch_minute?: number | null;
+            /** Dinner Minute */
+            dinner_minute?: number | null;
+            /** Meal Minutes */
+            meal_minutes?: number | null;
+            /** Meal Times Overrides */
+            meal_times_overrides?: {
+                [key: string]: components["schemas"]["MealTimesOverride"];
+            };
+        };
+        /**
          * StoredRoute
          * @description A route as stored, plus a warning for each visit of a place that is no longer active.
          */
@@ -1097,6 +1187,7 @@ export interface components {
              */
             updated_at: string;
             trip: components["schemas"]["StoredTrip"];
+            preferences?: components["schemas"]["StoredPreferences"];
             route: components["schemas"]["Route"];
             /**
              * Places
@@ -1148,6 +1239,27 @@ export interface components {
             /** Interests */
             interests: ("museum" | "palace" | "historic" | "place_of_worship" | "viewpoint" | "park" | "market" | "attraction")[];
             accommodation: components["schemas"]["StoredAccommodation"] | null;
+            /** Transport Mode */
+            transport_mode?: ("driving" | "transit") | null;
+        };
+        /**
+         * SuggestedPlace
+         * @description A verified place from our database suggested during conversation (NFR-27, CR-16).
+         */
+        SuggestedPlace: {
+            /** Place Id */
+            place_id: number;
+            /** Name */
+            name: string;
+            /** Name En */
+            name_en?: string | null;
+            /**
+             * Category Code
+             * @enum {string}
+             */
+            category_code: "museum" | "palace" | "historic" | "place_of_worship" | "viewpoint" | "park" | "market" | "attraction";
+            /** District */
+            district: string;
         };
         /** TextEditApplied */
         TextEditApplied: {
@@ -1161,24 +1273,19 @@ export interface components {
             changes: components["schemas"]["TextEditChange"][];
             /** Notices */
             notices: components["schemas"]["TextEditNotice"][];
+            /** Reply */
+            reply?: string | null;
         };
         /**
          * TextEditChange
-         * @description One change the edit made (FR-48). Only the fields of its `type` are set:
-         *
-         *     - `set_budget`: `budget_try`;
-         *     - `set_day_count`: `day_count`;
-         *     - `set_category_weight`: `category` and `weight` (0 none, 1 default, 2 more);
-         *     - `set_max_walking`: `minutes`;
-         *     - `add_place`: `place_id`, `place_name` and the `day` it is planned on;
-         *     - `remove_place`: `place_id` and `place_name`.
+         * @description One change the edit made (FR-48, CR-16). Only the fields of its `type` are set.
          */
         TextEditChange: {
             /**
              * Type
              * @enum {string}
              */
-            type: "set_budget" | "set_category_weight" | "set_max_walking" | "set_day_count" | "add_place" | "remove_place";
+            type: "set_budget" | "set_category_weight" | "set_max_walking" | "set_day_count" | "add_place" | "remove_place" | "move_place" | "swap_days" | "replace_place" | "set_pace" | "set_budget_level" | "set_accommodation_stop" | "set_day_hours" | "set_visit_duration" | "set_visitor_type" | "set_start_date" | "set_transit_modes" | "set_meal_times";
             /** Budget Try */
             budget_try?: string | null;
             /** Day Count */
@@ -1195,6 +1302,36 @@ export interface components {
             place_name?: string | null;
             /** Day */
             day?: number | null;
+            /** Other Day */
+            other_day?: number | null;
+            /** Replaced Place Id */
+            replaced_place_id?: number | null;
+            /** Replaced Place Name */
+            replaced_place_name?: string | null;
+            /** Pace */
+            pace?: ("relaxed" | "normal" | "intensive") | null;
+            /** Budget Level */
+            budget_level?: ("economy" | "mid_range" | "high") | null;
+            /** Accommodation When */
+            accommodation_when?: ("midday" | "end") | null;
+            /** Accommodation Enabled */
+            accommodation_enabled?: boolean | null;
+            /** Start Time */
+            start_time?: string | null;
+            /** End Time */
+            end_time?: string | null;
+            /** Visitor Type */
+            visitor_type?: ("foreign" | "citizen") | null;
+            /** Start Date */
+            start_date?: string | null;
+            /** Transport Mode */
+            transport_mode?: ("driving" | "transit") | null;
+            /** Transit Modes */
+            transit_modes?: ("SUBWAY" | "LIGHT_RAIL" | "TRAIN" | "RAIL" | "BUS" | "FERRY")[] | null;
+            /** Lunch Time */
+            lunch_time?: string | null;
+            /** Dinner Time */
+            dinner_time?: string | null;
         };
         /**
          * TextEditClarification
@@ -1211,7 +1348,7 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "llm" | "ambiguous_place" | "contradiction" | "all_interests_excluded" | "category_level" | "day_out_of_range" | "budget_not_positive" | "budget_too_high";
+            reason: "llm" | "ambiguous_place" | "contradiction" | "all_interests_excluded" | "category_level" | "day_out_of_range" | "budget_not_positive" | "budget_too_high" | "schedule_conflict";
             /** Question */
             question: string;
             /** Options */
@@ -1219,15 +1356,14 @@ export interface components {
         };
         /**
          * TextEditNotice
-         * @description A part of the request that changed nothing, or a word about the result (BR-13, Q-82 to
-         *     Q-92). `minutes` only for `walking_limit_ignored`.
+         * @description A part of the request that changed nothing, or a word about the result (BR-13, CR-16).
          */
         TextEditNotice: {
             /**
              * Code
              * @enum {string}
              */
-            code: "walking_limit_ignored" | "place_already_in_route" | "place_not_in_route" | "category_not_an_interest" | "last_visit_of_day" | "day_full" | "route_full" | "required_place_unavailable" | "day_does_not_fit" | "gaps_not_filled" | "too_few_places" | "required_places_do_not_fit" | "place_moved_to_another_day";
+            code: "walking_limit_ignored" | "place_already_in_route" | "place_not_in_route" | "place_already_on_day" | "same_day_swap_ignored" | "no_accommodation" | "no_replacement_found" | "day_hours_out_of_range" | "visit_duration_out_of_range" | "start_date_in_past" | "meal_times_out_of_range" | "category_not_an_interest" | "last_visit_of_day" | "day_full" | "route_full" | "required_place_unavailable" | "day_does_not_fit" | "gaps_not_filled" | "too_few_places" | "required_places_do_not_fit" | "place_moved_to_another_day" | "budget_exceeded" | "day_overloaded" | "day_window_exceeded" | "place_closed";
             /** Place Id */
             place_id?: number | null;
             /** Place Name */
@@ -1238,6 +1374,16 @@ export interface components {
             category?: ("museum" | "palace" | "historic" | "place_of_worship" | "viewpoint" | "park" | "market" | "attraction") | null;
             /** Minutes */
             minutes?: number | null;
+            /**
+             * Amount Try
+             * @description `budget_exceeded`: the planned costs above the budget
+             */
+            amount_try?: string | null;
+            /**
+             * At Least
+             * @description `amount_try` is a lower bound: a fee is unknown (FR-35)
+             */
+            at_least?: boolean | null;
         };
         /**
          * TextEditRejected
@@ -1257,12 +1403,29 @@ export interface components {
             /** Place Name */
             place_name?: string | null;
             /** Supported Changes */
-            supported_changes: ("set_budget" | "set_category_weight" | "set_max_walking" | "set_day_count" | "add_place" | "remove_place")[];
+            supported_changes: ("set_budget" | "set_category_weight" | "set_max_walking" | "set_day_count" | "add_place" | "remove_place" | "move_place" | "swap_days" | "replace_place" | "set_pace" | "set_budget_level" | "set_accommodation_stop" | "set_day_hours" | "set_visit_duration" | "set_visitor_type" | "set_start_date" | "set_transit_modes" | "set_meal_times")[];
+        };
+        /**
+         * TextEditReply
+         * @description A grounded conversational reply that leaves the route unchanged (CR-16, NFR-27).
+         */
+        TextEditReply: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "reply";
+            /** Reply */
+            reply: string;
+            /** Suggested Places */
+            suggested_places?: components["schemas"]["SuggestedPlace"][];
+            /** Options */
+            options?: string[];
         };
         /**
          * TextEditRequest
-         * @description A traveler's edit request for one of their routes. Implements FR-44, FR-49 (CR-05),
-         *     FR-63, NFR-12.
+         * @description A traveler's chat/edit request for one of their routes. Implements FR-44, FR-49, FR-63,
+         *     NFR-12, CR-16.
          */
         TextEditRequest: {
             /**
@@ -1274,8 +1437,18 @@ export interface components {
             text: string;
             clarification?: components["schemas"]["Clarification"] | null;
             /**
+             * History
+             * @description Recent chat turns from the current route session (at most 8, never stored)
+             */
+            history?: components["schemas"]["ChatTurn"][];
+            /**
+             * Active Day
+             * @description Day tab currently viewed by the traveler (1..day_count), so 'today' / 'bugün' refers to this day
+             */
+            active_day?: number | null;
+            /**
              * Language
-             * @description The language of the questions and of new explanations (CR-05); English if left out
+             * @description The language of replies, questions and new explanations (CR-05, CR-16); English if left out
              * @enum {string}
              */
             language?: "en" | "tr";
@@ -1289,6 +1462,19 @@ export interface components {
             status: "unchanged";
             /** Notices */
             notices: components["schemas"]["TextEditNotice"][];
+            /** Reply */
+            reply?: string | null;
+        };
+        /**
+         * TextEditUndo
+         * @description Take back the last assistant edit (CR-16).
+         */
+        TextEditUndo: {
+            /**
+             * Version
+             * @description The version the edit made
+             */
+            version: number;
         };
         /**
          * TitleChange
@@ -1332,8 +1518,11 @@ export interface components {
              * @description The visit the leg leaves; null for a day's first leg from the accommodation
              */
             from_place_id: number | null;
-            /** To Place Id */
-            to_place_id: number;
+            /**
+             * To Place Id
+             * @description The visit the leg arrives at; null for a return leg to the accommodation
+             */
+            to_place_id: number | null;
             /**
              * To Position
              * @description The `position` of the visit the leg arrives at
@@ -1469,6 +1658,11 @@ export interface components {
              */
             interests: ("museum" | "palace" | "historic" | "place_of_worship" | "viewpoint" | "park" | "market" | "attraction")[];
             accommodation?: components["schemas"]["Accommodation"] | null;
+            /**
+             * Transport Mode
+             * @description Preferred way of getting around for longer legs: 'driving' (taxi/car, default) or 'transit' (public transport + walking, CR-16)
+             */
+            transport_mode?: ("driving" | "transit") | null;
             /**
              * Language
              * @description The language of the route's explanations (CR-05); English if left out
@@ -2062,13 +2256,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description What the sentence did: `applied` with the next version of the route, the changes (FR-48) and notices; `unchanged` with the notices that say why; `clarification` with a question and `options` to pick; `rejected` with the supported changes (FR-46). Notices, reasons and changes are codes, never texts */
+            /** @description What the message did: `applied` with the next version of the route, the changes (FR-48), notices and optional `reply`; `unchanged` with the notices that say why; `reply` with a grounded conversational reply, verified `suggested_places` from our database and quick follow-up `options` (CR-16); `clarification` with a question and `options` to pick (FR-46); `rejected` with the supported changes (FR-46). */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TextEditApplied"] | components["schemas"]["TextEditUnchanged"] | components["schemas"]["TextEditClarification"] | components["schemas"]["TextEditRejected"];
+                    "application/json": components["schemas"]["TextEditApplied"] | components["schemas"]["TextEditUnchanged"] | components["schemas"]["TextEditReply"] | components["schemas"]["TextEditClarification"] | components["schemas"]["TextEditRejected"];
                 };
             };
             /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
@@ -2101,7 +2295,7 @@ export interface operations {
                     "application/json": components["schemas"]["FieldErrorResponse"];
                 };
             };
-            /** @description The daily limit of text edits is reached (FR-29). The limit is the setting `TEXT_EDITS_PER_DAY`; with its default of 20: `{"detail": "You have used your 20 text edits today. You can edit by text again after midnight, Istanbul time. Manual editing is still available."}` */
+            /** @description The daily limit of text edits is reached (FR-29). The limit is the setting `TEXT_EDITS_PER_DAY`; with its default of 50: `{"detail": "You have used your 50 text edits today. You can edit by text again after midnight, Istanbul time. Manual editing is still available."}` */
             429: {
                 headers: {
                     /** @description Seconds until midnight in Istanbul, when the count starts again */
@@ -2116,6 +2310,62 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    undo_text_edit_api_v1_routes__route_id__text_edits_undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                route_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TextEditUndo"];
+            };
+        };
+        responses: {
+            /** @description The route with the plan of before the edit, as its next version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredRoute"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Route not found"}`: no route with this id is yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "This route was changed elsewhere. Reload to see the latest version."}`: `version` is not the stored version; `{"detail": "There is no assistant edit to undo"}`: the last change of the route was not an assistant edit, or it was undone already; nothing is changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `route_id` is not a UUID, `version` is missing or not a positive integer, or the body has another field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
             };
         };
     };

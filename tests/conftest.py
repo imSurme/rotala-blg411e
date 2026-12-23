@@ -39,6 +39,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings, normalize_database_url
 from app.transit import client as transit_client
+from app.weather import client as weather_client
 
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "backend" / "alembic.ini"
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -50,6 +51,7 @@ TEST_DATABASE_NAME = re.compile(r"^[a-z0-9_]+_test$")
 # variables exported in the shell are removed. A test that needs one sets it with monkeypatch.
 LLM_VARIABLES = {
     "LLM_ROUTE_MODELS",
+    "LLM_EDIT_MODELS",
     "GEMINI_API_KEY",
     "GOOGLE_API_KEY",
     "PALM_API_KEY",
@@ -68,14 +70,22 @@ for _name in [name for name in os.environ if name.upper() in LLM_VARIABLES]:
 for _name in [name for name in os.environ if name.upper() == "GOOGLE_ROUTES_API_KEY"]:
     del os.environ[_name]
 os.environ["GOOGLE_ROUTES_API_KEY"] = ""
+for _name in [name for name in os.environ if name.upper() == "WEATHER_ENABLED"]:
+    del os.environ[_name]
+os.environ["WEATHER_ENABLED"] = "false"
 _GOOGLE_API_LOOKUPS: list[str] = []
+_WEATHER_API_LOOKUPS: list[str] = []
 _getaddrinfo = socket.getaddrinfo
 
 
 def _no_google_api(host: Any, *args: Any, **kwargs: Any) -> Any:
     name = host.decode() if isinstance(host, bytes) else str(host)
-    if name.lower().rstrip(".").endswith("googleapis.com"):
+    normalized = name.lower().rstrip(".")
+    if normalized.endswith("googleapis.com"):
         _GOOGLE_API_LOOKUPS.append(name)
+        raise RuntimeError(f"tests never call {name}")
+    if normalized.endswith("open-meteo.com"):
+        _WEATHER_API_LOOKUPS.append(name)
         raise RuntimeError(f"tests never call {name}")
     return _getaddrinfo(host, *args, **kwargs)
 
@@ -85,8 +95,14 @@ def _no_transit_transport(url: str, *_: Any) -> bytes:
     raise RuntimeError(f"tests never call {url}; pass a fake post or client")
 
 
+def _no_weather_transport(url: str, *_: Any) -> bytes:
+    _WEATHER_API_LOOKUPS.append(url)
+    raise RuntimeError(f"tests never call {url}; pass a fake weather client")
+
+
 socket.getaddrinfo = _no_google_api
 transit_client.TRANSPORT = _no_transit_transport
+weather_client.TRANSPORT = _no_weather_transport
 
 
 @pytest.fixture(autouse=True)
@@ -94,6 +110,13 @@ def google_api_lookups() -> Iterator[list[str]]:
     _GOOGLE_API_LOOKUPS.clear()
     yield _GOOGLE_API_LOOKUPS
     assert not _GOOGLE_API_LOOKUPS, f"a test tried to reach Google: {_GOOGLE_API_LOOKUPS}"
+
+
+@pytest.fixture(autouse=True)
+def weather_api_lookups() -> Iterator[list[str]]:
+    _WEATHER_API_LOOKUPS.clear()
+    yield _WEATHER_API_LOOKUPS
+    assert not _WEATHER_API_LOOKUPS, f"a test tried to reach Open-Meteo: {_WEATHER_API_LOOKUPS}"
 
 
 # Generated for each run, never written in the code (no secrets in the repository, NFR-13).

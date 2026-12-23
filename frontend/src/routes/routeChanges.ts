@@ -41,5 +41,22 @@ export function routeChanges(before: StoredRoute, after: StoredRoute) {
     changes.set(id, label)
     firstDay ??= day
   }
-  return { changes, firstDay }
+  let firstLeg: number | undefined
+  if (firstDay === undefined) {
+    const stayKey = (route: StoredRoute, dayNumber: number) =>
+      JSON.stringify(
+        (route.route.days.find((d) => d.day_number === dayNumber)?.stops ?? [])
+          .filter((s) => s.kind === 'accommodation')
+          .map((s) => [s.label, s.arrival_minute, s.departure_minute]),
+      )
+    for (const day of after.route.days) {
+      if (stayKey(before, day.day_number) !== stayKey(after, day.day_number)) {
+        firstDay = day.day_number
+        const addedStay = day.stops.find((s) => s.kind === 'accommodation')
+        if (addedStay) firstLeg = -addedStay.position
+        break
+      }
+    }
+  }
+  return { changes, firstDay, firstLeg }
 }
