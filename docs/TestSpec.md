@@ -101,8 +101,8 @@ Paths without a folder prefix are under `backend/app/`. A requirement that sever
 | IT-03 | Candidate selection and place search | `test_candidates.py`, `places/` | CMP-03 |
 | IT-04 | Trip request, generation, LLM call log | `generation/` (3), `test_trip_request_api.py`, `test_llm_call_log.py` | CMP-04 |
 | IT-05 | Text edits | `text_edits/` (3) | CMP-04 |
-| IT-06 | Hours, fees, travel times and admission prices with SQL | `route_engine/` (5), `test_admission_pricing_api.py`, `test_car_ride_minutes.py`, `test_configured_straight_line.py` | CMP-05 |
-| IT-07 | Manual edits | `manual_edits/` (10) | CMP-06 |
+| IT-06 | Hours, fees, travel times and admission prices with SQL | `route_engine/` (6), `test_admission_pricing_api.py`, `test_car_ride_minutes.py`, `test_configured_straight_line.py` | CMP-05 |
+| IT-07 | Manual edits | `manual_edits/` (12) | CMP-06 |
 | IT-08 | Drafts, saved routes, visit details, transit | `saved_routes/` (7) | CMP-06 |
 | IT-09 | Loading places and category defaults | `test_load_places.py`, `test_category_defaults.py` | CMP-07, CMP-08 |
 | IT-10 | Schema rules, example queries, migrations | `test_schema_*.py` (3), `test_migrations.py` | CMP-08 |
@@ -201,7 +201,7 @@ The classes of an input are disjoint and cover every value: a password string, f
 | BB-96 | UC-11 A2 | Role V1 | Days without requests | 0 requests per day | `test_llm_usage_api.py::test_a_range_without_calls_has_zero_days` |
 | BB-97 | UC-11 E1 | Role I1 | Same operations | 403; nothing changes | `test_SC07_administration.py::test_SC07_a_traveler_cannot_use_administrator_operations` |
 
-Each case changes one input; `file::function[param]` matches pytest's parametrized ID prefix. Other `auth/` tests cover remaining classes and boundaries. <!-- Celil: BB-91's `test_token_rejected_from_60_minutes_after_issue` and the 3-point boundaries for 9/127-char passwords and 253-char e-mail come from PR #246; merge #246 before running `build_test_results.py`. -->
+Each case changes one input; `file::function[param]` matches pytest's parametrized ID prefix. Other `auth/` tests cover remaining classes and boundaries.
 
 **Trip planning, text edits, transit and museum card**
 
