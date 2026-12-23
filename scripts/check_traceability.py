@@ -210,6 +210,8 @@ _G01 = "test_SC01_route_generation.py::"
 _G08 = "test_SC08_route_generation.py::"
 _M03 = "test_SC03_manual_editing.py::"
 _N02 = "test_SC02_natural_language_editing.py::"
+_X09 = "test_SC09_museum_card.py::"
+_X09_PAGE = "the stored calculation; the page's texts are tested in cardLine.test.tsx (Vitest)"
 _X10 = "test_SC10_place_reviews.py::"
 _X11 = "test_SC11_public_transport.py::"
 _X11_PAGE = "the API's answer; the page's texts and map are tested in transit.test.tsx (Vitest)"
@@ -263,9 +265,55 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
     ("administration.feature", "A later data load keeps a deactivated place inactive"): _one(
         _D07 + "test_SC07_a_later_data_load_keeps_a_deactivated_place_inactive"
     ),
-    # optional_extensions.feature
+    # optional_extensions.feature (WBS-14.1; CR-07, R16 #176)
     ("optional_extensions.feature", "A museum card is chosen when it is cheaper"): _one(
-        "test_SC09_museum_card.py::test_SC09_a_museum_card_is_chosen_when_it_is_cheaper"
+        _X09 + "test_SC09_a_museum_card_is_chosen_when_it_is_cheaper", _X09_PAGE
+    ),
+    ("optional_extensions.feature", "Single tickets are kept when the card is not cheaper"): _one(
+        _X09 + "test_SC09_single_tickets_are_kept_when_the_card_is_not_cheaper", _X09_PAGE
+    ),
+    (
+        "optional_extensions.feature",
+        "A card for one covered museum is used only when it is cheaper",
+    ): _one(
+        _X09 + "test_SC09_a_card_for_one_covered_museum_is_used_only_when_it_is_cheaper", _X09_PAGE
+    ),
+    (
+        "optional_extensions.feature",
+        "A museum that opens only with the MüzeKart adds one card",
+    ): _one(_X09 + "test_SC09_a_museum_that_opens_only_with_the_muzekart_adds_one_card", _X09_PAGE),
+    (
+        "optional_extensions.feature",
+        "A palace ticket pays for its second museum before the card is compared",
+    ): _one(
+        _X09 + "test_SC09_a_palace_ticket_pays_for_its_second_museum_before_the_card_is_compared",
+        _X09_PAGE,
+    ),
+    (
+        "optional_extensions.feature",
+        "The ticket of Topkapı Palace pays for Hagia Irene on the same day only",
+    ): _one(
+        _X09 + "test_SC09_the_ticket_of_topkapi_palace_pays_for_hagia_irene_on_the_same_day_only"
+    ),
+    (
+        "optional_extensions.feature",
+        "A card-only visit without a price makes the total a lower bound",
+    ): _one(
+        _X09 + "test_SC09_a_card_only_visit_without_a_price_makes_the_total_a_lower_bound",
+        _X09_PAGE,
+    ),
+    (
+        "optional_extensions.feature",
+        "A late card-only visit does not hide the comparison of the other museums",
+    ): _one(
+        _X09 + "test_SC09_a_late_card_only_visit_does_not_hide_the_comparison_of_the_other_museums",
+        _X09_PAGE,
+    ),
+    (
+        "optional_extensions.feature",
+        "The MuseumPass starts on its best day on a seven-day trip",
+    ): _one(
+        _X09 + "test_SC09_the_museumpass_starts_on_its_best_day_on_a_seven_day_trip", _X09_PAGE
     ),
     # manual_editing.feature
     ("manual_editing.feature", "Moving a visit up keeps the traveler's order"): _one(

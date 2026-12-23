@@ -11,7 +11,7 @@
 | **Group members** | Deniz İnan Doğan — 150220115, İbrahim Mert Sürme — 150220052, Celil Aslan — 150210703, Mustafa Çağşak — 150220060, Hikmet Gültekin — 150220321 |
 | **Instructor** | Prof. Dr. Tolga Ovatman, Assoc. Prof. Dr. Ayşe Tosun |
 | **Submission date** | 2026-11-08 |
-| **Document version** | 1.15 |
+| **Document version** | 1.17 |
 
 ---
 
@@ -45,6 +45,7 @@
 | 1.13 | 2026-12-19 | Mustafa Çağşak (with Claude) | CR-12 (#185): FR-39 and FR-40: the repair moves visits to bring meal breaks into their windows; meals outside their windows come after violations in the order of goals; `@SC-01` scenario "A full day gives a visit to a day with room so that lunch is in its window" |
 | 1.14 | 2026-12-20 | İbrahim Mert Sürme | CR-16 (#229): smart multi-turn route assistant extending FR-45, FR-46 and FR-49 (18 structured edit actions, grounded conversational answers, live Istanbul daily weather via Open-Meteo EI-10, 2-layer geo-RAG over database places, pre-commit schedule-conflict confirmation, active preferences summary, accommodation midday/end stops); calibrated 2-stage hybrid public-transport planning (`transport_mode`, FR-69); default daily text-edit/assistant limit raised from 20 to 50 (FR-29, BR-11); edit chain configurable via `LLM_EDIT_MODELS` (BR-12: free-tier default Flash Lite → Groq → 3.8 Flash; staging/demo sets 3.8 Flash first, matching `LLM_ROUTE_MODELS`). NFR-15 and NFR-27 preserved |
 | 1.15 | 2026-12-23 | İbrahim Mert Sürme (with Claude) | CR-16 (#229): FR-48 and UC-05: the answer to an applied edit names the warnings the edit caused (budget exceeded and by how much, a day too long or ending too late, a place closed), compared by code, not by the LLM; the traveler can undo the last assistant edit in one step (UC-05 A7), which restores the earlier plan with its planned costs (BR-01) as a new version (BR-10) and uses no text edit of the day (FR-29). FR-69: a trip by car shows the public transport suggestions too, as information only (R17, #177). FR-39: direct assistant actions do not run the repair (Q-82). FR-40: a correction of the LLM never drops a visit only for a meal or a shorter travel time (#250) |
+| 1.17 | 2026-12-23 | İbrahim Mert Sürme (with Claude) | CR-07 (#231): FR-70, SC-09, US-27 and UC-14, with the `@SC-09` scenarios: museum cards for foreign visitors and Turkish citizens, museums that open only with the MüzeKart, palace tickets (#167), the card's validity and entry times; calculated by the validation layer and shown with fixed texts, without the LLM (UT-05, §3.3); FR-35 and FR-40 refer to FR-70 (R16, #176). CR-08 (#166): BR-11: 10 extra minutes per car ride on staging and for the demo |
 
 **Changes to the Project Plan:**
 
@@ -135,12 +136,12 @@ Each requirement is linked to its Project Plan task (with the WBS activity) and 
 | FR-32 | T-05 (WBS-5.1) | D-04 | When the routing service is unavailable or cannot route a pair of places, the system **shall** use a straight-line estimate (BR-11) and **shall** mark the affected legs as estimated.<br>*Rationale: an outage degrades accuracy, not availability; an estimate never looks exact.* | Must | Unit tests with a failing routing client: estimates used and flagged | Plan R-08; DatabaseSchema Q-09b; Q-22 |
 | FR-33 | T-05 (WBS-5.2) | D-04 | The system **shall** give every leg a travel mode: walking when the walking time is at most the walking limit per leg, otherwise driving. The limit is 20 minutes, or the lower limit the traveler set by an edit (FR-45). Legs have no cost of their own; transport is covered by the daily transport estimate (BR-05).<br>*Rationale: "walking amount" is one of the charter's edit types.* | Must | Unit tests at, below and above the limit, with and without a traveler's limit | Charter §3; İbrahim (PO), Q-21, 6 Nov |
 | FR-34 | T-05 (WBS-5.2) | D-04 | The system **shall** classify every visit as open, closed or unknown by the rules of BR-02: open only when the whole visit, from arrival to departure, lies inside one opening interval valid on its date and the arrival is not later than the last entry time; unknown **shall not** be treated as closed.<br>*Rationale: closed venues are the main failure of chatbot plans; missing data must not hide places.* | Must | Unit tests with the cases of DatabaseSchema §3.7 (a): closed weekday, two intervals in a day, last entry, season, opening past midnight, a season without data | Charter §1; DatabaseSchema §3.1 |
-| FR-35 | T-05 (WBS-5.2) | D-04 | The system **shall** compute the total cost of a route as the sum of the entry fees for the traveler's visitor type (BR-01), the meal estimates and the daily transport estimates of the budget level (BR-11), and **shall** compare it with the budget. When a fee is unknown, the total **shall** be shown as a lower bound ("at least …") and, if the known costs do not exceed the budget, the route **shall** get the warning that the budget check is incomplete instead of being shown as within budget; when the known costs alone exceed the budget, the route **shall** get only the budget-exceeded warning.<br>*Rationale: budget overruns are a main failure of chatbot plans; an unknown fee is never treated as free.* | Must | Unit tests with fees in lira and euro, citizen and foreign visitor; one unknown fee with known costs below and above the budget | Charter §1; Plan WBS-5.2; İbrahim (PO), Q-17, Q-31 |
+| FR-35 | T-05 (WBS-5.2) | D-04 | The system **shall** compute the total cost of a route as the sum of the entry fees for the traveler's visitor type (BR-01; with a palace ticket or a museum card as in FR-70), the meal estimates and the daily transport estimates of the budget level (BR-11), and **shall** compare it with the budget. When a fee is unknown, the total **shall** be shown as a lower bound ("at least …") and, if the known costs do not exceed the budget, the route **shall** get the warning that the budget check is incomplete instead of being shown as within budget; when the known costs alone exceed the budget, the route **shall** get only the budget-exceeded warning.<br>*Rationale: budget overruns are a main failure of chatbot plans; an unknown fee is never treated as free.* | Must | Unit tests with fees in lira and euro, citizen and foreign visitor; one unknown fee with known costs below and above the budget | Charter §1; Plan WBS-5.2; İbrahim (PO), Q-17, Q-31 |
 | FR-36 | T-05 (WBS-5.2) | D-04 | The system **shall** check each day against the daily load limit of the chosen pace (minutes of visits and travel; meals and waiting not counted) and against the day window (BR-11).<br>*Rationale: unrealistic, overfilled days are a main failure of chatbot plans.* | Must | Unit tests at, below and above each limit | Charter §1; İbrahim (PO), Q-18, Q-19 |
 | FR-37 | T-05 (WBS-5.2, WBS-5.3) | D-04 | The system **shall** give every day a lunch break and a dinner break inside their windows, each with the meal estimate of the budget level as its cost (BR-11). Validating a route again **shall** replace its meal breaks, never add more; a meal break that does not fit its window **shall** get a warning. Each lunch and dinner break of a stored route **shall** show a local dish from a fixed list written by the team, in Turkish and English, that fits the area of the visit just before the break (before the first visit, the one after it) and the budget level, never a restaurant or a price; where the area has no fitting dish, or the point of that visit is unknown, the dish **shall** come from the list's city-wide dishes; no dish **shall** be suggested on two days in a row (CR-06).<br>*Rationale: the charter promises meal breaks; restaurant prices are out of scope, so meals are estimates. The customer asked for a dish suggestion (R18); the database has no restaurants and Rotala does not invent places or prices.* | Must | Unit tests: two meal breaks per day inside their windows with the configured costs; validating twice gives the same meal breaks; a day full in the lunch window gets the warning; the dish fits the meal, area and budget level, falls back to the city-wide dishes, and is not suggested on two days in a row; API and acceptance tests (`@FR-37` in `route_view.feature`) | Charter §3; route format (WBS-4.1); PP-06; İbrahim (PO), Q-17, Q-20; Customer Meeting 3, CR-06 (#178) |
 | FR-38 | T-05 (WBS-5.3) | D-04 | For a generated or text-edited route, the system **shall** reorder the visits of each day to reduce the day's total travel time without making any visit closed; for the same visits, the travel time after reordering **shall not** be longer than before.<br>*Rationale: shorter legs leave more time for visits; the plan uses nearest neighbor and 2-opt, and an optimal order is not required (out of scope).* | Must | Unit tests: travel time after ≤ before for the same visits; no visit becomes closed | Charter §3; Plan WBS-5.3 |
 | FR-39 | T-05 (WBS-5.3) | D-04 | When a check of FR-34 to FR-36 fails for a generated route, or for a text-edited route whose edit runs the repair (Q-82), the system **shall** try to repair the route by reordering visits, by replacing a visit that is not a required place with an unused candidate that passes the checks, or by removing such a visit; when a meal break is outside its window (FR-37), it also tries to move a visit to another day, without removing or replacing any visit and without adding a violation; it can also ask the LLM to correct the route, at most twice (BR-12).<br>*Rationale: the traveler gets a feasible plan without manual work.* | Must | Unit tests per violation type on fixtures for which a feasible route exists: no violation remains (D-04) | Charter §3; Plan WBS-5.3, R-04 |
-| FR-40 | T-05 (WBS-5.3) | D-04 | When a violation cannot be repaired, the system **shall** keep the best route found and **shall** attach a warning to the affected stop, day or route. The best route is the one that schedules the most required places, then has the fewest violations, then the fewest meal breaks outside their windows, then the shortest total travel time. A correction of the LLM (FR-39) with fewer visits is kept only when it schedules more required places or has fewer violations.<br>*Rationale: an imperfect plan with an honest warning is more useful than no plan (R-04 contingency); a fixed order of goals makes "best" testable.* | Must | Unit tests with an impossible budget and with competing candidate routes: the route chosen by the order of goals is kept, with the warning; with two routes of equal violations, the one with fewer meals outside their windows is kept, even with a longer travel time; a correction of the LLM that only drops visits is not kept | Plan R-04 |
+| FR-40 | T-05 (WBS-5.3) | D-04 | When a violation cannot be repaired, the system **shall** keep the best route found and **shall** attach a warning to the affected stop, day or route. The best route is the one that schedules the most required places, then has the fewest violations, then the fewest meal breaks outside their windows, then the shortest total travel time; with museum cards, FR-70 says how prices that become unknown count. A correction of the LLM (FR-39) with fewer visits is kept only when it schedules more required places or has fewer violations.<br>*Rationale: an imperfect plan with an honest warning is more useful than no plan (R-04 contingency); a fixed order of goals makes "best" testable.* | Must | Unit tests with an impossible budget and with competing candidate routes: the route chosen by the order of goals is kept, with the warning; with two routes of equal violations, the one with fewer meals outside their windows is kept, even with a longer travel time; a correction of the LLM that only drops visits is not kept | Plan R-04 |
 | FR-41 | T-05 (WBS-5.3) | D-04 | When a required place cannot be scheduled (for example, it is closed on every trip day or no longer active), the system **shall** keep it among the required places, leave it out of the timeline and tell the traveler which place it is and why.<br>*Rationale: the traveler's choice is never dropped silently. The route format needs a place reference in warnings for this (Q-37).* | Must | Unit test: two required places that cannot be scheduled, for different reasons, give two warnings that name them | DatabaseSchema §3.3 |
 | FR-42 | T-05 (WBS-5.2) | D-04 | The system **shall** record a warning, with the day and stop it applies to, for each of these conditions: opening hours `default` or `unknown`; fee assumed free (a `default` fee of 0 TL, FR-04); fee unknown (on the visit; the route gets "budget check incomplete" or "budget exceeded" as FR-35 says); synthetic fee; place of worship (visits may be restricted at prayer times); estimated travel time; closed visit; budget exceeded; daily load or day window exceeded; meal break outside its window; place no longer active; required place not scheduled; explanations missing.<br>*Rationale: the traveler sees where the plan is uncertain (R-07; charter: prayer times are a warning, not modelled).* | Must | Unit test per condition; warnings match the `RouteWarning` format | Charter §3; Plan R-07; DatabaseSchema §3.3; Q-53 (#36) |
 | FR-43 | T-05, T-06, T-07 (WBS-6.2, WBS-7.1) | D-02, D-04 | After every edit, the system **shall** recompute the timeline, the totals and the warnings of the route before showing it; the costs of visits that stay in the route are kept as planned (BR-01).<br>*Rationale: the charter requires re-validation after each change; a harmless reorder must not change the planned prices.* | Must | Integration tests: each edit type updates times, totals and warnings; a reorder keeps the stored visit costs | Charter §3 (Manual editing) |
@@ -170,7 +171,7 @@ Each requirement is linked to its Project Plan task (with the WBS activity) and 
 | FR-67 | T-12 (WBS-12.1) | D-09 | A traveler **may** write one review per place, with a rating of 1–5 and an optional text of up to 1,000 characters, and change or delete only their own review; anyone, logged in or not, **may** read the reviews and the average rating of a place ("No reviews yet" when there are none); writing a review without logging in **shall** be rejected (HTTP 401).<br>*Rationale: customer request R4; reviews of routes are not planned because routes are private (Q-32, agreed by the PO).* | Could | API tests per rule; E2E | Customer Meeting 1 notes, R4 |
 | FR-68 | T-12 (WBS-12.1) | D-09 | The system **may** use the average rating of a place when ranking candidates, but **shall never** put review text into an LLM prompt.<br>*Rationale: text written by users could carry instructions to the LLM (prompt injection, R4 decision).* | Could | Unit test of the prompt builder with a malicious review | Customer Meeting 1 notes, R4 (team decision) |
 | FR-69 | T-13 (WBS-13.1) | D-09 | When a route is opened, the system **may** show, for each leg of a day to a visit (from the last visit, or from the accommodation for the day's first visit), a public transport suggestion where the transit source has one: its lines, the stops where the traveler gets on and off, the number of stops and the total time with the walks to and from the stops, and its path on the map in the colour of its line with the source's credit. Under CR-16, the traveler may choose `driving` or `transit` as the trip's transport mode and filter allowed transit modes (`SUBWAY`, `LIGHT_RAIL`, `TRAIN`, `RAIL`, `BUS`, `FERRY`): for `driving` trips, the suggestions are shown as information only and never change the planned times or costs; for `transit` trips, the route engine uses a 2-stage hybrid timeline (a calibrated Istanbul transit estimate during planning and repair, refined on final legs with cached/live Google Routes durations when available, falling back cleanly when offline or rate-limited). A leg **shall** show a short notice when the source does not answer, finds no connection, gives only a walk or one not shorter than the planned walk, or its limit is reached. A leg asked for a short time before **shall** be answered from a cache, without a new request to the source.<br>*Rationale: customer requests R2 and R17 (nice to have). Stage-1 calibration keeps transit days realistic without extra API cost during repair, while Stage-2 aligns final arrival times with live public transport when available (CR-11, CR-16).* | Could | Integration and acceptance tests with a fake transit source: a suggestion, each notice, hybrid transit timeline and mode filtering, the cache; Vitest tests of the page | Customer Meeting 1 notes, R2; Customer Meeting 3, R17 (#177); CR-11; CR-16, 20 Dec |
-| FR-70 | T-14 (WBS-14.1) | D-09 | For a route with two or more museums covered by a museum card, the system **may** compare the sum of their single tickets for the traveler's visitor type with the card price, use the cheaper option in the budget check and show which option was chosen and how much it saves; the comparison **shall** be computed by the validation layer and the LLM **shall** only word the explanation.<br>*Rationale: customer request R5; keeping the arithmetic out of the LLM makes it testable (answered by the TA, Q-33).* | Could | Unit tests of the comparison for both visitor types; mocked LLM explanation | Customer Meeting 1 notes, R5 |
+| FR-70 | T-14 (WBS-14.1) | D-09 | For a route with a visit that the museum card of the traveler's visitor type covers (MuseumPass İstanbul for foreign visitors, MüzeKart for Turkish citizens), the system **may** compare the single tickets with the card, use the cheaper option in the total cost and the budget check (FR-35) and show the result. The validation layer **shall** calculate it by the rules below, without the LLM; card prices, covered museums and entry limits **shall** come from the list the team checked against the official pages (Q-96), and a card without an official price, source and check date **shall not** be offered.<br>(a) *Palace tickets* come first, also while cards are turned off: a paid ticket of Topkapı Palace also pays for Hagia Irene on the same day, and one of Dolmabahçe Palace for the Painting Museum anywhere in the route.<br>(b) *Comparison:* only single tickets with an official price count toward the saving; at equal prices the single tickets stay. With one covered visit, the card is used when it is cheaper, and otherwise no comparison is shown; with two or more, both sums are shown in either case.<br>(c) *Card-only museums:* one or more visits of a citizen to museums that only the MüzeKart opens add one MüzeKart at its official price, which then also pays for the other visits it covers; no saving is claimed.<br>(d) *Validity:* the MuseumPass is valid for five calendar days in Istanbul time, the day of the first visit it opens included, and the MüzeKart for one year. On a trip of 6 or 7 days, the MuseumPass starts on the best of the days on which it saves money or is needed: the most card-only visits covered, then the fewest unknown admissions, then the lowest known total, then the earliest day.<br>(e) *Entry times:* no card opens a museum from 19:00 on or after the museum's latest entry with that card. Such a visit keeps its single ticket; the admission of a card-only visit is then unknown, as it is when the card has no official price, and the total is "at least …" (FR-35), but the other visits are still compared.<br>(f) *Extra charges,* such as the boat to the Maiden's Tower, are paid once in both options and are never part of a saving.<br>(g) *Repair and edits:* a repair step for the budget or a meal break **shall not** make a known price unknown; a step that ends another violation, such as a closed visit, may. A budget excess that disappears only because a price became unknown still counts as a violation, and with equal violations fewer newly unknown prices come before meal breaks and travel time (FR-40). After an edit, the visits that stay keep their planned fees and extra charges, and a card that is still used keeps its planned price (FR-43).<br>The route page **shall** show, with fixed texts in the chosen language (NFR-31), the card with its price, official source and check date, both sums and the saving where there is one, and the card's price once, on the day of the first visit it opens. The assistant (FR-45) **shall** get only these stored figures. A setting turns the cards on, as on staging and for the demo.<br>*Rationale: customer requests R5 and R16; keeping the arithmetic out of the LLM makes it exact and testable (answered by the TA, Q-33), and fixed texts need no further LLM call and show the same figures in both languages (CR-07). Details: `docs/design/AdmissionPricing.md`.* | Could | Unit tests of each rule for both visitor types, also with the official prices; integration tests of planning, edits and the stored route; acceptance tests (`@SC-09`); Vitest tests of the page | Customer Meeting 1 notes, R5; Customer Meeting 3, R16 (#176); #167 (Q-54); Q-96; CR-07 (#231; İbrahim, PO, 17–22 Dec) |
 
 **Functional requirement notes:**
 
@@ -196,6 +197,7 @@ Each requirement is linked to its Project Plan task (with the WBS activity) and 
   | Meal estimates per person, lunch / dinner | economy 350 / 500 TL, mid-range 800 / 1,200 TL, high 1,800 / 3,000 TL |
   | Transport estimate per person and day | economy 200 TL (public transport), mid-range 500 TL (public transport and one short taxi ride), high 1,000 TL (taxis) |
   | Travel mode | walk when walking takes at most 20 minutes, or the traveler's lower limit; otherwise drive |
+  | Extra time per car ride | 10 minutes for getting in and out, part of the travel time (CR-08, #166); set with `CAR_RIDE_EXTRA_MINUTES` on staging and for the demo, 0 by default |
   | Straight-line estimate | walking 5 km/h, driving 25 km/h, on the straight-line distance × 1.3 |
   | Daily limits per traveler | 5 route generations and 50 text edits / assistant messages (FR-29, Q-30, CR-16) |
 
@@ -212,7 +214,7 @@ Answered by its owners (Celil and Deniz, 18 Nov; CR-01): **Q-34** yes; a place a
 
 Answered by the Product Owner (İbrahim, 17 Dec; CR-05, #202): **Q-29** the traveler chooses English or Turkish on any page; the LLM's explanations and text-edit questions follow the choice (NFR-31, FR-24, FR-49; customer request R15, #175).
 
-Optional extensions (FR-67 to FR-70) are specified only so far as is needed to estimate them. If one is pulled in, its owner decides the rest before building it, for example the validity and coverage of a museum card, how a chosen transit mode is stored (the route format allows only walking and driving) and how reviews are moderated.
+Optional extensions (FR-67 to FR-70) were first specified only so far as was needed to estimate them; the owner of one that is pulled in decides the rest before building it. This was done for the reviews (Q-98), public transport (FR-69; CR-11, CR-16) and the museum cards (FR-70; Q-96, CR-07).
 
 ### 2.2 Non-functional Requirements
 
@@ -274,7 +276,7 @@ Optional extensions (FR-67 to FR-70) are specified only so far as is needed to e
 | UT-02 | Traveler | Primary actor: a logged-in individual traveler, tourist or local, planning a short Istanbul trip (personas P-01, P-02) | Request, view, edit (by text and by hand), save, rename and delete routes; delete the account; write reviews (optional) | FR-13 to FR-15, FR-17 to FR-64, FR-67, FR-69, FR-70 |
 | UT-03 | Administrator | Primary actor: a team member with the role `admin` (persona P-03) | Deactivate and reactivate places through the API; see LLM usage (optional) | FR-16, FR-65, FR-66 |
 | UT-04 | Data maintainer | Primary actor: a team member who runs the data pipeline with database credentials (persona P-03); works outside the web app | Collect, clean and load places; verify hours and fees; run the Google Places check | FR-01 to FR-07 |
-| UT-05 | LLM provider | Secondary actor, external system: Google Gemini (main) and Groq (fallback), through LiteLLM (EI-01, EI-02) | Choose and order candidates, explain stops, parse edits, help repair | FR-24 to FR-26, FR-28, FR-39, FR-45, FR-46, FR-49, FR-70 |
+| UT-05 | LLM provider | Secondary actor, external system: Google Gemini (main) and Groq (fallback), through LiteLLM (EI-01, EI-02) | Choose and order candidates, explain stops, parse edits, help repair | FR-24 to FR-26, FR-28, FR-39, FR-45, FR-46, FR-49 |
 | UT-06 | Routing service | Secondary actor, external system: OpenRouteService Matrix API (EI-03) | Return walking and driving times | FR-31, FR-32 |
 | UT-07 | Place data sources | Secondary actor, external system: OpenStreetMap Overpass API and Wikidata (EI-04, EI-05) | Provide place data to the pipeline | FR-01, FR-02, FR-06 |
 | UT-08 | Google Places API | Secondary actor, external system: Google Maps Platform (EI-06) | Return current hours and business status for the check | FR-07 |
@@ -357,12 +359,12 @@ A museum announces that it is closed for restoration in December. Zeynep, who al
 
 On a busy evening, the main LLM provider answers Elena's request with a rate-limit error. Rotala sends the same request to the fallback provider and shows her route as usual; she notices only that it took a few seconds longer. If both providers were unavailable, Rotala would still build a route from the candidates with its own ordering, check it, show "Explanations are not available for this route" and record the failed calls. In no case does she see a crash or a technical error message.
 
-**SC-09 — A museum card for Elena (optional, T-14)**  
-**Persona:** P-01 — Elena Rostova  
-**Related requirements:** FR-70  
+**SC-09 — Museum cards for Elena and Caner (optional, T-14)**  
+**Persona:** P-01 — Elena Rostova; P-02 — Caner Yılmaz  
+**Related requirements:** FR-35, FR-70  
 **Acceptance criteria:** scenarios tagged `@SC-09` in `tests/acceptance/features/`
 
-Elena's three days include five museums that one museum card covers. Rotala adds up the five single tickets for a foreign visitor, compares the sum with the card price, uses the cheaper card in the budget and explains that the card saves her the difference. With only two cheap museums, it keeps the single tickets and says so.
+Elena's three days include five museums that the MuseumPass İstanbul covers. Rotala adds up the five single tickets for a foreign visitor, compares the sum with the card price, uses the cheaper card in the budget and shows both sums, what she saves and a link to the official price. With only two cheap museums, it keeps the single tickets and says that no card is needed. Caner adds Galata Tower to his weekend, which Turkish citizens enter only with the MüzeKart. Rotala adds one MüzeKart to his costs without claiming a saving, and the other museums it covers cost him nothing more. When he moves the tower to the evening, after its last entry with the card, its admission is unknown and his total says "at least".
 
 **SC-10 — Reviews of a viewpoint (optional, T-12)**  
 **Persona:** P-02 — Caner Yılmaz; P-01 — Elena Rostova  
@@ -420,7 +422,7 @@ Every WBS activity of Project Plan v1.1 is listed with its original ID. User-fac
 | – | WBS-11.3 | No user story: the README, user guide and AI-usage report document the product and the team's work. The AI-usage report covers the team's use of AI assistants (`docs/ai-usage/`); Rotala's own LLM records (FR-28) serve the cost check of NFR-26. | NFR-24, NFR-26 |
 | SC-10 | WBS-12.1 *(optional)* | **US-25** As a traveler, I want to rate places and read other travelers' reviews, so that I can choose better stops. | FR-67, FR-68 |
 | SC-11 | WBS-13.1 *(optional)* | **US-26** As a traveler, I want a public transport suggestion for each leg of my route where one exists, so that I know which tram, ferry or bus I can take between two visits. | FR-69 |
-| SC-09 | WBS-14.1 *(optional)* | **US-27** As a foreign visitor, I want to be told when a museum card is cheaper than single tickets, so that I spend less. | FR-05, FR-70 |
+| SC-09 | WBS-14.1 *(optional)* | **US-27** As a traveler, foreign visitor or Turkish citizen, I want to be told when a museum card is cheaper than single tickets and when a museum opens only with the card, so that I spend less and buy the right card. | FR-05, FR-70 |
 
 **Acceptance criteria.** The "confirmation" of each user story (Week 4, slides 27–29) is a set of Gherkin scenarios in `tests/acceptance/features/`, one file per function: `accounts`, `trip_request`, `route_generation`, `validation`, `natural_language_editing`, `manual_editing`, `route_view`, `saved_routes`, `place_data`, `administration` and `optional_extensions` (`.feature`). Each scenario is tagged with its narrative scenario (`@SC-xx`), its user story (`@US-xx`) and the requirements it verifies, and becomes an acceptance test in `tests/acceptance/` named `test_SC<nn>_<short_name>` (AGENTS.md). Changing an approved scenario follows NFR-24.
 
@@ -485,7 +487,6 @@ flowchart LR
     UC04 --- Tiles
     UC09 --- Sources
     UC10 --- Google
-    UC14 --- LLM
 
     classDef optional stroke-dasharray: 6 4
     class UC12,UC13,UC14 optional
@@ -545,7 +546,7 @@ flowchart LR
 ```
 
 **Functionality covered:** T-03, T-04, T-05 / FR-18 to FR-43 / UC-03, UC-08 (UC-14 optional)  
-**Diagram notes:** UC-03 always includes UC-08, which asks the routing service for travel times and may ask the LLM provider to help with a repair. The optional UC-14 plugs into UC-08 at the total-cost step; its own actor is shown in §3.3.7. UC-13 does not change the route's times, so it extends UC-04 instead (CR-11).
+**Diagram notes:** UC-03 always includes UC-08, which asks the routing service for travel times and may ask the LLM provider to help with a repair. The optional UC-14 plugs into UC-08 at the total-cost step and has no actor of its own. UC-13 does not change the route's times, so it extends UC-04 instead (CR-11).
 
 #### 3.3.4 Functionality-Specific Use Case Diagram — Route editing
 
@@ -635,20 +636,18 @@ flowchart LR
     end
 
     Transit["«system» UT-10 Transit source (Google Routes)"]
-    LLM["«system» UT-05 LLM provider"]
 
     Guest --- UC12
     Traveler --- UC12
     Traveler --- UC13
     UC13 --- Transit
-    UC14 --- LLM
 
     classDef optional stroke-dasharray: 6 4
     class UC12,UC13,UC14 optional
 ```
 
 **Functionality covered:** T-12, T-13, T-14 / FR-67 to FR-70 / UC-12, UC-13, UC-14  
-**Diagram notes:** These use cases are built only if the team pulls them in from the effort reserve (Project Plan §3). A guest may read reviews; writing one needs a login. UC-13 extends UC-04 once the route is shown and never changes it (CR-11); UC-14 extends UC-08 (§3.3.3); UC-14 is triggered by the route's content, not by an actor, and uses the LLM provider only to word its explanation.
+**Diagram notes:** These use cases are built only if the team pulls them in from the effort reserve (Project Plan §3). A guest may read reviews; writing one needs a login. UC-13 extends UC-04 once the route is shown and never changes it (CR-11); UC-14 extends UC-08 (§3.3.3); UC-14 is triggered by the route's content, not by an actor, and uses no external system (CR-07).
 
 ### 3.4 Use Cases
 
@@ -1255,34 +1254,38 @@ The route's order, times, costs and warnings are unchanged; nothing from the sou
 |---|---|
 | **Use case ID** | UC-14 |
 | **Use case name** | Get a museum card suggestion |
-| **Goal / Purpose** | The route's budget uses the cheaper of single museum tickets and a museum card, and the traveler learns why |
-| **Actor(s)** | No primary actor (triggered by the route's content); UT-05 — LLM provider (secondary, wording only) |
+| **Goal / Purpose** | The route's budget uses the cheaper of single museum tickets and a museum card, or the card that a museum needs, and the traveler learns why |
+| **Actor(s)** | No primary actor (triggered by the route's content) |
 | **Related Project Plan task(s)** | T-14 (WBS-14.1) |
 | **Related functional requirement(s)** | FR-05, FR-70 |
-| **Related non-functional requirement(s)** | NFR-28 |
+| **Related non-functional requirement(s)** | NFR-28, NFR-31 |
 | **Includes / extends** | Extends UC-08 at step 3 (total cost) |
 | **Priority** | Could |
 
 **Pre-condition(s):**  
-The route contains two or more museums covered by a museum card whose price and covered museums are stored.
+Museum cards are turned on, and the route contains at least one visit that the card of the traveler's visitor type covers.
 
 **Main success flow:**
 
-1. **System:** Adds up the single tickets of the covered museums for the traveler's visitor type.
-2. **System:** Compares the sum with the card price.
-3. **System:** Uses the cheaper option in the total cost and the budget check.
-4. **System:** Asks the LLM provider to word the explanation from the computed numbers and shows which option was chosen and how much it saves.
+1. **System:** Applies the palace tickets and finds the visits that the card opens: on the days it is valid, before 19:00 and not after the museum's latest entry with the card (FR-70).
+2. **System:** Adds up the official single tickets of these visits and compares the sum with the card price.
+3. **System:** Uses the cheaper option in the total cost and the budget check; a card is charged once, on the day of the first visit it opens.
+4. **System:** Shows the card with its price, both sums, the saving, the official source and the date of its check, with fixed texts in the chosen language.
 
 **Alternative flows:**
 
-- **A1 — Single tickets are cheaper (branches from step 3):**
-  1. The route uses single tickets and says that the card would cost more.
-- **A2 — LLM unavailable (branches from step 4):**
-  1. The system shows a fixed sentence with the same numbers.
+- **A1 — The card is not cheaper (branches from step 3):**
+  1. The route uses single tickets. With two or more covered visits, it says that no card is needed and shows both sums; with one, it shows no comparison.
+- **A2 — A museum opens only with the card (branches from step 2):**
+  1. The system uses the card without a comparison, also for the other visits it opens, and says that a part of the route needs it; no saving is claimed.
+- **A3 — The card cannot open a card-only visit in time (branches from step 1):**
+  1. The admission of that visit is unknown and the total is shown as "at least …" (FR-35); the flow continues at step 2 with the other visits.
+- **A4 — Foreign visitor on a trip of 6 or 7 days (branches from step 1):**
+  1. The system compares the possible start days of the MuseumPass and takes the best one (FR-70); visits outside its five days keep their single tickets.
 
 **Exception / error flows (if applicable):**
 
-- **E1 — Card data missing (occurs at step 1):** The comparison is skipped, and the route uses single tickets.
+- **E1 — Card data missing (occurs at step 1):** The card has no official price, source or check date. The comparison is skipped, and the route uses single tickets; the admission of a card-only visit is unknown (FR-35).
 
 **Post-condition(s):**  
-The total cost uses the cheaper option, and the explanation states the choice and the saving; the numbers come from the validation layer, not from the LLM.
+The total cost uses the chosen option, and the route page states the choice and the saving, if there is one; the numbers come from the validation layer, not from the LLM. They are stored with the route, so opening it again shows the same numbers.
