@@ -1,4 +1,4 @@
-"""Read-heavy load baseline of the API (WBS-11.1, #237; LOAD-01, LOAD-02 of the Test Specification).
+"""Read-heavy load baseline of the API (WBS-11.1, #237; LOAD-01 of the Test Specification).
 
 Each simulated traveler registers, plans one 3-day trip with the scripted LLM and then uses the
 route view: mostly reads, some place searches, a few moves of a visit. It measures our own code and
@@ -15,8 +15,9 @@ for each measured endpoint a 95th percentile of at most 2 s (our own criterion, 
 import random
 import time
 import uuid
-from datetime import date, timedelta
+from datetime import datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import gevent
 from gevent.event import Event
@@ -56,7 +57,7 @@ class Traveler(HttpUser):
                 self.stop(force=True)
                 return
             self.client.headers["Authorization"] = f"Bearer {reply.json()['access_token']}"
-        start = (date.today() + timedelta(days=14)).isoformat()
+        start = (datetime.now(ZoneInfo("Europe/Istanbul")).date() + timedelta(days=14)).isoformat()
         with (
             planning,
             self.client.post(
