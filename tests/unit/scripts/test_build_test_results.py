@@ -238,7 +238,7 @@ def test_main_writes_the_results_and_reports_a_named_test_that_did_not_run(
     assert "\r\n" not in text
     assert "Build: `v1.0.0`. Runs: RUN-01 (`pytest.xml`), RUN-02 (`vitest.xml`)" in text
     assert "| Unit (UNIT) | 5 | 2 | 1 | 1 | 1 |" in text
-    assert "| Integration (IT) | 12 | 1 | 1 | 1 | 9 |" in text
+    assert "| Integration (IT) | 13 | 1 | 1 | 1 | 10 |" in text
     assert "| Black box and security, automated | 4 | 3 | 0 | 0 | 1 |" in text
     assert (
         "| UNIT-03 | `tests/unit/backend/test_recorded.py` | Failed | 0 | 1 | 0 | RUN-01 |" in text

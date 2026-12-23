@@ -20,6 +20,7 @@ import { messageText, useTexts } from '@/i18n'
 
 import { BUDGET_FORMAT_MESSAGE, DAILY_ESTIMATE_TRY, normalizeBudget } from './budget'
 import { InterestIcon } from './icons'
+import { PlanningPhotos } from './PlanningPhotos'
 import {
   dateRange,
   formatLira,
@@ -39,6 +40,7 @@ import {
   type SubmitResult,
   type TripRequest,
 } from './types'
+import { usePlanningShow } from './usePlanningShow'
 
 const StayPicker = lazy(() => import('./StayPicker'))
 const MIN_DAYS = 1
@@ -57,6 +59,8 @@ const EMPTY_REQUEST: TripRequest = {
 
 interface TripFormProps {
   onSubmit: (request: TripRequest) => Promise<SubmitResult & { open?: () => void }>
+  /** Whether the page with the form is the open one. */
+  shown?: boolean
 }
 
 /**
@@ -65,15 +69,17 @@ interface TripFormProps {
  * the traveler entered.
  * Implements FR-18, FR-20 and FR-21.
  */
-export function TripForm({ onSubmit }: TripFormProps) {
+export function TripForm({ onSubmit, shown = true }: TripFormProps) {
   const t = useTexts()
   const [request, setRequest] = useState<TripRequest>(EMPTY_REQUEST)
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [message, setMessage] = useState<string>()
   const [submitting, setSubmitting] = useState(false)
+  const [planned, setPlanned] = useState(false)
   const [picking, setPicking] = useState(false)
   const [today, setToday] = useState(todayInIstanbul)
   const root = useRef<HTMLFormElement>(null)
+  const show = usePlanningShow(!shown ? 'off' : submitting ? 'on' : planned ? 'held' : 'off', root)
   // A page left open, or a field left focused, past midnight offers no longer yesterday (FR-19).
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>
@@ -148,6 +154,7 @@ export function TripForm({ onSubmit }: TripFormProps) {
     }
     inFlight.current = true
     setSubmitting(true)
+    setPlanned(false)
     try {
       const stay = request.accommodation
       const payload = { ...request }
@@ -155,6 +162,7 @@ export function TripForm({ onSubmit }: TripFormProps) {
       const result = await onSubmit(payload)
       // After a 401 the app shows the login page; the form keeps its values and messages.
       if (!result.ok && result.loginNeeded) return false
+      setPlanned(result.ok)
       setFieldErrors(result.ok ? {} : result.fieldErrors)
       if (!result.ok) setMessage(formMessage(result))
       return result.ok ? (result.open ?? true) : false
@@ -184,8 +192,18 @@ export function TripForm({ onSubmit }: TripFormProps) {
 
   return (
     <form ref={root} className="trip" onSubmit={submitAction} noValidate>
-      <Destination>
+      <Destination photos={<PlanningPhotos photo={show?.photo} active={!!show} />}>
         <p className="city-title">{t.app.city}</p>
+        {/* The status line next to the button is the one screen readers get. */}
+        <div className="planning-line" aria-hidden="true">
+          <div>
+            {t.form.planningLines.map((text, i) => (
+              <p key={i} data-on={show?.line === i || undefined}>
+                {text}
+              </p>
+            ))}
+          </div>
+        </div>
         <GlassCard
           role="complementary"
           className="summary rounded-[23px]"

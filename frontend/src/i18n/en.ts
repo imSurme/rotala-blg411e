@@ -87,6 +87,9 @@ const apiMessages = {
   passwordIncorrect: 'Password is incorrect',
   tooManyPasswords: 'Too many wrong passwords. Try again in {wait}.',
   adminDeletion: 'Administrator accounts are removed with the setup command, not through the app',
+  placeNotFound: 'Place not found',
+  reviewNotFound: 'Review not found',
+  commentNul: 'The comment cannot contain a NUL character',
 }
 /** The texts of the API's validation library (Pydantic) that the forms can cause. */
 const validationMessages = {
@@ -170,11 +173,12 @@ export const en = {
     passwordRules: '8 to 128 characters. Common passwords are not accepted.',
     privacyTitle: 'Privacy notice',
     privacy: [
-      'The Rotala project team (BLG 411E course project, Istanbul Technical University) is the data controller. To give you an account and keep your routes, we store the e-mail address and the routes you enter, including where you stay, a hash of your password (never the password itself), your role and the time of your last login.',
+      'The Rotala project team (BLG 411E course project, Istanbul Technical University) is the data controller. To give you an account and keep your routes, we store the e-mail address and the routes you enter, including where you stay, a hash of your password (never the password itself), your role, the time of your last login, and any star ratings or reviews you post.',
+      'Your e-mail address, routes and accommodation are private to your account. Review ratings and review text are public under the neutral label "Traveler" (without your e-mail address or account ID) and are never sent to AI providers or written to application logs.',
       'The legal basis is KVKK Article 5(2)(c): we need this data to provide the account and the trip planning you ask for, so we do not ask for a separate consent.',
       'This data is stored on servers in Germany (Render and Neon). Your e-mail address, your account and your accommodation are never sent to the AI providers (Google Gemini, Groq); text you type as an edit or chat message (and recent turns of the open chat, which stay only in your browser memory and are never stored in the database) is sent with e-mail addresses and phone numbers masked. When you ask about weather, only the trip dates and fixed Istanbul city-center coordinates are sent to Open-Meteo.',
       "When a route is planned or changed, the positions of its places and where you stay are sent to OpenRouteService to work out travel times. When a public transport trip is planned, and when you open a route that shows public transport, the positions of its legs, including where you stay, and the planned departure times are sent to Google Routes. Google's answers are kept for up to a day in the server's memory, so reopening a route does not ask again, and never written to the database. \"Open in Google Maps\" opens google.com with the two ends of a leg, which can be where you stay.",
-      'Under KVKK Article 11 you can ask what we store about you and have it corrected or deleted. You can delete your account and all your routes at any time under Account, with your password.',
+      'Under KVKK Article 11 you can ask what we store about you and have it corrected or deleted. You can delete your account, your routes and your reviews at any time under Account, with your password.',
     ],
   },
 
@@ -234,6 +238,14 @@ export const en = {
     anyDays: '1–7 days',
     plan: 'Plan my trip',
     planning: 'Planning your route… This can take up to 30 seconds.',
+    /** What Rotala does for every plan, never how far this one is (FR-21). */
+    planningLines: [
+      'Rotala only picks places from its own database that match your interests.',
+      'Rotala checks the opening hours on your trip days.',
+      'Rotala keeps an eye on your budget.',
+      'Rotala orders the stops so you travel less.',
+      'Rotala leaves time for lunch and dinner.',
+    ],
   },
 
   stay: {
@@ -734,6 +746,32 @@ export const en = {
     REQUIRED_PLACE_NOT_SCHEDULED: (name: string) => `${name} could not be fitted into the route`,
   },
   warningOther: 'Check this before you go',
+
+  reviews: {
+    heading: 'Ratings & reviews',
+    empty: 'No reviews yet',
+    loading: 'Loading reviews…',
+    count: (n: number) => count(n, 'review'),
+    average: (avg: number, n: number) => `${avg.toFixed(1)} · ${count(n, 'review')}`,
+    yourRating: 'Your rating',
+    starLabel: (n: number) => `${n} ${n === 1 ? 'star' : 'stars'}`,
+    commentLabel: 'Review (optional)',
+    commentPlaceholder: 'Share a tip or impression for other travelers…',
+    charsLeft: (n: number, max: number) => `${n} / ${max}`,
+    save: 'Post review',
+    update: 'Update review',
+    saving: 'Saving…',
+    remove: 'Delete review',
+    deleting: 'Deleting…',
+    saved: 'Your review has been saved.',
+    deleted: 'Your review has been deleted.',
+    chooseRating: 'Select a star rating from 1 to 5.',
+    authorLabel: 'Traveler',
+    showMore: 'Show more',
+    yourReview: 'Your review',
+    inactiveDeleteOnly: 'This place is no longer active. You can still delete your review.',
+    inactiveUnavailable: 'Reviews are unavailable because this place is no longer active.',
+  },
 }
 
 /** The entries of both languages; a Turkish text can be any text. */

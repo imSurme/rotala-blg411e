@@ -1338,6 +1338,12 @@ CARD_NOTE = (
     " not say what a card covers or whether it pays off, do not advise for or against a card; say"
     " only that Rotala has no museum card data and that the official website has it"
 )
+NOT_CALCULATED_NOTE = (
+    "museum cards are not calculated for this route yet: do not state a card price, do not say what"
+    " a card covers or whether it pays off, do not advise for or against a card; say only that"
+    " Rotala calculates them with the next change of the route and that the official website has"
+    " card prices and coverage"
+)
 
 
 @pytest.mark.parametrize(
@@ -1405,7 +1411,8 @@ def test_the_assistant_is_told_that_it_has_no_museum_card_prices(
     places: dict[str, int],
     pricing_enabled: bool,
 ) -> None:
-    """CR-16, NFR-27: while the card comparison is off, the data says that nothing is known."""
+    """CR-16, NFR-27: while the card comparison is off, the data says that nothing is known. A
+    route planned before it was turned on has no figures either, and the data says so."""
     api_app.state.settings = api_app.state.settings.model_copy(
         update={"admission_pricing_enabled": pricing_enabled}
     )
@@ -1416,4 +1423,4 @@ def test_the_assistant_is_told_that_it_has_no_museum_card_prices(
     assert send(api_client, route, headers, "MüzeKart almalı mıyım?").json()["status"] == "reply"
 
     data = json.loads(llm.calls[0][1][-1]["content"])
-    assert data.get("museum_card") == (None if pricing_enabled else CARD_NOTE)
+    assert data["museum_card"] == (NOT_CALCULATED_NOTE if pricing_enabled else CARD_NOTE)

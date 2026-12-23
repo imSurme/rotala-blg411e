@@ -63,6 +63,7 @@ PACKAGES = {
     "manual_edits": "CMP-06",
     "meals": "CMP-06",
     "transit": "CMP-06",
+    "community": "CMP-06",  # UC-12 (#225): shown in the visit details, like meals and transit
     "models": "CMP-08",
     "db": "CMP-08",
 }
@@ -84,6 +85,7 @@ SCHEMAS = {
     "manual_edit": "CMP-06",
     "stored_route": "CMP-06",
     "transit": "CMP-06",
+    "community": "CMP-06",
 }
 SHARED = "Shared"
 TOOLING = "Test tooling"  # tests of our own scripts: not evidence for a product requirement
@@ -101,6 +103,8 @@ OVERRIDES = {
     "tests/unit/backend/test_route.py": "CMP-05",  # the route schema the engine returns
     "tests/unit/backend/test_llm_env_isolation.py": "CMP-04",  # LLM client, in a subprocess
     "tests/unit/backend/test_text_edit_planned_fees.py": "CMP-04",  # text_edits/apply.py
+    "tests/unit/backend/test_assistant_hours.py": "CMP-04",  # text_edits/service.py
+    "tests/unit/backend/test_assistant_museum_card.py": "CMP-04",  # text_edits/museum_card.py
 }
 # Unit modules that reach their code without importing it: a subprocess, Alembic, a file, a fixture.
 SOURCE_OVERRIDES = {
@@ -146,6 +150,7 @@ AREAS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         (
             "backend/route_engine/",
             "backend/test_admission_pricing_api.py",
+            "backend/test_museum_card_routes.py",
             "backend/test_car_ride_minutes.py",
             "backend/test_configured_straight_line.py",
         ),
@@ -160,6 +165,7 @@ AREAS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
     ("IT-10", "Schema and migrations", ("backend/test_schema_", "backend/test_migrations.py")),
     ("IT-11", "Health check and Compose", ("backend/test_health_db.py", "compose/")),
     ("IT-12", "PDF export", ("scripts/test_export_pdf_cli.py",)),
+    ("IT-13", "Place reviews", ("backend/test_reviews_api.py",)),  # UC-12 (#225)
 )
 
 

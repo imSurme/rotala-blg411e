@@ -67,7 +67,7 @@ MARKED = re.compile(
 )
 
 # Code without a space that is too long for a table column, such as the full name of a test.
-LONG_CODE = re.compile(r"[^<\s]{41}")
+LONG_CODE = re.compile(r"[^<]*[^<\s]{41}")
 
 PRINT_CSS = """
 @page { size: A4; margin: 18mm 15mm; }

@@ -20,6 +20,9 @@
   background: #526982;
 }
 .destination > img,
+.planning-photos,
+.planning-photos > img,
+.planning-photos::after,
 .destination::after {
   width: 100%;
   height: 100%;
@@ -32,6 +35,16 @@
   content: '';
   z-index: -1;
   background: linear-gradient(transparent 25%, #0617351f 45%, #061735b8);
+}
+/* Darkens the photos behind the line for its contrast (NFR-20). */
+.planning-photos::after {
+  content: '';
+  z-index: 0;
+  opacity: 0;
+  background: linear-gradient(transparent 32%, #06173580 62%);
+}
+.planning-photos[data-on]::after {
+  opacity: 1;
 }
 .destination-content {
   width: 100%;
@@ -51,6 +64,36 @@
   letter-spacing: -0.07em;
   font-weight: 810;
   margin: 8px 0 30px;
+}
+/* While a route is planned the line takes the place of the city's name. */
+.planning-photos[data-on] ~ .destination-content > :is(.country, .city-title) {
+  visibility: hidden;
+  opacity: 0;
+}
+.planning-line {
+  position: relative;
+}
+.planning-line > div {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  align-items: end;
+  padding-bottom: 24px;
+}
+.planning-line p {
+  grid-area: 1/1;
+  max-width: 24em;
+  font-size: clamp(24px, 2.1vw, 36px);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+  visibility: hidden;
+  opacity: 0;
+}
+.planning-line [data-on] {
+  visibility: visible;
+  opacity: 1;
 }
 .summary,
 .sample {
@@ -362,6 +405,22 @@
   display: none;
 }
 @media (prefers-reduced-motion: no-preference) {
+  .planning-photos::after {
+    transition: opacity 1.2s;
+  }
+  /* The old text leaves before the new one comes. */
+  .planning-photos[data-on] ~ .destination-content > :is(.country, .city-title),
+  .planning-line p {
+    transition:
+      opacity 0.3s,
+      visibility 0.3s;
+  }
+  .planning-photos ~ .destination-content > :is(.country, .city-title),
+  .planning-line [data-on] {
+    transition:
+      opacity 0.5s 0.3s,
+      visibility 0.5s 0.3s;
+  }
   .trip:has(button[aria-busy='true']) .destination::before {
     content: '';
     width: 35%;
@@ -405,8 +464,12 @@
     min-height: 0;
     border-radius: var(--panel);
   }
-  .destination > img {
+  .destination > img,
+  .planning-photos > img {
     object-position: center 55%;
+  }
+  .planning-photos::after {
+    background: #06173599;
   }
   .destination-content {
     padding: 20px;
@@ -461,6 +524,12 @@
   }
   .destination::after {
     background: linear-gradient(110deg, #06173599, transparent 92%);
+  }
+  .planning-line > div {
+    padding-bottom: 12px;
+  }
+  .planning-line p {
+    font-size: 18px;
   }
   .country {
     font-size: 14px;
