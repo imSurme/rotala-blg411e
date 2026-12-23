@@ -110,7 +110,8 @@ test('the original action droplet waits on the request and splits on refusal (FR
   const button = page.getByRole('button', { name: 'Plan my trip' })
   await expect(page.locator('.summary[data-glass-host] > canvas')).toHaveCount(1)
   await expect(page.locator('.topnav[data-glass-host] > canvas')).toHaveCount(1)
-  await expect(page.locator('.choices-compact [data-glass-highlight]')).toHaveCount(1)
+  // The visitor type and the transport mode start chosen; the budget level does not.
+  await expect(page.locator('.choices-compact [data-glass-highlight]')).toHaveCount(2)
   await button.click()
   await expect(button).toHaveAttribute('data-state', 'pending')
   await expect(button.locator('[data-glass-spin]')).toBeVisible()

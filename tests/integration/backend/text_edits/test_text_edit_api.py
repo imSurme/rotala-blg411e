@@ -657,6 +657,48 @@ def test_the_daily_limit_of_text_edits_gives_429_with_retry_after(
     assert script.calls == []
 
 
+def test_a_budget_below_the_estimates_is_applied_with_a_warning(
+    app: FastAPI,
+    api_client: TestClient,
+    headers: dict[str, str],
+    route: Route,
+) -> None:
+    """UC-05 A5: 1,000 TL cover less than the meals and transport of two days (BR-05, BR-11)."""
+    use_llm(app, ScriptedLLM(parsed(budget(1000))))
+
+    body = edit(api_client, route, headers, "Lower the budget to 1000 TL").json()
+
+    assert body["status"] == "applied"
+    assert body["route"]["trip"]["budget_try"] == "1000.00"
+    codes = {w["code"] for w in body["route"]["route"]["warnings"]}
+    assert "BUDGET_BELOW_ESTIMATES" in codes
+
+
+def test_the_50th_text_edit_of_a_day_is_the_last(
+    app: FastAPI,
+    api_client: TestClient,
+    db_session: Session,
+    caner: User,
+    headers: dict[str, str],
+    route: Route,
+) -> None:
+    """FR-29: three points around the limit, the 49th, 50th and 51st text edit."""
+    db_session.execute(
+        text("UPDATE users SET usage_day = :d, text_edits = 48 WHERE id = :id"),
+        {"d": date(2026, 12, 18), "id": caner.id},
+    )
+    db_session.expire_all()
+    use_llm(app, ScriptedLLM(parsed(budget(9000)), parsed(budget(9100))))
+
+    answers = []
+    for amount in (9000, 9100, 9200):
+        answers.append(edit(api_client, route, headers, f"Set the budget to {amount} TL"))
+        db_session.refresh(route)
+
+    assert [a.status_code for a in answers] == [200, 200, 429]
+    assert text_edits(db_session, caner) == (date(2026, 12, 18), 50)
+
+
 def test_a_count_refused_after_the_early_check_gives_429_without_an_llm_call(
     app: FastAPI,
     api_client: TestClient,

@@ -3,8 +3,10 @@
 When deterministic repair still leaves constraint violations (closed visits, budget exceeded,
 overloaded day or day window exceeded), `make_repair_callback` asks the route LLM for a revised
 candidate-only day assignment within the remaining time budget (at most twice, BR-12). Every call
-is logged with `purpose="repair"` (FR-28). Never sends personal data or accommodation coordinates
-(NFR-15); every returned `place_id` is validated against the allowed candidate set (NFR-27).
+is logged with `purpose="repair"` (FR-28). A question that got a usable answer is not asked again:
+`repair_route` refused that answer, and the repair has only seconds left. Never sends personal
+data or accommodation coordinates (NFR-15); every returned `place_id` is validated against the
+allowed candidate set (NFR-27).
 """
 
 import json
@@ -139,15 +141,20 @@ def make_repair_callback(
     allowed_ids = {c.place_id for c in candidates}
     parse = partial(parse_repair_answer, day_count=trip.day_count, allowed_ids=allowed_ids)
     now = clock or client.clock
+    answered: list[dict[str, str]] | None = None  # the last question with a usable answer
 
     def correct(
         visits_by_day: Days, warnings: list[RouteWarning], seconds_left: float
     ) -> list[list[int]] | None:
+        nonlocal answered
         if seconds_left < MIN_REPAIR_CALL_SECONDS:
             return None
         messages = build_repair_messages(visits_by_day, warnings, trip, candidates)
+        if messages == answered:  # the repair refused that answer and changed nothing
+            return None
         result = client.attempt("repair", messages, parse, deadline=now() + seconds_left)
         if result.status == "ok" and result.value is not None:
+            answered = messages
             return result.value
         return None
 

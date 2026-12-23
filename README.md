@@ -81,8 +81,8 @@ Rehearse all steps on that laptop while online. The first build downloads images
    Use the same effective non-secret values as staging for the settings below.
 
    - `EUR_TRY_RATE` for euro entry fees.
-   - `LLM_ROUTE_MODELS` for the ordered generation and repair model chain. The text-edit model
-     chain is fixed by the release.
+   - `LLM_ROUTE_MODELS` for the ordered generation and repair model chain, and `LLM_EDIT_MODELS`
+     for the text-edit and assistant chain.
    - `ROUTE_GENERATIONS_PER_DAY` and `TEXT_EDITS_PER_DAY` for the per-traveler limits.
    - BR-11 day and meal windows (`DAY_WINDOW_*`, `LUNCH_*_START`, `DINNER_*_START`),
      `MEAL_MINUTES`, `WALKING_LIMIT_MINUTES`, the extra minutes per car ride

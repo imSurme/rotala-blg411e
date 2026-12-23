@@ -14,8 +14,10 @@ route with the kept places as required places when no usable LLM answer comes):
 - **Time:** one `deadline` on one `clock` (the caller's `time.monotonic()` value, GENERATION_SECONDS
   after the request started) bounds the whole repair (BR-12, Q-77 (a)); after it the route is
   still checked once and returned with its warnings. Generation ends its LLM calls
-  `REPAIR_SECONDS` earlier, so the repair has time left (Q-77). No LLM corrections yet
-  (`correct=None`, Q-77, a later PR C).
+  `REPAIR_SECONDS` earlier, so the repair has time left (Q-77).
+- **LLM corrections (FR-39, BR-12):** `correct`, if given, may be asked at most twice for new
+  visits when violations remain in the LLM's route. Only route generation gives it (CR-16);
+  Rotala's own route is repaired without the LLM.
 - **No route** is a typed result, never an exception: `DayDoesNotFit` when a day of Rotala's own
   route still ends after 48:00 after the repair (FR-36), `RequiredPlacesDoNotFit` when the
   required places are more than the days hold at 13 visits (BR-04). A trip request has no
@@ -43,7 +45,7 @@ class RepairedRoute:
 
     route: Route
     own_ordering: bool
-    llm_calls: int  # the repair's LLM corrections (none until PR C)
+    llm_calls: int  # how often the repair asked `correct`
 
 
 @dataclass(frozen=True)

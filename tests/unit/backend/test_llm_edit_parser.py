@@ -588,6 +588,19 @@ def test_walking_limit_above_20_minutes_is_ignored_and_said() -> None:
     assert result == accepted(notices=[EditNotice(code="walking_limit_ignored", minutes=30)])
 
 
+@pytest.mark.parametrize("minutes", [19, 20, 21])
+def test_walking_limit_of_20_minutes_is_the_highest_kept(minutes: int) -> None:
+    # BR-13: three points around the limit.
+    result, _ = run(f"At most {minutes} minutes of walking", changes(walking(minutes)))
+
+    if minutes <= 20:
+        assert result == accepted(max_walking_minutes=minutes)
+    else:
+        assert result == accepted(
+            notices=[EditNotice(code="walking_limit_ignored", minutes=minutes)]
+        )
+
+
 def test_walking_limit_above_20_minutes_does_not_stop_the_other_changes() -> None:
     result, _ = run("2600 TL and 30 minutes walking", changes(budget(2600), walking(30)))
 

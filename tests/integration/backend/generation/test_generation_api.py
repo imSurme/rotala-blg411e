@@ -384,6 +384,24 @@ def test_at_the_limit_the_answer_is_429_until_midnight_in_istanbul(
 
 
 @pytest.mark.usefixtures("museums")
+def test_the_5th_generation_of_a_day_is_the_last(
+    app: FastAPI,
+    api_client: TestClient,
+    db_session: Session,
+    traveler: User,
+    headers: dict[str, str],
+) -> None:
+    """FR-29: three points around the limit, the 4th, 5th and 6th generation."""
+    set_counts(db_session, traveler, TODAY, 3)
+    use_llm(app, ScriptedLLM(route_from_prompt()))
+
+    answers = [plan(api_client, headers).status_code for _ in range(3)]
+
+    assert answers == [201, 201, 429]
+    assert counts(db_session, traveler) == (TODAY, 5, 0)
+
+
+@pytest.mark.usefixtures("museums")
 def test_yesterdays_generations_do_not_count_today(
     app: FastAPI,
     api_client: TestClient,

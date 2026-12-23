@@ -130,3 +130,29 @@ def test_repair_callback_returns_none_on_invalid_output() -> None:
 
     assert correct([[1], [3]], [RouteWarning(code="BUDGET_EXCEEDED")], 5.0) is None
     assert recorder.records[0].outcome == "invalid_output"
+
+
+def test_repair_callback_does_not_ask_an_answered_question_again() -> None:
+    """The repair refused the answer and changed nothing, so the same question would only use the
+    repair's last seconds and the quota (BR-12); another route is a new question."""
+    completion = ScriptedCompletion({"days": [[2], [3]]}, {"days": [[2], [1]]})
+    client = LLMClient(("gemini/main",), Recorder(), completion=completion, clock=lambda: 10.0)
+    correct = make_repair_callback(_trip(), _candidates(), client=client)
+    warnings = [RouteWarning(code="BUDGET_EXCEEDED")]
+
+    assert correct([[1], [3]], warnings, 5.0) == [[2], [3]]
+    assert correct([[1], [3]], warnings, 4.0) is None
+    assert len(completion.calls) == 1
+
+    assert correct([[3], [1]], warnings, 3.0) == [[2], [1]]
+    assert len(completion.calls) == 2
+
+
+def test_repair_callback_asks_again_after_an_invalid_answer() -> None:
+    completion = ScriptedCompletion({"days": [[999], [3]]}, {"days": [[2], [3]]})
+    client = LLMClient(("gemini/main",), Recorder(), completion=completion, clock=lambda: 10.0)
+    correct = make_repair_callback(_trip(), _candidates(), client=client)
+    warnings = [RouteWarning(code="BUDGET_EXCEEDED")]
+
+    assert correct([[1], [3]], warnings, 5.0) is None
+    assert correct([[1], [3]], warnings, 4.0) == [[2], [3]]
