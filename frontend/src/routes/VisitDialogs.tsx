@@ -157,7 +157,9 @@ export function AddVisit({
     onSearch()
     const r = await searchPlaces(route, category ? { category } : { q: query.trim() })
     wait(false)
-    if (r.ok) list(r.data.places.filter((place) => !route.places[place.id]))
+    // `places` also names required places left out of the timeline (FR-41): those can be added.
+    const visited = new Set(route.route.days.flatMap((d) => d.stops.map((s) => s.place_id)))
+    if (r.ok) list(r.data.places.filter((place) => !visited.has(place.id)))
     else fail(r)
   }
   return (

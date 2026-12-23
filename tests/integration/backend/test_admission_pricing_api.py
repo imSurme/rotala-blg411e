@@ -12,6 +12,7 @@ from tests.integration.backend.generation.support import (
     answer,
     insert_places,
     offline,
+    prompt_data,
     share_sessions,
     use_llm,
 )
@@ -335,6 +336,50 @@ def test_direct_regenerated_unchanged_and_rejected_text_edits(api_app, setup):
         assert response.json()["status"] == status
         assert "admission_pricing" not in response.json()
     assert client.get(f"{ROUTES}/{draft['id']}", headers=headers).json() == current
+
+
+def test_prompt_shows_a_covered_place_at_most_at_the_card_price(
+    api_app, setup, api_settings, monkeypatch
+):
+    """FR-24, FR-70 (#176): generation and regeneration cap the fee; the engine keeps its own."""
+    client, _, headers, places, tariff = setup
+    card = replace(tariff.cards["foreign"], amount=D("30"))  # 1,200 TL; a ticket is 1,600 TL
+    monkeypatch.setattr(catalogs, "PRODUCTION_CATALOG", replace(tariff, cards={"foreign": card}))
+
+    def sent_fees(script):
+        return {c["fee_try"] for c in prompt_data(script.calls[-1][1])["candidates"]}
+
+    script = ScriptedLLM(answer(places[:2]))
+    use_llm(api_app, script)
+    draft = generate(api_app, setup, fallback=True)  # `fallback` leaves the script above in place
+    assert sent_fees(script) == {1200}
+    snapshot = pricing(draft)
+    assert [D(v["original_fee"]["amount_try"]) for v in snapshot["visits"]] == [D("1600")] * 2
+    assert D(snapshot["purchase"]["quote"]["price_try"]) == D("1200")
+
+    # A later tariff: the route keeps the price of its own card, in the prompt too (FR-43).
+    card = replace(card, amount=D("35"))
+    monkeypatch.setattr(catalogs, "PRODUCTION_CATALOG", replace(tariff, cards={"foreign": card}))
+    script = ScriptedLLM(json.dumps(changes(days(2))), answer(places[:2], places[2:4]))
+    use_llm(api_app, script)
+    edited = client.post(
+        f"{ROUTES}/{draft['id']}/text-edits",
+        headers=headers,
+        json={"version": draft["version"], "text": "Add one day"},
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["status"] == "applied"
+    assert sent_fees(script) == {1200}
+    route = edited.json()["route"]
+    assert {D(v["original_fee"]["amount_try"]) for v in pricing(route)["visits"]} == {D("1600")}
+    stops = [stop for day in route["route"]["days"] for stop in day["stops"]]
+    assert {D(s["cost_try"]) for s in stops if s["kind"] == "visit"} == {D("1600")}
+
+    api_settings.admission_pricing_enabled = False
+    script = ScriptedLLM(answer(places[:2]))
+    use_llm(api_app, script)
+    assert pricing(generate(api_app, setup, fallback=True)) is None
+    assert sent_fees(script) == {1600}
 
 
 def test_snapshot_stays_atomic_and_protected(

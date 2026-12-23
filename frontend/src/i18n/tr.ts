@@ -191,6 +191,8 @@ export const tr: Texts = {
     budgetTl: 'Bütçe (TL)',
     budgetNote:
       'Toplam; bir kişinin giriş ücretlerini, yemeklerini ve şehir içi ulaşımını kapsar. Konaklama ve alışveriş dâhil değildir.',
+    budgetTooLow: (amount, lowerLevel) =>
+      `Yemek ve ulaşım için yaklaşık ${amount} gerekir, giriş ücretleri hariç. Bütçeni artır${lowerLevel ? ' veya daha düşük bir bütçe düzeyi seç' : ''}.`,
     budgetLevel: 'Bütçe düzeyi',
     budgetLevels: { economy: 'Ekonomik', mid_range: 'Orta', high: 'Yüksek' },
     pace: 'Tempo',
@@ -502,7 +504,15 @@ export const tr: Texts = {
     DAY_DOES_NOT_FIT: 'Bu gün planlanamayacak kadar dolu; yer açmak için düzenle',
     PLACE_INACTIVE: 'Bu yer şu anda kullanılamıyor',
     EXPLANATIONS_UNAVAILABLE: 'Bu rota için açıklamalar yok',
+    REQUIRED_PLACE_INACTIVE: 'Eklediğin bir yer şu anda kullanılamıyor',
+    REQUIRED_PLACE_CLOSED: 'Eklediğin bir yer gezinin her günü kapalı',
+    REQUIRED_PLACE_NOT_SCHEDULED: 'Eklediğin bir yer rotaya sığdırılamadı',
   },
   warningClosedPlace: (name) => `${name} planlanan saatte kapalı`,
+  warningRequiredPlace: {
+    REQUIRED_PLACE_INACTIVE: (name) => `${name} şu anda kullanılamıyor`,
+    REQUIRED_PLACE_CLOSED: (name) => `${name} gezinin her günü kapalı`,
+    REQUIRED_PLACE_NOT_SCHEDULED: (name) => `${name} rotaya sığdırılamadı`,
+  },
   warningOther: 'Gitmeden önce bunu kontrol et',
 }

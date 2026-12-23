@@ -31,6 +31,12 @@ Each code, where it applies (a stop, a day or the route) and what it means:
 - `EXPLANATIONS_UNAVAILABLE` (route): No usable LLM answer came, so the route is Rotala's own
   ordering of the candidates and its visits have no explanations; stored with the route (FR-26,
   FR-42; Q-75, added by the generation in WBS-4.4 B2, #108)
+- `REQUIRED_PLACE_INACTIVE` (route, with `place_id`): A required place is no longer active, so it
+  is not in the timeline; it stays required (FR-41, FR-65; Q-37, Q-90)
+- `REQUIRED_PLACE_CLOSED` (route, with `place_id`): A required place is closed on every day of the
+  trip by its real hours, so it is not in the timeline; it stays required (FR-41; Q-37, Q-90)
+- `REQUIRED_PLACE_NOT_SCHEDULED` (route, with `place_id`): A required place could not be
+  scheduled for another reason, e.g. no day has room for it (BR-04); it stays required (FR-41)
 """
 
 PLACE_CLOSED = "PLACE_CLOSED"
@@ -50,3 +56,6 @@ DAY_WINDOW_EXCEEDED = "DAY_WINDOW_EXCEEDED"
 DAY_DOES_NOT_FIT = "DAY_DOES_NOT_FIT"
 PLACE_INACTIVE = "PLACE_INACTIVE"
 EXPLANATIONS_UNAVAILABLE = "EXPLANATIONS_UNAVAILABLE"
+REQUIRED_PLACE_INACTIVE = "REQUIRED_PLACE_INACTIVE"
+REQUIRED_PLACE_CLOSED = "REQUIRED_PLACE_CLOSED"
+REQUIRED_PLACE_NOT_SCHEDULED = "REQUIRED_PLACE_NOT_SCHEDULED"

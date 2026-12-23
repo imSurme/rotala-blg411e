@@ -239,6 +239,9 @@
   grid-column: 1/-1;
   margin: 0;
 }
+#budget-note .warn {
+  margin-top: 6px;
+}
 .stepper {
   display: flex;
   align-items: center;

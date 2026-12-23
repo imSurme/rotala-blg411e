@@ -241,6 +241,72 @@ def test_mandatory_museumpass_prefers_fewer_unpriced_restored_shared_tickets():
     ]
 
 
+@pytest.mark.parametrize("card_only", [False, True])
+def test_museumpass_prefers_fewer_unknown_admissions_to_a_lower_known_total(card_only):
+    """PO example on #233 (CR-07): an unknown fee is not a cheaper one."""
+    visits = [
+        visit(1, None, status="unknown"),
+        visit(2, "500"),
+        visit(3, "500"),
+        visit(4, "510", day=7),
+        visit(5, "510", day=7),
+    ]
+    coverage = {v.identity: Coverage(source=SOURCE) for v in visits}
+    if card_only:  # both windows cover it, so the card-only count ties
+        visits.append(visit(6, None, day=5, status="unknown"))
+        coverage[("node", 6)] = Coverage("mandatory", source=SOURCE)
+    result = price(visits, tariff=museumpass(coverage, price="300"))
+    assert result.purchase.charge_day == 1
+    assert result.total.known_try - D("175") == D("1320")
+    assert result.total.complete
+
+
+def test_museumpass_covers_more_card_only_visits_even_with_more_unknown_admissions():
+    visits = [
+        visit(1, None, status="unknown"),
+        visit(2, None, status="unknown"),
+        visit(3, None, status="unknown"),
+        visit(4, None, day=6, status="unknown"),
+        visit(5, None, day=7, status="unknown"),
+    ]
+    coverage = {
+        ("node", n): Coverage("mandatory" if n in (1, 4, 5) else "full", source=SOURCE)
+        for n in range(1, 6)
+    }
+    result = price(visits, tariff=museumpass(coverage, price="300"))
+    assert result.purchase.charge_day == 6
+    assert [v.effective_admission_try for v in result.visits] == [None, None, None, 0, 0]
+
+
+def test_optional_museumpass_needs_a_saving_even_if_another_window_has_fewer_unknowns():
+    visits = [
+        visit(1, None, status="unknown"),
+        visit(2, "100"),
+        visit(3, "100"),
+        visit(4, "510", day=7),
+        visit(5, "510", day=7),
+    ]
+    result = price(visits, tariff=museumpass(price="300"))
+    assert result.purchase.charge_day == 7
+    assert result.comparison.verified_saving_try == D("720")
+    assert not result.total.complete
+
+
+@pytest.mark.parametrize(("unknown_day", "other_day"), [(1, 7), (7, 1)])
+def test_museumpass_comparison_without_a_purchase_uses_the_same_ranking(unknown_day, other_day):
+    visits = [
+        visit(1, None, day=unknown_day, status="unknown"),
+        visit(2, "100", day=unknown_day),
+        visit(3, "100", day=unknown_day),
+        visit(4, "110", day=other_day),
+        visit(5, "110", day=other_day),
+    ]
+    result = price(visits, tariff=museumpass(price="300"))
+    assert result.purchase is None
+    assert result.comparison.window.charge_day == unknown_day
+    assert result.comparison.verified_saving_try is None
+
+
 def test_museumpass_keeps_unknown_fees_outside_the_window_and_extras_inside_it():
     boat = AdditionalCharge(code="boat", quote=fee("110"), included_in_original_fee=True)
     visits = [
@@ -342,13 +408,18 @@ def test_paid_combined_ticket_waivers_restore_after_moves_or_removal(visitor):
         (["900", "800", "700"], "card", D("400")),
         (["900", "800"], "single_tickets", None),
         (["1000", "1000"], "single_tickets", None),
-        (["3000"], "single_tickets", None),
+        (["2400"], "card", D("400")),  # one museum is enough when the card is cheaper (PO, 22 Dec)
+        (["2000"], "single_tickets", None),
+        (["1900"], "single_tickets", None),
     ],
 )
-def test_optional_comparison_threshold_and_cheaper_option(amounts, selection, saving):
+def test_optional_card_is_bought_when_cheaper_and_compared_for_two_museums(
+    amounts, selection, saving
+):
     result = price([visit(i, amount) for i, amount in enumerate(amounts, 1)])
     assert result.selected_option == selection
-    assert (result.comparison is None) is (len(amounts) == 1)
+    # A single museum shows a comparison only when the card wins.
+    assert (result.comparison is None) is (len(amounts) == 1 and saving is None)
     assert (result.comparison.verified_saving_try if result.comparison else None) == saving
     if result.purchase:
         assert result.purchase.charge_day == 1
@@ -434,6 +505,24 @@ def test_partial_coverage_and_non_waivable_charges():
     assert [v.effective_admission_try for v in result.visits] == [1500, 3000, 0, 0]
     assert result.visits[2].additional_charges == (ferry,)
     assert result.total.known_try == D("6785")
+
+
+@pytest.mark.parametrize(("card_price", "saving"), [("300", D("700")), ("1000", None)])
+def test_one_partly_covered_visit_counts_what_is_still_paid(card_price, saving):
+    """The card replaces 1,000 of 2,500 TL; the other 1,500 TL are paid either way."""
+    partial = Coverage("partial", remaining_admission=fee("1500"), source=SOURCE)
+    result = price([visit(1, "2500")], tariff=catalog({("node", 1): partial}, price=card_price))
+    assert (result.comparison.verified_saving_try if result.comparison else None) == saving
+    assert (result.purchase is None) is (saving is None)
+
+
+@pytest.mark.parametrize(("card_price", "saving"), [("1000", D("700")), ("1700", None)])
+def test_one_covered_visit_counts_the_shared_ticket_that_is_lost(card_price, saving):
+    """With the card for Topkapı, Hagia Irene is no longer included and costs 1,050 TL."""
+    visits = [visit(1, "2750", identity=TOPKAPI), visit(2, "1050", identity=IRENE)]
+    result = price(visits, tariff=catalog({TOPKAPI: Coverage(source=SOURCE)}, price=card_price))
+    assert (result.comparison.verified_saving_try if result.comparison else None) == saving
+    assert result.visits[1].effective_admission_try == (D("1050") if saving else D("0"))
 
 
 def test_cutoff_and_elapsed_validity_edges_and_calendar_policy():
@@ -574,7 +663,7 @@ def test_a_late_card_only_visit_leaves_cheaper_single_tickets_as_they_are():
 
 def test_a_late_card_only_visit_without_a_comparison_is_explained_as_unpriced():
     visits, coverage = two_museums_and_a_late_card_only_visit()
-    result = price(visits[1:], tariff=catalog(coverage, price="300"))
+    result = price(visits[1:], tariff=catalog(coverage, price="1000"))  # not cheaper than visit 2
     assert result.purchase is None
     assert result.comparison is None
     assert [v.effective_admission_try for v in result.visits] == [1000, None]
@@ -679,9 +768,10 @@ def test_an_arrival_after_midnight_is_still_after_the_days_cutoff(cutoff):
     }
     fees = {1: (("node", 1), "1200"), 2: (("node", 2), "900")}
     result = day_pricing(day_route((1, 600), (2, 1500)), fees, catalog(coverage, price="300"))
-    assert result.purchase is None
-    assert [v.admission for v in result.visits] == ["single_ticket", "single_ticket"]
-    assert result.total.known_try == D("2100")
+    assert result.purchase is not None
+    assert result.purchase.covered_place_ids == (1,)
+    assert [v.admission for v in result.visits] == ["card", "single_ticket"]
+    assert result.total.known_try == D("1200")
 
 
 def test_hagia_irene_after_midnight_is_still_on_topkapis_day():
