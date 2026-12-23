@@ -42,7 +42,9 @@ repaired (FR-53); the caller does not call this module for them.
 - **LLM corrections (BR-12):** when violations remain, `correct` may be asked, at most twice, for
   new visits per day; it gets the seconds left. An answer that comes back after the deadline, or
   has an unknown or repeated place, or the wrong number of days or visits, is ignored. A usable
-  answer is reordered and repaired like the route, and kept only if it is better by FR-40.
+  answer is reordered and repaired like the route, and kept only if it is better by FR-40. With
+  fewer visits it must schedule more required places or have fewer violations: like the engine's
+  own steps, it never drops a place only for a meal or for less travel (review of #230).
   Building the prompt and calling the LLM is the caller's job (WBS-4.4).
 - **Time (BR-12, R-04, Q-77):** `deadline` is the caller's (a `clock()` value) and has no
   default. After it no further route is checked and no day is reordered, and the LLM is not
@@ -150,9 +152,16 @@ def repair_route(
             break
         if _usable(answer, len(visits_by_day), allowed):
             found = search.repair(search.evaluate(answer))  # type: ignore[arg-type]
-            if search._rank(best, found) < search._rank(best, best):
+            rank, now = search._rank(best, found), search._rank(best, best)
+            if _visit_count(found) < _visit_count(best):
+                rank, now = rank[:3], now[:3]  # no visit goes for a meal or the travel alone
+            if rank < now:
                 best = found
     return Repair(best.visits, best.validation, calls)
+
+
+def _visit_count(state: _State) -> int:
+    return sum(len(day) for day in state.visits)
 
 
 def _usable(answer: Sequence[Sequence[int]] | None, days: int, allowed: set[int]) -> bool:

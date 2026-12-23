@@ -1985,3 +1985,23 @@ def test_a_spare_with_a_hidden_excess_does_not_hide_one_with_a_visible_excess(
     monkeypatch.setattr(search, "_reordered", lambda state: state)
 
     assert search.repair(start) == visible
+
+
+# --- An LLM correction never trades visits for a shorter way (review of #230) ---------------------
+
+
+def test_a_correction_that_only_drops_visits_is_not_taken() -> None:
+    """The budget cannot be met whatever the answer, so a thinner route only travels less."""
+    d = data([1, 2, 3, 4], fees={1: fee("300.00"), 2: fee("300.00")})
+
+    result = repair_route(
+        [[1, 2]],
+        d,
+        rules(budget="2000.00"),
+        required=set(),
+        candidates=[3, 4],
+        correct=lambda visits, warnings, seconds: [day[:1] for day in visits],
+    )
+
+    assert places(result) == [1, 2]
+    assert result.llm_calls == 2
