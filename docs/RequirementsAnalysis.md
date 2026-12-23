@@ -11,7 +11,7 @@
 | **Group members** | Deniz İnan Doğan (150220115), İbrahim Mert Sürme (150220052), Celil Aslan (150210703), Mustafa Çağşak (150220060), Hikmet Gültekin (150220321) |
 | **Instructor** | Prof. Dr. Tolga Ovatman, Assoc. Prof. Dr. Ayşe Tosun |
 | **Submission date** | 2026-11-29 |
-| **Document version** | 1.7 |
+| **Document version** | 1.9 |
 
 ---
 
@@ -41,6 +41,7 @@
 | 1.5 | 2026-12-18 | İbrahim&nbsp;Mert&nbsp;Sürme | §2 | Updated | CR-15: 15 s per route LLM call (BR-12) |
 | 1.6 | 2026-12-18 | İbrahim&nbsp;Mert&nbsp;Sürme | §2–§3, §5.2 | Updated | CR-11: transit suggestions (FR-69, EI-09) |
 | 1.7 | 2026-12-20 | İbrahim&nbsp;Mert&nbsp;Sürme | §2, §5.1–§5.2 | Updated | CR-16 (#229): smart assistant (FR-45, FR-29, BR-12, NFR-15), hybrid transit (FR-69), Open-Meteo (EI-10), `accommodation` stops |
+| 1.9 | 2026-12-23 | İbrahim&nbsp;Mert&nbsp;Sürme | §2–§3 | Updated | CR-07 (#231): museum cards (FR-70); CR-08 (#166): extra minutes per car ride (BR-11) |
 
 ---
 
@@ -137,7 +138,7 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 - **BR-08 Roles.** Registration creates `traveler` only; only the CLI setup command adds admins (e-mail and password from environment variables) or removes them.
 - **BR-09 Text.** Max lengths: 200 characters (names, titles, labels, LLM explanations), 1,000 (descriptions, stored explanations), 254 (e-mail); required names, titles and explanations are non-empty; empty optional text becomes null.
 - **BR-10 Versions.** Each route change increments `version`; change requests carry base `version` (FR-63).
-- **BR-11 Day settings.** Configurable: day window, daily load per pace, meal and transport estimates per budget level, walking limit and the daily quotas (FR-29); values in `RequirementsSpec.md` BR-11.
+- **BR-11 Day settings.** Configurable: day window, daily load per pace, meal and transport estimates per budget level, walking limit, extra minutes per car ride (CR-08) and the daily quotas (FR-29); values in `RequirementsSpec.md` BR-11.
 - **BR-12 LLM budget.** At most 3 attempts per generation or edit, each trying main, fallback and last-resort models (free-tier default for both route and edit: Gemini 3.5 Flash Lite, Groq `openai/gpt-oss-120b`, Gemini 3.8 Flash; staging/demo sets `LLM_ROUTE_MODELS` and `LLM_EDIT_MODELS` with 3.8 Flash first, CR-13, CR-16). 15 s per route call, 10 s per parsing call (CR-15); at most 2 repair calls (FR-39); after 25 s Rotala orders itself, and edit parsing stops at 15 s (Q-63); all calls logged (FR-28).
 - **BR-13 Edit cases.** Changes apply atomically (NFR-05). Contradictions, ambiguity, missing values (Q-60), a day the trip lacks and all interests set to none get a question; unknown places and day counts outside 1–7 change nothing (Q-61). Walking limits above 20 min, adding a place already in the route or removing one not in it are skipped and reported. "Less" moves a preferred category to the default, otherwise asks (Q-64); fewer days drop trailing days, rescheduling their required places where possible; answers return with their question and original request (Q-62).
 
@@ -339,8 +340,9 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
 | T-08 | FR-54–FR-58 | UC-04 | SC-01, SC-03 |
 | T-09 | FR-59–FR-64 | UC-07 | SC-04, SC-07 |
 | T-10, T-11 | Process tasks (NFR-01–NFR-26; FR-28, FR-66 support T-11) | – | – |
-| T-12, T-14 | Optional (Could), outside baseline | – | – |
+| T-12 | Optional (Could), outside baseline | – | – |
 | T-13 | FR-69: transit suggestions, information only (CR-11) | – | SC-11 |
+| T-14 | FR-70: museum card or single tickets, calculated without the LLM (CR-07) | – | SC-09 |
 
 #### 3.4.2 UC-01: Register an account
 
