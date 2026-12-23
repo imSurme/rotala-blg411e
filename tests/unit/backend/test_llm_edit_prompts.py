@@ -12,6 +12,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.llm.edit_prompts import (
+    CandidateHint,
     Clarification,
     EditRequest,
     EditRouteContext,
@@ -46,6 +47,9 @@ def test_request_and_route_go_into_the_user_message_as_json() -> None:
     assert user_data(messages) == {
         "route": {
             "day_count": 2,
+            "pace": "normal",
+            "budget_level": "mid_range",
+            "has_accommodation": False,
             "places": [
                 {
                     "id": 101,
@@ -62,13 +66,20 @@ def test_request_and_route_go_into_the_user_message_as_json() -> None:
     assert "Remove Galata Tower" not in messages[0]["content"]
 
 
-def test_prompt_has_no_budget_interests_or_saved_edits() -> None:
-    # NFR-15 and data minimization: relative amounts and checks are done by code (BR-13).
+def test_prompt_keeps_private_and_unused_fields_out() -> None:
+    # NFR-15 and data minimization: accommodation location/name and walking/category constraints
+    # never reach the LLM; budget only appears when totals are present.
     messages = build_edit_messages(EditRequest(text="less walking"), ROUTE)
     text = json.dumps(messages, ensure_ascii=False)
 
     assert "3000" not in text
-    assert set(user_data(messages)["route"]) == {"day_count", "places"}  # type: ignore[arg-type]
+    assert set(user_data(messages)["route"]) == {  # type: ignore[arg-type]
+        "day_count",
+        "pace",
+        "budget_level",
+        "has_accommodation",
+        "places",
+    }
     assert "max_walking_minutes" not in messages[1]["content"]
 
 
@@ -127,12 +138,14 @@ def test_system_message_asks_every_question_in_english() -> None:
 
 
 def test_system_message_has_the_options_rule() -> None:
-    # #83, FR-46, UI-05: choice buttons, never for numbers.
+    # #83, FR-46, UI-05, CR-16: choice buttons, never for numbers.
     system = build_edit_messages(EditRequest(text="x"), ROUTE)[0]["content"]
 
-    assert "Offer options only when the answer is one of a few choices; never for numbers" in system
+    assert (
+        'Offer "options" (at most 5, each <= 40 chars) only for a few clear choices; '
+        "never for numbers" in system
+    )
     assert '"options": [' in system
-    assert "at most 5 options of at most 40 characters each" in system
 
 
 def test_system_message_asks_which_place_when_a_kind_of_place_fits_several() -> None:
@@ -141,11 +154,9 @@ def test_system_message_asks_which_place_when_a_kind_of_place_fits_several() -> 
     system = build_edit_messages(EditRequest(text="x"), ROUTE)[0]["content"]
 
     assert (
-        'If the traveler names a place to remove by a kind or a general word ("the mosque", '
-        '"camiyi", "the museum") and it fits more than one of the route'
-        "'s places, ask which one, with those places' names as options; never choose one "
-        "yourself. If it fits exactly one, "
-        'remove that one: its route "name" as "place_name" and its "id" as "place_id".'
+        'If removing/moving by a general word ("the mosque", "camiyi", "the museum") matches '
+        "more than one route place, ask which one with their names as options; if it matches "
+        "exactly one, act on that one."
     ) in system
 
 
@@ -154,6 +165,9 @@ def test_route_without_places_is_allowed() -> None:
 
     assert user_data(build_edit_messages(EditRequest(text="3 days"), route))["route"] == {
         "day_count": 2,
+        "pace": "normal",
+        "budget_level": "mid_range",
+        "has_accommodation": False,
         "places": [],
     }
 
@@ -194,16 +208,104 @@ def test_system_message_says_an_answer_replaces_what_the_question_asked_about() 
     system = build_edit_messages(EditRequest(text="x"), ROUTE)[0]["content"]
 
     assert (
-        "If the answer picks one of several values or options, give only the one it picks for "
-        "what the question asked about, never the other values from the original request;"
+        "if the answer picks one of several values/options, give ONLY the picked value for "
+        "what the question asked about"
     ) in system
 
 
 def test_system_message_keeps_the_changes_the_question_did_not_ask_about() -> None:
-    # Celil's should-fix on #85: "never the others from the original request" could be read as
-    # dropping the request's other changes too. Without "from the original request" Flash Lite
-    # sent both budgets again (13 Dec, #144), so the rule says both.
+    # Celil's should-fix on #85: keep the request's other changes when answering a clarification.
     system = build_edit_messages(EditRequest(text="x"), ROUTE)[0]["content"]
 
     assert "never the others from the original request" not in system
-    assert "keep the original request's changes that the question did not ask about." in system
+    assert "and keep the original request's other changes." in system
+
+
+def test_system_message_forbids_unprompted_weather_mentions() -> None:
+    system = build_edit_messages(EditRequest(text="x"), ROUTE)[0]["content"]
+
+    assert "NEVER bring up weather unprompted" in system
+    assert 'NEVER claim in "reply" that you modified' in system
+    assert "route.active_day" in system
+
+
+def test_active_day_reaches_the_prompt_only_when_set() -> None:
+    without = user_data(build_edit_messages(EditRequest(text="x"), ROUTE))["route"]
+    assert "active_day" not in without  # type: ignore[operator]
+
+    with_day = user_data(
+        build_edit_messages(EditRequest(text="x"), ROUTE.model_copy(update={"active_day": 2}))
+    )["route"]
+    assert with_day["active_day"] == 2  # type: ignore[index]
+
+
+def test_route_place_indoor_flag_is_serialized_only_when_set() -> None:
+    indoor_place = RoutePlace(
+        place_id=101,
+        name="Galata Kulesi",
+        name_en="Galata Tower",
+        district="Beyoğlu",
+        day=1,
+        indoor=False,
+    )
+    route = ROUTE.model_copy(update={"places": [indoor_place]})
+    sent = user_data(build_edit_messages(EditRequest(text="yağmurlu günü kapalı yap"), route))
+    assert sent["route"]["places"][0]["indoor"] is False  # type: ignore[index]
+
+
+def test_route_place_hours_are_serialized_only_when_set() -> None:
+    # CR-16, NFR-27: the hours are route data; the pinned system prompt does not change.
+    topkapi = RoutePlace(
+        place_id=102,
+        name="Topkapı Sarayı",
+        district="Fatih",
+        day=1,
+        hours_on_visit_day="09:00-18:00 (last entry 17:00)",
+        closed_weekdays=["Tuesday"],
+        other_hours={"Friday": "09:00-20:00"},
+    )
+    route = ROUTE.model_copy(update={"places": [topkapi, *ROUTE.places]})
+
+    messages = build_edit_messages(EditRequest(text="Topkapı kaçta kapanıyor?"), route)
+
+    with_hours, *without = user_data(messages)["route"]["places"]  # type: ignore[index]
+    assert with_hours["hours_on_visit_day"] == "09:00-18:00 (last entry 17:00)"
+    assert with_hours["closed_weekdays"] == ["Tuesday"]
+    assert with_hours["other_hours"] == {"Friday": "09:00-20:00"}
+    assert all("hours_on_visit_day" not in place for place in without)
+    assert all("closed_weekdays" not in place for place in without)
+    assert all("other_hours" not in place for place in without)
+    assert messages[0] == build_edit_messages(EditRequest(text="x"), ROUTE)[0]
+
+
+def test_candidate_hours_are_serialized_only_when_set() -> None:
+    # CR-16, NFR-27: data of a place outside the route; the pinned system prompt does not change.
+    pera = CandidateHint(
+        place_id=301, name="Pera Müzesi", category="museum", district="Beyoğlu", visit_minutes=75
+    )
+    by_day = {"Saturday, Sunday": "10:00-19:00", "Monday": "closed"}
+    hints = [
+        pera.model_copy(update={"hours_on_trip_days": "10:00-19:00"}),
+        pera.model_copy(update={"hours_on_trip_days": by_day}),
+        pera,
+    ]
+    route = ROUTE.model_copy(update={"candidates": hints})
+
+    messages = build_edit_messages(EditRequest(text="Pera Müzesi kaçta kapanıyor?"), route)
+
+    same, differs, without = user_data(messages)["candidates"]  # type: ignore[misc]
+    assert same["hours_on_trip_days"] == "10:00-19:00"
+    assert differs["hours_on_trip_days"] == by_day
+    assert "hours_on_trip_days" not in without
+    assert messages[0] == build_edit_messages(EditRequest(text="x"), ROUTE)[0]
+
+
+def test_the_museum_card_note_is_sent_only_when_set() -> None:
+    note = "museum card prices are not in Rotala's data"
+    route = ROUTE.model_copy(update={"museum_card": note})
+
+    messages = build_edit_messages(EditRequest(text="MüzeKart almalı mıyım?"), route)
+
+    assert user_data(messages)["museum_card"] == note
+    assert "museum_card" not in user_data(build_edit_messages(EditRequest(text="x"), ROUTE))
+    assert messages[0] == build_edit_messages(EditRequest(text="x"), ROUTE)[0]

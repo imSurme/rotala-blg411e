@@ -30,7 +30,7 @@ The cover names the course, the project, the group with each member's student ID
 | 0.3 | 2026-12-22 | Celil Aslan (with Claude) | §2.1, §2.2, §2.3, §2.4.1, §3.1 | Added, updated | Traceability matrix, code structure, black-box cases of UC-01, UC-02 and UC-11, account security tests; strategy shortened to its cap |
 |  |  | Deniz İnan Doğan |  |  |  |
 | 0.3 | 2026-12-22 | İbrahim Mert Sürme (with Claude) | §2.3, §3.1 | Added | Black-box partitions and cases of UC-03, UC-05 and UC-13, scope of UC-14; security tests of the LLM input and output (SEC-10 to SEC-14) |
-|  |  | Mustafa Çağşak |  |  |  |
+| 0.3 | 2026-12-22 | Mustafa Çağşak (with Claude) | §2.3, §2.4.2, §3.2, §3.3 | Added | Black-box cases of UC-08, unit test table, test doubles, white-box example, performance and load plans |
 |  |  | Hikmet Gültekin |  |  |  |
 
 Each row is one revision: its version and date, who made it, which sections changed, whether they were added, removed or updated, and why. AI help is named in brackets.
@@ -177,7 +177,7 @@ The classes of an input are disjoint and cover every value: a password string, f
 | Route version | FR-63 | V1: stored | I1: another | – |
 | Transit answer | FR-69 | V1: a ride | I1: no connection; I2: walking as fast; I3: limit; I4: none | – |
 
-The classes are disjoint. FR-19 caps neither date nor budget; storage and calendar do. <!-- İbrahim: only with #230 (CR-16): the transport input, edit requests V2 and V3, and the 50 edits a day (`main`: 20, so 18/19/20). -->
+The classes are disjoint. FR-19 caps neither date nor budget; storage and calendar do.
 
 **Route view in the browser**
 
@@ -189,7 +189,15 @@ The classes are disjoint. FR-19 caps neither date nor budget; storage and calend
 
 **Validation and repair**
 
-<!-- Mustafa: same columns as the example above. -->
+| Input | Rule | Valid classes | Invalid classes | Boundary values |
+|---|---|---|---|---|
+| Visit times | FR-34, BR-02 | V1: inside one interval, by the last entry | I1: outside, or after the last entry (closed); I2: no hours for the date (unknown) | Last entry 16:00: 15:30, 16:00, 16:10 |
+| Day's visits and travel | FR-36, BR-11 | V1: up to the pace's limit | I1: more | 1 minute below, on and above 300, 420, 480 |
+| Known costs, 1,050 TL | FR-35 | V1: up to the budget | I1: over it | Budget 1,049.99, 1,050, 1,050.01 |
+| Fees of the visits | FR-35 | V1: all known | I1: one or more unknown | None, one unknown |
+| Walk of a leg | FR-33 | V1: up to 20 minutes | I1: more (drive) | 19, 20, 21 |
+
+An invalid class here is a violation or a warning, not a refused request. With an unknown fee, known costs over the budget still give the budget-exceeded warning.
 
 #### 2.3.2 Black Box Test Cases
 
@@ -252,7 +260,7 @@ Each case changes one input; `file::function[param]` matches pytest's parametriz
 | BB-26 | UC-13 A2 | Transit V1 | Asked twice | One request | `test_SC11_public_transport.py::test_SC11_a_leg_asked_for_a_short_time_before_comes_from_the_cache` |
 | BB-27 | UC-13 E1 | – | Source fails | One message | `test_SC11_public_transport.py::test_SC11_public_transport_information_is_not_available` |
 
-Rejected edits and transit answers change no route. UC-03 E2 is UC-02 A3 (BB-91). Unit tests cover most other classes and points, not 59/60/61 places. **UC-14 (FR-70):** out of scope; museum cards are off in `v1.0.0`. <!-- İbrahim: these tests are on #230 (`6de499e`), not yet on `main`: BB-08, BB-13, BB-14, BB-19 and the CR-16 cases BB-10 (the move), BB-11, BB-12 and BB-21. If #230 is not in `v1.0.0`, delete the CR-16 cases and name the tests of `main`: BB-08 `test_generation_api.py::test_at_the_limit_the_answer_is_429_until_midnight_in_istanbul`, BB-13 `test_llm_edit_parser.py::test_walking_limit_above_20_minutes_is_ignored_and_said`, BB-14 `test_text_edit_api.py::test_the_daily_limit_of_text_edits_gives_429_with_retry_after` (20 edits), BB-19 `test_repair.py::test_a_budget_below_the_estimates_keeps_the_visits_and_warns`. If the cards are on at the Code Freeze, replace the UC-14 sentence with cases from BB-28. -->
+Rejected edits and transit answers change no route. UC-03 E2 is UC-02 A3 (BB-91). Unit tests cover most other classes and points, not 59/60/61 places. **UC-14 (FR-70):** out of scope; museum cards are off in `v1.0.0`. <!-- İbrahim: If the cards are on at the Code Freeze, replace the UC-14 sentence with cases from BB-28. -->
 
 **Route view in the browser**
 
@@ -264,7 +272,18 @@ Rejected edits and transit answers change no route. UC-03 E2 is UC-02 A3 (BB-91)
 
 **Validation and repair**
 
-<!-- Mustafa: same columns as the example above. -->
+| ID | Flow of UC-08 | Classes | Input | Expected result | Test |
+|---|---|---|---|---|---|
+| BB-100 | main | Costs I1 | 3,250 TL, budget 3,000 | A free place replaces the paid one | `test_SC05_validation.py::test_SC05_a_route_over_budget_is_repaired_with_free_places` |
+| BB-101 | A1 | – | Routing answers 503 | Marked estimates | `test_edit_routing.py::test_an_edit_is_stored_once_when_the_routing_service_fails` |
+| BB-102 | A2 | Day I1 | Manual addition | Stored with the warning | `test_edit_recalculation.py::test_a_day_too_long_for_the_pace_is_stored_with_its_warning` |
+| BB-103 | A3 | Costs I1 | Budget below the estimates | Warning, meals kept | `test_SC05_validation.py::test_SC05_a_budget_that_cannot_be_met_gives_a_warning` |
+| BB-104 | A4 | – | Required places, one closed, one inactive | Two warnings naming them | `test_required_places.py::test_two_required_places_that_cannot_be_scheduled_give_two_warnings_that_name_them` |
+| BB-105 | A5 | Times I2, fees I1 | Unknown hours and fee | Warnings only | `test_validate.py::test_unknown_hours_and_an_unknown_fee_are_warnings_not_violations` |
+| BB-106 | E1 | – | Database fails while storing | 503, no route | `test_generation_sessions.py::test_a_generation_that_fails_after_the_first_llm_call_is_still_counted` |
+| BB-107 | main | Day V1, I1 | Boundary values | Warning only above | `test_load.py::test_a_day_above_the_limit_gets_day_overloaded` |
+
+The boundaries of the other inputs are in UNIT-15, UNIT-18 and UNIT-24.
 
 ### 2.4 White Box Testing
 
@@ -293,7 +312,159 @@ The numbers in brackets count modules, without declaration files and `__init__.p
 
 > **Owner:** Mustafa · **Cap:** 1,000 words · **Reviewer:** Celil
 
-<!-- Mustafa (issue #237, part 7): one row per UNIT-## grouped by component, with its code under test (`docs/test/unit-index.md`); test doubles and why; `lookup_fee` flow graph (PNG and source in `docs/images/test/`), V(G) three ways, basis paths with their tests. -->
+| ID | Test module | Code under test |
+|---|---|---|
+| **CMP-01** |  |  |
+| UNIT-72 | `AccountPage.test.tsx` | `auth/AccountPage.tsx` |
+| UNIT-73 | `App.test.tsx` | `App.tsx` |
+| UNIT-74 | `AuthPage.test.tsx` | `auth/AuthPage.tsx` |
+| UNIT-75 | `Experience.test.tsx` | `routes/RouteView.tsx` |
+| UNIT-76 | `MyRoutesPage.test.tsx` | `routes/MyRoutesPage.tsx` |
+| UNIT-77 | `RouteMap.test.tsx` | `routes/RouteMap.tsx` |
+| UNIT-78 | `RouteView.test.tsx` | `routes/RouteView.tsx` |
+| UNIT-79 | `StayPicker.test.tsx` | `trip/StayPicker.tsx` |
+| UNIT-80 | `TextEditor.test.tsx` | `routes/TextEditor.tsx` |
+| UNIT-81 | `TripForm.test.tsx` | `trip/TripForm.tsx` |
+| UNIT-82 | `accountApi.test.ts` | `api/account.ts` |
+| UNIT-83 | `apiSchema.test.ts` | `api/schema.d.ts` |
+| UNIT-84 | `authApi.test.ts` | `api/auth.ts` |
+| UNIT-85 | `fieldErrors.test.ts` | `api/fieldErrors.ts` |
+| UNIT-86 | `http.test.ts` | `api/http.ts` |
+| UNIT-87 | `i18n.test.tsx` | `i18n/` |
+| UNIT-88 | `main.test.ts` | `main.tsx` |
+| UNIT-89 | `mealDishes.test.tsx` | `routes/RouteView.tsx` |
+| UNIT-90 | `placePhoto.test.tsx` | `assets/placePhoto.ts` |
+| UNIT-91 | `plainControls.test.tsx` | `components/ui/controls.ts` |
+| UNIT-92 | `quickEdits.test.tsx` | `routes/quickEdits.ts` |
+| UNIT-93 | `savedRoutesApi.test.ts` | `api/savedRoutes.ts` |
+| UNIT-94 | `session.test.ts` | `auth/session.ts` |
+| UNIT-95 | `sheet.test.ts` | `routes/useSheet.ts` |
+| UNIT-96 | `summary.test.ts` | `trip/summary.ts` |
+| UNIT-97 | `textEdits.test.tsx` | `api/textEdits.ts` |
+| UNIT-98 | `transit.test.tsx` | `api/transit.ts` |
+| UNIT-99 | `transitTrace.test.tsx` | `routes/RouteMap.tsx` |
+| UNIT-100 | `tripApi.test.ts` | `api/trips.ts` |
+| UNIT-101 | `wakeApi.test.ts` | `api/wakeApi.ts` |
+| UNIT-102 | `warnings.test.ts` | `routes/warnings.ts` |
+| **CMP-02** |  |  |
+| UNIT-01 | `test_llm_usage.py` | `admin/llm_usage.py` |
+| UNIT-02 | `test_llm_usage_endpoint.py` | `admin/llm_usage.py` |
+| UNIT-03 | `test_admin_setup.py` | `auth/admin_setup.py` |
+| UNIT-04 | `test_auth_schemas.py` | `schemas/auth.py` |
+| UNIT-05 | `test_auth_settings.py` | `core/config.py` |
+| UNIT-06 | `test_client_ip.py` | `api/deps.py` |
+| UNIT-07 | `test_passwords.py` | `auth/passwords.py` |
+| UNIT-08 | `test_protected_endpoints.py` | `api/deps.py` |
+| UNIT-09 | `test_throttle.py` | `auth/throttle.py` |
+| UNIT-10 | `test_tokens.py` | `auth/tokens.py` |
+| **CMP-03** |  |  |
+| UNIT-13 | `test_place_search.py` | `places/search.py` |
+| UNIT-29 | `test_candidates.py` | `candidates/` |
+| UNIT-37 | `test_istanbul_boundary.py` | `geo/istanbul.py` |
+| **CMP-04** |  |  |
+| UNIT-33 | `test_generation_checked_route.py` | `generation/checked_route.py` |
+| UNIT-34 | `test_generation_route_inputs.py` | `generation/route_inputs.py` |
+| UNIT-35 | `test_generation_usage.py` | `generation/usage.py` |
+| UNIT-38 | `test_llm_areas.py` | `llm/areas.py` |
+| UNIT-39 | `test_llm_call_log.py` | `llm/call_log.py` |
+| UNIT-40 | `test_llm_client.py` | `llm/client.py` |
+| UNIT-41 | `test_llm_edit_parser.py` | `llm/edit_parser.py` |
+| UNIT-42 | `test_llm_edit_prompts.py` | `llm/edit_prompts.py` |
+| UNIT-43 | `test_llm_edit_recorded.py` | `llm/edit_parser.py` |
+| UNIT-44 | `test_llm_edit_schema.py` | `schemas/llm_edit.py` |
+| UNIT-45 | `test_llm_env_isolation.py` | `llm/client.py` |
+| UNIT-46 | `test_llm_language.py` | `llm/prompts.py` |
+| UNIT-47 | `test_llm_masking.py` | `llm/masking.py` |
+| UNIT-48 | `test_llm_prompts.py` | `llm/prompts.py` |
+| UNIT-49 | `test_llm_route.py` | `schemas/llm_route.py` |
+| UNIT-50 | `test_llm_route_generation.py` | `llm/route_generation.py` |
+| UNIT-57 | `test_text_edit_merge.py` | `text_edits/apply.py` |
+| UNIT-58 | `test_text_edit_named_days.py` | `text_edits/regenerate.py` |
+| UNIT-60 | `test_trip_endpoint.py` | `api/routes/routes.py` |
+| UNIT-61 | `test_trip_request.py` | `schemas/trip.py` |
+| **CMP-05** |  |  |
+| UNIT-14 | `test_admissions.py` | `route_engine/admissions.py` |
+| UNIT-15 | `test_costs.py` | `route_engine/costs.py` |
+| UNIT-16 | `test_distance.py` | `route_engine/distance.py` |
+| UNIT-17 | `test_fallback.py` | `route_engine/fallback.py` |
+| UNIT-18 | `test_hours.py` | `route_engine/hours.py` |
+| UNIT-19 | `test_load.py` | `route_engine/load.py` |
+| UNIT-20 | `test_ors_cooldown.py` | `route_engine/distance.py` |
+| UNIT-21 | `test_reorder.py` | `route_engine/reorder.py` |
+| UNIT-22 | `test_repair.py` | `route_engine/repair.py` |
+| UNIT-23 | `test_route_totals.py` | `route_engine/costs.py` |
+| UNIT-24 | `test_timeline.py` | `route_engine/timeline.py` |
+| UNIT-25 | `test_validate.py` | `route_engine/validate.py` |
+| UNIT-55 | `test_route.py` | `schemas/route.py` |
+| **CMP-06** |  |  |
+| UNIT-11 | `test_routing_client.py` | `api/deps.py` |
+| UNIT-12 | `test_suggestions.py` | `meals/suggestions.py` |
+| UNIT-26 | `test_saved_routes_endpoints.py` | `api/routes/routes.py` |
+| UNIT-27 | `test_title.py` | `schemas/stored_route.py` |
+| UNIT-63 | `test_polyline.py` | `transit/polyline.py` |
+| UNIT-64 | `test_tests_never_call_google.py` | `transit/client.py` |
+| UNIT-65 | `test_transit_client.py` | `transit/client.py` |
+| UNIT-66 | `test_transit_service.py` | `transit/service.py` |
+| **CMP-07** |  |  |
+| UNIT-67 | `test_check_google_places.py` | `check_google_places.py` |
+| UNIT-68 | `test_clean_places.py` | `clean_places.py` |
+| UNIT-69 | `test_collect_places.py` | `collect_places.py` |
+| UNIT-70 | `test_load_places.py` | `load_places.py` |
+| UNIT-71 | `test_verified_places.py` | `clean_places.py` |
+| **CMP-08** |  |  |
+| UNIT-32 | `test_db.py` | `db/` |
+| UNIT-51 | `test_migration_scripts.py` | `migrations/` |
+| UNIT-52 | `test_models.py` | `models/` |
+| **Shared** |  |  |
+| UNIT-28 | `test_app.py` | `main.py` |
+| UNIT-30 | `test_clock.py` | `core/clock.py` |
+| UNIT-31 | `test_config.py` | `core/config.py` |
+| UNIT-36 | `test_health.py` | `api/routes/health.py` |
+| UNIT-53 | `test_render_blueprint.py` | `render.yaml` |
+| UNIT-54 | `test_request_log.py` | `core/log_setup.py` |
+| UNIT-56 | `test_text.py` | `core/text.py` |
+| UNIT-59 | `test_too_many_attempts.py` | `api/errors.py` |
+| UNIT-62 | `test_validation_errors.py` | `api/errors.py` |
+| **Test tooling** |  |  |
+| UNIT-103 | `test_check_traceability.py` | `scripts/check_traceability.py` |
+| UNIT-104 | `test_export_openapi.py` | `scripts/export_openapi.py` |
+| UNIT-105 | `test_export_pdf.py` | `scripts/export_pdf.py` |
+| UNIT-106 | `test_measure_performance.py` | `scripts/measure_performance.py` |
+| UNIT-107 | `test_smoke_staging.py` | `scripts/smoke_staging.py` |
+| UNIT-108 | `test_warm_up.py` | `scripts/warm_up.py` |
+
+Each row is one unit test module with the main code it tests; the paths leave out `tests/unit/`, `backend/app/`, `frontend/src/` and `data/scripts/`. `docs/test/unit-index.md` lists all code and test functions of each module. <!-- Mustafa: the IDs come from a rehearsal of #239 on `main` at 5243607; replace the table with the final `unit-ids.csv` after the freeze. -->
+
+| Test double | Replaces | Reason |
+|---|---|---|
+| Scripted LLM | `litellm.completion` | No cost or quota; invalid answers, timeouts and rate limits on demand |
+| Fake routing and transit clients | OpenRouteService, Google | Fixed travel times and failures; no network |
+| Fake clock | `time.monotonic`, `utcnow` | Deadlines, throttling and dates without waiting |
+| Fake session | Database session | Failures of the database |
+| Stubbed `fetch` | The API | Web app alone, with every status code |
+
+All doubles are hand-written. SQL is never mocked; the integration tests run it.
+
+**White-box example: `lookup_fee`** (`route_engine/costs.py`, BR-01, FR-35) chooses the fee of a visit.
+
+<img src="images/test/lookup-fee-flow-graph.png" alt="Flow graph of lookup_fee" width="330">
+
+Compound conditions are split: nodes 5 and 7 are one expression with `or`, nodes 17 and 18 one with `and`. The graph has 21 nodes and 29 edges, so V(G) = E − N + 2 = 29 − 21 + 2 = 10. It has 9 decisions, so V(G) = 9 + 1 = 10, and it divides the plane into 10 regions.
+
+| Path | Nodes | Case |
+|---|---|---|
+| 1 | 1-2-21 | Rate is a float |
+| 2 | 1-3-4-21 | Kept quote |
+| 3 | 1-3-5-7-8-9-11-21 | Own row in EUR |
+| 4 | 1-3-5-7-8-10-11-21 | Own row in TRY |
+| 5 | 1-3-5-6-7-8-10-11-21 | Standard row |
+| 6 | 1-3-5-6-7-12-13-14-16-21 | Monument without a gate |
+| 7 | 1-3-5-6-7-12-13-15-16-21 | Category default |
+| 8 | 1-3-5-6-7-12-17-18-19-21 | Known status, no row |
+| 9 | 1-3-5-6-7-12-17-18-20-21 | Neither row nor default |
+| 10 | 1-3-5-6-7-12-17-20-21 | Status unknown |
+
+`test_lookup_fee_basis_paths` (UNIT-15) runs each path once, as `path-1` to `path-10`. Drawing the graph showed that no unit test ran paths 2, 8 and 9; the test was added for them.
 
 #### 2.4.3 Testing Tools
 
@@ -343,7 +514,7 @@ pytest and Vitest run the tests, coverage.py measures them, Playwright with axe 
 
 SEC-01 to SEC-08 run with pytest; the parts of SEC-02 and SEC-08 on staging and SEC-09 are run by hand, with a run file. An ID passes only if all its parts pass. Vulnerabilities in development-only packages are listed in §4.3.
 
-SEC-10 to SEC-14 run with pytest and a scripted LLM; the staging part of SEC-10 asks the real models and has its own run file. <!-- İbrahim: the second test of SEC-14 is on #230, not yet on `main`. If #230 is not in `v1.0.0`, name `test_text_edit_api.py::test_only_the_day_count_and_the_routes_places_reach_the_parser` instead. -->
+SEC-10 to SEC-14 run with pytest and a scripted LLM; the staging part of SEC-10 asks the real models and has its own run file.
 
 <!-- Hikmet: rows in ID order in the one table above, and one sentence under it. -->
 
@@ -351,13 +522,23 @@ SEC-10 to SEC-14 run with pytest and a scripted LLM; the staging part of SEC-10 
 
 > **Owner:** Mustafa · **Cap:** 180 words · **Reviewer:** Celil
 
-<!-- Mustafa: PERF-## for NFR-01 to NFR-03 on staging deployed from the tag (issue #237, part 7). -->
+| ID | Requirement | Requests | Pass criterion |
+|---|---|---|---|
+| PERF-01 | NFR-01 | 20 sample trips of 3 days | At least 18 within 30 s |
+| PERF-02 | NFR-02 | 20 text edits | At least 18 within 30 s |
+| PERF-03 | NFR-03 | 5 rounds of 8 other requests, 4 of them manual edits | 95% within 2 s, also for the manual edits alone |
+
+**Tool and setup:** `scripts/measure_performance.py` sends the requests one after another to staging deployed from `v1.0.0`, with the real LLM and routing service. `warm_up.py` wakes the services first, since a cold start is outside the targets (EI-08), and one trip is planned untimed. FR-29's daily limits are raised to 25 for the run and restored afterwards. The time runs until the whole answer has arrived; a failed request counts as too slow. An answer 429 stops the run, which is then incomplete, not passed. The results file has times and status codes, but no personal data.
 
 ### 3.3 Load/Stress Testing
 
 > **Owner:** Mustafa · **Cap:** 120 words · **Reviewer:** Celil
 
-<!-- Mustafa: LOAD-## Locust baseline on Docker Compose: users, duration, pass criterion. -->
+| ID | Load | Pass criterion |
+|---|---|---|
+| LOAD-01 | 20 travelers for 3 minutes, 1–3 s between requests: route, route list, visit details, place search, moving a visit | No failed request; 95th percentile of each endpoint at most 2 s |
+
+**Tool and setup:** Locust 2.48.0 (`tests/performance/load/`) against one local API process with the scripted LLM, without routing, and PostgreSQL in Docker Compose. Each traveler first plans one trip, one after another, outside the measurement. The criterion is ours, taken from NFR-03. The result shows the limits of our code and database, not those of staging. Stress beyond this load is not tested: the free hosting tier has no capacity target.
 
 ### 3.4 User Acceptance Testing
 

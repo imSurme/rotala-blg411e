@@ -137,9 +137,9 @@ def test_visit_limit_is_13() -> None:
     assert MAX_VISITS_PER_DAY == 13  # BR-04, Q-37
 
 
-def test_visit_limit_leaves_room_for_two_meal_breaks_in_the_validated_route() -> None:
-    # BR-04 (Q-37): a validated day has at most 15 stops, two of them meal breaks.
-    assert MAX_VISITS_PER_DAY + 2 == validated_route.MAX_STOPS_PER_DAY
+def test_visit_limit_leaves_room_for_meals_and_accommodation_stops() -> None:
+    # BR-04 + CR-16: 13 visits + 2 meal breaks + up to 2 accommodation stops = 17 stops.
+    assert MAX_VISITS_PER_DAY + 2 + 2 == validated_route.MAX_STOPS_PER_DAY
 
 
 # Stops

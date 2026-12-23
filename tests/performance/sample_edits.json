@@ -8,12 +8,12 @@
     "expected_statuses": ["applied"]
   },
   {
-    "text": "Increase my budget by 500 lira",
+    "text": "Make the trip more relaxed",
     "language": "en",
-    "operation": "set_budget",
-    "triggers_regeneration": false,
+    "operation": "set_pace",
+    "triggers_regeneration": true,
     "exercises_validation": false,
-    "expected_statuses": ["applied"]
+    "expected_statuses": ["applied", "unchanged"]
   },
   {
     "text": "Bütçeyi 7500 TL yap",
@@ -40,12 +40,12 @@
     "expected_statuses": ["applied"]
   },
   {
-    "text": "No more palaces",
+    "text": "Start every day at 10:00",
     "language": "en",
-    "operation": "set_category_weight",
-    "triggers_regeneration": true,
+    "operation": "set_day_hours",
+    "triggers_regeneration": false,
     "exercises_validation": false,
-    "expected_statuses": ["applied", "unchanged"]
+    "expected_statuses": ["applied", "clarification"]
   },
   {
     "text": "No more viewpoints",
@@ -72,12 +72,12 @@
     "expected_statuses": ["unchanged"]
   },
   {
-    "text": "Yürüyüş en fazla 15 dakika olsun",
+    "text": "1. gün ile 2. günün yerini değiştir",
     "language": "tr",
-    "operation": "set_max_walking",
+    "operation": "swap_days",
     "triggers_regeneration": false,
     "exercises_validation": false,
-    "expected_statuses": ["applied", "unchanged"]
+    "expected_statuses": ["applied"]
   },
   {
     "text": "Add one more day",
@@ -152,11 +152,11 @@
     "expected_statuses": ["applied", "unchanged"]
   },
   {
-    "text": "Add more museums",
+    "text": "Which of my places are indoors?",
     "language": "en",
-    "operation": "set_category_weight",
-    "triggers_regeneration": true,
+    "operation": "reply",
+    "triggers_regeneration": false,
     "exercises_validation": false,
-    "expected_statuses": ["applied"]
+    "expected_statuses": ["reply"]
   }
 ]

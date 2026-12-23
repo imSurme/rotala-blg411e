@@ -198,6 +198,7 @@ def main(
 # covered yet, as the test or its module says. Update it with every new or renamed test.
 
 _V01 = "test_SC01_validation.py::"
+_Q01 = "test_SC01_required_places.py::"
 _V05 = "test_SC05_validation.py::"
 _A01 = "test_SC01_accounts.py::"
 _A04 = "test_SC04_accounts.py::"
@@ -253,7 +254,7 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
         "A deactivated place is no longer planned and is flagged in saved routes",
     ): _one(
         _D07 + "test_SC07_a_deactivated_place_is_no_longer_planned",
-        "the API steps; the page's text for PLACE_INACTIVE comes later (WBS-8.1)",
+        "the API steps; the page's text is tested in RouteView.test.tsx (Vitest)",
     ),
     ("administration.feature", "A traveler cannot use administrator operations"): _one(
         _D07 + "test_SC07_a_traveler_cannot_use_administrator_operations"
@@ -312,6 +313,36 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
         "natural_language_editing.feature",
         "An e-mail address in an edit request does not reach an LLM provider",
     ): _one(_N02 + "test_SC02_an_email_address_in_an_edit_request_does_not_reach_an_llm_provider"),
+    ("natural_language_editing.feature", "Caner moves a place to another day"): _one(
+        _N02 + "test_SC02_caner_moves_a_place_to_another_day",
+        "the API's answer with the changes; the summary's text is a page step (WBS-6.3)",
+    ),
+    (
+        "natural_language_editing.feature",
+        "A change that meets a closed place is applied only when Caner confirms it",
+    ): _one(
+        _N02
+        + "test_SC02_a_change_that_meets_a_closed_place_is_applied_only_when_caner_confirms_it",
+        "the API's answer; showing the question and its options is a page step (WBS-6.3)",
+    ),
+    ("natural_language_editing.feature", "Caner undoes the last assistant edit"): _one(
+        _N02 + "test_SC02_caner_undoes_the_last_assistant_edit"
+    ),
+    (
+        "natural_language_editing.feature",
+        "A question is answered with the opening hours of the database",
+    ): _one(
+        _N02 + "test_SC02_a_question_is_answered_with_the_opening_hours_of_the_database",
+        "the hours the LLM is sent and the API's answer; the LLM is scripted, so whether a real"
+        " model repeats the hours is not checked",
+    ),
+    (
+        "natural_language_editing.feature",
+        "Caner switches from the car to public transport",
+    ): _one(
+        _N02 + "test_SC02_caner_switches_from_the_car_to_public_transport",
+        "the API's answer with the changes; the summary's text is a page step (WBS-6.3)",
+    ),
     # optional_extensions.feature (CR-11, R17 #177)
     (
         "optional_extensions.feature",
@@ -450,6 +481,22 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
     ("validation.feature", "Unknown opening hours give a warning, not a closed visit"): _one(
         _V01 + "test_SC01_unknown_opening_hours_give_a_warning_not_a_closed_visit"
     ),
+    ("validation.feature", "No place is planned on a day it is closed"): _one(
+        _V01 + "test_SC01_no_place_is_planned_on_a_day_it_is_closed"
+    ),
+    ("validation.feature", "No day is planned beyond the daily load of the pace"): _one(
+        _V01 + "test_SC01_no_day_is_planned_beyond_the_daily_load_of_the_pace"
+    ),
+    ("validation.feature", "Reordering a day does not increase its travel time"): _one(
+        _V01 + "test_SC01_reordering_a_day_does_not_increase_its_travel_time"
+    ),
+    ("validation.feature", "A route over budget is repaired with free places"): _one(
+        _V05 + "test_SC05_a_route_over_budget_is_repaired_with_free_places"
+    ),
+    ("validation.feature", "A budget that cannot be met gives a warning"): _one(
+        _V05 + "test_SC05_a_budget_that_cannot_be_met_gives_a_warning",
+        "the warning's code; its text is tested in warnings.test.ts (Vitest)",
+    ),
     ("validation.feature", "The fee for the traveler's visitor type is used"): _one(
         _V05 + "test_SC05_the_fee_for_the_travelers_visitor_type_is_used"
     ),
@@ -472,6 +519,19 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
     ): _one(
         _V01
         + "test_SC01_a_full_day_gives_a_visit_to_a_day_with_room_so_that_lunch_is_in_its_window"
+    ),
+    ("validation.feature", "A required place that is closed on every trip day is reported"): _one(
+        _Q01 + "test_SC01_a_required_place_that_is_closed_on_every_trip_day_is_reported",
+        "the warning and the place's name; its text is tested in requiredPlaceWarnings.test.tsx"
+        " (Vitest)",
+    ),
+    (
+        "validation.feature",
+        "A required place that is no longer active is reported, not planned",
+    ): _one(
+        _Q01 + "test_SC01_a_required_place_that_is_no_longer_active_is_reported_not_planned",
+        "the warning and the place's name; its text is tested in requiredPlaceWarnings.test.tsx"
+        " (Vitest)",
     ),
     ("validation.feature", "A car ride counts the extra minutes"): _one(
         _V01 + "test_SC01_a_car_ride_counts_the_extra_minutes"

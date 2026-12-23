@@ -5,6 +5,7 @@ import type { StoredRoute } from '@/api/savedRoutes'
 import { getVisit, searchPlaces, type Match, type Problem, type Details } from '@/api/visits'
 import { messageText, placeName, useTexts } from '@/i18n'
 import { INTERESTS } from '@/trip/types'
+import { stopPayment } from './cardPricing'
 import { clock, cost } from './visitFormat'
 
 type Props = { route: StoredRoute; close: () => void; reload: () => void }
@@ -39,6 +40,7 @@ export function VisitDialog({ route, id, close, reload }: Props & { id: number }
   const [brokenSrc, setBrokenSrc] = useState<string>()
   const place = route.places[id],
     name = placeName(place)
+  const payment = stopPayment(route, id)
   const photo = placePhotoInfo(name) ?? placePhotoInfo(place.name)
   const showPhoto = photo != null && brokenSrc !== photo.src
   useEffect(() => {
@@ -105,6 +107,7 @@ export function VisitDialog({ route, id, close, reload }: Props & { id: number }
           <Link url={detail.hours.source_url} label={t.visit.hoursSource} />
           <h3>{t.visit.fee}</h3>
           <p>{t.visit.plannedCost(cost(detail.planned_cost_try))}</p>
+          {payment && <p>{payment}</p>}
           <p>
             {t.visit.currentFee(cost(detail.current_fee.amount_try))}{' '}
             {detail.current_fee.synthetic && ' · ' + t.visit.synthetic}{' '}
@@ -157,7 +160,9 @@ export function AddVisit({
     onSearch()
     const r = await searchPlaces(route, category ? { category } : { q: query.trim() })
     wait(false)
-    if (r.ok) list(r.data.places.filter((place) => !route.places[place.id]))
+    // `places` also names required places left out of the timeline (FR-41): those can be added.
+    const visited = new Set(route.route.days.flatMap((d) => d.stops.map((s) => s.place_id)))
+    if (r.ok) list(r.data.places.filter((place) => !visited.has(place.id)))
     else fail(r)
   }
   return (

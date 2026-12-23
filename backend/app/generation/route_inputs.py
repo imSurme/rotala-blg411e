@@ -14,7 +14,8 @@ load and rules: `llm` and `route_engine` do not import each other (Q-23).
   the traveler's visitor type in whole lira rounded up, and the area of the location
   (`areas.area_of`). Both callers send the fees the route engine checks (`engine_fees`, BR-01),
   so the prompt and the repair read one source; in a regeneration a kept visit carries its
-  planned fee (FR-43, Celil and Deniz on #194).
+  planned fee (FR-43, Celil and Deniz on #194). With museum cards on, a place that the traveler's
+  card opens costs at most the card's price (#176).
 - **Privacy boundary (NFR-15, PO 16 Dec, Q-94):** the location, the distance to the
   accommodation, the popularity and the score stay out. The candidates are sent in candidate
   selection's ranking order, and that ranking includes the distance to the accommodation (0.15 of
@@ -31,7 +32,7 @@ from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 from app.candidates.selection import to_prompt_candidate_dict
 from app.llm.areas import area_of
 from app.llm.prompts import PromptCandidate, TripPreferences
-from app.route_engine.costs import DayPlanCosts, lookup_fee
+from app.route_engine.costs import DayPlanCosts, card_price_caps, lookup_fee
 from app.route_engine.validate import PlaceData, TripRules
 from app.schemas.candidate import CandidatePlace
 from app.schemas.llm_route import PlaceId
@@ -55,11 +56,27 @@ def day_visit_minutes(load_limit: int) -> int:
 
 
 def engine_fees(data: PlaceData, rules: TripRules) -> dict[int, Decimal | None]:
-    """The fee in lira the route engine checks for each place of `data` (`lookup_fee`, BR-01;
-    None = unknown). With `with_planned_fees`, a kept visit's is its planned fee (FR-43)."""
+    """The fee in lira that the prompt gives for each place of `data` (None = unknown).
+
+    It is the fee the route engine checks (`lookup_fee`, BR-01); with `with_planned_fees`, a kept
+    visit's is its planned fee (FR-43). When museum cards are priced, a place whose ticket the
+    traveler's card can replace costs at most the card's price (`card_price_caps`). Implements
+    FR-24, FR-70 (#176).
+    """
+    fees = {
+        place_id: lookup_fee(place, rules.visitor_type, rules.eur_try_rate).amount_try
+        for place_id, place in data.fees.items()
+    }
+    caps = card_price_caps(
+        data.fees,
+        visitor_type=rules.visitor_type,
+        catalog=rules.admission_catalog,
+        previous_purchase=rules.previous_purchase,
+        eur_try_rate=rules.eur_try_rate,
+    )
     return {
-        place_id: lookup_fee(fees, rules.visitor_type, rules.eur_try_rate).amount_try
-        for place_id, fees in data.fees.items()
+        place_id: fee if fee is None or place_id not in caps else min(fee, caps[place_id])
+        for place_id, fee in fees.items()
     }
 
 

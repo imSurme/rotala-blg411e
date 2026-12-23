@@ -46,7 +46,9 @@ class TransitLeg(BaseModel):
     from_place_id: int | None = Field(
         description="The visit the leg leaves; null for a day's first leg from the accommodation"
     )
-    to_place_id: int
+    to_place_id: int | None = Field(
+        description="The visit the leg arrives at; null for a return leg to the accommodation"
+    )
     to_position: int = Field(description="The `position` of the visit the leg arrives at")
     status: LegStatus = Field(
         description="`suggested`: see `suggestion`. Every other status is a short notice under "

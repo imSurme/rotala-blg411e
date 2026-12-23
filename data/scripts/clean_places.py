@@ -100,6 +100,10 @@ _FEE_NUMERIC_RE = re.compile(
 # - way/1184924695 ("Yerebatan Sarnıcı"): link cistern polygon to Q216511 with clean English name
 #   and official KTB URL so `way > node` deduplication deactivates the exit pin
 #   `node/11006008339` ("Basilica Cistern (Exit)") (#154).
+# - node/4540946906 ("Eyüp Tepesi", OSM name:tr "مقهى بيرلوتي"): Pierre Loti Hill (Q6581129).
+# - way/175523076 ("Milli Saraylar Resim Müzesi;Resim Müzesi"): strip OSM semicolon alt-name.
+# - node/2246566959 & node/5108828689: clean EN/TR viewpoint names distinguishing observation deck
+#   from Sapphire mall (`way/156828034`).
 _WIKIDATA_OVERRIDES: dict[tuple[str, int], dict[str, Any]] = {
     ("node", 1620494633): {
         "wikidata_id": "Q66537010",
@@ -148,6 +152,24 @@ _WIKIDATA_OVERRIDES: dict[tuple[str, int], dict[str, Any]] = {
         "wikidata_sitelinks": 41,
         "website": "https://yerebatansarnici.gov.tr/",
     },
+    ("node", 4540946906): {
+        "name": "Pierre Loti Tepesi",
+        "name_en": "Pierre Loti Hill",
+        "wikidata_id": "Q6581129",
+        "description": "Hilltop viewpoint overlooking the Golden Horn in Eyüpsultan, Istanbul",
+        "wikidata_sitelinks": 4,
+    },
+    ("way", 175523076): {
+        "name": "Milli Saraylar Resim Müzesi",
+        "name_en": "National Palaces Painting Museum",
+    },
+    ("node", 2246566959): {
+        "name": "Istanbul Sapphire Seyir Terası",
+        "name_en": "Istanbul Sapphire Observation Deck",
+    },
+    ("node", 5108828689): {
+        "name_en": "Sarayburnu Viewpoint",
+    },
 }
 
 # Known OSM category omissions identified in Issues #40, #44 & #154 (FR-04, FR-22, FR-35):
@@ -156,12 +178,13 @@ _WIKIDATA_OVERRIDES: dict[tuple[str, int], dict[str, Any]] = {
 # - node/4477143891 ("Yıldız Sarayı") is tagged only `tourism=attraction` in OSM.
 # - relation/21597522 ("Tekfur Sarayı Müzesi") is a Byzantine palace museum missing `palace`.
 # - relation/4742554 ("Aya İrini Kilisesi") is a ticketed museum in Topkapı's courtyard, not free.
-# - way/23236783 ("Galata Kulesi") is operated as a DÖSİMM museum (`muze.gov.tr`), missing `museum`.
+# - way/23236783 ("Galata Kulesi") is operated as a DÖSİMM museum (`muze.gov.tr`), missing `museum`
+#   and `viewpoint`.
 # - way/1184924695 ("Yerebatan Sarnıcı") is a KTB MüzeKart museum (yerebatansarnici.gov.tr).
 _CATEGORY_OVERRIDES: dict[tuple[str, int], dict[str, Any]] = {
     ("way", 23236783): {
         "category_code": "museum",
-        "extra_categories": ["attraction", "historic"],
+        "extra_categories": ["attraction", "historic", "viewpoint"],
     },
     ("way", 24826707): {
         "category_code": "palace",
@@ -187,6 +210,28 @@ _CATEGORY_OVERRIDES: dict[tuple[str, int], dict[str, Any]] = {
         "category_code": "museum",
         "extra_categories": ["attraction", "historic"],
     },
+}
+
+# Additive extra categories for iconic Istanbul viewpoints whose OSM primary tag is tower, park,
+# attraction, fortress, or museum (unioned onto OSM categories so existing extras are preserved).
+_EXTRA_CATEGORY_OVERRIDES: dict[tuple[str, int], tuple[str, ...]] = {
+    ("relation", 4429796): ("viewpoint",),  # Kız Kulesi (Maiden's Tower)
+    ("relation", 9948513): ("viewpoint",),  # Büyük Çamlıca (Büyük Çamlıca Hill)
+    ("way", 722961117): ("viewpoint",),  # Çamlıca Televizyon Kulesi (Camlica TV Tower)
+    ("relation", 7318154): ("viewpoint",),  # Rumeli Hisarı (Rumeli Fortress)
+    ("way", 403116670): ("viewpoint",),  # Yoros (Yoros Castle)
+    ("way", 48962874): ("viewpoint",),  # Ulus Parkı (Ulus Park)
+    ("way", 883967369): ("viewpoint",),  # Mihrabat Korusu (Mihrabat Nature Park)
+    ("way", 412141123): ("viewpoint",),  # Aydos (Aetos) Kalesi (Aydos Castle)
+}
+
+# Interior venues inside Kapalıçarşı (`way/303807317`, OSM `Mo-Sa 9:00-19:00`, closed Sunday)
+# whose OSM records omit opening hours so they would otherwise be suggested on Sundays.
+_OPENING_HOURS_OVERRIDES: dict[tuple[str, int], str] = {
+    ("way", 303803642): "Mo-Sa 09:00-19:00",  # Sandal Bedesten (inside Kapalıçarşı)
+    ("way", 386900455): "Mo-Sa 09:00-19:00",  # Rubi Hanı / Rabia Hanı (inside Kapalıçarşı)
+    ("way", 303803638): "Mo-Sa 09:00-19:00",  # Sepetçi Han (inside Kapalıçarşı)
+    ("way", 1364844517): "Mo-Sa 09:00-19:00",  # Kapalıçarşı Çakır Ağa Camii (inside Kapalıçarşı)
 }
 
 # Paid or restricted viewpoints, parks, and tourist-ticketed mosques missing `fee=yes` in OSM
@@ -318,10 +363,10 @@ _GATELESS_MONUMENT_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
 
 # Non-public terraces, closed restoration venues, non-place nodes, unlinked duplicate/spam pins,
 # palace sub-parts visited on the parent palace ticket, and palace gates that are not visits of
-# their own (Issues #40, #44, #55, #154; Q-54, FR-02, FR-22). Parent palaces, separately listed
-# museums (e.g. Milli Saraylar Resim Müzesi, Saray Koleksiyonları Müzesi, Dolmabahçe Saat Müzesi,
-# Aya İrini, İstanbul Arkeoloji Müzeleri), and OSM-named Yıldız museums not confirmed on the
-# Yıldız Sarayı ticket (`millisaraylar.gov.tr/Lokasyon/5/Yildiz-Sarayi`) stay active.
+# their own (Issues #40, #44, #55, #154, #176; Q-54, FR-02, FR-22). Parent palaces, separately
+# listed active museums (e.g. Milli Saraylar Resim Müzesi, Saray Koleksiyonları Müzesi, Aya İrini,
+# İstanbul Arkeoloji Müzeleri), and OSM-named Yıldız museums not confirmed on the Yıldız Sarayı
+# ticket (`millisaraylar.gov.tr/Lokasyon/5/Yildiz-Sarayi`) stay active.
 _DEACTIVATED_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
     {
         ("node", 5120269825),  # Agora hotel terrace (private hotel terrace)
@@ -406,6 +451,37 @@ _DEACTIVATED_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
         ("node", 4651286997),  # Kuzguncuk Gazhanesi (closed/fenced parcel)
         ("node", 14061510581),  # Wapiyon Parti Evi (children's birthday party house)
         ("node", 2517658756),  # St. George's Anglikan Kilisesi (duplicate of way/1245464080)
+        # Closed restoration museums & noisy/spam/duplicate OSM viewpoint pins (pre-freeze cleanup)
+        ("way", 110234148),  # Türk Vakıf Hat Sanatları Müzesi (OSM opening_hours="closed")
+        ("node", 11108374405),  # "Nice wiew" (typo/spam OSM viewpoint pin)
+        ("node", 9906506917),  # "Plaj" / "Beach" (beach mistagged as viewpoint)
+        ("node", 4318815490),  # "McPro Productions" (production company mistagged as viewpoint)
+        ("node", 6439176686),  # "Dolphins" (unlabeled coastal pin)
+        ("node", 1697574719),  # "Petek" (unlabeled viewpoint pin)
+        ("node", 11008622106),  # "Best view point" (generic OSM pin)
+        ("node", 11143992097),  # "Terrace" (generic unnamed terrace pin)
+        ("node", 4367630391),  # "Özgüt Sokagi" (residential street mistagged as viewpoint)
+        ("node", 5111212264),  # "Cesme" (street pin on Bezciler Sk)
+        ("node", 5678948221),  # "City Viewpoint" (generic unlabeled pin)
+        ("node", 3658718390),  # "View of the Bosphorus" (generic unlabeled pin)
+        ("node", 6697339286),  # "Bosphorus view" (generic duplicate near Boğaz Manzarası)
+        ("node", 7737183091),  # "Overlook over the East" (generic unlabeled pin)
+        ("node", 9366981517),  # "Cami Manzarası" (generic unlabeled pin)
+        ("node", 2278292048),  # "Best Point for Sea&Lake Sunset View" (generic pin)
+        ("node", 9111940917),  # "Kınalı Ada Gözlem Noktası (m&h)" (personal initials spam)
+        ("node", 14122364086),  # "Eyüp B Fotoğraf Noktası" (YouTube meme pin)
+        ("node", 13078428751),  # "Günbatımı İzleme Noktası" (generic unlabeled pin)
+        ("node", 8088572819),  # "Taht Istanbul" (private commercial photo studio)
+        ("node", 13895841501),  # "Mavramoloz Kadir Gölü" (remote forest pond)
+        ("node", 9071551524),  # "Madentepe Manzarası" (generic suburban pin)
+        ("node", 10111241217),  # "ŞahinTepesi" (unverified remote Silivri pin)
+        ("node", 10111248217),  # "RumeliTepesi" (unverified remote Silivri pin)
+        ("node", 14178514705),  # "Kadıköy Sunset spot" (generic informal pin)
+        ("node", 14321353491),  # "Moda Sunset spot" (generic informal pin)
+        ("node", 10899255501),  # "Yeniköy Seyir Terası" (duplicate of node/10899255500)
+        ("node", 6715538421),  # "Camlica Hill" (unlinked duplicate of relation/9948513)
+        # Closed for restoration on millisaraylar.gov.tr/Lokasyon/16 (#176, 2026-12-22)
+        ("node", 12248507560),  # Dolmabahçe Saat Müzesi (closed for restoration)
     }
 )
 
@@ -573,6 +649,9 @@ def expand_days_range(days_str: str) -> list[int]:
     result: set[int] = set()
     parts = [p.strip() for p in days_str.split(",") if p.strip()]
     for part in parts:
+        if part == "ph":
+            # OSM public-holiday selector (`PH`): schema stores Mon-Sun weekdays only
+            continue
         if "-" in part:
             start_str, end_str = part.split("-", 1)
             start_day = DAY_MAP.get(start_str.strip()[:2])
@@ -637,6 +716,9 @@ def parse_opening_hours_to_intervals(raw_hours: str | None) -> list[dict[str, An
     for section in rule_sections:
         m_off = off_re.match(section)
         if m_off:
+            off_tokens = [tok.strip().lower() for tok in m_off.group(1).split(",") if tok.strip()]
+            if off_tokens and all(tok == "ph" for tok in off_tokens):
+                continue
             off_days = expand_days_range(m_off.group(1))
             if not off_days:
                 return []
@@ -818,7 +900,8 @@ def clean_places_dataset(raw_places: list[dict[str, Any]]) -> list[dict[str, Any
     max_sl = max(max_sl, 50)
 
     for p in deduped:
-        if (str(p.get("osm_type", "")), int(p.get("osm_id", 0))) in _DEACTIVATED_OVERRIDES:
+        osm_key = (str(p.get("osm_type", "")), int(p.get("osm_id", 0)))
+        if osm_key in _DEACTIVATED_OVERRIDES:
             p["is_active"] = False
         # 2. Text & URL normalization (DatabaseSchema.md §2 & §3.1 Rule 4)
         p["name"] = normalize_text(p.get("name"), max_length=200) or "Unnamed"
@@ -827,15 +910,16 @@ def clean_places_dataset(raw_places: list[dict[str, Any]]) -> list[dict[str, Any
         p["address"] = normalize_address(p.get("address"), max_length=200)
         p["website"] = normalize_url(p.get("website"))
         p["opening_hours_raw"] = normalize_text(p.get("opening_hours_raw"))
+        if not p["opening_hours_raw"] and osm_key in _OPENING_HOURS_OVERRIDES:
+            p["opening_hours_raw"] = _OPENING_HOURS_OVERRIDES[osm_key]
         p["hours_source_url"] = normalize_url(p.get("hours_source_url"))
 
         cat = p.get("category_code", "")
+        raw_extras = list(p.get("extra_categories") or [])
+        if osm_key in _EXTRA_CATEGORY_OVERRIDES:
+            raw_extras.extend(_EXTRA_CATEGORY_OVERRIDES[osm_key])
         p["extra_categories"] = sorted(
-            {
-                ec
-                for ec in (p.get("extra_categories") or [])
-                if ec in CATEGORY_DEFAULTS and ec != cat
-            }
+            {ec for ec in raw_extras if ec in CATEGORY_DEFAULTS and ec != cat}
         )
 
         # 3. Popularity score calculation
@@ -867,7 +951,6 @@ def clean_places_dataset(raw_places: list[dict[str, Any]]) -> list[dict[str, Any
             p["opening_hours_intervals"] = []
 
         # 5. Fees and fee_status (DatabaseSchema.md §3.1, Issue #40, CR-14 #195)
-        osm_key = (str(p.get("osm_type", "")), int(p.get("osm_id", 0)))
         raw_tags = p.get("raw_tags") or {}
         if not p.get("fee_raw") and osm_key in _PAID_FEE_OVERRIDES:
             fee_status, fees = "unknown", []

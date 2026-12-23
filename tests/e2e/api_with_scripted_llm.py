@@ -95,7 +95,8 @@ def _edit(data: dict[str, Any]) -> dict[str, Any]:
 def completion(**request: Any) -> SimpleNamespace:
     """Stands in for `litellm.completion`."""
     data = json.loads(request["messages"][1]["content"])
-    content = json.dumps(_route(data) if "candidates" in data else _edit(data))
+    # An edit prompt has the stored route; since CR-16 it may carry candidates too.
+    content = json.dumps(_edit(data) if "route" in data else _route(data))
     return SimpleNamespace(
         choices=[SimpleNamespace(message=SimpleNamespace(content=content))],
         usage=SimpleNamespace(prompt_tokens=1, completion_tokens=1),
