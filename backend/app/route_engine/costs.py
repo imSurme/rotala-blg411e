@@ -21,6 +21,11 @@ Implements FR-35 and the cost warnings of FR-42 (BR-01, BR-05, BR-11; DatabaseSc
 - **Admission pricing (#167, #176):** when enabled, a route-wide snapshot calculates paid
   entitlements, effective admission charges and explicit transport and day totals from the
   completed timeline. The edit flows supply retained BR-01 quotes for visits that stay (FR-43).
+- **Visits already paid by a palace ticket (Q-54, #167), without admission pricing:** Hagia
+  Irene costs 0 lira when Topkapı Palace is visited on the same day, the Painting Museum when
+  Dolmabahçe Palace is in the same route, for both visitor types (PO, 15 Dec). The rule is the
+  catalog's `SHARED_TICKETS`, so it holds whether or not `admission_pricing_enabled` is on; with
+  it on, `price_admissions` applies it. Such a visit gets no fee warning.
 - **Legacy rows (FR-54, #115):** stored stops and totals still give the transport estimate and
   daily totals when no snapshot is present.
 """
@@ -36,7 +41,7 @@ from sqlalchemy.orm import Session
 from app.core.clock import ISTANBUL
 from app.core.config import Settings
 from app.models import Category, Place, PlaceFee
-from app.route_engine.admission_catalog import AdmissionCatalog, OsmIdentity
+from app.route_engine.admission_catalog import SHARED_TICKETS, AdmissionCatalog, OsmIdentity
 from app.route_engine.admissions import CENT, ZERO, AdmissionVisit, price_admissions, to_lira
 from app.route_engine.warning_codes import (
     BUDGET_BELOW_ESTIMATES,
@@ -192,6 +197,11 @@ def check_costs(
     `places` must hold every visited place (`load_place_fees`); a missing one raises KeyError.
     Stop warnings come first, in route order, then the route warnings.
     """
+    covered = (
+        shared_ticket_visits(route, places, visitor_type, eur_try_rate)
+        if catalog is None
+        else set()
+    )
     stop_warnings: list[RouteWarning] = []
     total = Decimal("0.00")
     complete = True
@@ -217,7 +227,9 @@ def check_costs(
             if place_id is None:  # pragma: no cover - the Route model requires it for a visit
                 raise ValueError("a visit needs a place_id")
             place = places[place_id]
-            fee = lookup_fee(place, visitor_type, eur_try_rate)
+            fee = (
+                Fee(ZERO) if place_id in covered else lookup_fee(place, visitor_type, eur_try_rate)
+            )
             if catalog is None:
                 total += fee.amount_try or ZERO
                 complete &= fee.amount_try is not None
@@ -316,6 +328,48 @@ def _fee_warnings(
         )
         if present
     ]
+
+
+# The places a palace ticket may pay for (Q-54). An edit prices a visit of one of them again
+# instead of keeping a planned cost from before admission pricing (FR-43), so a visit planned at
+# 0 TL is charged once its palace is gone (`planned_fee`).
+COVERABLE = frozenset(ticket.dependent for ticket in SHARED_TICKETS)
+
+
+def shared_ticket_visits(
+    route: Route,
+    places: Mapping[int, PlaceFees],
+    visitor_type: VisitorType,
+    eur_try_rate: Decimal,
+) -> set[int]:
+    """The visited places whose admission another visit's ticket already pays. Implements Q-54.
+
+    For routes priced without admission pricing (`check_costs` without a catalog). A place is
+    visited at most once in a route (BR-04); a place without an identity is never covered and
+    covers nothing. Only a paid ticket covers another place, as in `price_admissions`: a palace
+    whose fee is unknown or 0 does not.
+    """
+    day_of = {
+        stop.place_id: day.day_number
+        for day in route.days
+        for stop in day.stops
+        if stop.place_id is not None
+    }
+    visited = {
+        places[place_id].identity: place_id
+        for place_id in day_of
+        if places[place_id].identity is not None
+    }
+    covered = set()
+    for ticket in SHARED_TICKETS:
+        parent, dependent = visited.get(ticket.parent), visited.get(ticket.dependent)
+        if parent is None or dependent is None:
+            continue
+        if not lookup_fee(places[parent], visitor_type, eur_try_rate).amount_try:
+            continue
+        if not ticket.same_day or day_of[parent] == day_of[dependent]:
+            covered.add(dependent)
+    return covered
 
 
 def split_total(route: Route) -> RouteTotals:

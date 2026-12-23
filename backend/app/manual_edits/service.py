@@ -7,7 +7,9 @@ repaired or undone, and problems become warnings (FR-53, UC-06 step 4).
 - **What belongs to a visit stays with it:** visits are matched by `place_id`. A visit that stays
   keeps its explanation and the cost it was planned with (`null` = unknown, `0.00` = free), with
   its synthetic or assumed-free flag, read from its stored warning (FR-43, BR-01). Only an added
-  visit gets its place's current fee, with Q-59's rule for an unknown one (`lookup_fee`).
+  visit gets its place's current fee, with Q-59's rule for an unknown one (`lookup_fee`). So
+  does a visit a palace ticket may pay for, when it was planned before admission pricing (Q-54,
+  #167): it is free only while its palace is in the route (`check_costs`).
 - **The day plan is built again** with `build_timeline` from the visits in the new order: the
   stored start date and pace, the traveler's walking limit, every visited place's visit time and
   hours (an inactive place included), both travel modes between the places and, with an
@@ -41,6 +43,7 @@ from app.core.config import Settings
 from app.models import Place, Route, RouteStop
 from app.route_engine.admission_catalog import admission_catalog
 from app.route_engine.costs import (
+    COVERABLE,
     FeeRow,
     PlaceFees,
     check_costs,
@@ -307,11 +310,10 @@ def recalculate(
         raise DayDoesNotFitError([w.day for w in timeline_warnings if w.code == DAY_DOES_NOT_FIT])
 
     visits = {visit.place_id: visit for planned in days for visit in planned}
-    added = [place_id for place_id, visit in visits.items() if visit.added]
     snapshot = route.pricing_snapshot()
     catalog = admission_catalog(settings, has_snapshot=snapshot is not None)
     fees = (
-        load_place_fees(db, place_ids if catalog is not None else added)
+        load_place_fees(db, place_ids)  # every identity, for the shared tickets too (Q-54)
         if place_data is None
         else dict(place_data.fees)
     )
@@ -342,6 +344,8 @@ def recalculate(
     ]
     for stored in map(route_format.RouteWarning.model_validate, route.warnings):
         if stored.code in RECALCULATED_CODES or stored.position is not None or stored in computed:
+            continue
+        if stored.place_id in visits:  # FR-41: a required place left out is in the route again
             continue
         computed.append(stored)  # kept: a code this edit does not compute, without a position
     warnings = sorted(computed, key=_warning_order)
@@ -387,8 +391,15 @@ def _with_places(
 
 
 def planned_fee(visit: PlannedVisit, current: PlaceFees | None = None) -> PlaceFees:
-    """Use the kept quote and evidence, or the amount and flags of a pre-snapshot visit (FR-43)."""
+    """Use the kept quote and evidence, or the amount and flags of a pre-snapshot visit (FR-43).
+
+    A pre-snapshot visit a palace ticket may pay for (Q-54, `COVERABLE`) keeps the current fee
+    instead: its planned cost may be the 0 TL of the shared ticket, which must go once the palace
+    leaves the route.
+    """
     identity = current.identity if current else None
+    if visit.admission is None and current is not None and identity in COVERABLE:
+        return current
     if visit.admission is not None:
         return PlaceFees(
             rows=(),

@@ -291,6 +291,39 @@ describe('the costs of the visits and days', () => {
     expect(unknown.getByText('Unknown')).toBeInTheDocument()
   })
 
+  it('does not say "Includes" for a boat transfer on a card-covered or late citizen visit', async () => {
+    const boat = {
+      code: 'boat_transfer',
+      quote: fee('110.00'),
+      included_in_original_fee: true,
+    }
+    show({
+      ...CHEAPER,
+      visits: [
+        visit(11),
+        covered(12, { additional_charges: [boat] }),
+        visit(13, {
+          admission: 'unknown',
+          effective_admission_try: null,
+          requires_card: true,
+          additional_charges: [boat],
+        }),
+        visit(14),
+      ],
+    })
+    await line()
+
+    const daytime = stop('Topkapı Palace')
+    expect(daytime.getByText('₺110')).toBeInTheDocument()
+    expect(daytime.getByText('Entry with the MüzeKart · Boat transfer ₺110')).toBeInTheDocument()
+    expect(daytime.queryByText(/Includes:/)).not.toBeInTheDocument()
+
+    const late = stop('İstanbul Arkeoloji Müzeleri')
+    expect(late.getByText('Unknown')).toBeInTheDocument()
+    expect(late.getByText('Entry only with the MüzeKart · Boat transfer ₺110')).toBeInTheDocument()
+    expect(late.queryByText(/Includes:/)).not.toBeInTheDocument()
+  })
+
   it('says when the card pays only a part of the entry', async () => {
     const partly = (place_id: number, left: string) =>
       visit(place_id, { admission: 'partial_card', effective_admission_try: left })

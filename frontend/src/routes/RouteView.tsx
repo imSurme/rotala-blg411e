@@ -361,7 +361,7 @@ function LoadedRoute({
           <Balance left={left} incomplete={incomplete} />
         </section>
         <CardLine route={route} />
-        <Warnings warnings={warnings.filter((w) => w.day == null)} />
+        <Warnings warnings={warnings.filter((w) => w.day == null)} places={route.places} />
         <div
           data-glass-host=""
           className="day-tabs liquid-track"
@@ -742,7 +742,7 @@ function DayView({
         <Balance left={left} incomplete={uncertain} daily />
       </section>
       <CardCharge route={route} dayNumber={dayNumber} />
-      <Warnings warnings={warningsOf(null)} />
+      <Warnings warnings={warningsOf(null)} places={places} />
 
       <ol className="stop-list">
         {stops.map((stop, index) => {
@@ -1139,14 +1139,28 @@ function Stat({ label, value }: { label: string; value: string }) {
   )
 }
 
-function Warnings({ warnings, placeName }: { warnings: RouteWarning[]; placeName?: string }) {
+/** A stop's warnings name the stop's place; a warning with its own `place_id` (FR-41) names that
+ * place from `places`. */
+function Warnings({
+  warnings,
+  placeName: stopName,
+  places,
+}: {
+  warnings: RouteWarning[]
+  placeName?: string
+  places?: StoredRoute['places']
+}) {
   if (warnings.length === 0) return null
+  const nameOf = (warning: RouteWarning) => {
+    const place = warning.place_id == null ? undefined : places?.[String(warning.place_id)]
+    return place ? placeName(place) : stopName
+  }
   return (
     <ul className="warnings">
       {warnings.map((warning, index) => (
         <li key={`${warning.code}-${index}`} className="warn">
           <WarningIcon size={16} aria-hidden="true" />
-          <span>{warningText(warning, { placeName })}</span>
+          <span>{warningText(warning, { placeName: nameOf(warning) })}</span>
         </li>
       ))}
     </ul>

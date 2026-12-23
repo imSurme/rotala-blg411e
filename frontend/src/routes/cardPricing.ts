@@ -17,7 +17,9 @@ const visitPricing = (route: StoredRoute, placeId: number | null | undefined) =>
 
 export function cardName(code: string): string {
   const t = texts().card
-  return (t.names as Record<string, string>)[code] ?? t.anyCard
+  return Object.prototype.hasOwnProperty.call(t.names, code)
+    ? (t.names as Record<string, string>)[code]
+    : t.anyCard
 }
 
 /** "₺300", or "₺5,796 (€105)" for a card sold in euro (NFR-31). */
@@ -118,10 +120,17 @@ export function stopPayment(
   const t = texts().card
   const charges = (visit.additional_charges ?? []).map((charge) => {
     const { quote } = charge
-    const name = (t.charges as Record<string, string>)[charge.code] ?? t.otherCharge
+    const name = Object.prototype.hasOwnProperty.call(t.charges, charge.code)
+      ? (t.charges as Record<string, string>)[charge.code]
+      : t.otherCharge
     if (quote.amount_try == null) return t.priceUnknown(name)
     const price = `${name} ${cost(quote.amount_try)}`
-    const text = charge.included_in_original_fee ? t.includes(price) : price
+    // Only wrap with "Includes:" when the displayed stop cost bundles a positive admission fee.
+    const bundled =
+      charge.included_in_original_fee &&
+      visit.effective_admission_try != null &&
+      kurus(visit.effective_admission_try) > 0
+    const text = bundled ? t.includes(price) : price
     return quote.status === 'verified' ? text : t.notConfirmed(text)
   })
   return [admissionText(route, visit), ...charges].filter(Boolean).join(' · ') || undefined

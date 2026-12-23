@@ -7,8 +7,7 @@ rules and the live-verified (`2026-12-22`, Q-96) `MuseumPass İstanbul` (`105 EU
 9 active DB venues), `MüzeKart` (`300 TRY`, 1 year, 7 mandatory DÖSİMM venues + 9 optional full
 venues + 8 verified exclusions), and Maiden's Tower `110 TRY` boat-transfer extra (verified for
 citizens; `status="unverified"` for foreign visitors).
-`ADMISSION_PRICING_ENABLED` stays `false` by default until frontend display and staging
-Render timing are complete.
+`ADMISSION_PRICING_ENABLED` stays `false` by default until staging Render timing is complete.
 [CR-07 (FR-70)](https://github.com/imSurme/rotala-blg411e/issues/231)
 · [PO review](https://github.com/imSurme/rotala-blg411e/pull/221#pullrequestreview-6423139452)
 · [#176](https://github.com/imSurme/rotala-blg411e/issues/176)

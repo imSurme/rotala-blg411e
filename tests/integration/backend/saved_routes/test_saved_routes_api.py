@@ -817,3 +817,24 @@ def test_a_draft_of_another_user_gets_the_same_404_and_is_kept(
     assert stored(db_session, draft.id) == ("draft", None, 1, THREE_DAYS_AGO)
     assert count(db_session, "route_stops", draft.id) == 1
     assert count(db_session, "route_interests", draft.id) == 1
+
+
+def test_a_place_a_warning_names_is_in_places_without_being_a_stop(
+    api_client: TestClient,
+    db_session: Session,
+    elena: Any,
+    places: dict[str, int],
+    as_elena: dict[str, str],
+) -> None:
+    """FR-41 (Q-37): a required place left out of the timeline is named by its warning, so the
+    route view finds its name in `places`; it is no stop."""
+    left_out = {"code": "REQUIRED_PLACE_CLOSED", "place_id": places["archaeology"]}
+    route = store_route(db_session, elena, [[visit(places["topkapi"])]], warnings=[left_out])
+
+    body = api_client.get(route_url(route.id), headers=as_elena).json()
+
+    assert body["route"]["warnings"] == [{**left_out, "day": None, "position": None}]
+    assert body["places"][str(places["archaeology"])]["is_active"] is True
+    assert places["archaeology"] not in {
+        stop["place_id"] for day in body["route"]["days"] for stop in day["stops"]
+    }

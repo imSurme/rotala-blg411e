@@ -530,7 +530,15 @@ export const tr: Texts = {
     DAY_DOES_NOT_FIT: 'Bu gün planlanamayacak kadar dolu; yer açmak için düzenle',
     PLACE_INACTIVE: 'Bu yer şu anda kullanılamıyor',
     EXPLANATIONS_UNAVAILABLE: 'Bu rota için açıklamalar yok',
+    REQUIRED_PLACE_INACTIVE: 'Eklediğin bir yer şu anda kullanılamıyor',
+    REQUIRED_PLACE_CLOSED: 'Eklediğin bir yer gezinin her günü kapalı',
+    REQUIRED_PLACE_NOT_SCHEDULED: 'Eklediğin bir yer rotaya sığdırılamadı',
   },
   warningClosedPlace: (name) => `${name} planlanan saatte kapalı`,
+  warningRequiredPlace: {
+    REQUIRED_PLACE_INACTIVE: (name) => `${name} şu anda kullanılamıyor`,
+    REQUIRED_PLACE_CLOSED: (name) => `${name} gezinin her günü kapalı`,
+    REQUIRED_PLACE_NOT_SCHEDULED: (name) => `${name} rotaya sığdırılamadı`,
+  },
   warningOther: 'Gitmeden önce bunu kontrol et',
 }
