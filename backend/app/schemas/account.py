@@ -1,0 +1,21 @@
+"""Responses of the account page's endpoints (UI-08, CR-19)."""
+
+from pydantic import BaseModel
+
+
+class MyPlace(BaseModel):
+    """A place of the traveler's saved routes, for the map of the account page."""
+
+    place_id: int
+    name: str
+    name_en: str | None
+    district: str
+    lat: float
+    lon: float
+
+
+class MyPlaces(BaseModel):
+    """The places of the traveler's saved routes, each once, and in how many districts they are."""
+
+    places: list[MyPlace]
+    district_count: int

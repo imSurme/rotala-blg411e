@@ -189,6 +189,36 @@
         ]
       }
     },
+    "/api/v1/account/places": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "List the places of my saved routes",
+        "description": "Each place of the caller's saved routes once, with its district. Implements CR-19.",
+        "operationId": "my_places_api_v1_account_places_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyPlaces"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/routes": {
       "get": {
         "tags": [
@@ -2629,6 +2659,74 @@
         "type": "object",
         "title": "MealTimesOverride",
         "description": "Per-day meal window / duration override stored in `routes.constraints` (CR-16)."
+      },
+      "MyPlace": {
+        "properties": {
+          "place_id": {
+            "type": "integer",
+            "title": "Place Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
+          },
+          "district": {
+            "type": "string",
+            "title": "District"
+          },
+          "lat": {
+            "type": "number",
+            "title": "Lat"
+          },
+          "lon": {
+            "type": "number",
+            "title": "Lon"
+          }
+        },
+        "type": "object",
+        "required": [
+          "place_id",
+          "name",
+          "name_en",
+          "district",
+          "lat",
+          "lon"
+        ],
+        "title": "MyPlace",
+        "description": "A place of the traveler's saved routes, for the map of the account page."
+      },
+      "MyPlaces": {
+        "properties": {
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/MyPlace"
+            },
+            "type": "array",
+            "title": "Places"
+          },
+          "district_count": {
+            "type": "integer",
+            "title": "District Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "places",
+          "district_count"
+        ],
+        "title": "MyPlaces",
+        "description": "The places of the traveler's saved routes, each once, and in how many districts they are."
       },
       "MyReviewResponse": {
         "properties": {

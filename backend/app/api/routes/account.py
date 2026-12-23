@@ -2,16 +2,19 @@
 
 - POST /api/v1/account/delete  204; 422 for a wrong password; 403 for an administrator;
   429 after 10 wrong passwords or failed logins for the account from one IP address (Q-52)
+- GET  /api/v1/account/places  200: the places of the traveler's saved routes (CR-19)
 
 The password goes in the body, never in the URL, so the operation is a POST.
 """
 
 from fastapi import APIRouter, HTTPException, Response, status
 
-from app.api.deps import ClientIp, CurrentUser, DbSession, Throttle
+from app.account.service import saved_places
+from app.api.deps import NOT_AUTHENTICATED, ClientIp, CurrentUser, DbSession, Throttle
 from app.api.errors import field_error, field_error_response, too_many_attempts
 from app.auth.passwords import verify_password
 from app.auth.service import ROLE_ADMIN, delete_account
+from app.schemas.account import MyPlaces
 from app.schemas.auth import AccountDeletionRequest
 
 router = APIRouter(prefix="/account", tags=["account"])
@@ -19,6 +22,12 @@ router = APIRouter(prefix="/account", tags=["account"])
 ADMIN_DELETION = "Administrator accounts are removed with the setup command, not through the app"
 PASSWORD_INCORRECT = "Password is incorrect"  # noqa: S105 - a message, not a secret
 TOO_MANY_WRONG_PASSWORDS = "Too many wrong passwords. Try again in {wait}."
+AUTH_REQUIRED = {
+    status.HTTP_401_UNAUTHORIZED: {
+        "description": f'`{{"detail": "{NOT_AUTHENTICATED}"}}` with `WWW-Authenticate: '
+        "Bearer`: the access token is missing, expired or invalid (FR-14)"
+    }
+}
 
 
 @router.post(
@@ -60,3 +69,9 @@ def delete_my_account(
     delete_account(db, user)
     throttle.record_success(user.email, ip)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/places", summary="List the places of my saved routes", responses=AUTH_REQUIRED)
+def my_places(user: CurrentUser, db: DbSession) -> MyPlaces:
+    """Each place of the caller's saved routes once, with its district. Implements CR-19."""
+    return saved_places(db, user)

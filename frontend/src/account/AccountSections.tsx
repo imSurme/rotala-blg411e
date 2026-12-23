@@ -1,3 +1,4 @@
+import { SavedPlaces } from './SavedPlaces'
 import { TripSummary } from './TripSummary'
 
 interface AccountSectionsProps {
@@ -10,6 +11,7 @@ export function AccountSections({ onOpenRoute, onPlanTrip }: AccountSectionsProp
   return (
     <>
       <TripSummary onOpen={onOpenRoute} onPlanTrip={onPlanTrip} />
+      <SavedPlaces />
     </>
   )
 }

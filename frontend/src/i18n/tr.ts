@@ -190,6 +190,14 @@ export const tr: Texts = {
       drafts: 'Taslak',
       days: 'Gezi günü',
     },
+    places: {
+      title: 'Kayıtlı rotalarımdaki yerler',
+      total: (districts, places) => `${districts} ilçe, ${places} yer`,
+      map: 'Kayıtlı rotalarındaki yerlerin haritası',
+      offline: 'Harita yüklenemedi. Yerlerin aşağıdaki listede.',
+      list: 'Liste olarak göster',
+      none: 'Kaydettiğin rotalardaki yerler burada haritada görünür.',
+    },
   },
 
   form: {

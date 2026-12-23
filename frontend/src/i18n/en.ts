@@ -203,6 +203,15 @@ export const en = {
       drafts: 'Drafts',
       days: 'Trip days',
     },
+    places: {
+      title: 'Places in my saved routes',
+      total: (districts: number, places: number) =>
+        `${count(districts, 'district')}, ${count(places, 'place')}`,
+      map: 'Map of the places in your saved routes',
+      offline: 'The map could not be loaded. Your places are in the list below.',
+      list: 'Show as a list',
+      none: 'The places of the routes you save appear here on a map.',
+    },
   },
 
   form: {
