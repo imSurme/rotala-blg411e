@@ -332,6 +332,37 @@ export const tr: Texts = {
     },
   },
 
+  card: {
+    label: 'Müze kartı',
+    names: { museum_pass_istanbul: 'MuseumPass İstanbul', muze_kart: 'MüzeKart' },
+    anyCard: 'müze kartı',
+    notNeeded: 'Müze kartı gerekmiyor',
+    compared: (single, card, option, count) =>
+      count === 1
+        ? `Kapsanan müze bileti ${single}, ${card} ile ${option}.`
+        : `Kapsanan müzelerin tek tek biletleri ${single}, ${card} ile ${option}.`,
+    saves: (saving) => `${saving} tasarruf edersin.`,
+    passValidDays: '5 takvim günü geçerlidir.',
+    needed: 'Bu rotanın bir bölümüne yalnızca bu kartla girilir.',
+    unpriced: (card) =>
+      `Bu rotanın bir bölümüne yalnızca ${card} ile girilir ve o ziyaretin ücreti bilinmiyor.`,
+    source: 'Resmî fiyat',
+    checked: (date) => `${date} tarihinde kontrol edildi`,
+    buy: (card) => `${card} satın al`,
+    withCard: 'Kartla',
+    included: 'Dâhil',
+    entryWith: (card) => `${card} ile giriş`,
+    partWith: (card) => `Girişin bir bölümünü ${card} karşılıyor`,
+    onlyWith: (card) => `Yalnızca ${card} ile girilir`,
+    sharedWith: (place) => `${place} biletine dâhil`,
+    charges: { boat_transfer: 'Tekne ulaşımı' },
+    otherCharge: 'Ek ücret',
+    includes: (charge) => `Dâhil: ${charge}`,
+    paidSeparately: (charge) => `${charge}, ayrı ödenir`,
+    priceUnknown: (charge) => `${charge}: fiyatı bilinmiyor`,
+    notConfirmed: (charge) => `${charge} (fiyat doğrulanmadı)`,
+  },
+
   changes: {
     added: 'Eklendi',
     day: (from, to) => `${from}. gün → ${to}. gün`,

@@ -92,6 +92,7 @@ def codes(warnings: list[RouteWarning]) -> list[tuple[str, int | None, int | Non
 @pytest.mark.parametrize(
     ("walking_minutes", "limit", "mode", "minutes"),
     [
+        (19, 20, "walking", 19),  # below the limit: walk
         (20, 20, "walking", 20),  # at the limit: walk
         (21, 20, "driving", 6),  # above: drive
         (5, 20, "walking", 5),

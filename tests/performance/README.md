@@ -1,7 +1,8 @@
 # Performance, reliability, security and usability tests (WBS-10.3, #151)
 
-The tests of #151 run against `v1.0.0`'s code before the Code Freeze (25 Dec), on staging, by
-Mustafa and Deniz. Each result names its requirement for the Test Specification.
+The tests of #151 run on staging, deployed from the tag `v1.0.0` (Code Freeze, 24 Dec), by Mustafa
+and Deniz. Each result names its requirement for the Test Specification. Only a run on the tag is
+evidence; an earlier run is a rehearsal (#237). The local load baseline is in [`load/`](load/README.md).
 
 ## Performance (NFR-01, NFR-02, NFR-03)
 
