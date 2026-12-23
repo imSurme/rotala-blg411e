@@ -32,23 +32,37 @@ async function openRoute(page: Page, email: string): Promise<string[]> {
   return pictures
 }
 
-test('the default map is drawn without a picture tile from OpenStreetMap', async ({
-  page,
-  traveler,
-}) => {
-  await page.route('**://tiles.openfreemap.org/**', (request) =>
+/** OpenFreeMap says where its parts are, and answers every request for one with this status. */
+const openFreeMap = (page: Page, status: number) =>
+  page.route('**://tiles.openfreemap.org/**', (request) =>
     request.request().url().endsWith('/planet')
       ? request.fulfill({
           json: { tilejson: '3.0.0', tiles: ['https://tiles.openfreemap.org/t/{z}/{x}/{y}.pbf'] },
         })
-      : request.fulfill({ status: 204 }),
+      : request.fulfill({ status }),
   )
+
+test('the default map is drawn without a picture tile from OpenStreetMap', async ({
+  page,
+  traveler,
+}) => {
+  await openFreeMap(page, 204)
   const pictures = await openRoute(page, traveler.email)
   await expect(page.locator('.route-map .maplibregl-canvas')).toHaveCount(1)
   // Long enough for a map that cannot start to give way to the picture tiles.
   await page.waitForTimeout(2000)
   await expect(page.locator('.route-map .maplibregl-canvas')).toHaveCount(1)
   expect(pictures).toEqual([])
+})
+
+test('OpenStreetMap tiles take over when OpenFreeMap has no parts (404)', async ({
+  page,
+  traveler,
+}) => {
+  await openFreeMap(page, 404)
+  await openRoute(page, traveler.email)
+  await expect(page.locator('.route-map .leaflet-tile-loaded').first()).toBeAttached()
+  await expect(page.locator('.route-map .maplibregl-canvas')).toHaveCount(0)
 })
 
 test('OpenStreetMap tiles take over when OpenFreeMap cannot be reached', async ({

@@ -11,15 +11,24 @@ import { mapStyle } from './mapStyle'
 setWorkerUrl(workerUrl)
 
 /**
- * The map drawn in the browser from OpenFreeMap's data. It fires `ready` once the first view is
- * drawn and `failed` for each part that could not be loaded. In its own file, so MapLibre is
- * downloaded only when a map is opened. Implements FR-56 and NFR-29.
+ * The map drawn in the browser from OpenFreeMap's data. It fires `answer` when the server says
+ * which parts there are, `part` for each part that has arrived and `failed` for each that could not
+ * be loaded. In its own file, so MapLibre is downloaded only when a map is opened.
+ * Implements FR-56 and NFR-29.
  */
 const VectorLayer = MaplibreGL.extend({
   onAdd(this: L.MaplibreGL, map: L.Map) {
     MaplibreGL.prototype.onAdd.call(this, map)
     const drawing = this.getMaplibreMap()
-    drawing.on('load', () => this.fire('ready'))
+    drawing.on('sourcedata', (e) => {
+      if (e.sourceId !== 'map') return
+      if (e.sourceDataType === 'metadata') this.fire('answer')
+      if (!e.tile) return
+      // MapLibre calls a part that the server does not have (404) loaded, but without an index.
+      if (!e.tile.latestFeatureIndex) return void this.fire('failed')
+      drawing.getContainer().classList.add('map-drawn')
+      this.fire('part')
+    })
     drawing.on('error', () => this.fire('failed'))
     return this
   },
