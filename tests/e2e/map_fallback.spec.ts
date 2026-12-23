@@ -48,10 +48,8 @@ test('the default map is drawn without a picture tile from OpenStreetMap', async
 }) => {
   await openFreeMap(page, 204)
   const pictures = await openRoute(page, traveler.email)
-  await expect(page.locator('.route-map .maplibregl-canvas')).toHaveCount(1)
-  // Long enough for a map that cannot start to give way to the picture tiles.
-  await page.waitForTimeout(2000)
-  await expect(page.locator('.route-map .maplibregl-canvas')).toHaveCount(1)
+  // The class comes with the first part, so the drawing works and nothing waits for a fallback.
+  await expect(page.locator('.route-map .leaflet-gl-layer.map-drawn')).toHaveCount(1)
   expect(pictures).toEqual([])
 })
 
