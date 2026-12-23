@@ -197,6 +197,14 @@ export const tr: Texts = {
       left: (left, limit) => `${left} / ${limit}`,
       hint: 'İkisi de İstanbul saatiyle gece yarısı yenilenir. Rotayı elle düzenlemek sınırsızdır.',
     },
+    reviews: {
+      title: 'Değerlendirmelerim',
+      none: 'Henüz bir yeri değerlendirmedin. Puan vermek için bir rotadaki ziyareti aç.',
+      edit: 'Düzenle',
+      editOf: (place) => `${place} değerlendirmeni düzenle`,
+      deleteOf: (place) => `${place} değerlendirmeni sil`,
+      confirm: (place) => `${place} değerlendirmen silinsin mi? Bu işlem geri alınamaz.`,
+    },
     places: {
       title: 'Kayıtlı rotalarımdaki yerler',
       total: (districts, places) => `${districts} ilçe, ${places} yer`,

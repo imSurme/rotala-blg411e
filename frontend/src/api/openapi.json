@@ -249,6 +249,36 @@
         ]
       }
     },
+    "/api/v1/account/reviews": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "List my reviews",
+        "description": "The caller's reviews, last changed first; they are changed and deleted through\n`/api/v1/places/{place_id}/reviews/me`. Implements CR-19 and FR-67.",
+        "operationId": "list_my_reviews_api_v1_account_reviews_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyReviews"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/routes": {
       "get": {
         "tags": [
@@ -2794,6 +2824,65 @@
         "title": "MyPlaces",
         "description": "The places of the traveler's saved routes, each once, and in how many districts they are."
       },
+      "MyReview": {
+        "properties": {
+          "place_id": {
+            "type": "integer",
+            "title": "Place Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "rating": {
+            "type": "integer",
+            "title": "Rating"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "place_id",
+          "name",
+          "name_en",
+          "is_active",
+          "rating",
+          "comment",
+          "updated_at"
+        ],
+        "title": "MyReview",
+        "description": "One review of the traveler with the place it is about (FR-67)."
+      },
       "MyReviewResponse": {
         "properties": {
           "place_id": {
@@ -2817,6 +2906,23 @@
         ],
         "title": "MyReviewResponse",
         "description": "The signed-in traveler's own review for one place, if any."
+      },
+      "MyReviews": {
+        "properties": {
+          "reviews": {
+            "items": {
+              "$ref": "#/components/schemas/MyReview"
+            },
+            "type": "array",
+            "title": "Reviews"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reviews"
+        ],
+        "title": "MyReviews",
+        "description": "The traveler's reviews, last changed first."
       },
       "MyRoutes": {
         "properties": {

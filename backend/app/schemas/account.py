@@ -1,5 +1,7 @@
 """Responses of the account page's endpoints (UI-08, CR-19)."""
 
+from datetime import datetime
+
 from pydantic import BaseModel
 
 
@@ -33,3 +35,21 @@ class DailyUsage(BaseModel):
 
     routes: DailyAllowance
     messages: DailyAllowance
+
+
+class MyReview(BaseModel):
+    """One review of the traveler with the place it is about (FR-67)."""
+
+    place_id: int
+    name: str
+    name_en: str | None
+    is_active: bool
+    rating: int
+    comment: str | None
+    updated_at: datetime
+
+
+class MyReviews(BaseModel):
+    """The traveler's reviews, last changed first."""
+
+    reviews: list[MyReview]

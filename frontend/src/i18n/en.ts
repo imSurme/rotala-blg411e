@@ -210,6 +210,14 @@ export const en = {
       left: (left: number, limit: number) => `${left} of ${limit}`,
       hint: 'Both start again after midnight, Istanbul time. Editing a route by hand is not limited.',
     },
+    reviews: {
+      title: 'My reviews',
+      none: 'You have not reviewed a place yet. Open a visit in a route to rate it.',
+      edit: 'Edit',
+      editOf: (place: string) => `Edit your review of ${place}`,
+      deleteOf: (place: string) => `Delete your review of ${place}`,
+      confirm: (place: string) => `Delete your review of ${place}? This cannot be undone.`,
+    },
     places: {
       title: 'Places in my saved routes',
       total: (districts: number, places: number) =>

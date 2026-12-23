@@ -10,8 +10,8 @@ from sqlalchemy import cast, func, select
 from sqlalchemy.orm import Session
 
 from app.candidates.selection import resolve_district
-from app.models import Place, Route, RouteStop, User
-from app.schemas.account import DailyAllowance, DailyUsage, MyPlace, MyPlaces
+from app.models import Place, PlaceReview, Route, RouteStop, User
+from app.schemas.account import DailyAllowance, DailyUsage, MyPlace, MyPlaces, MyReview, MyReviews
 
 
 def saved_places(db: Session, user: User) -> MyPlaces:
@@ -66,3 +66,25 @@ def usage_today(user: User, today: date, *, routes: int, messages: int) -> Daily
             left=max(0, messages - (user.text_edits if counted else 0)), limit=messages
         ),
     )
+
+
+def my_reviews(db: Session, user: User) -> MyReviews:
+    """The user's reviews, last changed first. Implements CR-19 and FR-67.
+
+    A review of a place that is no longer active is listed too: it can still be deleted (Q-98 f).
+    """
+    rows = db.execute(
+        select(
+            PlaceReview.place_id,
+            Place.name,
+            Place.name_en,
+            Place.is_active,
+            PlaceReview.rating,
+            PlaceReview.comment,
+            PlaceReview.updated_at,
+        )
+        .join(Place, Place.id == PlaceReview.place_id)
+        .where(PlaceReview.user_id == user.id)
+        .order_by(PlaceReview.updated_at.desc(), PlaceReview.id.desc())
+    )
+    return MyReviews(reviews=[MyReview.model_validate(row, from_attributes=True) for row in rows])

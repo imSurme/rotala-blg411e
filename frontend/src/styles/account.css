@@ -124,6 +124,28 @@
   border-radius: 8px;
   background: var(--blue);
 }
+.account-list {
+  display: grid;
+}
+.account-list > li {
+  display: grid;
+  gap: 8px;
+  padding-block: 14px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.account-list > li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.account-list h3 {
+  font-size: 16px;
+}
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
 .places-map {
   /* Leaflet's layers stay under the header. */
   isolation: isolate;

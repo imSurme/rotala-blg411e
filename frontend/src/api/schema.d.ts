@@ -146,6 +146,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/account/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List my reviews
+         * @description The caller's reviews, last changed first; they are changed and deleted through
+         *     `/api/v1/places/{place_id}/reviews/me`. Implements CR-19 and FR-67.
+         */
+        get: operations["list_my_reviews_api_v1_account_reviews_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routes": {
         parameters: {
             query?: never;
@@ -1020,6 +1041,29 @@ export interface components {
             district_count: number;
         };
         /**
+         * MyReview
+         * @description One review of the traveler with the place it is about (FR-67).
+         */
+        MyReview: {
+            /** Place Id */
+            place_id: number;
+            /** Name */
+            name: string;
+            /** Name En */
+            name_en: string | null;
+            /** Is Active */
+            is_active: boolean;
+            /** Rating */
+            rating: number;
+            /** Comment */
+            comment: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
          * MyReviewResponse
          * @description The signed-in traveler's own review for one place, if any.
          */
@@ -1027,6 +1071,14 @@ export interface components {
             /** Place Id */
             place_id: number;
             review?: components["schemas"]["PublicReviewItem"] | null;
+        };
+        /**
+         * MyReviews
+         * @description The traveler's reviews, last changed first.
+         */
+        MyReviews: {
+            /** Reviews */
+            reviews: components["schemas"]["MyReview"][];
         };
         /**
          * MyRoutes
@@ -2230,6 +2282,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DailyUsage"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_my_reviews_api_v1_account_reviews_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyReviews"];
                 };
             };
             /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
