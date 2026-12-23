@@ -25,7 +25,7 @@ import { Cover } from '@/components/layout/Destination'
 import { PlaceThumb } from './PlaceThumb'
 import { TextEditor, type TextEditClient } from './TextEditor'
 import { VisitDialog, AddVisit, Refusal } from './VisitDialogs'
-import { clock, cost } from './visitFormat'
+import { clock, kurus } from './visitFormat'
 import {
   Fragment,
   useCallback,
@@ -49,6 +49,8 @@ import {
   tripDay,
 } from '@/trip/summary'
 
+import { CardCharge, CardLine } from './CardLine'
+import { routeCosts, stopCost, stopPayment } from './cardPricing'
 import { dayPoints } from './mapPoints'
 import { RouteMap, type MapLeg } from './RouteMap'
 import {
@@ -220,10 +222,7 @@ function LoadedRoute({
   const days = t.common.days(trip.day_count)
   const dates = dateRange(trip.start_date, trip.day_count)
   const warnings = plan.warnings ?? []
-  const incomplete =
-    warnings.some((w) => w.code === 'BUDGET_INCOMPLETE') ||
-    plan.days.some((d) => d.stops.some((s) => s.cost_try == null))
-  const total = kurus(plan.total_cost_try)
+  const { total, transport, unknown: incomplete } = routeCosts(route)
   const left = kurus(trip.budget_try) - total
   const [chosen, pick] = useState<number>()
   // Counts the traveler's choices, so choosing the chosen visit again frames its leg again.
@@ -357,10 +356,11 @@ function LoadedRoute({
         </header>
         <section className="stats" aria-label={t.route.totals}>
           <Stat label={t.route.totalCost} value={bound(incomplete && t.route.atLeast, total)} />
-          <Stat label={t.route.transport} value={formatLira(Number(route.transport_try))} />
+          <Stat label={t.route.transport} value={formatLira(transport / 100)} />
           <Stat label={t.route.travel} value={duration(plan.total_travel_minutes)} />
           <Balance left={left} incomplete={incomplete} />
         </section>
+        <CardLine route={route} />
         <Warnings warnings={warnings.filter((w) => w.day == null)} places={route.places} />
         <div
           data-glass-host=""
@@ -621,7 +621,7 @@ function DayMap({
             <strong>{visit.name}</strong>
             <small>
               {clock(active.arrival_minute)}–{clock(active.departure_minute)} ·{' '}
-              {cost(active.cost_try ?? null)}
+              {stopCost(route, active)}
             </small>
           </span>
           <CaretRightIcon aria-hidden="true" />
@@ -713,15 +713,12 @@ function DayView({
   const { trip, places, route: plan } = route
   const warningsOf = (position: number | null) =>
     (plan.warnings ?? []).filter((w) => w.day === dayNumber && (w.position ?? null) === position)
-  const unknownCost = stops.some((stop) => stop.cost_try == null)
-  const daily = route.day_totals[dayNumber - 1]
-  const known = kurus(daily.cost_try) - kurus(daily.transport_try)
-  const left = route.day_totals
-    .slice(0, dayNumber)
-    .reduce((balance, d) => balance - kurus(d.cost_try), kurus(trip.budget_try))
-  const uncertain = plan.days
-    .slice(0, dayNumber)
-    .some((d) => d.stops.some((s) => s.cost_try == null))
+  const soFar = routeCosts(route).days.slice(0, dayNumber)
+  const daily = soFar[dayNumber - 1]
+  const unknownCost = daily.unknown
+  const known = daily.total - daily.transport
+  const left = soFar.reduce((balance, d) => balance - d.total, kurus(trip.budget_try))
+  const uncertain = soFar.some((d) => d.unknown)
   const count = stops.filter((s) => s.kind === 'visit').length
   const travel = stops.reduce((sum, stop) => sum + (stop.travel_minutes_from_previous ?? 0), 0)
   // The day starts at the accommodation; a meal there has no leg, so the first leg leaves from it.
@@ -733,17 +730,18 @@ function DayView({
   return (
     <div className="timeline" aria-busy={busy}>
       <section className="stats stats-day" aria-label={t.route.dayTotals(dayNumber)}>
-        {kurus(daily.transport_try) > 0 && (
+        {daily.transport > 0 && (
           <Stat label={t.route.feesAndMeals} value={bound(unknownCost && t.route.atLeast, known)} />
         )}
-        <Stat label={t.route.transport} value={formatLira(Number(daily.transport_try))} />
+        <Stat label={t.route.transport} value={formatLira(daily.transport / 100)} />
         <Stat
           label={t.route.dayTotal}
-          value={bound(unknownCost && t.route.atLeast, kurus(daily.cost_try))}
+          value={bound(unknownCost && t.route.atLeast, daily.total)}
         />
         <Stat label={t.route.travel} value={duration(travel)} />
         <Balance left={left} incomplete={uncertain} daily />
       </section>
+      <CardCharge route={route} dayNumber={dayNumber} />
       <Warnings warnings={warningsOf(null)} places={places} />
 
       <ol className="stop-list">
@@ -756,6 +754,7 @@ function DayView({
                 ? placeName(place)
                 : t.route.place
           const number = stop.kind === 'visit' ? ++visitNumber : null
+          const payment = stopPayment(route, stop.place_id)
           const stopWarnings = warningsOf(stop.position)
           const estimated = stopWarnings.some((w) => w.code === 'TRAVEL_ESTIMATED')
           const times = `${clock(stop.arrival_minute)}–${clock(stop.departure_minute)}`
@@ -844,9 +843,10 @@ function DayView({
                         name
                       )}
                     </h3>
-                    <span className="stop-cost">{cost(stop.cost_try ?? null)}</span>
+                    <span className="stop-cost">{stopCost(route, stop)}</span>
                   </div>
                   <p className="hint">{category ? `${category} · ${times}` : times}</p>
+                  {payment && <p className="hint stop-payment">{payment}</p>}
                   {stop.suggestion && (
                     <p className="hint meal-dish">
                       {/* A dish has a Turkish and an English name, like a place. */}
@@ -1165,11 +1165,6 @@ function Warnings({
       ))}
     </ul>
   )
-}
-
-/** A decimal amount of lira in kuruş, so sums are exact (NFR-28). */
-function kurus(amount: string): number {
-  return Math.round(Number(amount) * 100)
 }
 
 /** "₺4,400", or "At least ₺4,400" when an unknown cost is left out (FR-35). */
