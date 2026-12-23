@@ -57,6 +57,7 @@ CATEGORY_CODES: tuple[str, ...] = get_args(CategoryCode)
 Pace = Literal["relaxed", "normal", "intensive"]
 BudgetLevel = Literal["economy", "mid_range", "high"]
 VisitorType = Literal["foreign", "citizen"]
+TransportMode = Literal["driving", "transit"]
 # The languages a traveler can choose (NFR-31, CR-05 #202); the text-edit request uses it too.
 Language = Literal["en", "tr"]
 LANGUAGES: tuple[str, ...] = get_args(Language)
@@ -177,6 +178,16 @@ class TripRequest(BaseModel):
     visitor_type: VisitorType = "foreign"
     interests: Interests
     accommodation: Accommodation | None = None
+    transport_mode: Annotated[
+        TransportMode | None,
+        Field(
+            description=(
+                "Preferred way of getting around for longer legs: 'driving' (taxi/car, default) "
+                "or 'transit' (public transport + walking, CR-16)"
+            ),
+            json_schema_extra=optional_in_typescript,
+        ),
+    ] = None
     language: Annotated[
         Language,
         Field(

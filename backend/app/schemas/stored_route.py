@@ -18,8 +18,16 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictInt, StringConstraints
 from pydantic_core import PydanticCustomError
 
+from app.schemas.candidate import DayHoursOverride, MealTimesOverride, TransitMode
 from app.schemas.route import Money, Route
-from app.schemas.trip import BudgetLevel, CategoryCode, Pace, VisitorType
+from app.schemas.trip import (
+    BudgetLevel,
+    CategoryCode,
+    Pace,
+    TransportMode,
+    VisitorType,
+    optional_in_typescript,
+)
 
 HoursStatus = Literal["verified", "osm", "default", "unknown"]  # places.hours_status
 
@@ -144,6 +152,7 @@ class StoredTrip(BaseModel):
     visitor_type: VisitorType
     interests: list[CategoryCode]
     accommodation: StoredAccommodation | None
+    transport_mode: TransportMode | None = None
 
 
 class StoredPlace(BaseModel):
@@ -168,6 +177,21 @@ class DayTotal(BaseModel):
     )
 
 
+class StoredPreferences(BaseModel):
+    """Traveler-chosen active schedule/transport preferences shown on the route page (CR-16)."""
+
+    max_walking_minutes: int | None = None
+    category_weights: dict[CategoryCode, int] = Field(default_factory=dict)
+    transit_modes: list[TransitMode] = Field(default_factory=list)
+    day_start_minute: int | None = None
+    day_end_minute: int | None = None
+    day_hours_overrides: dict[int, DayHoursOverride] = Field(default_factory=dict)
+    lunch_minute: int | None = None
+    dinner_minute: int | None = None
+    meal_minutes: int | None = None
+    meal_times_overrides: dict[int, MealTimesOverride] = Field(default_factory=dict)
+
+
 class StoredRoute(BaseModel):
     """A route as stored, plus a warning for each visit of a place that is no longer active."""
 
@@ -178,6 +202,10 @@ class StoredRoute(BaseModel):
     created_at: datetime
     updated_at: datetime
     trip: StoredTrip
+    preferences: StoredPreferences = Field(
+        default_factory=StoredPreferences,
+        json_schema_extra=optional_in_typescript,
+    )
     route: Route
     places: dict[int, StoredPlace] = Field(
         description="The visited places, and the places a warning names (FR-41), by `place_id`"

@@ -26,6 +26,7 @@ test('plans, edits, saves and reopens a trip with the real API', async ({
   request,
   traveler,
 }) => {
+  test.slow() // the longest flow: about 30 s, the default limit, on a slower computer
   const errors: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   const headers = { Authorization: `Bearer ${traveler.token}` }
@@ -97,6 +98,23 @@ test('plans, edits, saves and reopens a trip with the real API', async ({
   await expect(panel.getByText('Walks of at most 10 minutes.')).toBeVisible()
   const edited = await stops(page)
 
+  // The last edit is taken back in one step, with the keyboard (CR-16, FR-48), then asked again.
+  const undo = panel.getByRole('button', { name: 'Undo last edit' })
+  await expectNoSeriousA11yViolations(page, 'an applied edit with its undo button')
+  expect((await stored()).preferences.max_walking_minutes).toBe(10)
+  await undo.focus()
+  await page.keyboard.press('Enter')
+  await expect(panel.getByText('The last edit was undone.')).toBeFocused()
+  await expect(undo).toHaveCount(0)
+  expect(await stored()).toMatchObject({
+    version: 6,
+    preferences: { max_walking_minutes: null },
+    trip: { budget_try: '30000.00' },
+  })
+  await ask(page, 'Walk at most 10 minutes')
+  await expect(panel.getByText('Walks of at most 10 minutes.')).toBeVisible()
+  expect(await stops(page)).toEqual(edited)
+
   // Saved and reopened as it was left.
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await page.getByLabel('Title', { exact: true }).fill('Real weekend')
@@ -111,7 +129,7 @@ test('plans, edits, saves and reopens a trip with the real API', async ({
   await expect(page.getByRole('heading', { name: 'Real weekend' })).toBeVisible()
   expect(await stops(page)).toEqual(edited)
   expect(await stored()).toMatchObject({
-    version: 6,
+    version: 8,
     status: 'saved',
     trip: { budget_try: '30000.00' },
   })

@@ -264,6 +264,14 @@ def test_one_and_seven_days_are_accepted(days: int) -> None:
     assert TripRequest.model_validate(with_(day_count=days)).day_count == days
 
 
+@pytest.mark.parametrize(
+    "change", [{"day_count": 2}, {"day_count": 6}, {"start_date": "2026-12-19"}]
+)
+def test_values_next_to_a_limit_are_accepted(change: dict[str, Any]) -> None:
+    # Boundary points inside the limits: 1-7 days, and tomorrow when today is 18 Dec (FR-19).
+    assert errors_of(with_(**change)) == []
+
+
 @pytest.mark.parametrize("days", [0, 8, -1])
 def test_days_outside_one_to_seven_are_rejected(days: int) -> None:
     assert errors_of(with_(day_count=days)) == [(("day_count",), "day_count_out_of_range")]

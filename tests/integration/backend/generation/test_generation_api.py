@@ -384,6 +384,24 @@ def test_at_the_limit_the_answer_is_429_until_midnight_in_istanbul(
 
 
 @pytest.mark.usefixtures("museums")
+def test_the_5th_generation_of_a_day_is_the_last(
+    app: FastAPI,
+    api_client: TestClient,
+    db_session: Session,
+    traveler: User,
+    headers: dict[str, str],
+) -> None:
+    """FR-29: three points around the limit, the 4th, 5th and 6th generation."""
+    set_counts(db_session, traveler, TODAY, 3)
+    use_llm(app, ScriptedLLM(route_from_prompt()))
+
+    answers = [plan(api_client, headers).status_code for _ in range(3)]
+
+    assert answers == [201, 201, 429]
+    assert counts(db_session, traveler) == (TODAY, 5, 0)
+
+
+@pytest.mark.usefixtures("museums")
 def test_yesterdays_generations_do_not_count_today(
     app: FastAPI,
     api_client: TestClient,
@@ -605,8 +623,9 @@ def test_an_llm_answer_with_a_day_that_still_does_not_fit_gets_rotalas_own_route
     assert visits
     assert all(stop["explanation"] is None for stop in visits)  # Q-78
     assert routes_of(db_session, traveler) == 1
-    [row] = call_rows(db_session, last_call_id)
-    assert row.route_id == uuid.UUID(body["id"])
+    rows = call_rows(db_session, last_call_id)
+    assert rows[0].purpose == "generate"
+    assert all(row.route_id == uuid.UUID(body["id"]) for row in rows)
 
 
 def test_a_day_of_the_own_route_that_still_does_not_fit_gets_503_and_a_warning_in_the_log(
@@ -822,7 +841,7 @@ def test_the_repair_ends_at_the_same_deadline_on_the_same_clock(
     assert kwargs["candidates"] == order  # best first, as selected (FR-22)
     assert kwargs["deadline"] == started[0] + GENERATION_SECONDS
     assert kwargs["clock"] is time.monotonic
-    assert kwargs["correct"] is None
+    assert (callable(kwargs["correct"])) if callable(steps[0]) else (kwargs["correct"] is None)
     assert kwargs["required"] == set()  # a trip request has no required places
 
 

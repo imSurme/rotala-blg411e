@@ -253,6 +253,29 @@ def test_nfr02_accepts_expected_validation_statuses_and_sends_language() -> None
     assert [t.edit_status for t in nfr02] == ["unchanged", "rejected"]
 
 
+def test_nfr02_counts_a_grounded_reply_as_an_edit_answer() -> None:
+    """CR-16: a `reply` leaves the route as it is and is a valid answer when expected."""
+    api = FakeApi()
+    api.edit_statuses = ["reply", "reply"]
+    reply_sample = {
+        "text": "Which of my places are indoors?",
+        "language": "en",
+        "operation": "reply",
+        "triggers_regeneration": False,
+        "exercises_validation": False,
+        "expected_statuses": ["reply"],
+    }
+    change_sample = {**reply_sample, "operation": "set_budget", "expected_statuses": ["applied"]}
+
+    result = run(api, trips=trips(1), edits=[reply_sample, change_sample], rounds=1)
+
+    nfr02 = [t for t in result.timings if t.group == "NFR-02"]
+    assert [(t.ok, t.edit_status, t.error) for t in nfr02] == [
+        (True, "reply", None),
+        (False, "reply", "unexpected_edit_status"),
+    ]
+
+
 def test_other_requests_and_manual_edits_are_timed_with_add_and_remove() -> None:
     api = FakeApi()
 
@@ -639,7 +662,8 @@ def test_main_writes_partial_results_and_exits_nonzero_on_429(
 
 
 def test_the_samples_cover_balanced_trips_and_supported_fr45_edits() -> None:
-    """NFR-01/NFR-02 measurement rules: balanced 20 3-day trips and 20 valid FR-45 edits."""
+    """NFR-01/NFR-02 measurement rules: balanced 20 3-day trips and 20 valid FR-45 edits,
+    with CR-16's public transport trips, new actions and a grounded reply."""
     sample_trips = json.loads((SAMPLES / "sample_trips.json").read_text(encoding="utf-8"))
     sample_edits = json.loads((SAMPLES / "sample_edits.json").read_text(encoding="utf-8"))
 
@@ -660,7 +684,13 @@ def test_the_samples_cover_balanced_trips_and_supported_fr45_edits() -> None:
         ("citizen", False): 5,
     }
 
-    supported_ops = {
+    # CR-16: one public transport trip per visitor type and accommodation combination.
+    transit = [t for t in sample_trips if t.get("transport_mode") == "transit"]
+    assert {(t["visitor_type"], "accommodation" in t) for t in transit} == set(combos)
+    assert len(transit) == 4
+    assert sample_trips[0].get("transport_mode", "driving") == "driving"  # the edited route
+
+    core_ops = {
         "set_budget",
         "set_category_weight",
         "set_max_walking",
@@ -668,7 +698,9 @@ def test_the_samples_cover_balanced_trips_and_supported_fr45_edits() -> None:
         "add_place",
         "remove_place",
     }
-    valid_statuses = {"applied", "unchanged", "clarification", "rejected"}
+    cr16_ops = {"set_pace", "set_day_hours", "swap_days", "reply"}
+    supported_ops = core_ops | cr16_ops
+    valid_statuses = {"applied", "unchanged", "clarification", "rejected", "reply"}
     for item in sample_edits:
         assert isinstance(item, dict)
         assert isinstance(item["text"], str)
@@ -683,10 +715,7 @@ def test_the_samples_cover_balanced_trips_and_supported_fr45_edits() -> None:
     assert any(item["triggers_regeneration"] for item in sample_edits)
     assert any(item["exercises_validation"] for item in sample_edits)
     assert any(item["language"] == "tr" for item in sample_edits)
-    texts = " ".join(item["text"].lower() for item in sample_edits)
-    assert "swap day" not in texts
-    assert "more relaxed" not in texts
-    assert "start day 1" not in texts
+    assert any("reply" in item["expected_statuses"] for item in sample_edits)
 
 
 def test_every_sample_trip_is_a_valid_trip_request() -> None:

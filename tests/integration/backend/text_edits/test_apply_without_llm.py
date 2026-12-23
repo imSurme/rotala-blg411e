@@ -16,7 +16,7 @@ is a straight-line estimate (FR-32), which is information, not a violation.
 
 import time
 from collections.abc import Callable, Sequence
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -816,3 +816,28 @@ def test_a_direct_edit_without_a_violation_keeps_a_meal_outside_its_window(
     assert isinstance(result, Applied)
     assert visit_ids(result.plan) == [[park], [garden, museum]]
     assert (MEAL_OUTSIDE_WINDOW, 2) in {(w.code, w.day) for w in result.plan.warnings}
+
+
+def test_a_moved_trip_gives_the_reason_of_a_left_out_required_place_for_its_new_days(
+    db_session: Session, caner: Any, places: dict[str, int], api_settings: Any
+) -> None:
+    """FR-41 with CR-16's start date: Pera Museum is open on the old days (Saturday, Sunday) and
+    closed on the new ones (Tuesday, Wednesday)."""
+    db_session.execute(
+        text("DELETE FROM place_opening_hours WHERE place_id = :id AND weekday IN (1, 2)"),
+        {"id": places["pera"]},
+    )
+    route = stored(
+        db_session,
+        caner,
+        [[visit(places["hagia_sophia"], "0.00")], [visit(places["galata"], "0.00")]],
+        interests=("place_of_worship", "viewpoint", "museum"),
+        constraints={"required_place_ids": [places["pera"]]},
+    )
+
+    result = apply(db_session, route, RouteEdit(start_date=date(2026, 12, 29)), api_settings)
+
+    assert isinstance(result, Applied)
+    assert [(w.code, w.place_id) for w in result.plan.warnings if w.place_id] == [
+        ("REQUIRED_PLACE_CLOSED", places["pera"])
+    ]

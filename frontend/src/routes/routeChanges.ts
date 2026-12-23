@@ -1,6 +1,7 @@
 import type { StoredRoute } from '@/api/savedRoutes'
 import { texts } from '@/i18n'
-import { clock, cost } from './visitFormat'
+import { stopCost } from './cardPricing'
+import { clock } from './visitFormat'
 
 /** What changed for a visit; written when it is shown, in the language chosen then. */
 export type ChangeLabel = () => string
@@ -28,8 +29,8 @@ export function routeChanges(before: StoredRoute, after: StoredRoute) {
       label = () => clock(old.stop.arrival_minute) + ' → ' + clock(stop.arrival_minute)
     else if (old.stop.departure_minute !== stop.departure_minute)
       label = () => clock(old.stop.departure_minute) + ' → ' + clock(stop.departure_minute)
-    else if (old.stop.cost_try !== stop.cost_try)
-      label = () => cost(old.stop.cost_try ?? null) + ' → ' + cost(stop.cost_try ?? null)
+    else if (stopCost(before, old.stop) !== stopCost(after, stop))
+      label = () => stopCost(before, old.stop) + ' → ' + stopCost(after, stop)
     else if (
       old.stop.travel_mode !== stop.travel_mode ||
       old.stop.travel_minutes_from_previous !== stop.travel_minutes_from_previous
@@ -40,5 +41,22 @@ export function routeChanges(before: StoredRoute, after: StoredRoute) {
     changes.set(id, label)
     firstDay ??= day
   }
-  return { changes, firstDay }
+  let firstLeg: number | undefined
+  if (firstDay === undefined) {
+    const stayKey = (route: StoredRoute, dayNumber: number) =>
+      JSON.stringify(
+        (route.route.days.find((d) => d.day_number === dayNumber)?.stops ?? [])
+          .filter((s) => s.kind === 'accommodation')
+          .map((s) => [s.label, s.arrival_minute, s.departure_minute]),
+      )
+    for (const day of after.route.days) {
+      if (stayKey(before, day.day_number) !== stayKey(after, day.day_number)) {
+        firstDay = day.day_number
+        const addedStay = day.stops.find((s) => s.kind === 'accommodation')
+        if (addedStay) firstLeg = -addedStay.position
+        break
+      }
+    }
+  }
+  return { changes, firstDay, firstLeg }
 }
