@@ -29,7 +29,7 @@ places that cannot be scheduled at all (FR-41) are reported by the route engine 
 """
 
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Sequence, Set
 from dataclasses import dataclass
 
 from app.route_engine.fallback import RequiredPlacesDoNotFitError, own_route
@@ -76,6 +76,7 @@ def repair_or_own_route(
     day_count: int,
     candidates: Sequence[int],
     required: set[int],
+    fixed: Set[int] = frozenset(),
     deadline: float,
     clock: Callable[[], float] = time.monotonic,
     arrange: Callable[[list[list[int]]], list[list[int]]] | None = None,
@@ -88,10 +89,10 @@ def repair_or_own_route(
     usable answer came; an answer with a day that still does not fit after the repair is replaced
     by Rotala's own route too (Q-87). `candidates` are best first and `data` covers them and the
     visits; `required` are the places the route must keep (for a trip request, the places the
-    traveler chose, CR-19). `deadline`
-    is a `clock()` value and bounds both repairs. `arrange`, if given, changes Rotala's own route
-    before its repair (a text edit puts additions on their named days, Q-91). Raises ValueError
-    for an answer with another number of days than `day_count`.
+    traveler chose, CR-19); `fixed` are the visits that stay on their day when a meal is late
+    (FR-81). `deadline` is a `clock()` value and bounds both repairs. `arrange`, if given,
+    changes Rotala's own route before its repair (a text edit puts additions on their named days,
+    Q-91). Raises ValueError for an answer with another number of days than `day_count`.
     """
     if visits_by_day is not None and len(visits_by_day) != day_count:
         raise ValueError(f"the answer has {len(visits_by_day)} days, the trip {day_count}")
@@ -103,6 +104,7 @@ def repair_or_own_route(
             rules,
             required=required,
             candidates=candidates,
+            fixed=fixed,
             correct=correct if allow_llm else None,
             deadline=deadline,
             clock=clock,
