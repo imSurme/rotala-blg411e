@@ -47,7 +47,8 @@ const scrollToTop = () => window.scrollTo(0, 0)
 export const SESSION_ENDED = en.messages.sessionEnded
 export const ACCOUNT_DELETED = en.messages.accountDeleted
 
-type View = 'trip' | 'routes' | 'account'
+const VIEWS = ['trip', 'routes', 'account'] as const
+type View = (typeof VIEWS)[number]
 
 const PAGES: {
   view: View
@@ -133,7 +134,7 @@ export default function App() {
     setView(view)
     setOpenId(openId)
   }, [])
-  usePageHistory({ owner: session?.userId ?? null, view, openId, onMove: move })
+  usePageHistory({ views: VIEWS, owner: session?.userId ?? null, view, openId, onMove: move })
 
   function handleAuthenticated(token: string, expiresIn: number, email: string, mode: AuthMode) {
     // Another tab logged in while this answer was on its way: its login stays, and the page,

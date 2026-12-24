@@ -7,9 +7,16 @@ interface Entry<View extends string> {
   openId: string | null
 }
 
-/** Rotala's entry in a history state, or undefined for another one. */
-const entryOf = <View extends string>(state: unknown) =>
-  (state as { rotala?: Entry<View> } | null)?.rotala
+/** Rotala's entry in a history state, or undefined for another one, also for one that another
+ * version of the site wrote with a page this one does not have. */
+function entryOf<View extends string>(state: unknown, views: readonly View[]) {
+  const entry = (state as { rotala?: Entry<View> } | null)?.rotala
+  const known =
+    entry &&
+    views.includes(entry.view) &&
+    (entry.openId === null || typeof entry.openId === 'string')
+  return known ? entry : undefined
+}
 
 /**
  * Gives every page an entry in the browser's history, so Back and Forward, and the back gesture of
@@ -18,11 +25,14 @@ const entryOf = <View extends string>(state: unknown) =>
  * traveler who goes back to a page of another one stays on the open page (NFR-15).
  */
 export function usePageHistory<View extends string>({
+  views,
   owner,
   view,
   openId,
   onMove,
 }: {
+  /** Every page there is; the same list each time. */
+  views: readonly View[]
   /** The account that uses the page; nothing is recorded while nobody is logged in. */
   owner: string | null
   view: View
@@ -57,7 +67,7 @@ export function usePageHistory<View extends string>({
   useEffect(() => {
     if (!owner) return
     function onPopState(event: PopStateEvent) {
-      const entry = entryOf<View>(event.state)
+      const entry = entryOf(event.state, views)
       if (entry?.owner === owner) {
         at.current = entry
         onMove(entry.view, entry.openId)
@@ -65,5 +75,5 @@ export function usePageHistory<View extends string>({
     }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
-  }, [owner, onMove])
+  }, [views, owner, onMove])
 }

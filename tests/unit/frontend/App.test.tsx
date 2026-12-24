@@ -221,8 +221,16 @@ describe('App', () => {
       await act(
         () =>
           new Promise<void>((resolve) => {
-            window.addEventListener('popstate', () => resolve(void (moved = true)), { once: true })
-            setTimeout(resolve, 500)
+            const giveUp = setTimeout(resolve, 500)
+            window.addEventListener(
+              'popstate',
+              () => {
+                clearTimeout(giveUp)
+                moved = true
+                resolve()
+              },
+              { once: true },
+            )
             history[to]()
           }),
       )
@@ -309,6 +317,23 @@ describe('App', () => {
 
       expect(page()).toBe('My routes')
       expect(fetchMock.mock.calls.some(([url]) => String(url).includes(STORED.id))).toBe(false)
+    })
+
+    it.each([
+      { owner: 'elena-id', view: 'settings', openId: null },
+      { owner: 'elena-id', view: 'routes', openId: 7 },
+    ])('stay on the open page for an entry this version does not know: %o', async (entry) => {
+      history.replaceState({ rotala: entry }, '')
+      history.pushState(null, '')
+      saveSession(ELENA, 3600, 'elena@example.com')
+      answerRoutes()
+      render(<App />)
+      expect(page()).toBe('Plan a trip')
+
+      await go('back')
+
+      expect(page()).toBe('Plan a trip')
+      expect(history.state.rotala.view).toBe('trip')
     })
 
     it('show nothing while nobody is logged in', async () => {
