@@ -17,7 +17,7 @@ from typing import Annotated, Literal, Protocol, get_args
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.clock import today_in_istanbul
-from app.core.text import fold
+from app.core.text import fold, joined
 from app.geo.istanbul import is_in_istanbul
 from app.llm.client import LLMClient
 from app.llm.edit_prompts import (
@@ -701,6 +701,20 @@ def _names(place: _Named) -> set[str]:
     return {folded for n in (place.name, place.name_en) if n and (folded := fold(n))}
 
 
+def _joined_names(place: _Named) -> frozenset[str]:
+    """The names, each as one word: the place data has "Kapalı Çarşı", and most people write
+    "Kapalıçarşı" (Q-99)."""
+    return frozenset(joined(name) for name in _names(place))
+
+
+def _called[P: _Named](name: str, places: Sequence[P]) -> list[P]:
+    """The places with this name or, without one, those whose name differs only in its spaces."""
+    wanted = fold(name)
+    return [p for p in places if wanted in _names(p)] or [
+        p for p in places if joined(wanted) in _joined_names(p)
+    ]
+
+
 def _place_label(place: _Named) -> str:
     return f"{place.name} ({place.district})"
 
@@ -731,16 +745,33 @@ def _beginning_of(text: str, name: str) -> bool:
     return name.startswith(text) and name[len(text) :][:1] in ("", " ")
 
 
-def _named_route_places(name: str, places: Sequence[RoutePlace]) -> list[RoutePlace]:
+def _shortened_or_with_suffix(text: str, name: str) -> bool:
+    return _beginning_of(text, name) or _with_suffix(text, name)
+
+
+def _shortened_or_with_suffix_joined(text: str, name: str) -> bool:
+    """The same without looking at the spaces: "sultan ahmet" begins "sultanahmet camii", and
+    "silivri kapiyi" is "silivrikapi" with a suffix (Q-99). A suffix is shorter than the last word
+    typed; a whole word more is another name."""
+    typed, whole, words = joined(text), joined(name), name.split(" ")
+    if any("".join(words[:count]) == typed for count in range(1, len(words) + 1)):
+        return True
+    return typed.startswith(whole) and len(typed) - len(whole) < len(text.rsplit(" ", 1)[-1])
+
+
+def _named_places[P: _Named](name: str, places: Sequence[P]) -> list[P]:
+    """The places a name means: by the whole name, else by its beginning or the name with a Turkish
+    suffix. Each time, a name as written comes before one with other spaces (Q-99)."""
     wanted = fold(name)
-    exact = [p for p in places if wanted in _names(p)]
-    if exact:
-        return exact
-    return [
-        p
-        for p in places
-        if any(_beginning_of(wanted, n) or _with_suffix(wanted, n) for n in _names(p))
-    ]
+
+    def matching(matches: Callable[[str, str], bool]) -> list[P]:
+        return [p for p in places if any(matches(wanted, n) for n in _names(p))]
+
+    return (
+        _called(name, places)
+        or matching(_shortened_or_with_suffix)
+        or matching(_shortened_or_with_suffix_joined)
+    )
 
 
 @dataclass(frozen=True)
@@ -748,7 +779,7 @@ class _Addition:
     place_id: int
     day: int | None
     place_name: str
-    names: frozenset[str]
+    names: frozenset[str]  # each as one word, because the spaces may differ (Q-99)
     district: str
 
 
@@ -901,15 +932,11 @@ class _Resolver:
         """Resolve an added or replacement-target place from route, candidates or DB search."""
         in_route = [p for p in self.route.places if p.place_id == place_id]
         in_route = _in_district(in_route, district)
-        if in_route and _named_route_places(name, in_route):
+        if _named_places(name, in_route):
             return in_route[0], in_route[0].place_id
         in_candidates = [c for c in self.route.candidates if c.place_id == place_id]
         in_candidates = _in_district(in_candidates, district)
-        if in_candidates and any(
-            fold(name) in _names(c) or _beginning_of(fold(name), n) or _with_suffix(fold(name), n)
-            for c in in_candidates
-            for n in _names(c)
-        ):
+        if _named_places(name, in_candidates):
             return in_candidates[0], in_candidates[0].place_id
         matches = self._search(name, district)
         if not matches:
@@ -919,7 +946,6 @@ class _Resolver:
         return matches[0], matches[0].id
 
     def _add(self, change: AddPlace) -> None:
-        typed = fold(change.place_name)
         place, place_id = self._resolve_target_place(
             change.place_name, change.district, change.place_id
         )
@@ -928,14 +954,14 @@ class _Resolver:
                 place_id,
                 change.day,
                 change.place_name,
-                frozenset({typed, *_names(place)}),
+                _joined_names(place) | {joined(fold(change.place_name))},
                 place.district,
             )
         )
 
     def _find_route_place(self, name: str, district: str | None) -> RoutePlace | None:
         places = _in_district(self.route.places, district)
-        matches = _named_route_places(name, places)
+        matches = _named_places(name, places)
         if not matches:
             return None
         if len(matches) > 1:
@@ -1086,9 +1112,7 @@ class _Resolver:
     def _search(self, name: str, district: str | None) -> list[PlaceMatch]:
         limit = PLACE_SEARCH_ALL if district else PLACE_SEARCH_LIMIT
         matches = _in_district(self.find_places(name, limit=limit), district)
-        wanted = fold(name)
-        exact = [m for m in matches if wanted in _names(m)]
-        return exact or matches
+        return _called(name, matches) or matches
 
     @staticmethod
     def _ambiguous(matches: Sequence[_Named], place_name: str, wording: _Wording) -> _NoChangeError:
@@ -1163,7 +1187,7 @@ class _Resolver:
                 raise self._adds_and_removes(names[place_id], wording)
         for removed, district in self.not_in_route:
             for addition in self.additions:
-                if fold(removed) in addition.names and _district_matches(
+                if joined(fold(removed)) in addition.names and _district_matches(
                     district, addition.district
                 ):
                     raise self._adds_and_removes(addition.place_name, wording)

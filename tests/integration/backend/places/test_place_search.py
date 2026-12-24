@@ -152,6 +152,26 @@ def test_a_name_search_ignores_punctuation(db_session: Session, stored: str, typ
     assert [m.id for m in find_places_by_name(db_session, typed, limit=3)] == [place_id]
 
 
+def test_a_place_written_as_one_word_is_found_and_added(db_session: Session) -> None:
+    """Q-99: the place data has "Kapalı Çarşı", and most people write "Kapalıçarşı". The search
+    lists it first, and a text edit adds it without a question."""
+    add_place(db_session, "Kapalıçarşı Çakır Ağa Camii", popularity=0.9)
+    bazaar = add_place(db_session, "Kapalı Çarşı", name_en="Grand Bazaar", popularity=0.1)
+    client = LLMClient(
+        (MAIN, FALLBACK), Recorder(), completion=ScriptedCompletion(changes(add("Kapalıçarşı")))
+    )
+
+    result = parse_edit(
+        EditRequest(text="Kapalıçarşı'yı ekle"),
+        with_places(),  # no route places, so no fake ID can be the new place's ID
+        client=client,
+        find_places=partial(find_places_by_name, db_session),
+    )
+
+    assert find_places_by_name(db_session, "kapalicarsi", limit=5)[0].id == bazaar
+    assert result == accepted(add_places=[PlaceAddition(place_id=bazaar)])
+
+
 def test_the_parsers_lookup_ignores_punctuation_too(db_session: Session) -> None:
     """Q-71 (b): the search and the text-edit parser use the same rule (one `fold`)."""
     church = add_place(db_session, "St. Antoine Kilisesi", name_en="St. Anthony of Padua Church")
