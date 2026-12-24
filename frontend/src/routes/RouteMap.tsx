@@ -114,6 +114,8 @@ export interface MapLeg {
   from: LatLon
   to: LatLon
   transit?: LegPaths
+  /** Its way along the streets, from pin to pin; without one it is a straight line (CR-20). */
+  path?: LatLon[]
   /** The leg's suggestion, for the small window over its path. */
   suggestion?: TransitSuggestion
   /** The suggestion is for the same weekday and hour soon, not for the trip's date. */
@@ -125,7 +127,7 @@ export interface MapLeg {
  * a separate marker for the accommodation, no marker for meal breaks, and the OpenStreetMap
  * credit linked to its copyright page. Interactive markers share the timeline selection.
  * With `legs`, each leg is drawn in its own style instead; a drawn suggestion adds the credit "via
- * Google" (FR-69, R17 #177).
+ * Google" (FR-69, R17 #177), and a way along the streets the credit of openrouteservice (CR-20).
  * If setup fails or no tiles load, the controls are inert and the list and credit stay usable.
  * Implements FR-56, FR-57, NFR-20, NFR-29 and UC-04 A2.
  */
@@ -145,6 +147,9 @@ export function RouteMap({
   const t = useTexts()
   const language = useLanguage()
   const suggested = !!legs?.some((leg) => leg.transit)
+  // A suggestion is drawn instead of the leg's own way.
+  const streets = !!legs?.some((leg) => leg.path && !leg.transit)
+  const straight = !streets || !!legs?.some((leg) => !leg.path && !leg.transit)
   const chosenLeg = selectedLeg ?? points.visits[selected]?.id
   const container = useRef<HTMLDivElement>(null)
   const [unavailable, setUnavailable] = useState(false)
@@ -277,9 +282,10 @@ export function RouteMap({
             const parts = [...leg.transit.walks, ...leg.transit.rides.map((r) => r.points)]
             for (const part of parts.length ? parts : [[leg.from, leg.to]]) hit(part)
           } else {
-            if (leg.mode === 'walking') show(walk([leg.from, leg.to], style))
-            else show(path([leg.from, leg.to], style, { color: '#2349b8', weight: 4 }))
-            hit([leg.from, leg.to])
+            const way = leg.path ?? [leg.from, leg.to]
+            if (leg.mode === 'walking') show(walk(way, style))
+            else show(path(way, style, { color: '#2349b8', weight: 4 }))
+            hit(way)
           }
         }
       }
@@ -306,6 +312,7 @@ export function RouteMap({
           return focus([
             leg.from,
             leg.to,
+            ...(leg.transit ? [] : (leg.path ?? [])),
             ...(leg.transit?.walks.flat() ?? []),
             ...(leg.transit?.rides.flatMap((r) => r.points) ?? []),
           ])
@@ -535,7 +542,7 @@ export function RouteMap({
         </p>
       )}
       <p className="map-credit">
-        {points.line.length > 1 && t.map.approximate}
+        {points.line.length > 1 && straight && t.map.approximate}
         {!tileUrl && (
           <>
             ©{' '}
@@ -549,6 +556,16 @@ export function RouteMap({
           OpenStreetMap
         </a>
         {t.common.osmAfter}
+        {streets && (
+          <>
+            {' '}
+            ·{' '}©{' '}
+            <a href="https://openrouteservice.org/" target="_blank" rel="noreferrer">
+              openrouteservice
+            </a>{' '}
+            by HeiGIT
+          </>
+        )}
         {suggested && <span className="transit-credit"> · {t.transit.via}</span>}
       </p>
     </section>

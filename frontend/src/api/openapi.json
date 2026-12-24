@@ -1166,6 +1166,88 @@
         }
       }
     },
+    "/api/v1/routes/{route_id}/paths": {
+      "get": {
+        "tags": [
+          "routes"
+        ],
+        "summary": "The way of a day's walks and drives along the streets",
+        "description": "The shape of the walking and driving legs of one day of one of the caller's routes, for the\nmap. Implements CR-20 (FR-56), NFR-04 and FR-15.\n\nInformation only: the route keeps its order, times and costs, and nothing is stored. The page\nasks after the route is shown and draws straight lines until then. A leg that has no shape is\nleft out and stays a straight line: its time is an estimate, it is a public transport leg, no\nkey is set, a limit is reached, or OpenRouteService did not answer. That is still 200. Another\nversion than the stored one gets 409. No browser or proxy keeps the answer.",
+        "operationId": "day_paths_api_v1_routes__route_id__paths_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "route_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Route Id"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The version of the route on the page",
+              "title": "Version"
+            },
+            "description": "The version of the route on the page"
+          },
+          {
+            "name": "day",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The number of the day on the map",
+              "title": "Day"
+            },
+            "description": "The number of the day on the map"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayPaths"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          },
+          "404": {
+            "description": "`{\"detail\": \"Route not found\"}`: no route with this id is yours"
+          },
+          "409": {
+            "description": "`{\"detail\": \"This route was changed elsewhere. Reload to see the latest version.\"}`: `version` is not the stored version; nothing is changed"
+          },
+          "422": {
+            "description": "`route_id` is not a UUID, or `version` or `day` is missing or not a positive integer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/routes/{route_id}/visits/{place_id}": {
       "delete": {
         "tags": [
@@ -2660,6 +2742,34 @@
         "title": "DayHoursOverride",
         "description": "Per-day touring window override stored in `routes.constraints` (CR-16)."
       },
+      "DayPaths": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version",
+            "description": "The route's version the paths are for; the page drops an answer for another version than the one it shows"
+          },
+          "day_number": {
+            "type": "integer",
+            "title": "Day Number"
+          },
+          "legs": {
+            "items": {
+              "$ref": "#/components/schemas/LegPath"
+            },
+            "type": "array",
+            "title": "Legs",
+            "description": "Only the legs with a known way; the map keeps a straight line for the others"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "day_number",
+          "legs"
+        ],
+        "title": "DayPaths"
+      },
       "DayTotal": {
         "properties": {
           "day_number": {
@@ -3029,6 +3139,39 @@
         ],
         "title": "HoursOnDate",
         "description": "A place's opening hours on the visit date and what they mean for the visit (FR-34)."
+      },
+      "LegPath": {
+        "properties": {
+          "to_position": {
+            "type": "integer",
+            "title": "To Position",
+            "description": "The `position` of the stop the leg arrives at"
+          },
+          "path": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "array",
+            "title": "Path",
+            "description": "The way as [lat, lon] points, from the last place to the next one"
+          }
+        },
+        "type": "object",
+        "required": [
+          "to_position",
+          "path"
+        ],
+        "title": "LegPath"
       },
       "LlmUsageByProvider": {
         "properties": {

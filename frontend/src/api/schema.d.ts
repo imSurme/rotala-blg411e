@@ -456,6 +456,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/routes/{route_id}/paths": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The way of a day's walks and drives along the streets
+         * @description The shape of the walking and driving legs of one day of one of the caller's routes, for the
+         *     map. Implements CR-20 (FR-56), NFR-04 and FR-15.
+         *
+         *     Information only: the route keeps its order, times and costs, and nothing is stored. The page
+         *     asks after the route is shown and draws straight lines until then. A leg that has no shape is
+         *     left out and stays a straight line: its time is an estimate, it is a public transport leg, no
+         *     key is set, a limit is reached, or OpenRouteService did not answer. That is still 200. Another
+         *     version than the stored one gets 409. No browser or proxy keeps the answer.
+         */
+        get: operations["day_paths_api_v1_routes__route_id__paths_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routes/{route_id}/visits/{place_id}": {
         parameters: {
             query?: never;
@@ -956,6 +983,21 @@ export interface components {
             /** End Minute */
             end_minute?: number | null;
         };
+        /** DayPaths */
+        DayPaths: {
+            /**
+             * Version
+             * @description The route's version the paths are for; the page drops an answer for another version than the one it shows
+             */
+            version: number;
+            /** Day Number */
+            day_number: number;
+            /**
+             * Legs
+             * @description Only the legs with a known way; the map keeps a straight line for the others
+             */
+            legs: components["schemas"]["LegPath"][];
+        };
         /**
          * DayTotal
          * @description One day's transport estimate and cost (FR-54).
@@ -1101,6 +1143,22 @@ export interface components {
              * @enum {string}
              */
             visit_status: "open" | "closed" | "unknown";
+        };
+        /** LegPath */
+        LegPath: {
+            /**
+             * To Position
+             * @description The `position` of the stop the leg arrives at
+             */
+            to_position: number;
+            /**
+             * Path
+             * @description The way as [lat, lon] points, from the last place to the next one
+             */
+            path: [
+                number,
+                number
+            ][];
         };
         /**
          * LlmUsageByProvider
@@ -3242,6 +3300,63 @@ export interface operations {
                 content?: never;
             };
             /** @description `route_id` is not a UUID, or `version` is missing or not a positive integer */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+        };
+    };
+    day_paths_api_v1_routes__route_id__paths_get: {
+        parameters: {
+            query: {
+                /** @description The version of the route on the page */
+                version: number;
+                /** @description The number of the day on the map */
+                day: number;
+            };
+            header?: never;
+            path: {
+                route_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DayPaths"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Route not found"}`: no route with this id is yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "This route was changed elsewhere. Reload to see the latest version."}`: `version` is not the stored version; nothing is changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `route_id` is not a UUID, or `version` or `day` is missing or not a positive integer */
             422: {
                 headers: {
                     [name: string]: unknown;

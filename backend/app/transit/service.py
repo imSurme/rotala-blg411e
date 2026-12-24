@@ -120,10 +120,11 @@ class AccountLimitError(TransitLimitError):
     """The account has used its calls for the day, or Google's limit was hit a moment ago."""
 
 
-class TransitCache:
+class TransitCache[K: Hashable = CacheKey, V = TransitSuggestion | None]:
     """Google's answers per request (both ends and the departure) for a day, so reopening a route
     asks Google nothing again. Failures are never kept; expired answers are removed. Shared by the
-    requests of one process."""
+    requests of one process. The paths of walks and drives use it too, with their own keys (CR-20).
+    """
 
     def __init__(
         self,
@@ -135,14 +136,14 @@ class TransitCache:
         self._max = max_entries
         self._clock = clock
         # Oldest first: every entry lives as long, so the expired ones are at the front.
-        self._entries: OrderedDict[CacheKey, tuple[float, TransitSuggestion | None]] = OrderedDict()
+        self._entries: OrderedDict[K, tuple[float, V]] = OrderedDict()
         self._lock = threading.Lock()
 
     def __len__(self) -> int:
         with self._lock:
             return len(self._entries)
 
-    def get(self, key: CacheKey) -> tuple[bool, TransitSuggestion | None]:
+    def get(self, key: K) -> tuple[bool, V | None]:
         """(found, answer); an answer of None means Google found no transit route."""
         with self._lock:
             entry = self._entries.get(key)
@@ -175,7 +176,7 @@ class TransitCache:
         thread.start()
         return thread
 
-    def put(self, key: CacheKey, answer: TransitSuggestion | None) -> None:
+    def put(self, key: K, answer: V) -> None:
         with self._lock:
             now = self._clock()
             self._purge(now)

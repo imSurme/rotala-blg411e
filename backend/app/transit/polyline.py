@@ -28,8 +28,11 @@ def _values(encoded: str) -> list[int]:
     return values
 
 
-def decode_polyline(encoded: str) -> list[tuple[float, float]]:
+def decode_polyline(encoded: str, *, keep_repeated: bool = False) -> list[tuple[float, float]]:
     """The [lat, lon] points of an encoded polyline; a cut string gives the points read so far.
+
+    `keep_repeated` keeps a point equal to the one before it, for a source that names points by
+    their index (OpenRouteService's `way_points`, CR-20).
 
     Raises ValueError for a string that is too long, has another character, or leaves the earth.
     """
@@ -42,6 +45,6 @@ def decode_polyline(encoded: str) -> list[tuple[float, float]]:
         point = (round(lat / 10**PRECISION, PRECISION), round(lon / 10**PRECISION, PRECISION))
         if not (-90 <= point[0] <= 90 and -180 <= point[1] <= 180):
             raise ValueError("a point outside the earth")
-        if not points or points[-1] != point:
+        if keep_repeated or not points or points[-1] != point:
             points.append(point)
     return points
