@@ -11,7 +11,7 @@ export interface NextTrip {
 /**
  * The saved trip that is going on, or else the one that starts soonest; null when every trip is
  * over. `today` is the date in Istanbul (`todayInIstanbul`), so the count does not depend on the
- * device's time zone. Implements CR-19 (#267) and NFR-31.
+ * device's time zone. Implements FR-71 (#267) and NFR-31.
  */
 export function nextTrip(saved: readonly RouteSummary[], today: string): NextTrip | null {
   let next: NextTrip | null = null

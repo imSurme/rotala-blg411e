@@ -5,7 +5,7 @@ import { getPreferences, type Preferences } from '@/api/accountData'
 /**
  * The saved preferences of `userId` for the trip form, and the way to replace them after a save.
  * They belong to one account and are never given to another (NFR-15). A failure stays silent: the
- * form then starts empty, as without preferences. Implements CR-19.
+ * form then starts empty, as without preferences. Implements FR-77.
  */
 export function usePreferences(
   userId: string | null,

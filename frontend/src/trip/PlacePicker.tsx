@@ -17,7 +17,7 @@ type Found = { matches: Match[] } | { problem: string }
 
 /**
  * The places the traveler wants in the trip: found by name, or added from the favorites. It is
- * part of the trip form, so Enter searches here and does not send the form. Implements CR-19.
+ * part of the trip form, so Enter searches here and does not send the form. Implements FR-79.
  */
 export function PlacePicker({ places, onPlaces, disabled }: PlacePickerProps) {
   const t = useTexts()

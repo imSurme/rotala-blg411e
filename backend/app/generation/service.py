@@ -362,7 +362,7 @@ def with_explanations(route: Route, answer: LLMRoute | None) -> Route:
 
 def _blocked_required_places(db: Session, trip: TripRequest) -> set[int]:
     """The places the traveler put into the trip that no day of it can hold: not active, or closed
-    on every day (FR-41, Q-90). An id that is not a place gets a 422. Implements CR-19."""
+    on every day (FR-41, Q-90). An id that is not a place gets a 422. Implements FR-79."""
     reasons = required_place_reasons(db, trip.required_place_ids, trip.start_date, trip.day_count)
     if len(reasons) < len(trip.required_place_ids):
         raise field_error("required_place_ids", "place_not_found", PLACE_GONE)

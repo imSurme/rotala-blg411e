@@ -195,7 +195,7 @@
           "account"
         ],
         "summary": "Change my password and log out my other devices",
-        "description": "Change the caller's password and return a new token. Implements CR-19, NFR-08 and NFR-09.\n\nEvery token issued before is rejected from then on, so only this device stays logged in. A\nwrong current password is a 422 on its field and counts for the login's attempt limit, as in\nthe deletion (Q-42, Q-52, NFR-11).",
+        "description": "Change the caller's password and return a new token. Implements FR-76, NFR-08 and NFR-09.\n\nEvery token issued before is rejected from then on, so only this device stays logged in. A\nwrong current password is a 422 on its field and counts for the login's attempt limit, as in\nthe deletion (Q-42, Q-52, NFR-11).",
         "operationId": "change_my_password_api_v1_account_password_post",
         "requestBody": {
           "content": {
@@ -248,7 +248,7 @@
           "account"
         ],
         "summary": "List the places of my saved routes",
-        "description": "Each place of the caller's saved routes once, with its district. Implements CR-19.",
+        "description": "Each place of the caller's saved routes once, with its district. Implements FR-72.",
         "operationId": "my_places_api_v1_account_places_get",
         "responses": {
           "200": {
@@ -278,7 +278,7 @@
           "account"
         ],
         "summary": "Read what is left of my daily limits",
-        "description": "Routes and assistant messages left until midnight in Istanbul. Implements CR-19, FR-29.",
+        "description": "Routes and assistant messages left until midnight in Istanbul. Implements FR-73, FR-29.",
         "operationId": "my_usage_api_v1_account_usage_get",
         "responses": {
           "200": {
@@ -308,7 +308,7 @@
           "account"
         ],
         "summary": "List my reviews",
-        "description": "The caller's reviews, last changed first; they are changed and deleted through\n`/api/v1/places/{place_id}/reviews/me`. Implements CR-19 and FR-67.",
+        "description": "The caller's reviews, last changed first; they are changed and deleted through\n`/api/v1/places/{place_id}/reviews/me`. Implements FR-74 and FR-67.",
         "operationId": "list_my_reviews_api_v1_account_reviews_get",
         "responses": {
           "200": {
@@ -338,7 +338,7 @@
           "account"
         ],
         "summary": "Read my trip preferences",
-        "description": "The caller's usual choices for a new trip, empty until saved. Implements CR-19.",
+        "description": "The caller's usual choices for a new trip, empty until saved. Implements FR-77.",
         "operationId": "my_preferences_api_v1_account_preferences_get",
         "responses": {
           "200": {
@@ -366,7 +366,7 @@
           "account"
         ],
         "summary": "Save my trip preferences",
-        "description": "Replace the caller's preferences; what is left out becomes no preference.\nImplements CR-19 and NFR-12.",
+        "description": "Replace the caller's preferences; what is left out becomes no preference.\nImplements FR-77 and NFR-12.",
         "operationId": "replace_my_preferences_api_v1_account_preferences_put",
         "requestBody": {
           "content": {
@@ -416,7 +416,7 @@
           "account"
         ],
         "summary": "List my favorite places",
-        "description": "The caller's favorite places, last added first. Implements CR-19.",
+        "description": "The caller's favorite places, last added first. Implements FR-78.",
         "operationId": "my_favorites_api_v1_account_favorites_get",
         "responses": {
           "200": {
@@ -446,7 +446,7 @@
           "account"
         ],
         "summary": "Add a favorite place",
-        "description": "Mark an active place as a favorite of the caller. Implements CR-19.",
+        "description": "Mark an active place as a favorite of the caller. Implements FR-78.",
         "operationId": "add_my_favorite_api_v1_account_favorites__place_id__put",
         "security": [
           {
@@ -500,7 +500,7 @@
           "account"
         ],
         "summary": "Remove a favorite place",
-        "description": "Take a place out of the caller's favorites; nothing changes when it was not there.\nImplements CR-19.",
+        "description": "Take a place out of the caller's favorites; nothing changes when it was not there.\nImplements FR-78.",
         "operationId": "remove_my_favorite_api_v1_account_favorites__place_id__delete",
         "security": [
           {
@@ -553,7 +553,7 @@
           "account"
         ],
         "summary": "Download my account, routes and reviews",
-        "description": "The caller's account, routes and reviews as JSON; never the password hash.\nImplements CR-19 (KVKK Art. 11).",
+        "description": "The caller's account, routes and reviews as JSON; never the password hash.\nImplements FR-75 (KVKK Art. 11).",
         "operationId": "export_my_data_api_v1_account_export_get",
         "responses": {
           "200": {
@@ -1404,7 +1404,7 @@
           "places"
         ],
         "summary": "Search for a place to add to a route or a new trip",
-        "description": "Active places by name or by main category, without the route's places. Implements FR-52\nand CR-19.\n\nA name search ignores case, Turkish letters and punctuation (`find_places_by_name`, as the\ntext-edit parser, Q-71); a category search orders by popularity, then id. The places already\nin the route are left out before the limit, so they never take a result's place; a removed\nplace is not in the route and can be found again (BR-06). Inactive places are never found\n(FR-65).",
+        "description": "Active places by name or by main category, without the route's places. Implements FR-52\nand FR-79.\n\nA name search ignores case, Turkish letters and punctuation (`find_places_by_name`, as the\ntext-edit parser, Q-71); a category search orders by popularity, then id. The places already\nin the route are left out before the limit, so they never take a result's place; a removed\nplace is not in the route and can be found again (BR-06). Inactive places are never found\n(FR-65).",
         "operationId": "search_places_api_v1_places_search_get",
         "security": [
           {

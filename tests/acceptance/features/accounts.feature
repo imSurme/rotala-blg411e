@@ -110,3 +110,25 @@ Feature: Accounts and access control
     When Elena downloads her data
     Then the file contains her e-mail address, her route and her review
     And it contains neither her password hash nor anything of Caner's
+
+  @SC-04 @US-28 @FR-76 @FR-13
+  Scenario: Changing the password logs out the other devices
+    Given Elena is logged in on her phone and on a computer in the hotel
+    When she changes her password on her phone and enters the current one
+    Then she stays logged in on her phone
+    And a request from the computer is rejected as unauthenticated (HTTP 401)
+    And only the new password logs her in
+
+  @SC-04 @US-29 @FR-77
+  Scenario: Trip preferences are kept for the next trip
+    Given Elena saved the pace "relaxed" and the interest "museums" as her preferences
+    When she logs in on another device and opens the trip form
+    Then the form starts with the pace "relaxed" and the interest "museums"
+
+  @SC-04 @US-29 @FR-78
+  Scenario: A favorite that is no longer active is marked
+    Given "Galata Tower" and "Pera Museum" are favorites of Elena
+    And an administrator deactivated "Pera Museum"
+    When she opens the account page
+    Then both favorites are listed
+    And only "Galata Tower" can be put into a new trip

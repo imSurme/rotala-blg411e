@@ -29,7 +29,7 @@ from app.schemas.account import (
 
 
 def saved_places(db: Session, user: User) -> MyPlaces:
-    """Each place of the user's saved routes once, with its district. Implements CR-19.
+    """Each place of the user's saved routes once, with its district. Implements FR-72.
 
     A place that is no longer active stays, as it does in the route itself (FR-60). Drafts are
     left out: they are deleted after 7 days (BR-07).
@@ -67,7 +67,7 @@ def saved_places(db: Session, user: User) -> MyPlaces:
 
 
 def usage_today(user: User, today: date, *, routes: int, messages: int) -> DailyUsage:
-    """What is left of the user's daily limits `routes` and `messages`. Implements CR-19, FR-29.
+    """What is left of the user's daily limits `routes` and `messages`. Implements FR-73, FR-29.
 
     The counts of an earlier day no longer count, and a limit lowered during the day leaves 0.
     """
@@ -83,7 +83,7 @@ def usage_today(user: User, today: date, *, routes: int, messages: int) -> Daily
 
 
 def my_reviews(db: Session, user: User) -> MyReviews:
-    """The user's reviews, last changed first. Implements CR-19 and FR-67.
+    """The user's reviews, last changed first. Implements FR-74 and FR-67.
 
     A review of a place that is no longer active is listed too: it can still be deleted (Q-98 f).
     """
@@ -105,7 +105,7 @@ def my_reviews(db: Session, user: User) -> MyReviews:
 
 
 def favorites_of(db: Session, user: User) -> Favorites:
-    """The user's favorite places, last added first. Implements CR-19."""
+    """The user's favorite places, last added first. Implements FR-78."""
     rows = db.execute(
         select(
             PlaceFavorite.place_id, Place.name, Place.name_en, Place.category_code, Place.is_active
@@ -119,7 +119,7 @@ def favorites_of(db: Session, user: User) -> Favorites:
 
 def add_favorite(db: Session, user: User, place_id: int) -> bool:
     """Mark an active place; False when there is none. Adding it again changes nothing.
-    Implements CR-19."""
+    Implements FR-78."""
     if db.scalar(select(Place.id).where(Place.id == place_id, Place.is_active)) is None:
         return False
     db.execute(
@@ -130,7 +130,7 @@ def add_favorite(db: Session, user: User, place_id: int) -> bool:
 
 
 def remove_favorite(db: Session, user: User, place_id: int) -> None:
-    """Take a place out of the user's favorites, if it is there. Implements CR-19."""
+    """Take a place out of the user's favorites, if it is there. Implements FR-78."""
     db.execute(
         delete(PlaceFavorite).where(
             PlaceFavorite.user_id == user.id, PlaceFavorite.place_id == place_id
@@ -140,19 +140,19 @@ def remove_favorite(db: Session, user: User, place_id: int) -> None:
 
 
 def preferences_of(user: User) -> Preferences:
-    """The user's saved preferences, or empty ones. Implements CR-19."""
+    """The user's saved preferences, or empty ones. Implements FR-77."""
     return Preferences.model_validate(user.preferences or {})
 
 
 def save_preferences(db: Session, user: User, preferences: Preferences) -> Preferences:
-    """Replace the user's preferences. Implements CR-19."""
+    """Replace the user's preferences. Implements FR-77."""
     user.preferences = preferences.model_dump(mode="json")
     db.commit()
     return preferences
 
 
 def export_account(db: Session, user: User) -> AccountExport:
-    """All the user's data that the page describes. Implements CR-19 (KVKK Art. 11).
+    """All the user's data that the page describes. Implements FR-75 (KVKK Art. 11).
 
     A new table or column with data about a traveler belongs here too, and in the privacy notice
     (NFR-16).

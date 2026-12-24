@@ -8,7 +8,7 @@ import { messageText, useTexts } from '@/i18n'
 /**
  * The heart of a visited place. It shows only what the API knows: nothing until the favorites are
  * loaded, and a click counts after the answer. A place that is no longer active can only be taken
- * out. Implements CR-19 (#173).
+ * out. Implements FR-78 (#173).
  */
 export function FavoriteButton({ placeId, isActive }: { placeId: number; isActive: boolean }) {
   const t = useTexts()

@@ -25,7 +25,7 @@ interface TripSummaryProps {
 /**
  * The traveler's trips in short: the next saved trip with its photo and the days left, and how many
  * saved routes, drafts and days of saved routes there are. It reads the list of "My routes"
- * (FR-60), so it shows only the traveler's own routes (FR-15). Implements CR-19 (#267).
+ * (FR-60), so it shows only the traveler's own routes (FR-15). Implements FR-71 (#267).
  */
 export function TripSummary({ onOpen, onPlanTrip }: TripSummaryProps) {
   const t = useTexts()

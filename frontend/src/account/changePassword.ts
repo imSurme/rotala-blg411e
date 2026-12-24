@@ -40,7 +40,7 @@ async function send(body: PostBody<typeof URL>, token: string | null): Promise<A
  * Changes the password of `owner`, the account the page shows, and keeps this browser logged in
  * with the new token; the API rejects every older one. Nothing is sent when another tab has logged
  * in as somebody else, and a late answer never replaces a newer login (NFR-15).
- * Implements CR-19, NFR-08 and NFR-09.
+ * Implements FR-76, NFR-08 and NFR-09.
  */
 export async function changePassword(
   owner: string,

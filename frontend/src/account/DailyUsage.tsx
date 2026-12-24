@@ -4,7 +4,7 @@ import { useTexts } from '@/i18n'
 import { AccountSection, WhenLoaded } from './AccountSection'
 import { useAccountData } from './useAccountData'
 
-/** How many routes and assistant messages are left today. Implements CR-19 and FR-29. */
+/** How many routes and assistant messages are left today. Implements FR-73 and FR-29. */
 export function DailyUsage() {
   const t = useTexts()
   const { state, reload } = useAccountData(getUsage)

@@ -264,6 +264,21 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
     ("accounts.feature", "A traveler downloads their own data"): _one(
         _P04 + "test_SC04_a_traveler_downloads_their_own_data"
     ),
+    ("accounts.feature", "Changing the password logs out the other devices"): _one(
+        _P04 + "test_SC04_changing_the_password_logs_out_the_other_devices"
+    ),
+    ("accounts.feature", "Trip preferences are kept for the next trip"): _one(
+        _P04 + "test_SC04_trip_preferences_are_kept_for_the_next_trip",
+        "the API's answer; the form is tested in accountPreferences.test.tsx (Vitest)",
+    ),
+    ("accounts.feature", "A favorite that is no longer active is marked"): _one(
+        _P04 + "test_SC04_a_favorite_that_is_no_longer_active_is_marked",
+        "the API's answer; the button is tested in accountFavorites.test.tsx (Vitest)",
+    ),
+    ("trip_request.feature", "A place found by name is part of the new trip"): _one(
+        "test_SC01_chosen_places.py::test_SC01_a_place_found_by_name_is_part_of_the_new_trip",
+        "the API's answers; the form is tested in tripPlaces.test.tsx (Vitest)",
+    ),
     # administration.feature
     (
         "administration.feature",

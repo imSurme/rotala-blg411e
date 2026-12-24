@@ -21,7 +21,7 @@ function saveAsFile(name: string, data: unknown) {
 /**
  * What Rotala stores, what never goes to the AI (NFR-15), the whole privacy notice (NFR-16) and a
  * download of the traveler's data. The account's deletion follows below it (FR-17).
- * Implements CR-19.
+ * Implements FR-75.
  */
 export function DataPrivacy() {
   const t = useTexts()
