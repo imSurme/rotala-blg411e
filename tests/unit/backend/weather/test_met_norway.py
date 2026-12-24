@@ -27,7 +27,12 @@ SUNDAY = MONDAY - timedelta(days=1)
 
 
 def _entry(
-    at: datetime, temperature: float, *, hours: int | None, rain: float = 0.0, symbol: str = "fair"
+    at: datetime,
+    temperature: float,
+    *,
+    hours: int | None,
+    rain: float | None = 0.0,
+    symbol: str = "fair",
 ) -> dict[str, Any]:
     data: dict[str, Any] = {"instant": {"details": {"air_temperature": temperature}}}
     if hours is not None:
@@ -119,6 +124,15 @@ def test_the_highest_and_lowest_of_the_six_hours_count() -> None:
     day = _client(_answer(entries)).forecast(MONDAY, MONDAY)[0]
 
     assert (day.temp_min_c, day.temp_max_c) == (4, 14)
+
+
+def test_an_empty_amount_of_rain_does_not_cost_us_the_forecast() -> None:
+    dry = _six_hourly(MIDNIGHT, 1, rain=None)
+    wet = _six_hourly(MIDNIGHT + timedelta(hours=6), 3, rain=1.5)
+
+    [day] = _client(_answer(dry + wet)).forecast(MONDAY, MONDAY)
+
+    assert day.precipitation_mm == 4.5
 
 
 def test_a_day_that_the_forecast_does_not_reach_the_end_of_is_left_out() -> None:

@@ -140,7 +140,7 @@ def _parse_days(raw: bytes) -> list[DailyWeather]:
                 if block is None:
                     continue
                 details: dict[str, Any] = block["details"]
-                rain[day] += _number(details.get("precipitation_amount", 0))
+                rain[day] += _number(details.get("precipitation_amount") or 0)
                 conditions[day].append(condition_of(str(block["summary"]["symbol_code"])))
                 if hours == 6:
                     for name in ("air_temperature_min", "air_temperature_max"):
