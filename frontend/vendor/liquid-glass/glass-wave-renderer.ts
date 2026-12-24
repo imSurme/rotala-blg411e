@@ -1,7 +1,7 @@
 // glass-wave-renderer — the WebGL2 renderer of the wave that Sweep turns a page behind: the lens, the progressive blur, the colour on the front and on the edges, the particles.
 //
 // Not ours: taken whole from Distortion Waves 0.1.0 by Jakub Antalik (libraries.dev/waves),
-// github.com/Jakubantalik/Libraries.dev, packages/distortion-waves/src/renderer.ts, as of 10 December 2026 (2ac798e: the look for a light surface). Changed: the formatting, one option of ours, `release` (uRelease in the shader, marked there), and three squares that go through abs() first (pow() of a negative base is undefined in GLSL; the value is the same).
+// github.com/Jakubantalik/Libraries.dev, packages/distortion-waves/src/renderer.ts, as of 10 December 2026 (2ac798e: the look for a light surface). Changed: the formatting, one option of ours, `release` (uRelease in the shader, marked there), and three squares that go through abs() first (pow() of a negative base is undefined in GLSL; the value is the same). Rotala (README): the programs link in the background (`linked`).
 // It is driven by glass-sweep.ts (a page that turns behind the wave).
 // COPY THIS FILE VERBATIM, this notice included.
 //
@@ -38,6 +38,7 @@
      clear, so the page underneath is the real thing, sharp and interactive,
      and the colour is laid straight over it. */
 
+import { whenLinked } from './engine'
 import { COVER_ZONE, LUMPS, oklab, type Front, type WaveStyle } from './glass-wave-model'
 
 const VERT = `#version 300 es
@@ -439,26 +440,24 @@ function compile(gl: WebGL2RenderingContext, type: number, src: string) {
   const sh = gl.createShader(type)!
   gl.shaderSource(sh, src)
   gl.compileShader(sh)
-  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
-    throw new Error(`${type === gl.VERTEX_SHADER ? 'vertex' : 'fragment'} shader: ${gl.isContextLost() ? 'context lost' : gl.getShaderInfoLog(sh)}`)
-  }
   return sh
 }
 
 function program(gl: WebGL2RenderingContext, vs: string, fs: string) {
   const p = gl.createProgram()!
-  gl.attachShader(p, compile(gl, gl.VERTEX_SHADER, vs))
-  gl.attachShader(p, compile(gl, gl.FRAGMENT_SHADER, fs))
+  const shaders = [compile(gl, gl.VERTEX_SHADER, vs), compile(gl, gl.FRAGMENT_SHADER, fs)]
+  for (const sh of shaders) gl.attachShader(p, sh)
   gl.bindAttribLocation(p, 0, 'aPos')
   gl.bindAttribLocation(p, 0, 'aDot')
   gl.linkProgram(p)
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) || 'link')
+  /** Why it did not link, '' where it did. The answer waits for the GPU: asked once `linked` has resolved. */
+  const failure = () => (gl.getProgramParameter(p, gl.LINK_STATUS) ? '' : [gl.getProgramInfoLog(p) || 'link', ...shaders.map((sh) => gl.getShaderInfoLog(sh))].join(' '))
   const cache = new Map<string, WebGLUniformLocation | null>()
   const loc = (name: string) => {
     if (!cache.has(name)) cache.set(name, gl.getUniformLocation(p, name))
     return cache.get(name)!
   }
-  return { p, loc }
+  return { p, loc, failure }
 }
 
 interface Target {
@@ -549,7 +548,9 @@ export class WaveRenderer {
   private ahead = new Float32Array(3)
   private behind = new Float32Array(3)
   private alpha: boolean
-  readonly ok: boolean
+  ok: boolean
+  /** Rotala (README): resolves once the GPU has linked the programs: `false` = it cannot, and `ok` is too. Drawing sooner waits for it. */
+  readonly linked: Promise<boolean>
 
   private canvas: HTMLCanvasElement
   constructor(
@@ -571,12 +572,25 @@ export class WaveRenderer {
     if (!gl) {
       this.quad = this.dots = null as unknown as WebGLBuffer
       this.main = this.blur = this.copy = this.dot = null as unknown as ReturnType<typeof program>
+      this.linked = Promise.resolve(false)
       return
     }
     this.main = program(gl, VERT, MAIN_FRAG)
     this.blur = program(gl, VERT, BLUR_FRAG)
     this.copy = program(gl, VERT, COPY_FRAG)
     this.dot = program(gl, DOT_VERT, DOT_FRAG)
+    const programs = [this.main, this.blur, this.copy, this.dot]
+    this.linked = new Promise((done) =>
+      whenLinked(gl, programs.map((made) => made.p), () => {
+        if (this.lost) return done(false)
+        const failure = programs.map((made) => made.failure()).join('')
+        if (failure && !this.lost) {
+          console.warn('[liquid-glass] wave shader failed to compile', failure)
+          this.ok = false
+        }
+        done(!this.lost)
+      }),
+    )
     this.quad = gl.createBuffer()!
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quad)
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
