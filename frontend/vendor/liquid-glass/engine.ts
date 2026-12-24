@@ -1691,7 +1691,50 @@ void main() {
 }
 `
 
-function createEngine(): GlassEngine | null {
+/**
+ * Rotala (README): runs `then` once the GPU has linked these programs, and lets the page go on
+ * until then: asked for a program's status sooner, a browser waits for its compiler, for seconds on
+ * Windows. Call it right after the last `linkProgram`.
+ */
+export function whenLinked(gl: WebGL2RenderingContext, programs: WebGLProgram[], then: () => void) {
+  // Chrome, Edge and Safari say how far they are. Asked for here and not before the link: with this
+  // extension on, Chrome 159 does not keep the linked program for the next visit.
+  const parallel = gl.getExtension('KHR_parallel_shader_compile')
+  // Firefox does not have it: there a fence put behind the programs is reached once they are done.
+  const fence = parallel ? null : gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+  gl.flush()
+  const linked = () => {
+    if (parallel) return programs.every((p) => gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR))
+    return !fence || gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED
+  }
+  // (A context lost on the way answers nothing more: that ends the wait too.)
+  const look = () => (gl.isContextLost() || linked() ? then() : void setTimeout(look, LINK_LOOK))
+  setTimeout(look, LINK_LOOK)
+}
+/** How often that is asked (ms). */
+const LINK_LOOK = 30
+
+/**
+ * Rotala (README): runs `then` once the content of the page is on the screen. Until then the GPU is
+ * busy with exactly that, and a new context would wait for it.
+ */
+function onceShown(then: () => void) {
+  if (typeof PerformanceObserver === 'undefined' || !PerformanceObserver.supportedEntryTypes?.includes('paint')) return then()
+  const start = () => {
+    observer.disconnect()
+    clearTimeout(limit)
+    then()
+  }
+  const observer = new PerformanceObserver((list) => {
+    if (list.getEntriesByName('first-contentful-paint').length) start()
+  })
+  // (Not for ever: a tab in the background shows nothing yet, and a browser may keep this to itself.)
+  const limit = setTimeout(start, 3000)
+  observer.observe({ type: 'paint', buffered: true })
+}
+
+/** What the engine asks of the GPU first: a context and the one large program, whose answer it does not wait for. */
+function begin() {
   const glCanvas = document.createElement('canvas')
   const gl = glCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false })
   if (!gl) return null
@@ -1709,6 +1752,10 @@ function createEngine(): GlassEngine | null {
   gl.attachShader(program, vs)
   gl.attachShader(program, fs)
   gl.linkProgram(program)
+  return { glCanvas, gl, compile, vs, fs, program }
+}
+
+function createEngine({ glCanvas, gl, compile, vs, fs, program }: NonNullable<ReturnType<typeof begin>>): GlassEngine | null {
   // A shader's own status is asked for only when linking fails: every such question waits for
   // the GPU, and a program that linked has answered it.
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
@@ -3577,9 +3624,34 @@ function createEngine(): GlassEngine | null {
 
 let engine: GlassEngine | null | undefined
 
-/** The shared engine (created on first use, client only). `null` = no WebGL2: use the CSS look. */
+// Rotala (README): the shader compiles in the background (`whenLinked`), so the engine comes after
+// the first glass has asked for it: glass that is on the page by then is told to ask again.
+/** How many engines have come. */
+let arrivals = 0
+const arrivalListeners = new Set<() => void>()
+/** For React's useSyncExternalStore: an effect that takes the engine runs again when this changes. */
+export const glassArrivals = () => arrivals
+export function onGlassArrival(listener: () => void) {
+  arrivalListeners.add(listener)
+  return () => void arrivalListeners.delete(listener)
+}
+
+/** The shared engine (created on first use, client only). `null` = no WebGL2, or its shader is still compiling: use the CSS look. */
 export function getGlassEngine(): GlassEngine | null {
   if (typeof window === 'undefined') return null
-  if (engine === undefined) engine = createEngine()
+  if (engine === undefined) {
+    engine = null
+    onceShown(() => {
+      const begun = begin()
+      if (!begun) return
+      whenLinked(begun.gl, [begun.program], () => {
+        // (A context lost on the way is no answer: the next glass begins again, as after any loss.)
+        engine = begun.gl.isContextLost() ? undefined : createEngine(begun)
+        if (!engine) return
+        arrivals++
+        arrivalListeners.forEach((l) => l())
+      })
+    })
+  }
   return engine
 }

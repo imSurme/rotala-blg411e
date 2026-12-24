@@ -54,12 +54,14 @@ import {
   clamp,
   cohesionSoftness,
   getGlassEngine,
+  glassArrivals,
   lerp,
   mixRgb,
   rgbCss,
   smooth,
   stepSpring,
   surfaceColorOf,
+  onGlassArrival,
   onGlassTempo,
   tempoOf,
   type GlassTempo,
@@ -555,6 +557,8 @@ export function GlassLayer({
     lastPulse.current = pulse
     pulseRef.current?.()
   }, [pulse])
+  // Rotala (README): the engine may come after the glass did; the effect below then runs again.
+  const arrivals = useSyncExternalStore(onGlassArrival, glassArrivals, () => 0)
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -1321,7 +1325,7 @@ export function GlassLayer({
       nodRef.current = null
       unlit()
     }
-  }, [material, backdrop, live, roomX, roomY, fixedWidth, except, trigger, disabled, swell, pull])
+  }, [material, backdrop, live, roomX, roomY, fixedWidth, except, trigger, disabled, swell, pull, arrivals])
 
   return (
     <>
