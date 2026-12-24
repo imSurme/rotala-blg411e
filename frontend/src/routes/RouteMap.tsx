@@ -436,6 +436,9 @@ export function RouteMap({
         })
         observer.observe(container.current)
       }
+      // The chosen stop the camera has moved to: drawing it again, e.g. in a new language, is no new
+      // choice and leaves the traveler's own view alone.
+      let seen: number | undefined
       highlight.current = (index, changes, pan) => {
         if (!previous) return
         const { visits } = previous
@@ -448,12 +451,14 @@ export function RouteMap({
           marker.setZIndexOffset(index === i ? 1000 : 0)
           if (lastSelect) node?.setAttribute('aria-pressed', String(index === i))
         })
-        if (pan && markers[index])
-          m.panInside(markers[index].getLatLng(), {
+        const stop = index < 0 ? undefined : visits[index]
+        if (pan && stop && stop.id !== seen)
+          m.panInside([stop.lat, stop.lon], {
             paddingTopLeft: [32, 32],
             paddingBottomRight: [45, Math.min(112, m.getSize().y * 0.35)],
             animate: false,
           })
+        seen = stop?.id
       }
     } catch {
       // E.g. a tile address with an unknown placeholder: the failure stays inside the map.

@@ -6,6 +6,7 @@ import { act, render, screen } from '@testing-library/react'
 import L from 'leaflet'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { chooseLanguage } from '@/i18n'
 import { MAP_LIMITS, OSM_TILES, dayPoints, tileUrlFrom } from '@/routes/mapPoints'
 import { routeChanges } from '@/routes/routeChanges'
 import { RouteMap } from '@/routes/RouteMap'
@@ -258,6 +259,55 @@ describe('RouteMap', () => {
       act(() => void map.setView([41.04, 29], 17, { animate: false }))
       resized()
       expect(fit).toHaveBeenCalledOnce()
+    })
+  })
+
+  describe('with a chosen stop', () => {
+    const onSelect = () => {}
+    const day = (selected: number, updates?: Map<number, string>, route = STORED) => (
+      <RouteMap
+        points={dayPoints(route, 1)}
+        selected={selected}
+        updates={updates}
+        onSelect={onSelect}
+        label="Map of day 1"
+      />
+    )
+    const at = (index: number) => {
+      const { lat, lon } = dayPoints(STORED, 1).visits[index]
+      return [lat, lon]
+    }
+    afterEach(() => act(() => chooseLanguage('en')))
+
+    it('moves to it once: a new language or time is no new choice (FR-56, NFR-31)', () => {
+      const moves = vi.spyOn(L.Map.prototype, 'panInside')
+      const { rerender } = render(day(1))
+      expect(moves.mock.calls.map(([to]) => to)).toEqual([at(1)])
+
+      act(() => chooseLanguage('tr'))
+      rerender(day(1))
+      expect(screen.getByTitle('2. Topkapı Sarayı')).toBeInTheDocument()
+      rerender(day(1, new Map([[12, 'time']])))
+      expect(moves).toHaveBeenCalledOnce()
+    })
+
+    it('moves to another stop, to the same one chosen again, and to a place that replaced it', () => {
+      const moves = vi.spyOn(L.Map.prototype, 'panInside')
+      const { rerender } = render(day(1))
+      rerender(day(2))
+      expect(moves.mock.lastCall?.[0]).toEqual(at(2))
+      rerender(day(-1))
+      expect(moves).toHaveBeenCalledTimes(2)
+      rerender(day(2))
+      expect(moves).toHaveBeenCalledTimes(3)
+      expect(moves.mock.lastCall?.[0]).toEqual(at(2))
+
+      const edited = structuredClone(STORED)
+      edited.route.days[0].stops[3].place_id = 11
+      edited.route.days[0].stops[0].place_id = 13
+      rerender(day(2, undefined, edited))
+      expect(moves).toHaveBeenCalledTimes(4)
+      expect(moves.mock.lastCall?.[0]).toEqual(at(0))
     })
   })
 
