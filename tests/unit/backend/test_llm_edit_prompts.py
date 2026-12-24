@@ -13,6 +13,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.llm.edit_prompts import (
+    EXPLANATION_RULE,
     MUST_SEE_RULE,
     NO_FORECAST_RULE,
     VISITED_RULE,
@@ -479,3 +480,19 @@ def test_a_walking_limit_of_0_is_sent() -> None:
     sent = user_data(build_edit_messages(EditRequest(text="x"), route))["route"]
 
     assert sent["max_walking_minutes_per_leg"] == 0  # type: ignore[index]
+
+
+def test_an_explanation_is_sent_with_its_rule_and_only_for_the_visits_that_have_one() -> None:
+    """CR-23: the stored reason of a visit, so that "why this place?" is not answered by guess."""
+    tower, hagia_sophia = ROUTE.places
+    explained = tower.model_copy(update={"explanation": "A wide view over the city."})
+    route = ROUTE.model_copy(update={"places": [explained, hagia_sophia]})
+
+    sent = user_data(build_edit_messages(EditRequest(text="Why the tower?"), route))["route"]
+    first, second = sent["places"]  # type: ignore[index]
+    assert first["explanation"] == "A wide view over the city."
+    assert "explanation" not in second
+    assert sent["explanation_rule"] == EXPLANATION_RULE  # type: ignore[index]
+
+    without = build_edit_messages(EditRequest(text="Why the tower?"), ROUTE)[1]["content"]
+    assert "explanation" not in without

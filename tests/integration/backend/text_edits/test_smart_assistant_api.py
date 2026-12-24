@@ -1616,3 +1616,40 @@ def test_the_assistant_sees_the_places_the_traveler_chose(
         places["hagia_sophia"]: True,
     }
     assert "the traveler chose" in sent["must_see_rule"]
+
+
+@pytest.mark.parametrize(("active_day", "sent_for"), [(1, "topkapi"), (2, "galata"), (None, None)])
+def test_the_assistant_sees_the_explanations_of_the_open_day_only(
+    app: FastAPI,
+    api_client: TestClient,
+    db_session: Session,
+    traveler: User,
+    headers: dict[str, str],
+    places: dict[str, int],
+    active_day: int | None,
+    sent_for: str | None,
+) -> None:
+    """CR-23: the stored explanations of one day; those of a whole week would double the prompt."""
+    route = make_trip(
+        db_session,
+        traveler,
+        [
+            [
+                visit(places["topkapi"], "1500.00", "Matches your interest in palaces."),
+                visit(places["hagia_sophia"], "0.00"),
+            ],
+            [visit(places["galata"], "950.00", "Matches your interest in palaces.")],
+        ],
+    )
+    llm = ScriptedLLM(json.dumps({"kind": "reply", "reply": "Tamam."}))
+    use_llm(app, llm)
+
+    response = send(api_client, route, headers, "Burayı neden seçtin?", active_day=active_day)
+    assert response.json()["status"] == "reply"
+
+    sent = prompt_data(llm)["route"]
+    explained = {p["id"]: p["explanation"] for p in sent["places"] if "explanation" in p}
+    assert explained == (
+        {} if sent_for is None else {places[sent_for]: "Matches your interest in palaces."}
+    )
+    assert ("explanation_rule" in sent) is (sent_for is not None)

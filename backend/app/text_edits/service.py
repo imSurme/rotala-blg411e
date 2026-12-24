@@ -1311,6 +1311,7 @@ def _context(
             RouteStop.travel_mode,
             RouteStop.travel_minutes_from_previous,
             RouteStop.cost_try,
+            RouteStop.explanation,
             Place.id,
             Place.name,
             Place.name_en,
@@ -1372,6 +1373,7 @@ def _context(
             ),
             visited=row.id in visited,
             must_see=row.id in must_see,
+            explanation=row.explanation if row.day_number == active_day else None,
         )
         for row in rows
     ]

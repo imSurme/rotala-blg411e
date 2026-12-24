@@ -73,6 +73,11 @@ MUST_SEE_RULE = (  # FR-79, BR-06
     "must_see true: the traveler chose this place in the trip form or added it later; when a"
     " request leaves it to you which place goes, take one without must_see"
 )
+EXPLANATION_RULE = (  # FR-24, NFR-27
+    "explanation: the reason Rotala gave for the visit, sent for active_day only; when the traveler"
+    " asks why a place is in the route, answer from it; for a visit without one do not make up a"
+    " reason: say that you have none for it here"
+)
 NO_FORECAST_RULE = (  # NFR-27: a forecast can end during the trip
     "there is no forecast for these trip days: if the traveler asks about the weather on one of"
     " them or on the whole trip, say so for these days; never give a temperature, rain or a"
@@ -137,6 +142,7 @@ class RoutePlace(BaseModel):
     other_hours: dict[str, str] = Field(default_factory=dict)
     visited: bool = False  # marked by hand during the trip (FR-81)
     must_see: bool = False  # chosen in the trip form or added later (FR-79, BR-06)
+    explanation: str | None = None  # as stored with the visit; the open day's only, for the size
 
 
 class RouteMeal(BaseModel):
@@ -466,6 +472,8 @@ def _place_data(place: RoutePlace) -> dict[str, object]:
         data["visited"] = True
     if place.must_see:
         data["must_see"] = True
+    if place.explanation is not None:
+        data["explanation"] = place.explanation
     return data
 
 
@@ -545,6 +553,8 @@ def build_edit_messages(
         route_data["visited_rule"] = VISITED_RULE
     if any(place.must_see for place in route.places):
         route_data["must_see_rule"] = MUST_SEE_RULE
+    if any(place.explanation is not None for place in route.places):
+        route_data["explanation_rule"] = EXPLANATION_RULE
     if route.active_day is not None:
         route_data["active_day"] = route.active_day
     if route.visitor_type is not None:
