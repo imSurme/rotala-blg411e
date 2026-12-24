@@ -84,6 +84,23 @@ it('picks the map center from the keyboard, keeps a refused point and clears it 
   await user.click(screen.getByRole('button', { name: 'Plan my trip' }))
   expect(send.mock.calls[1][0].accommodation).toBeUndefined()
 })
+it('scrolls to the accommodation map when it opens (FR-18, NFR-19)', async () => {
+  const scrolled: { element: Element; how: unknown }[] = []
+  const before = Element.prototype.scrollIntoView
+  Element.prototype.scrollIntoView = function (this: Element, how) {
+    scrolled.push({ element: this, how })
+  }
+  try {
+    render(<TripForm onSubmit={vi.fn()} />)
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Choose on map' }))
+    const use = await screen.findByRole('button', { name: 'Use map center' })
+    expect(scrolled).toHaveLength(1)
+    expect(scrolled[0].element).toContainElement(use)
+    expect(scrolled[0].how).toMatchObject({ block: 'nearest' })
+  } finally {
+    Element.prototype.scrollIntoView = before
+  }
+})
 it('shows server totals and keeps day 2 through Cancel and Save (FR-54, FR-59)', async () => {
   const { user } = setup()
   const totals = within(await screen.findByRole('region', { name: 'Trip totals' }))
