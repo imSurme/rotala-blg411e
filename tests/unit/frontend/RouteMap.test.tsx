@@ -6,7 +6,7 @@ import { act, render, screen } from '@testing-library/react'
 import L from 'leaflet'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { OSM_TILES, dayPoints, tileUrlFrom } from '@/routes/mapPoints'
+import { MAP_LIMITS, OSM_TILES, dayPoints, tileUrlFrom } from '@/routes/mapPoints'
 import { routeChanges } from '@/routes/routeChanges'
 import { RouteMap } from '@/routes/RouteMap'
 
@@ -148,6 +148,117 @@ describe('RouteMap', () => {
     render(<RouteMap points={dayPoints(STORED, 1)} label="Map of day 1" />)
 
     expect((maps.mock.results[0].value as L.Map).scrollWheelZoom.enabled()).toBe(true)
+  })
+
+  it('zooms no further out than the region and no closer than a building', () => {
+    const maps = vi.spyOn(L, 'map')
+    render(<RouteMap points={dayPoints(STORED, 1)} label="Map of day 1" />)
+    const map = maps.mock.results[0].value as L.Map
+
+    act(() => void map.setZoom(0, { animate: false }))
+    expect(map.getZoom()).toBe(8)
+    act(() => void map.setZoom(40, { animate: false }))
+    expect(map.getZoom()).toBe(19)
+    // It cannot be dragged away either.
+    expect(map.options.maxBoundsViscosity).toBe(1)
+    const limits = L.latLngBounds(MAP_LIMITS.maxBounds as [number, number][])
+    expect(map.options.maxBounds).toEqual(limits)
+  })
+
+  it('has every place inside its limits, which are wider than a large screen', () => {
+    const limits = L.latLngBounds(MAP_LIMITS.maxBounds as [number, number][])
+    // The outermost active places of our table, and a city that is not for this map.
+    for (const place of [
+      [40.8167, 28.029],
+      [41.4505, 29.857],
+    ] as [number, number][])
+      expect(limits.contains(place), String(place)).toBe(true)
+    expect(limits.contains([37.98, 23.73])).toBe(false)
+    // In a frame larger than the limits a dragged map springs back.
+    const pixel = (corner: L.LatLng) =>
+      L.CRS.EPSG3857.latLngToPoint(corner, MAP_LIMITS.minZoom as number)
+    const size = pixel(limits.getSouthEast()).subtract(pixel(limits.getNorthWest()))
+    expect(size.x).toBeGreaterThan(1920)
+    expect(size.y).toBeGreaterThan(1440)
+  })
+
+  describe('when its frame changes size, e.g. a turned phone or its address bar', () => {
+    let resized: () => void
+    let width = 360
+    const open = () => {
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(run: () => void) {
+            resized = () => act(run)
+          }
+          observe() {}
+          disconnect() {}
+        },
+      )
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(() => width)
+      const maps = vi.spyOn(L, 'map')
+      const { container } = render(
+        <div id="day-panel">
+          <RouteMap points={dayPoints(STORED, 1)} label="Map of day 1" />
+        </div>,
+      )
+      const map = maps.mock.results[0].value as L.Map
+      const sheet = container.querySelector('#day-panel')!
+      return { map, sheet, fit: vi.spyOn(map, 'fitBounds') }
+    }
+    afterEach(() => {
+      width = 360
+      vi.unstubAllGlobals()
+    })
+
+    it('frames the day again', () => {
+      const { fit } = open()
+      resized()
+      expect(fit).toHaveBeenCalledOnce()
+    })
+
+    it('stays where the traveler moved it to', () => {
+      const { map, fit } = open()
+      act(() => void map.setView([41.04, 29], 17, { animate: false }))
+      const measured = vi.spyOn(map, 'invalidateSize')
+      resized()
+      expect(fit).not.toHaveBeenCalled()
+      expect(map.getZoom()).toBe(17)
+      expect(measured).toHaveBeenCalledOnce()
+      // "Fit route" brings the day back, and from then on it is framed again.
+      act(() => screen.getByRole('button', { name: 'Fit route' }).click())
+      fit.mockClear()
+      resized()
+      expect(fit).toHaveBeenCalledOnce()
+    })
+
+    it('frames the day when the map comes back from behind the list', () => {
+      const { map, fit } = open()
+      act(() => void map.setView([41.04, 29], 17, { animate: false }))
+      width = 0
+      resized()
+      width = 360
+      resized()
+      expect(fit).toHaveBeenCalledOnce()
+    })
+
+    it('frames it once the sheet is still, and only this once', () => {
+      const { map, sheet, fit } = open()
+      act(() => void map.setView([41.04, 29], 17, { animate: false }))
+      width = 0
+      resized()
+      width = 360
+      sheet.setAttribute('data-moving', '')
+      resized()
+      expect(fit).not.toHaveBeenCalled()
+      sheet.removeAttribute('data-moving')
+      resized()
+      expect(fit).toHaveBeenCalledOnce()
+      act(() => void map.setView([41.04, 29], 17, { animate: false }))
+      resized()
+      expect(fit).toHaveBeenCalledOnce()
+    })
   })
 
   it('credits OpenMapTiles too, whose licence asks for it (FR-57, NFR-29)', () => {

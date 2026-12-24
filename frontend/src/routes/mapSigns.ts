@@ -31,6 +31,11 @@ export const SIGNS: Record<string, { color: string; square?: boolean; draw: Draw
   'sign-tram': { color: RAIL, square: true, draw: letter('T') },
   'sign-train': { color: RAIL, square: true, draw: shape(COACH) },
   'sign-bus': { color: '#6a6f7c', square: true, draw: letter('B') },
+  'sign-airport': {
+    color: RAIL,
+    square: true,
+    draw: shape('M8 2.9c.6 0 .95.6.95 1.3v2.5l4.05 2.6v1.4L8.95 9.5v2l1.35 1v1L8 12.9l-2.3.6v-1l1.35-1v-2L3 10.7V9.3l4.05-2.6V4.2c0-.7.35-1.3.95-1.3z'),
+  },
   'sign-ferry': {
     color: '#2c607e',
     square: true,
