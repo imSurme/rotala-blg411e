@@ -1576,3 +1576,43 @@ def test_the_assistant_is_told_which_trip_days_have_no_forecast(
         return
     assert [(day["day"], day["weekday"]) for day in note["days"]] == without
     assert "there is no forecast for these trip days" in note["rule"]
+
+
+def constrain(db: Session, route: Route, constraints: dict[str, Any]) -> None:
+    db.execute(
+        text("UPDATE routes SET constraints = CAST(:constraints AS jsonb) WHERE id = :id"),
+        {"constraints": json.dumps(constraints), "id": route.id},
+    )
+    db.refresh(route)
+
+
+def test_the_assistant_sees_the_places_the_traveler_chose(
+    app: FastAPI,
+    api_client: TestClient,
+    db_session: Session,
+    traveler: User,
+    headers: dict[str, str],
+    places: dict[str, int],
+) -> None:
+    """CR-23, FR-79, BR-06: the required places of the route are its must-see places. One that is
+    not in the route is named by its warning (FR-41), not here."""
+    route = make_trip(
+        db_session,
+        traveler,
+        [[visit(places["topkapi"], "1500.00"), visit(places["hagia_sophia"], "0.00")]],
+    )
+    constrain(
+        db_session, route, {"required_place_ids": [places["hagia_sophia"], places["camlica"]]}
+    )
+    llm = ScriptedLLM(json.dumps({"kind": "reply", "reply": "Tamam."}))
+    use_llm(app, llm)
+
+    response = send(api_client, route, headers, "Hangi yerleri görmek istemiştim?")
+    assert response.json()["status"] == "reply"
+
+    sent = prompt_data(llm)["route"]
+    assert {place["id"]: place.get("must_see") for place in sent["places"]} == {
+        places["topkapi"]: None,
+        places["hagia_sophia"]: True,
+    }
+    assert "the traveler chose" in sent["must_see_rule"]

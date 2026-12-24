@@ -2,11 +2,11 @@
 
 The prompt carries the masked request (and optional multi-turn chat history, NFR-15), the route's
 structured summary (days, stops, categories, areas, timings, opening hours on the visit day,
-the visits marked as visited (FR-81), warnings, pace, budget level and a boolean
-`has_accommodation` — never the accommodation's location or name!), compact DB candidate places
-for grounded recommendations, the route engine's museum card figures (FR-70) or a note that there
-are none, and optional Istanbul weather forecast with the trip days it does not reach
-(`app.weather`; fixed city-center coordinates, never user data).
+the visits marked as visited (FR-81), the places the traveler chose (FR-79), warnings, pace,
+budget level and a boolean `has_accommodation` — never the accommodation's location or name!),
+compact DB candidate places for grounded recommendations, the route engine's museum card figures
+(FR-70) or a note that there are none, and optional Istanbul weather forecast with the trip days
+it does not reach (`app.weather`; fixed city-center coordinates, never user data).
 
 Questions, replies and their options are written in the language the traveler chose (CR-05, CR-16,
 FR-49). The language is never sent as data; it only chooses the wording of the prompt rule.
@@ -57,7 +57,7 @@ RequestText = Annotated[
 ]
 _CATEGORIES = ", ".join(get_args(CategoryCode))
 
-# CR-23: both rules are orders to the LLM, but sent as data and only when they apply, like the
+# CR-23: these rules are orders to the LLM, but sent as data and only when they apply, like the
 # museum card rule: the measured system prompt stays as it is, and so does every other route's data.
 VISITED_RULE = (  # FR-81
     "a visit with visited true is done: the traveler was there and marked it by hand; do not move,"
@@ -65,6 +65,10 @@ VISITED_RULE = (  # FR-81
     " naming it (such as swapping two days), ask first with clarify and do it after a yes; what is"
     " left or next are the visits without the mark; you cannot set or take back a mark: say that"
     " the Visited button (Gezildi in Turkish) at the visit on the route page does it"
+)
+MUST_SEE_RULE = (  # FR-79, BR-06
+    "must_see true: the traveler chose this place in the trip form or added it later; when a"
+    " request leaves it to you which place goes, take one without must_see"
 )
 NO_FORECAST_RULE = (  # NFR-27: a forecast can end during the trip
     "there is no forecast for these trip days: if the traveler asks about the weather on one of"
@@ -129,6 +133,7 @@ class RoutePlace(BaseModel):
     # The open weekdays whose published hours differ from the visit day's.
     other_hours: dict[str, str] = Field(default_factory=dict)
     visited: bool = False  # marked by hand during the trip (FR-81)
+    must_see: bool = False  # chosen in the trip form or added later (FR-79, BR-06)
 
 
 class RouteMeal(BaseModel):
@@ -456,6 +461,8 @@ def _place_data(place: RoutePlace) -> dict[str, object]:
         data["other_hours"] = place.other_hours
     if place.visited:
         data["visited"] = True
+    if place.must_see:
+        data["must_see"] = True
     return data
 
 
@@ -523,6 +530,8 @@ def build_edit_messages(
     }
     if any(place.visited for place in route.places):
         route_data["visited_rule"] = VISITED_RULE
+    if any(place.must_see for place in route.places):
+        route_data["must_see_rule"] = MUST_SEE_RULE
     if route.active_day is not None:
         route_data["active_day"] = route.active_day
     if route.visitor_type is not None:

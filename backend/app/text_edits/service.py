@@ -8,11 +8,11 @@ NFR-15 and NFR-27:
 2. Check and count the traveler's daily quota (`TEXT_EDITS_PER_DAY`, default 50, FR-29) just
    before the first LLM call.
 3. Build a grounded, privacy-safe route context (days, stops with their opening hours on the
-   visit day, warnings, the traveler's visited marks (FR-81), `has_accommodation` as a boolean
-   only, up to 20 unused DB candidates with their opening hours on the trip's days, the engine's
-   museum card figures (FR-70), and optional Istanbul weather at fixed city-center coordinates
-   with the trip days it does not reach — never user PII or accommodation coordinates/name,
-   NFR-15).
+   visit day, warnings, the traveler's visited marks (FR-81), the places they chose (FR-79),
+   `has_accommodation` as a boolean only, up to 20 unused DB candidates with their opening hours
+   on the trip's days, the engine's museum card figures (FR-70), and optional Istanbul weather at
+   fixed city-center coordinates with the trip days it does not reach — never user PII or
+   accommodation coordinates/name, NFR-15).
 4. Parse the message (`parse_edit`, WBS-6.1, CR-16) within `EDIT_PARSE_SECONDS`.
    - `reply`: return grounded conversational reply with DB-verified `suggested_places` (route
      unchanged).
@@ -1338,6 +1338,8 @@ def _context(
     route_place_ids = {row.id for row in rows}
     from_stay = _legs_from_accommodation(db, route)
     visited = set(visited_place_ids(db, route))
+    constraints = RouteConstraints.model_validate(route.constraints)
+    must_see = set(constraints.required_place_ids)
     hours = load_place_hours(db, sorted(route_place_ids))
     places = [
         RoutePlace(
@@ -1369,6 +1371,7 @@ def _context(
                 hours[row.id], route.start_date + timedelta(days=row.day_number - 1)
             ),
             visited=row.id in visited,
+            must_see=row.id in must_see,
         )
         for row in rows
     ]
@@ -1393,7 +1396,6 @@ def _context(
         for m in meal_rows
     ]
 
-    constraints = RouteConstraints.model_validate(route.constraints)
     candidates = _assistant_candidates(
         db,
         route,

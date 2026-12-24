@@ -13,6 +13,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.llm.edit_prompts import (
+    MUST_SEE_RULE,
     NO_FORECAST_RULE,
     VISITED_RULE,
     CandidateHint,
@@ -421,3 +422,26 @@ def test_a_forecast_for_every_trip_day_needs_no_rule() -> None:
 def test_the_forecast_rule_forbids_invented_weather() -> None:
     assert "never give a temperature, rain or a condition for them" in NO_FORECAST_RULE
     assert "do not count them as dry or rainy" in NO_FORECAST_RULE
+
+
+def test_a_must_see_place_is_sent_with_its_rule_and_only_for_the_chosen_places() -> None:
+    """CR-23, FR-79: the mark and its rule are data, so the measured system prompt stays."""
+    tower, hagia_sophia = ROUTE.places
+    route = ROUTE.model_copy(
+        update={"places": [tower.model_copy(update={"must_see": True}), hagia_sophia]}
+    )
+
+    messages = build_edit_messages(EditRequest(text="Hangi yerleri seçmiştim?"), route)
+
+    sent = user_data(messages)["route"]
+    chosen, other = sent["places"]  # type: ignore[index]
+    assert chosen["must_see"] is True
+    assert "must_see" not in other
+    assert sent["must_see_rule"] == MUST_SEE_RULE  # type: ignore[index]
+    assert messages[0] == build_edit_messages(EditRequest(text="x"), ROUTE)[0]
+
+
+def test_a_route_without_a_chosen_place_has_no_must_see_rule() -> None:
+    messages = build_edit_messages(EditRequest(text="Which places did I choose?"), ROUTE)
+
+    assert "must_see" not in messages[1]["content"]
