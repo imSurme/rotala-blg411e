@@ -1,4 +1,4 @@
-"""Add visited_places: the visits a traveler marked as visited (CR-21, #274).
+"""Add visited_places: the visits a traveler marked as visited (CR-21, #299).
 
 Additive migration: the previous release keeps working while it runs (CONTRIBUTING §6).
 

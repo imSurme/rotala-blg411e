@@ -1,4 +1,4 @@
-"""The visits a traveler marked as visited during the trip (FR-81, CR-21, #274)."""
+"""The visits a traveler marked as visited during the trip (FR-81, CR-21, #299)."""
 
 import uuid
 from collections.abc import Callable

@@ -1,4 +1,4 @@
-"""Acceptance test: the @FR-81 scenario of route_view.feature (CR-21, #274).
+"""Acceptance test: the @FR-81 scenario of route_view.feature (CR-21, #299).
 
 The button in the list and the pin on the map are tested in visitedPlaces.test.tsx (Vitest).
 """

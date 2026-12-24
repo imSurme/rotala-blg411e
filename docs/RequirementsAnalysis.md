@@ -46,7 +46,7 @@
 | 1.10 | 2026-12-24 | Hikmet Gültekin | §2–§4 | Updated | CR-19 (#274): account page (FR-71–FR-75, US-28, UC-02 A4, UI-08) |
 | 1.11 | 2026-12-24 | Hikmet Gültekin | §2–§4 | Updated | CR-19 (#274): password change, preferences, favorites, chosen places (FR-76–FR-79, US-29) |
 | 1.12 | 2026-12-24 | Celil Aslan | §2–§5 | Updated | CR-20 (#293): walks and drives follow the streets on the map (FR-80, EI-03, UT-06, UC-04) |
-| 1.14 | 2026-12-24 | Hikmet Gültekin | §2–§4 | Updated | CR-21 (#274): visits marked as visited (FR-81, US-30, UC-04 A5) |
+| 1.14 | 2026-12-24 | Hikmet Gültekin | §2–§4 | Updated | CR-21 (#299): visits marked as visited (FR-81, US-30, UC-04 A5) |
 
 ---
 
