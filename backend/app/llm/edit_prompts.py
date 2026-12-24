@@ -2,10 +2,11 @@
 
 The prompt carries the masked request (and optional multi-turn chat history, NFR-15), the route's
 structured summary (days, stops, categories, areas, timings, opening hours on the visit day,
-warnings, pace, budget level and a boolean `has_accommodation` — never the accommodation's
-location or name!), compact DB candidate places for grounded recommendations, the route engine's
-museum card figures (FR-70) or a note that there are none, and optional
-Istanbul weather forecast (`app.weather`; fixed city-center coordinates, never user data).
+the visits marked as visited (FR-81), warnings, pace, budget level and a boolean
+`has_accommodation` — never the accommodation's location or name!), compact DB candidate places
+for grounded recommendations, the route engine's museum card figures (FR-70) or a note that there
+are none, and optional Istanbul weather forecast with the trip days it does not reach
+(`app.weather`; fixed city-center coordinates, never user data).
 
 Questions, replies and their options are written in the language the traveler chose (CR-05, CR-16,
 FR-49). The language is never sent as data; it only chooses the wording of the prompt rule.
@@ -55,6 +56,22 @@ RequestText = Annotated[
     AfterValidator(_no_nul),
 ]
 _CATEGORIES = ", ".join(get_args(CategoryCode))
+
+# CR-23: both rules are orders to the LLM, but sent as data and only when they apply, like the
+# museum card rule: the measured system prompt stays as it is, and so does every other route's data.
+VISITED_RULE = (  # FR-81
+    "a visit with visited true is done: the traveler was there and marked it by hand; do not move,"
+    " replace or remove it unless the traveler names that place; if a request needs that without"
+    " naming it (such as swapping two days), ask first with clarify and do it after a yes; what is"
+    " left or next are the visits without the mark; you cannot set or take back a mark: say that"
+    " the Visited button (Gezildi in Turkish) at the visit on the route page does it"
+)
+NO_FORECAST_RULE = (  # NFR-27: a forecast can end during the trip
+    "there is no forecast for these trip days: if the traveler asks about the weather on one of"
+    " them or on the whole trip, say so for these days; never give a temperature, rain or a"
+    " condition for them, do not carry over another day's values and do not count them as dry or"
+    " rainy; you may say what is usual in trip_month"
+)
 
 
 class Clarification(BaseModel):
@@ -111,6 +128,7 @@ class RoutePlace(BaseModel):
     closed_weekdays: list[str] = Field(default_factory=list)
     # The open weekdays whose published hours differ from the visit day's.
     other_hours: dict[str, str] = Field(default_factory=dict)
+    visited: bool = False  # marked by hand during the trip (FR-81)
 
 
 class RouteMeal(BaseModel):
@@ -231,6 +249,8 @@ class EditRouteContext(BaseModel):
     candidates: list[CandidateHint] = Field(default_factory=list)
     weather_status: str = "disabled"
     weather: list[WeatherDaySummary] = Field(default_factory=list)
+    # The trip days that the forecast in `weather` leaves out (CR-23).
+    days_without_forecast: list[int] = Field(default_factory=list)
     # The engine's museum card figures, or a note on what to say while there are none (NFR-27).
     museum_card: MuseumCardFigures | str | None = None
 
@@ -434,6 +454,8 @@ def _place_data(place: RoutePlace) -> dict[str, object]:
         data["closed_weekdays"] = place.closed_weekdays
     if place.other_hours:
         data["other_hours"] = place.other_hours
+    if place.visited:
+        data["visited"] = True
     return data
 
 
@@ -475,14 +497,22 @@ def _weather_data(day: WeatherDaySummary) -> dict[str, object]:
     return data
 
 
+def _day_data(route: EditRouteContext, day: int) -> dict[str, object]:
+    data: dict[str, object] = {"day": day}
+    if day <= len(route.day_weekdays):
+        data["weekday"] = route.day_weekdays[day - 1]
+    return data
+
+
 def build_edit_messages(
     request: EditRequest, route: EditRouteContext, *, language: Language = "en"
 ) -> list[dict[str, str]]:
     """Chat messages that ask the LLM for an `LLMEditAnswer`.
 
-    Implements FR-45, FR-46, FR-49 (CR-05, CR-16), NFR-14 (request and history only as JSON data
-    in the user message), NFR-15 (never sends accommodation coordinates/name or user PII; caller
-    masks text and history first) and NFR-27 (grounded DB candidates and weather only).
+    Implements FR-45, FR-46, FR-49 (CR-05, CR-16), FR-81 (the marks and their rule), NFR-14
+    (request and history only as JSON data in the user message), NFR-15 (never sends accommodation
+    coordinates/name or user PII; caller masks text and history first) and NFR-27 (grounded DB
+    candidates and weather only).
     """
     route_data: dict[str, object] = {
         "day_count": route.day_count,
@@ -491,6 +521,8 @@ def build_edit_messages(
         "has_accommodation": route.has_accommodation,
         "places": [_place_data(p) for p in route.places],
     }
+    if any(place.visited for place in route.places):
+        route_data["visited_rule"] = VISITED_RULE
     if route.active_day is not None:
         route_data["active_day"] = route.active_day
     if route.visitor_type is not None:
@@ -542,6 +574,11 @@ def build_edit_messages(
         data["weather"] = [_weather_data(w) for w in route.weather]
     elif route.weather_status not in ("disabled", "not_requested"):
         data["weather_status"] = route.weather_status
+    if route.days_without_forecast:
+        data["days_without_forecast"] = {
+            "rule": NO_FORECAST_RULE,
+            "days": [_day_data(route, day) for day in route.days_without_forecast],
+        }
     if isinstance(route.museum_card, MuseumCardFigures):
         data["museum_card"] = route.museum_card.model_dump(exclude_none=True)
     elif route.museum_card is not None:

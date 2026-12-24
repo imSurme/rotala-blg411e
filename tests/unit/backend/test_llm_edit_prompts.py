@@ -6,12 +6,15 @@ traveler.
 """
 
 import json
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
 from pydantic import ValidationError
 
 from app.llm.edit_prompts import (
+    NO_FORECAST_RULE,
+    VISITED_RULE,
     CandidateHint,
     Clarification,
     EditRequest,
@@ -19,6 +22,7 @@ from app.llm.edit_prompts import (
     MuseumCardFigures,
     MuseumCardVisit,
     RoutePlace,
+    WeatherDaySummary,
     build_edit_messages,
     parse_edit_answer,
 )
@@ -336,3 +340,84 @@ def test_the_museum_card_figures_are_sent_as_data_without_their_empty_fields() -
         "visits": [{"id": 101, "entry": "with the card", "pays_try": 0}],
     }
     assert messages[0] == build_edit_messages(EditRequest(text="x"), ROUTE)[0]
+
+
+def test_a_visited_mark_is_sent_with_its_rule_and_only_for_marked_visits() -> None:
+    """CR-23, FR-81: the mark and its rule are data, so the measured system prompt stays."""
+    tower, hagia_sophia = ROUTE.places
+    route = ROUTE.model_copy(
+        update={"places": [tower.model_copy(update={"visited": True}), hagia_sophia]}
+    )
+
+    messages = build_edit_messages(EditRequest(text="Geriye ne kaldı?"), route)
+
+    sent = user_data(messages)["route"]
+    marked, unmarked = sent["places"]  # type: ignore[index]
+    assert marked["visited"] is True
+    assert "visited" not in unmarked
+    assert sent["visited_rule"] == VISITED_RULE  # type: ignore[index]
+    assert messages[0] == build_edit_messages(EditRequest(text="x"), ROUTE)[0]
+
+
+def test_a_route_without_a_mark_gives_the_same_prompt_as_before() -> None:
+    messages = build_edit_messages(EditRequest(text="What is left?"), ROUTE)
+
+    assert "visited" not in messages[1]["content"]
+
+
+def test_the_visited_rule_covers_changes_what_is_left_and_the_mark_itself() -> None:
+    # A mark is set by hand (FR-81): the assistant has no change type for it.
+    assert "do not move, replace or remove it unless the traveler names that place" in VISITED_RULE
+    assert "what is left or next are the visits without the mark" in VISITED_RULE
+    assert "you cannot set or take back a mark" in VISITED_RULE
+
+
+def with_weather(forecast_days: int, missing: list[int]) -> EditRouteContext:
+    first = date(2026, 12, 31)  # a Thursday
+    weekdays = ["Thursday", "Friday", "Saturday", "Sunday"]
+    return ROUTE.model_copy(
+        update={
+            "day_count": 4,
+            "day_weekdays": weekdays,
+            "weather_status": "ok",
+            "weather": [
+                WeatherDaySummary(
+                    day=n + 1,
+                    date=first + timedelta(days=n),
+                    weekday=weekdays[n],
+                    temp_min_c=5,
+                    temp_max_c=9,
+                    condition="rain",
+                )
+                for n in range(forecast_days)
+            ],
+            "days_without_forecast": missing,
+        }
+    )
+
+
+def test_trip_days_without_a_forecast_are_named_with_their_rule() -> None:
+    """CR-23, NFR-27: a forecast that ends during the trip must not be continued."""
+    messages = build_edit_messages(
+        EditRequest(text="Hava nasıl olacak?"), with_weather(2, [3, 4]), language="tr"
+    )
+
+    data = user_data(messages)
+    assert [day["day"] for day in data["weather"]] == [1, 2]  # type: ignore[attr-defined]
+    assert data["days_without_forecast"] == {
+        "rule": NO_FORECAST_RULE,
+        "days": [{"day": 3, "weekday": "Saturday"}, {"day": 4, "weekday": "Sunday"}],
+    }
+    assert messages[0] == build_edit_messages(EditRequest(text="x"), ROUTE, language="tr")[0]
+
+
+def test_a_forecast_for_every_trip_day_needs_no_rule() -> None:
+    data = user_data(build_edit_messages(EditRequest(text="Hava nasıl?"), with_weather(4, [])))
+
+    assert len(data["weather"]) == 4  # type: ignore[arg-type]
+    assert "days_without_forecast" not in data
+
+
+def test_the_forecast_rule_forbids_invented_weather() -> None:
+    assert "never give a temperature, rain or a condition for them" in NO_FORECAST_RULE
+    assert "do not count them as dry or rainy" in NO_FORECAST_RULE

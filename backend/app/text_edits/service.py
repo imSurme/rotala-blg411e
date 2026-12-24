@@ -8,10 +8,11 @@ NFR-15 and NFR-27:
 2. Check and count the traveler's daily quota (`TEXT_EDITS_PER_DAY`, default 50, FR-29) just
    before the first LLM call.
 3. Build a grounded, privacy-safe route context (days, stops with their opening hours on the
-   visit day, warnings, `has_accommodation` as a boolean only, up to 20 unused DB candidates with
-   their opening hours on the trip's days, the engine's museum card figures (FR-70), and
-   optional Istanbul weather from Open-Meteo at fixed city-center coordinates — never user PII or
-   accommodation coordinates/name, NFR-15).
+   visit day, warnings, the traveler's visited marks (FR-81), `has_accommodation` as a boolean
+   only, up to 20 unused DB candidates with their opening hours on the trip's days, the engine's
+   museum card figures (FR-70), and optional Istanbul weather at fixed city-center coordinates
+   with the trip days it does not reach — never user PII or accommodation coordinates/name,
+   NFR-15).
 4. Parse the message (`parse_edit`, WBS-6.1, CR-16) within `EDIT_PARSE_SECONDS`.
    - `reply`: return grounded conversational reply with DB-verified `suggested_places` (route
      unchanged).
@@ -95,7 +96,7 @@ from app.route_engine.warning_codes import (
     MEAL_OUTSIDE_WINDOW,
     PLACE_CLOSED,
 )
-from app.saved_routes.service import stored_route
+from app.saved_routes.service import stored_route, visited_place_ids
 from app.schemas.candidate import (
     WEEKDAY_NAMES,
     CandidateQueryParams,
@@ -1336,6 +1337,7 @@ def _context(
 
     route_place_ids = {row.id for row in rows}
     from_stay = _legs_from_accommodation(db, route)
+    visited = set(visited_place_ids(db, route))
     hours = load_place_hours(db, sorted(route_place_ids))
     places = [
         RoutePlace(
@@ -1366,6 +1368,7 @@ def _context(
             other_hours=_other_hours(
                 hours[row.id], route.start_date + timedelta(days=row.day_number - 1)
             ),
+            visited=row.id in visited,
         )
         for row in rows
     ]
@@ -1409,6 +1412,7 @@ def _context(
     ]
     weather_status = "not_requested"
     weather_days: list[WeatherDaySummary] = []
+    days_without_forecast: list[int] = []
     if include_weather:
         forecast = get_trip_weather(
             route.start_date,
@@ -1434,6 +1438,11 @@ def _context(
             if (day_date := route.start_date + timedelta(days=n)) in by_date
             for w in (by_date[day_date],)
         ]
+        if forecast.available:  # else `weather_status` says why there is none at all
+            with_forecast = {summary.day for summary in weather_days}
+            days_without_forecast = [
+                day for day in range(1, route.day_count + 1) if day not in with_forecast
+            ]
 
     return EditRouteContext(
         budget_try=route.budget_try,
@@ -1464,6 +1473,7 @@ def _context(
         candidates=candidates,
         weather_status=weather_status,
         weather=weather_days,
+        days_without_forecast=days_without_forecast,
         museum_card=museum_card,
     )
 
