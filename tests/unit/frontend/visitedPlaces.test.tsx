@@ -44,6 +44,8 @@ async function open(visited?: number[]) {
     </>,
   )
   await screen.findByRole('heading', { level: 1, name: STORED.title! })
+  // The map is loaded after the page, so its pins come later.
+  await screen.findByRole('button', { name: /Select Topkapı Palace/ })
   return userEvent.setup()
 }
 const row = (name = 'Topkapı Palace') => screen.getByRole('listitem', { name })

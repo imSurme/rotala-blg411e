@@ -3,7 +3,7 @@
   "info": {
     "title": "Rotala API",
     "description": "Backend of Rotala, an LLM-powered travel route planner for Istanbul.",
-    "version": "0.1.0"
+    "version": "1.0.0"
   },
   "paths": {
     "/health": {

@@ -7,7 +7,8 @@ rules and the live-verified (`2026-12-22`, Q-96) `MuseumPass İstanbul` (`105 EU
 9 active DB venues), `MüzeKart` (`300 TRY`, 1 year, 7 mandatory DÖSİMM venues + 9 optional full
 venues + 8 verified exclusions), and Maiden's Tower `110 TRY` boat-transfer extra (verified for
 citizens; `status="unverified"` for foreign visitors).
-`ADMISSION_PRICING_ENABLED` stays `false` by default until staging Render timing is complete.
+`ADMISSION_PRICING_ENABLED` is `true` on staging since 23 December, after the timing on Render (#176),
+and for the demo. The default in the code stays `false`.
 [CR-07 (FR-70)](https://github.com/imSurme/rotala-blg411e/issues/231)
 · [PO review](https://github.com/imSurme/rotala-blg411e/pull/221#pullrequestreview-6423139452)
 · [#176](https://github.com/imSurme/rotala-blg411e/issues/176)
@@ -107,7 +108,8 @@ would give "at least 1,300 TL".
 Repair checks many routes before its deadline (BR-12). It quotes each place once per repair, and
 proposes extra changes only for visits that the card or a shared ticket can affect. A check with
 pricing still takes about two to three times as long as one without it, so a long route can keep
-more violations at the deadline. Time a 7-day repair on the deployment before enabling pricing.
+more violations at the deadline. On Render, a 7-day trip took up to 25.4 s with pricing
+on 23 December (#176).
 
 ## Fees in the route prompt
 
@@ -188,8 +190,8 @@ the card and there is nothing else to compare. The accompanying snapshot has `pu
    drained before allowing snapshot writes.
 2. Verified coverage, entry cutoffs, and tariff reconciliations (`#176`, Q-96) are integrated into
    `PRODUCTION_CATALOG` and `data/manual/verified_places.json`. The route page shows the prices in
-   English and Turkish (`CardLine.tsx`, `cardPricing.ts`). Check the seven-day repair timing on
-   staging before enabling `ADMISSION_PRICING_ENABLED`. #220's meal suggestions stay
+   English and Turkish (`CardLine.tsx`, `cardPricing.ts`). The seven-day repair timing on
+   staging was checked on 23 December (#176). #220's meal suggestions stay
    presentation-only.
 3. Disable new snapshots to pause rollout and keep a snapshot-aware build serving priced routes.
    The previous image's startup runs Alembic before starting the API. Once revision `0006` is

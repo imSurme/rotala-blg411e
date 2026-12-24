@@ -1,6 +1,6 @@
 [project]
 name = "rotala"
-version = "0.1.0"
+version = "1.0.0"
 description = "Rotala: LLM-powered travel route planner (BLG 411E term project). Python side: backend API and data pipeline."
 requires-python = ">=3.13"
 dependencies = [
