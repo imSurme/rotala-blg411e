@@ -104,8 +104,11 @@ describe('MyRoutesPage', () => {
     })
 
     expect(screen.getByRole('status')).toHaveTextContent('Loading your routes…')
+    // The shape of the list, for the eye only.
+    expect(document.querySelector('.skeleton')).toHaveAttribute('aria-hidden', 'true')
     answer({ ok: true, routes: { saved: [], drafts: [] } })
     expect(await screen.findByText('No saved routes yet.')).toBeInTheDocument()
+    expect(document.querySelector('.skeleton')).toBeNull()
   })
 
   it('offers to plan a trip when nothing is saved (UC-07 A2)', async () => {
@@ -117,6 +120,15 @@ describe('MyRoutesPage', () => {
 
     expect(onPlanTrip).toHaveBeenCalledOnce()
     expect(screen.queryByRole('region', { name: 'Drafts' })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['nothing at all', [], 'Plan a trip, then save its route to keep it here.'],
+    ['only drafts', [DRAFT], 'Open a draft and choose Save to keep it here.'],
+  ])('says how a route gets into the empty list, with %s (NFR-17)', async (_, drafts, hint) => {
+    setup({ load: vi.fn<Load>().mockResolvedValue({ ok: true, routes: { saved: [], drafts } }) })
+
+    expect(await screen.findByText(hint)).toBeInTheDocument()
   })
 
   it('shows why the list could not be loaded and tries again', async () => {

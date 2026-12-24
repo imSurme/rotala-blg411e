@@ -41,25 +41,25 @@ export function CardLine({ route }: { route: StoredRoute }) {
       <IdentificationCardIcon size={20} aria-hidden="true" />
       <div>
         <strong>{title}</strong>
-        {single && option && (
-          <p>
-            {t.compared(single, name, option, coveredCount)} {saving && t.saves(saving)}
-          </p>
-        )}
-        {isPass && <p>{t.passValidDays}</p>}
-        {explanation.code === 'mandatory_card' && !unpriced && <p>{t.needed}</p>}
-        {unpriced && <p>{t.unpriced(name)}</p>}
-        {(link || checked) && (
-          <p className="hint">
-            {link && (
-              <a href={quote.source.source_url} target="_blank" rel="noreferrer">
-                {t.source}
-              </a>
-            )}
-            {link && checked && ' · '}
-            {checked && t.checked(checkedDate(checked))}
-          </p>
-        )}
+        {/* One paragraph, so the note stays short above the days (NFR-17). */}
+        <p>
+          {single && option && <>{t.compared(single, name, option, coveredCount)} </>}
+          {single && option && saving && <>{t.saves(saving)} </>}
+          {isPass && <>{t.passValidDays} </>}
+          {explanation.code === 'mandatory_card' && !unpriced && <>{t.needed} </>}
+          {unpriced && <>{t.unpriced(name)} </>}
+          {(link || checked) && (
+            <span className="hint">
+              {link && (
+                <a href={quote.source.source_url} target="_blank" rel="noreferrer">
+                  {t.source}
+                </a>
+              )}
+              {link && checked && ' · '}
+              {checked && t.checked(checkedDate(checked))}
+            </span>
+          )}
+        </p>
       </div>
     </section>
   )

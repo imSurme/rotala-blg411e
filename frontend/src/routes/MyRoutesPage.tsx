@@ -1,6 +1,8 @@
 import { useCoverFlight } from '@/motion/coverFlight'
 import { routeCoverPhoto } from '@/assets/placePhoto'
 import { Cover } from '@/components/layout/Destination'
+import { usePageTitle } from '@/components/layout/usePageTitle'
+import { RoutesSkeleton } from '@/components/ui/Skeleton'
 import { DotsThreeIcon, ArrowUpRightIcon, WarningCircleIcon } from '@phosphor-icons/react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 
@@ -34,6 +36,7 @@ type ListState =
  */
 export function MyRoutesPage({ load, rename, remove, onPlanTrip, onOpen }: MyRoutesPageProps) {
   const t = useTexts()
+  usePageTitle(t.common.myRoutes)
   const [list, setList] = useState<ListState>({ status: 'loading' })
   const [pending, setPending] = useState<string>()
   const [generation, setGeneration] = useState(0)
@@ -71,9 +74,12 @@ export function MyRoutesPage({ load, rename, remove, onPlanTrip, onOpen }: MyRou
       <h1>{t.common.myRoutes}</h1>
 
       {list.status === 'loading' && (
-        <p role="status" className="hint">
-          {t.routes.loading}
-        </p>
+        <>
+          <p role="status" className="hint">
+            {t.routes.loading}
+          </p>
+          <RoutesSkeleton />
+        </>
       )}
 
       {list.status === 'failed' && (
@@ -98,8 +104,11 @@ export function MyRoutesPage({ load, rename, remove, onPlanTrip, onOpen }: MyRou
               <h2 id={group + '-title'}>{draft ? t.routes.drafts : t.routes.saved}</h2>
               {draft && <p className="hint">{t.routes.draftsHint}</p>}
               {items.length === 0 ? (
-                <div className="routes-empty">
-                  <p>{t.routes.empty}</p>
+                <div className="routes-empty" data-small={list.routes.drafts.length > 0 || undefined}>
+                  <strong>{t.routes.empty}</strong>
+                  <p className="hint">
+                    {list.routes.drafts.length ? t.routes.emptyWithDrafts : t.routes.emptyHint}
+                  </p>
                   <button type="button" className="secondary" onClick={onPlanTrip}>
                     {t.common.planTrip}
                   </button>

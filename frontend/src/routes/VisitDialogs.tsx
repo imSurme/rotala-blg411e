@@ -1,9 +1,11 @@
+import { CalendarBlankIcon, ClockIcon, MapPinIcon, TicketIcon } from '@phosphor-icons/react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Dialog } from '@/components/ui/Dialog'
 import { placePhotoInfo } from '@/assets/placePhoto'
 import type { StoredRoute } from '@/api/savedRoutes'
 import { getVisit, searchPlaces, type Match, type Problem, type Details } from '@/api/visits'
 import { messageText, placeName, useTexts } from '@/i18n'
+import { formatFullDay, tripDay } from '@/trip/summary'
 import { INTERESTS } from '@/trip/types'
 import { FavoriteButton } from './FavoriteButton'
 import { PlaceCommunity } from './PlaceCommunity'
@@ -42,6 +44,7 @@ export function VisitDialog({ route, id, close, reload }: Props & { id: number }
   const [brokenSrc, setBrokenSrc] = useState<string>()
   const place = route.places[id],
     name = placeName(place)
+  const day = detail && tripDay(detail.date, 1)
   const payment = stopPayment(route, id)
   const photo = placePhotoInfo(name) ?? placePhotoInfo(place.name)
   const showPhoto = photo != null && brokenSrc !== photo.src
@@ -83,39 +86,62 @@ export function VisitDialog({ route, id, close, reload }: Props & { id: number }
         <p role="status">{t.visit.loading}</p>
       ) : (
         <div className="facts">
-          <p>
-            {detail.date} · {clock(detail.arrival_minute)}–{clock(detail.departure_minute)} ·{' '}
-            {t.visit.istanbulTime}
-          </p>
-          <p>
-            {detail.address || t.visit.noAddress}{' '}
-            <Link url={detail.website} label={t.visit.website} />
-          </p>
-          <h3>{t.visit.hours}</h3>
-          <p>
-            {t.visit.status[detail.hours.visit_status]} · {t.visit.source[detail.hours.status]}
-          </p>
-          {detail.hours.visit_status === 'closed' && detail.hours.intervals.length === 0 && (
-            <p>{t.visit.closedDay}</p>
-          )}
-          {detail.hours.intervals.map((i, n) => (
-            <p key={n}>
-              {clock(i.opens_minute)}–{clock(i.closes_minute)}
-              {i.last_entry_minute != null
-                ? ' · ' + t.visit.lastEntry(clock(i.last_entry_minute))
-                : ''}
-            </p>
-          ))}
-          <Link url={detail.hours.source_url} label={t.visit.hoursSource} />
-          <h3>{t.visit.fee}</h3>
-          <p>{t.visit.plannedCost(cost(detail.planned_cost_try))}</p>
-          {payment && <p>{payment}</p>}
-          <p>
-            {t.visit.currentFee(cost(detail.current_fee.amount_try))}{' '}
-            {detail.current_fee.synthetic && ' · ' + t.visit.synthetic}{' '}
-            {detail.current_fee.assumed_free && ' · ' + t.visit.assumedFree}
-          </p>
-          <Link url={detail.current_fee.source_url} label={t.visit.priceSource} />
+          <div className="fact">
+            <CalendarBlankIcon size={20} aria-hidden="true" />
+            <div>
+              <strong>{day ? formatFullDay(day) : detail.date}</strong>
+              <p className="hint">
+                {clock(detail.arrival_minute)}–{clock(detail.departure_minute)} ·{' '}
+                {t.visit.istanbulTime}
+              </p>
+            </div>
+          </div>
+          <div className="fact">
+            <MapPinIcon size={20} aria-hidden="true" />
+            <div>
+              <p>{detail.address || t.visit.noAddress}</p>
+              <Link url={detail.website} label={t.visit.website} />
+            </div>
+          </div>
+          <div className="fact">
+            <ClockIcon size={20} aria-hidden="true" />
+            <div>
+              <h3>{t.visit.hours}</h3>
+              <p>
+                <span className="hours-status" data-status={detail.hours.visit_status}>
+                  {t.visit.status[detail.hours.visit_status]}
+                </span>
+                {' · '}
+                {t.visit.source[detail.hours.status]}
+              </p>
+              {detail.hours.visit_status === 'closed' && detail.hours.intervals.length === 0 && (
+                <p>{t.visit.closedDay}</p>
+              )}
+              {detail.hours.intervals.map((i, n) => (
+                <p key={n}>
+                  {clock(i.opens_minute)}–{clock(i.closes_minute)}
+                  {i.last_entry_minute != null
+                    ? ' · ' + t.visit.lastEntry(clock(i.last_entry_minute))
+                    : ''}
+                </p>
+              ))}
+              <Link url={detail.hours.source_url} label={t.visit.hoursSource} />
+            </div>
+          </div>
+          <div className="fact">
+            <TicketIcon size={20} aria-hidden="true" />
+            <div>
+              <h3>{t.visit.fee}</h3>
+              <p>{t.visit.plannedCost(cost(detail.planned_cost_try))}</p>
+              {payment && <p>{payment}</p>}
+              <p>
+                {t.visit.currentFee(cost(detail.current_fee.amount_try))}{' '}
+                {detail.current_fee.synthetic && ' · ' + t.visit.synthetic}{' '}
+                {detail.current_fee.assumed_free && ' · ' + t.visit.assumedFree}
+              </p>
+              <Link url={detail.current_fee.source_url} label={t.visit.priceSource} />
+            </div>
+          </div>
           <FavoriteButton placeId={id} isActive={place.is_active} />
           <PlaceCommunity placeId={id} isActive={place.is_active} />
         </div>

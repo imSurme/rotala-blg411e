@@ -19,6 +19,13 @@
   align-items: end;
   background: #526982;
 }
+/* Fills the window, and grows with larger text instead of cutting it (NFR-19). */
+.entry .destination {
+  align-self: start;
+  height: auto;
+  min-height: max(475px, calc(100svh - var(--bar) - 54px));
+  overflow-wrap: anywhere;
+}
 .destination > img,
 .planning-photos,
 .planning-photos > img,
@@ -94,6 +101,20 @@
 .planning-line [data-on] {
   visibility: visible;
   opacity: 1;
+}
+/* The texts reach higher on the login page's photo, over its bright sky (NFR-20). */
+.entry .destination::after {
+  background: linear-gradient(transparent 5%, #06173566 38%, #061735c4);
+}
+.promise {
+  max-width: 24em;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+.promise + .sample {
+  margin-top: 26px;
 }
 .summary,
 .sample {
@@ -247,10 +268,12 @@
 [data-section='Budget'] {
   display: grid;
   grid-template-columns: minmax(130px, 1fr) 1.9fr;
+  /* The label, the amount and its error; a message under the levels makes only the last taller. */
+  grid-template-rows: auto auto 1fr;
   gap: 5px 14px;
 }
 [data-section='Budget'] .section-head {
-  grid-row: 3;
+  grid-row: 4;
   grid-column: 1/-1;
   margin: 0;
 }
@@ -264,13 +287,16 @@
 }
 [data-section='Budget'] fieldset {
   grid-column: 2;
-  grid-row: 1/3;
+  grid-row: 1/4;
 }
 [data-section='Budget'] .money {
   grid-area: 2/1;
 }
-#budget-note,
 #budget_try-error {
+  grid-area: 3/1;
+  margin: 0;
+}
+#budget-note {
   grid-column: 1/-1;
   margin: 0;
 }
@@ -356,16 +382,9 @@
   border-color: #6a8ee9;
   color: var(--blue);
 }
-.stay {
-  display: flex;
-  align-items: center;
-  gap: 8px 12px;
-  flex-wrap: wrap;
-}
-.stay-trigger {
-  color: var(--blue);
-  font-size: 15px;
-  min-height: 36px;
+.stay-map,
+.stay-selected {
+  margin-top: 12px;
 }
 .stay-map,
 .stay-selected {
@@ -476,14 +495,17 @@
     font-size: 52px;
   }
   .entry .destination {
-    height: 200px;
+    min-height: 240px;
   }
   .entry .sample {
     display: none;
   }
   .slogan {
-    margin-bottom: 0;
+    margin-bottom: 10px;
     font-size: 43px;
+  }
+  .promise {
+    font-size: 16px;
   }
   .auth-card {
     margin-block: 7px;
@@ -509,13 +531,16 @@
     height: 213px;
   }
   .entry .destination {
-    height: 158px;
+    min-height: 208px;
   }
   .destination-content {
     padding: 14px;
   }
   .destination::after {
     background: linear-gradient(110deg, #06173599, transparent 92%);
+  }
+  .entry .destination::after {
+    background: linear-gradient(110deg, #061735b0 40%, #06173540);
   }
   .planning-line > div {
     padding-bottom: 12px;
@@ -550,14 +575,17 @@
     padding-inline: 7px;
   }
   [data-section='Budget'] {
-    grid-template-columns: 1fr;
+    grid-template: none / 1fr;
+  }
+  #budget-note {
+    grid-row: 4;
   }
   [data-section='Budget'] fieldset {
-    grid-area: 4/1;
+    grid-area: 5/1;
     margin-top: 5px;
   }
   [data-section='Budget'] .section-head {
-    grid-row: 5;
+    grid-row: 6;
   }
   .pill {
     padding: 6px 10px;

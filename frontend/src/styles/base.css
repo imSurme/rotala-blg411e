@@ -496,7 +496,7 @@ label.field > .input,
     overflow-x: auto;
   }
   .link-button {
-    font-size: 11px;
+    font-size: 12px;
     padding: 0 6px;
     white-space: nowrap;
   }
@@ -505,9 +505,9 @@ label.field > .input,
     flex-shrink: 0;
   }
   .language-switch button {
-    min-width: 24px;
+    min-width: 32px;
     min-height: 36px;
     padding: 0 3px;
-    font-size: 11px;
+    font-size: 12px;
   }
 }

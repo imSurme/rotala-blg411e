@@ -17,6 +17,7 @@ import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'rea
 import { SOMETHING_WENT_WRONG } from '@/api/trips'
 
 import { messageText, useTexts } from '@/i18n'
+import { en } from '@/i18n/en'
 
 import { BUDGET_FORMAT_MESSAGE, DAILY_ESTIMATE_TRY, normalizeBudget } from './budget'
 import { InterestIcon } from './icons'
@@ -355,7 +356,16 @@ export function TripForm({
           </div>
         </Section>
 
-        <Section id="Budget" title={t.form.budget} hint={t.form.budgetHint}>
+        <Section
+          id="Budget"
+          title={t.form.budget}
+          liveHint
+          hint={
+            level
+              ? t.form.budgetLevelHint(formatLira(DAILY_ESTIMATE_TRY[level]))
+              : t.form.budgetHint
+          }
+        >
           <div className="field">
             <label htmlFor="budget_try">{t.form.budgetTl}</label>
             <div className="money">
@@ -366,13 +376,14 @@ export function TripForm({
                 type="text"
                 inputMode="decimal"
                 autoComplete="off"
-                placeholder="3000"
+                placeholder={t.form.budgetExample}
                 value={request.budget_try}
                 aria-invalid={!!fieldErrors.budget_try}
-                aria-describedby={describedBy('budget-note', errorId('budget_try'))}
+                aria-describedby={describedBy(errorId('budget_try'), 'budget-note')}
                 onChange={(e) => update('budget_try', e.target.value)}
               />
             </div>
+            <FieldError field="budget_try" errors={fieldErrors} />
             <div id="budget-note" className="hint">
               {t.form.budgetNote}
               {/* Always on the page, so the hint is announced while the focus is on another field. */}
@@ -384,7 +395,6 @@ export function TripForm({
                 )}
               </div>
             </div>
-            <FieldError field="budget_try" errors={fieldErrors} />
           </div>
 
           <Choices
@@ -464,19 +474,18 @@ export function TripForm({
         <Section id="Places" title={t.form.places} hint={t.form.placesHint}>
           <PlacePicker places={places} onPlaces={onPlaces} disabled={submitting} />
         </Section>
-        <section className="stay">
+        <Section id="Stay" title={t.form.stay} hint={t.form.stayHint}>
           <button
             type="button"
             aria-expanded={picking}
             aria-invalid={!!fieldErrors.accommodation}
             aria-describedby={errorId('accommodation')}
-            className="stay-trigger"
+            className="chip-button stay-trigger"
             onClick={() => setPicking(!picking)}
           >
-            <MapPinIcon size={21} aria-hidden="true" />
+            <MapPinIcon size={18} aria-hidden="true" />
             <span>{request.accommodation ? t.form.changeStay : t.form.chooseOnMap}</span>
           </button>
-          <span className="hint">{t.form.stayOptional}</span>
           {picking && (
             <Suspense fallback={<p>{t.form.loadingMap}</p>}>
               <StayPicker
@@ -518,7 +527,7 @@ export function TripForm({
               {messageText(fieldErrors.accommodation)}
             </p>
           )}
-        </section>
+        </Section>
         <div className="submit-row">
           {message && (
             <p role="alert" className="form-error">
@@ -544,15 +553,21 @@ interface SectionProps {
   id: string
   title: string
   hint?: string
+  /** Whether the hint changes with a choice, so a screen reader should hear the new one. */
+  liveHint?: boolean
   children: ReactNode
 }
 
-function Section({ id, title, hint, children }: SectionProps) {
+function Section({ id, title, hint, liveHint, children }: SectionProps) {
   return (
     <section className="section" data-section={id}>
       <div className="section-head">
         <h2>{title}</h2>
-        {hint && <p className="hint">{hint}</p>}
+        {hint && (
+          <p className="hint" aria-live={liveHint ? 'polite' : undefined}>
+            {hint}
+          </p>
+        )}
       </div>
       {children}
     </section>
@@ -575,12 +590,15 @@ function formMessage(result: Extract<SubmitResult, { ok: false }>): string | und
   return entries.length === 0 ? SOMETHING_WENT_WRONG : undefined
 }
 
+/** The API's message for a field; for an empty one, what to do there instead of "Field required". */
 function FieldError({ field, errors }: { field: string; errors: FieldErrors }) {
-  if (!errors[field]) return null
+  const required: Partial<Record<string, string>> = useTexts().form.required
+  const error = errors[field]
+  if (!error) return null
   return (
     <p id={`${field}-error`} className="field-error">
       <WarningCircleIcon size={18} weight="fill" aria-hidden="true" />
-      {messageText(errors[field])}
+      {(error === en.messages.required && required[field]) || messageText(error)}
     </p>
   )
 }

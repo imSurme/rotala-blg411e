@@ -37,6 +37,28 @@ describe('AuthPage', () => {
     expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password')
   })
 
+  it('says in one sentence what Rotala does, in both languages (NFR-17)', () => {
+    setup()
+
+    expect(
+      screen.getByText('A day-by-day Istanbul route for your interests, budget and pace.'),
+    ).toBeVisible()
+    act(() => chooseLanguage('tr'))
+    expect(
+      screen.getByText('İlgi alanlarına, bütçene ve tempona göre gün gün İstanbul rotası.'),
+    ).toBeVisible()
+  })
+
+  it('names the open tab in the title of the page (WCAG 2.4.2)', async () => {
+    const { user } = setup()
+
+    expect(document.title).toBe('Log in · Rotala')
+    await user.click(screen.getByRole('tab', { name: 'Register' }))
+    expect(document.title).toBe('Register · Rotala')
+    act(() => chooseLanguage('tr'))
+    expect(document.title).toBe('Kayıt ol · Rotala')
+  })
+
   it('logs in and hands over the token (FR-11)', async () => {
     const { submit, onAuthenticated, user } = setup()
 
