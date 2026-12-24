@@ -1,8 +1,68 @@
 /** SC-01, SC-04. Motion must preserve focus, route identity and non-drag controls (NFR-19, NFR-20). */
+import type { Page } from '@playwright/test'
 import { expect, test, logIn, expectNoSeriousA11yViolations } from './helpers'
 import { STORED } from '../unit/frontend/storedRoute'
 
 test.skip(process.env.VITE_CONTROLS === 'plain', 'the build has native controls, without glass')
+
+const hasWebgl2 = (page: Page) =>
+  page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'))
+
+/** The shader compiles in the background, and the page keeps the flat look until it is done. */
+async function waitForGlass(page: Page) {
+  if (!(await hasWebgl2(page))) return
+  await expect(page.locator('[data-glass-ready]').first()).toBeVisible({ timeout: 15_000 })
+}
+
+test('the login page works with the flat look while the shader compiles, then gets its glass (NFR-21)', async ({
+  page,
+}) => {
+  // A graphics card whose compiler is not done until the test says so.
+  await page.addInitScript(() => {
+    if (typeof WebGL2RenderingContext === 'undefined') return
+    const COMPLETION_STATUS = 0x91b1
+    const gl = WebGL2RenderingContext.prototype
+    const { getProgramParameter, getSyncParameter } = gl
+    const done = () => 'compiled' in window
+    gl.getProgramParameter = function (program, name) {
+      if (name === COMPLETION_STATUS && !done()) return false
+      return getProgramParameter.call(this, program, name)
+    }
+    gl.getSyncParameter = function (sync, name) {
+      return done() ? getSyncParameter.call(this, sync, name) : this.UNSIGNALED
+    }
+  })
+  await page.goto('/')
+  test.skip(!(await hasWebgl2(page)), 'without WebGL 2 the flat look is the only one')
+  const tabs = page.locator('.tabs')
+  const pill = tabs.locator('[data-glass-highlight]')
+  const submit = page.locator('.auth-form [data-glass-host]')
+  const choose = async (name: string) => {
+    const tab = page.getByRole('tab', { name })
+    await tab.click()
+    await expect(tab).toHaveAttribute('aria-selected', 'true')
+    await expect
+      .poll(async () => (await pill.boundingBox())!.x - (await tab.boundingBox())!.x)
+      .toBeCloseTo(0, 0)
+  }
+  await choose('Register')
+  await page.getByLabel('E-mail address').fill('visitor@example.com')
+  await expect(submit).toBeEnabled()
+  await expect(submit).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(page.locator('[data-glass-ready]')).toHaveCount(0)
+
+  await page.evaluate(() => Object.assign(window, { compiled: true }))
+  await expect(submit).toHaveAttribute('data-glass-ready', '', { timeout: 15_000 })
+  await expect(page.getByLabel('E-mail address')).toHaveValue('visitor@example.com')
+  // The lens was there before its engine: it travels from now on.
+  await tabs.evaluate((track) =>
+    new MutationObserver(() => track.setAttribute('data-observed', 'true')).observe(track, {
+      attributeFilter: ['data-glass-traveling'],
+    }),
+  )
+  await choose('Log in')
+  await expect(tabs).toHaveAttribute('data-observed', 'true')
+})
 
 test('the lens follows rapid selection, reflows and respects reduced motion', async ({ page }) => {
   await page.goto('/')
@@ -20,8 +80,9 @@ test('the lens follows rapid selection, reflows and respects reduced motion', as
         track.setAttribute('data-observed', 'true')
     }).observe(track, { attributes: true })
   })
+  await waitForGlass(page)
   await register.click()
-  if (await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'))) {
+  if (await hasWebgl2(page)) {
     await expect(page.locator('.tabs')).toHaveAttribute('data-observed', 'true')
   }
   await login.click()
@@ -151,11 +212,9 @@ test('a tab does not flash its resting pill before the lens travels to it', asyn
   page,
   traveler,
 }) => {
-  test.skip(
-    !(await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'))),
-    'without WebGL 2 there is no lens, only the resting pill',
-  )
+  test.skip(!(await hasWebgl2(page)), 'without WebGL 2 there is no lens, only the resting pill')
   await logIn(page, traveler.email)
+  await waitForGlass(page)
   const nav = page.getByRole('navigation', { name: 'Pages' })
   // Every frame from the click until the lens has drawn: the new tab's pill stays hidden and
   // the old one stays where it was, so nothing blinks (the team's bug list, item 3).

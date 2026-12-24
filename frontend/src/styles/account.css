@@ -189,6 +189,14 @@
   border-radius: var(--radius);
   background: var(--mist);
 }
+/* The name stands beside its dot, so it gets half of the map: a long one takes a second line on a
+   phone and is not cut at the edge. */
+.places-map .leaflet-tooltip {
+  width: max-content;
+  max-width: min(50vw - 50px, 300px);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
 .places-total {
   font-size: 17px;
   font-weight: 750;
