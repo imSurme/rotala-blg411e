@@ -490,7 +490,29 @@ def test_a_walking_limit_of_0_is_sent() -> None:
     assert sent["max_walking_minutes_per_leg"] == 0  # type: ignore[index]
 
 
-def test_an_explanation_is_sent_with_its_rule_and_only_for_the_visits_that_have_one() -> None:
+def asked(route: EditRouteContext, *topics: str, **changes: object) -> EditRouteContext:
+    return route.model_copy(update={"asks_about": frozenset(topics), **changes})
+
+
+def test_the_rule_of_a_topic_is_sent_only_for_a_question_about_it() -> None:
+    """CR-23: each rule costs tokens, and Groq takes 8K a minute; without any data the rule still
+    goes, or the model could answer from its own knowledge."""
+    rules = {
+        "reasons": ("explanation_rule", EXPLANATION_RULE),
+        "meals": ("dish_rule", DISH_RULE),
+        "ratings": ("rating_rule", RATING_RULE),
+        "favorites": ("favorite_rule", FAVORITE_RULE),
+    }
+    for topic, (key, rule) in rules.items():
+        data = user_data(build_edit_messages(EditRequest(text="x"), asked(ROUTE, topic)))
+        found = data | data["route"]  # type: ignore[operator]
+        assert found[key] == rule
+        assert [other for other, _ in rules.values() if other in found] == [key]
+    plain = build_edit_messages(EditRequest(text="x"), ROUTE)[1]["content"]
+    assert not [key for key, _ in rules.values() if key in plain]
+
+
+def test_an_explanation_is_sent_only_for_the_visits_that_have_one() -> None:
     """CR-23: the stored reason of a visit, so that "why this place?" is not answered by guess."""
     tower, hagia_sophia = ROUTE.places
     explained = tower.model_copy(update={"explanation": "A wide view over the city."})
@@ -500,10 +522,6 @@ def test_an_explanation_is_sent_with_its_rule_and_only_for_the_visits_that_have_
     first, second = sent["places"]  # type: ignore[index]
     assert first["explanation"] == "A wide view over the city."
     assert "explanation" not in second
-    assert sent["explanation_rule"] == EXPLANATION_RULE  # type: ignore[index]
-
-    without = build_edit_messages(EditRequest(text="Why the tower?"), ROUTE)[1]["content"]
-    assert "explanation" not in without
 
 
 @pytest.mark.parametrize(("language", "dish"), [("en", "Fish sandwich"), ("tr", "Balık ekmek")])
@@ -533,14 +551,6 @@ def test_a_meal_break_is_sent_with_its_dish_in_the_travelers_language(
         {"day": 1, "label": "Lunch", "time": "12:30-13:30", "dish": dish},
         {"day": 1, "label": "Dinner", "time": "19:00-20:00"},
     ]
-    assert sent["dish_rule"] == DISH_RULE  # type: ignore[index]
-
-
-def test_meal_breaks_without_a_dish_have_no_dish_rule() -> None:
-    lunch = RouteMeal(day=1, label="Lunch", arrival="12:30", departure="13:30")
-    route = ROUTE.model_copy(update={"meals": [lunch]})
-
-    assert "dish" not in build_edit_messages(EditRequest(text="Lunch?"), route)[1]["content"]
 
 
 def test_the_dish_rule_names_no_restaurant_and_no_price() -> None:
@@ -575,19 +585,6 @@ def test_an_average_rating_is_sent_only_with_its_number_of_ratings() -> None:
     assert not {"rating", "rating_count"} & set(second)
     [candidate] = data["candidates"]  # type: ignore[misc]
     assert (candidate["rating"], candidate["rating_count"]) == (5.0, 1)
-    assert data["rating_rule"] == RATING_RULE
-
-
-def test_places_without_ratings_have_no_rating_rule() -> None:
-    route = ROUTE.model_copy(update={"candidates": [CANDIDATE]})
-
-    content = build_edit_messages(EditRequest(text="Is the tower good?"), route)[1]["content"]
-    assert "rating" not in content
-
-    # Asked about ratings, the assistant is told that there are none, or it could make one up.
-    asked = route.model_copy(update={"asks_about_ratings": True})
-    data = user_data(build_edit_messages(EditRequest(text="Its rating?"), asked))
-    assert data["rating_rule"] == RATING_RULE
 
 
 def test_the_rating_rule_asks_for_the_number_and_names_the_missing_review_text() -> None:
@@ -604,7 +601,7 @@ def test_the_prompt_data_has_no_field_for_the_text_or_the_author_of_a_review(
     assert model.model_config["extra"] == "forbid"
 
 
-def test_favorites_are_marked_on_visits_and_candidates_with_their_rule() -> None:
+def test_favorites_are_marked_on_visits_and_candidates() -> None:
     """CR-23, FR-78: sent only as a mark on a place that is in the data anyway."""
     tower, hagia_sophia = ROUTE.places
     route = ROUTE.model_copy(
@@ -618,16 +615,6 @@ def test_favorites_are_marked_on_visits_and_candidates_with_their_rule() -> None
 
     assert [p.get("favorite") for p in data["route"]["places"]] == [True, None]  # type: ignore[index]
     assert [c.get("favorite") for c in data["candidates"]] == [None, True]  # type: ignore[attr-defined]
-    assert data["favorite_rule"] == FAVORITE_RULE
-
-
-def test_without_a_favorite_the_rule_is_sent_only_when_the_traveler_asks() -> None:
-    route = ROUTE.model_copy(update={"candidates": [CANDIDATE]})
-    request = EditRequest(text="Add one more place")
-
-    assert "favorite" not in build_edit_messages(request, route)[1]["content"]
-    asked = route.model_copy(update={"asks_about_favorites": True})
-    assert user_data(build_edit_messages(request, asked))["favorite_rule"] == FAVORITE_RULE
 
 
 def test_the_favorite_rule_forbids_naming_another_place_a_favorite() -> None:

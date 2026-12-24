@@ -57,6 +57,7 @@ RequestText = Annotated[
     AfterValidator(_no_nul),
 ]
 _CATEGORIES = ", ".join(get_args(CategoryCode))
+Topic = Literal["reasons", "meals", "ratings", "favorites"]
 # The stored weights in the words of `set_category_weight`; 1 is the default and not sent (FR-22).
 _WEIGHT_WORDS = {0: "none", 2: "more"}
 
@@ -343,9 +344,9 @@ class EditRouteContext(BaseModel):
     weather: list[WeatherDaySummary] = Field(default_factory=list)
     # The trip days that the forecast in `weather` leaves out (CR-23).
     days_without_forecast: list[int] = Field(default_factory=list)
-    # The request is about ratings or favorites: their rule is sent even when there is none (CR-23).
-    asks_about_ratings: bool = False
-    asks_about_favorites: bool = False
+    # What the request is about: only then the facts of a topic and its rule are sent, for the size
+    # of the prompt; the rule even without facts, so that none is made up (CR-23).
+    asks_about: frozenset[Topic] = frozenset()
     # Set for a question about public transport only (FR-69, CR-23).
     transit: TransitAnswers | None = None
     # The engine's museum card figures, or a note on what to say while there are none (NFR-27).
@@ -690,7 +691,7 @@ def build_edit_messages(
         route_data["visited_rule"] = VISITED_RULE
     if any(place.must_see for place in route.places):
         route_data["must_see_rule"] = MUST_SEE_RULE
-    if any(place.explanation is not None for place in route.places):
+    if "reasons" in route.asks_about:
         route_data["explanation_rule"] = EXPLANATION_RULE
     if route.active_day is not None:
         route_data["active_day"] = route.active_day
@@ -710,8 +711,8 @@ def build_edit_messages(
         route_data["meal_minutes"] = route.meal_minutes
     if route.meals:
         route_data["meals"] = [_meal_data(m, language) for m in route.meals]
-        if any(m.dish is not None for m in route.meals):
-            route_data["dish_rule"] = DISH_RULE
+    if "meals" in route.asks_about:
+        route_data["dish_rule"] = DISH_RULE
     if route.transport_mode is not None:
         route_data["transport_mode"] = route.transport_mode
     if route.transit_modes:
@@ -738,13 +739,9 @@ def build_edit_messages(
         data["focus_area"] = route.focus_area
     if route.candidates:
         data["candidates"] = [_candidate_data(c) for c in route.candidates]
-    if route.asks_about_ratings or any(
-        _rating_data(place) for place in (*route.places, *route.candidates)
-    ):
+    if "ratings" in route.asks_about:
         data["rating_rule"] = RATING_RULE
-    if route.asks_about_favorites or any(
-        place.favorite for place in (*route.places, *route.candidates)
-    ):
+    if "favorites" in route.asks_about:
         data["favorite_rule"] = FAVORITE_RULE
     if route.weather:
         data["weather"] = [_weather_data(w) for w in route.weather]

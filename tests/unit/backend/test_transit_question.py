@@ -46,6 +46,7 @@ def test_other_questions_are_not(text: str) -> None:
         (["The 2nd day?"], 1, [2]),
         (["2. gün hangi hat?"], 1, [2]),
         (["1., 2. ve 4. gün?"], 3, [1, 2, 4]),
+        (["Lines on days 1, 2, 3 and 4?"], 1, [1, 2, 3]),  # at most three, for the size
         (["Üçüncü günde vapur var mı?"], 1, [3]),
         (["Son gün metro var mı?"], 1, [4]),
         (["2 gün boyunca metro kullansam?"], 1, [1]),  # "for two days"

@@ -57,6 +57,8 @@ _DAY_NUMBERS_RE = re.compile(
 )
 _DAY_WORDS_RE = re.compile(rf"\b({'|'.join(_ORDINALS)}|son|last)\s+(?:gun|day)")
 
+MAX_TRANSIT_DAYS = 3  # the lines of a whole week are about 2,300 tokens
+
 _NOTES = {
     "walking_shorter": "walking is as fast as public transport",
     "no_transit": "no public transport connection",
@@ -76,10 +78,11 @@ def _named_days(text: str, day_count: int) -> list[int]:
 
 
 def days_asked_about(texts: Sequence[str], active_day: int | None, day_count: int) -> list[int]:
-    """The trip days named in the first of `texts` that names one, else the open day."""
+    """The trip days named in the first of `texts` that names one (the first
+    `MAX_TRANSIT_DAYS`), else the open day."""
     for text in texts:
         if days := _named_days(text, day_count):
-            return days
+            return days[:MAX_TRANSIT_DAYS]
     if active_day is not None:
         return [active_day]
     return [1] if day_count == 1 else []

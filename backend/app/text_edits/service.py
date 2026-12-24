@@ -76,6 +76,7 @@ from app.llm.edit_prompts import (
     CandidateHint,
     MuseumCardFigures,
     RouteMeal,
+    Topic,
     WeatherDaySummary,
 )
 from app.llm.route_generation import GENERATION_SECONDS
@@ -140,6 +141,7 @@ from app.text_edits.apply import (
 )
 from app.text_edits.museum_card import museum_card_context
 from app.text_edits.regenerate import regenerate
+from app.text_edits.topics import conversation, mentions, topics_of
 from app.text_edits.transit_lines import TRANSIT_RE, days_asked_about, transit_answers
 from app.text_edits.undo import snapshot_before_edit
 from app.weather.service import get_trip_weather, get_weather_cache, get_weather_client
@@ -195,34 +197,7 @@ def _wants_weather(
     """Attach live weather only when the traveler asks about weather, clothing or indoor/outdoor
     conditions (or immediately follows up on a weather turn), avoiding unprompted weather chatter.
     """
-    return _mentions(_WEATHER_RE, text, history, clarification)
-
-
-# Star ratings and reviews (FR-67), in folded text.
-_RATING_RE = re.compile(
-    r"\b(puan\w*|yildiz\w*|yorum\w*|degerlendir\w*|rating\w*|rated|stars?|score\w*|review\w*)\b"
-)
-
-_FAVORITE_RE = re.compile(r"\b(favori\w*|favou?rite\w*)\b")  # FR-78, in folded text
-
-
-def _mentions(
-    pattern: re.Pattern[str],
-    text: str,
-    history: Sequence[Any] = (),
-    clarification: Any = None,
-) -> bool:
-    """Whether the message, the question it answers or one of the last two turns matches."""
-    return any(pattern.search(fold(item)) for item in _conversation(text, history, clarification))
-
-
-def _conversation(text: str, history: Sequence[Any] = (), clarification: Any = None) -> list[str]:
-    """The message, the question it answers with its request, and the last two turns, the latest
-    first."""
-    texts = [text]
-    if clarification is not None:
-        texts += [getattr(clarification, f, "") or "" for f in ("original_request", "question")]
-    return texts + [getattr(turn, "text", "") or "" for turn in reversed(history[-2:])]
+    return mentions(_WEATHER_RE, text, history, clarification)
 
 
 _PROXIMITY_TR_RE = re.compile(
@@ -409,22 +384,23 @@ def _edit(
         if body.active_day is not None and 1 <= body.active_day <= route.day_count
         else None
     )
+    said = (body.text, body.history, body.clarification)
+    asks_about = topics_of(*said)
     context_for = partial(
         _context,
         db,
         route,
         stored_interests,
-        favorites=[f.place_id for f in favorites_of(db, user).favorites if f.is_active],
+        asks_about=asks_about,
+        favorites=[f.place_id for f in favorites_of(db, user).favorites if f.is_active]
+        if "favorites" in asks_about
+        else [],
         settings=settings,
         today=today,
-        include_weather=_wants_weather(body.text, body.history, body.clarification),
+        include_weather=_wants_weather(*said),
         active_day=active_day,
-        asks_about_ratings=_mentions(_RATING_RE, body.text, body.history, body.clarification),
-        asks_about_favorites=_mentions(_FAVORITE_RE, body.text, body.history, body.clarification),
-        transit_days=days_asked_about(
-            _conversation(body.text, body.history, body.clarification), active_day, route.day_count
-        )
-        if _mentions(TRANSIT_RE, body.text, body.history, body.clarification)
+        transit_days=days_asked_about(conversation(*said), active_day, route.day_count)
+        if mentions(TRANSIT_RE, *said)
         else None,
     )
     context = context_for(
@@ -1349,13 +1325,13 @@ def _context(
     include_weather: bool = False,
     active_day: int | None = None,
     focus_area: tuple[str, float, float] | None = None,
-    asks_about_ratings: bool = False,
+    asks_about: frozenset[Topic] = frozenset(),
     favorites: Sequence[int] = (),
-    asks_about_favorites: bool = False,
     transit_days: Sequence[int] | None = None,
 ) -> EditRouteContext:
     """Grounded, privacy-safe route context for the assistant (NFR-15, NFR-27). `favorites` are the
-    traveler's active favorite places, last added first (FR-78). `transit_days` are the days of a
+    traveler's active favorite places, last added first, for a request about them (FR-78).
+    `transit_days` are the days of a
     question about public transport (FR-69), None for any other request."""
     rows = db.execute(
         select(
@@ -1429,7 +1405,9 @@ def _context(
             visited=row.id in visited,
             must_see=row.id in must_see,
             favorite=row.id in favorites,
-            explanation=row.explanation if row.day_number == active_day else None,
+            explanation=row.explanation
+            if "reasons" in asks_about and row.day_number == active_day
+            else None,
         )
         for row in rows
     ]
@@ -1437,10 +1415,14 @@ def _context(
     # The dishes are chosen when a route is read, never stored (FR-37, CR-06): chosen here from the
     # same stops, they are the ones on the route page. No LLM and no network.
     planned_days = stored_days(db, route)
-    with_dishes = suggest_dishes(
-        planned_days,
-        {row.id: (row.lat, row.lon) for row in rows},
-        route.budget_level,  # type: ignore[arg-type]
+    with_dishes = (
+        suggest_dishes(
+            planned_days,
+            {row.id: (row.lat, row.lon) for row in rows},
+            route.budget_level,  # type: ignore[arg-type]
+        )
+        if "meals" in asks_about
+        else planned_days
     )
     meals = [
         RouteMeal(
@@ -1478,9 +1460,10 @@ def _context(
         else MAX_ASSISTANT_CANDIDATES,
     )
     candidates = _with_trip_hours(db, route, candidates)  # whichever way they were chosen
-    ratings = _average_ratings(db, [*route_place_ids, *(c.place_id for c in candidates)])
-    places = [p.model_copy(update=ratings.get(p.place_id, {})) for p in places]
-    candidates = [c.model_copy(update=ratings.get(c.place_id, {})) for c in candidates]
+    if "ratings" in asks_about:
+        ratings = _average_ratings(db, [*route_place_ids, *(c.place_id for c in candidates)])
+        places = [p.model_copy(update=ratings.get(p.place_id, {})) for p in places]
+        candidates = [c.model_copy(update=ratings.get(c.place_id, {})) for c in candidates]
 
     day_weekdays = [
         WEEKDAY_NAMES[(route.start_date + timedelta(days=n)).weekday()]
@@ -1562,8 +1545,7 @@ def _context(
         weather_status=weather_status,
         weather=weather_days,
         days_without_forecast=days_without_forecast,
-        asks_about_ratings=asks_about_ratings,
-        asks_about_favorites=asks_about_favorites,
+        asks_about=asks_about,
         transit=transit,
         museum_card=museum_card,
     )
