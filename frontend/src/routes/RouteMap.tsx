@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { texts, useLanguage, useTexts } from '@/i18n'
 import { tileLayer } from './tileLayer'
-import { TILE_URL, type LatLon, type MapPoints } from './mapPoints'
+import { MAP_LIMITS, TILE_URL, type LatLon, type MapPoints } from './mapPoints'
 import type { TransitSuggestion } from '@/api/transit'
 
 import { badgeName, lineColors, tipDirection, type LegPaths } from './transitFormat'
@@ -175,6 +175,7 @@ export function RouteMap({
     try {
       const tiles = tileLayer(tileUrl)
       const m = (map = L.map(container.current, {
+        ...MAP_LIMITS,
         attributionControl: false,
         zoomControl: false,
         zoomSnap: 0.25,
@@ -327,27 +328,46 @@ export function RouteMap({
         })
         .addTo(map)
 
+      // The camera shows the whole day, and not a place the traveler moved it to.
+      let whole = true
+      let framing = false
+      // The map is behind the list, or was and has not framed the day since.
+      let hidden = false
+      m.on('movestart', () => {
+        if (!framing) whole = false
+      })
+      const frameDay = (move: () => void) => {
+        framing = true
+        move()
+        framing = false
+        whole = true
+        hidden = false
+      }
       const fit = () => {
         if (!m.getContainer().offsetWidth && m.getZoom() !== undefined) return
         m.invalidateSize({ animate: false })
-        if (line.length)
-          m.fitBounds(L.latLngBounds(line), {
-            paddingTopLeft: [45, 40],
-            paddingBottomRight: [55, Math.min(128, m.getSize().y * 0.35)],
-            maxZoom: 16,
-            animate: false,
-          })
-        else m.setView(ISTANBUL, 13)
+        frameDay(() => {
+          if (line.length)
+            m.fitBounds(L.latLngBounds(line), {
+              paddingTopLeft: [45, 40],
+              paddingBottomRight: [55, Math.min(128, m.getSize().y * 0.35)],
+              maxZoom: 16,
+              animate: false,
+            })
+          else m.setView(ISTANBUL, 13)
+        })
       }
       // The button moves the camera back to the whole day as smoothly as it moves to a leg.
       reset.current = () => {
         if (!line.length || still()) return fit()
-        m.flyToBounds(L.latLngBounds(line), {
-          paddingTopLeft: [45, 40],
-          paddingBottomRight: [55, Math.min(128, m.getSize().y * 0.35)],
-          maxZoom: 16,
-          duration: 0.7,
-        })
+        frameDay(() =>
+          m.flyToBounds(L.latLngBounds(line), {
+            paddingTopLeft: [45, 40],
+            paddingBottomRight: [55, Math.min(128, m.getSize().y * 0.35)],
+            maxZoom: 16,
+            duration: 0.7,
+          }),
+        )
       }
       // The tile layer outlives individual edits. Keep the user's framing
       // when the same places are reordered, and skip geometry work for timing edits.
@@ -408,10 +428,17 @@ export function RouteMap({
         afterSheet = fit
         scope?.addEventListener('sheetsettled', fit)
         observer = new ResizeObserver(() => {
-          if (!scope?.hasAttribute('data-moving')) fit()
+          if (!m.getContainer().offsetWidth) hidden = true
+          else if (scope?.hasAttribute('data-moving')) return
+          // A turned phone or its address bar does not take the traveler's own view away.
+          else if (whole || hidden) fit()
+          else m.invalidateSize({ animate: false })
         })
         observer.observe(container.current)
       }
+      // The chosen stop the camera has moved to: drawing it again, e.g. in a new language, is no new
+      // choice and leaves the traveler's own view alone.
+      let seen: number | undefined
       highlight.current = (index, changes, pan) => {
         if (!previous) return
         const { visits } = previous
@@ -424,12 +451,14 @@ export function RouteMap({
           marker.setZIndexOffset(index === i ? 1000 : 0)
           if (lastSelect) node?.setAttribute('aria-pressed', String(index === i))
         })
-        if (pan && markers[index])
-          m.panInside(markers[index].getLatLng(), {
+        const stop = index < 0 ? undefined : visits[index]
+        if (pan && stop && stop.id !== seen)
+          m.panInside([stop.lat, stop.lon], {
             paddingTopLeft: [32, 32],
             paddingBottomRight: [45, Math.min(112, m.getSize().y * 0.35)],
             animate: false,
           })
+        seen = stop?.id
       }
     } catch {
       // E.g. a tile address with an unknown placeholder: the failure stays inside the map.

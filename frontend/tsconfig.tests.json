@@ -10,6 +10,7 @@
       "openapi-typescript": ["node_modules/openapi-typescript/dist/index.d.mts"],
       "vitest": ["node_modules/vitest"],
       "leaflet": ["node_modules/@types/leaflet"],
+      "@maplibre/maplibre-gl-style-spec": ["node_modules/@maplibre/maplibre-gl-style-spec"],
       "react": ["node_modules/@types/react"],
       "react/*": ["node_modules/@types/react/*"]
     }
