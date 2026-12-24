@@ -82,14 +82,15 @@ def rank_places(rows: Iterable[PlaceRow], text: str, *, limit: int) -> list[Plac
     wanted = fold(text)
     if not wanted:
         return []
+    one_word = joined(wanted)
     groups: tuple[list[PlaceRow], ...] = ([], [], [])
     for row in rows:
         names = [fold(name) for name in (row.name, row.name_en) if name]
         if wanted in names:
             groups[0].append(row)
-        elif joined(wanted) in map(joined, names):
+        elif one_word in map(joined, names):
             groups[1].append(row)
-        elif any(wanted in name or _from_a_word(joined(wanted), name) for name in names):
+        elif any(wanted in name or _from_a_word(one_word, name) for name in names):
             groups[2].append(row)
     return [row for group in groups for row in sorted(group, key=_order)][:limit]
 

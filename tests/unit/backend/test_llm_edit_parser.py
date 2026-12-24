@@ -1046,6 +1046,95 @@ def test_a_candidate_written_as_one_word_is_added_without_the_search() -> None:
     assert result == accepted(add_places=[PlaceAddition(place_id=BAZAAR.id)])
 
 
+@pytest.mark.parametrize("typed", ["Silivri Kapı", "silivri kapi", "Silivri Kapı'yı"])
+def test_a_candidate_with_fewer_spaces_than_typed_is_added_without_the_search(typed: str) -> None:
+    """#291 review: the offered place is meant here too, and not another one the search finds."""
+    offered = CandidateHint(
+        place_id=306,
+        name="Silivrikapı",
+        name_en=None,
+        category="historic",
+        district="Fatih",
+        visit_minutes=30,
+    )
+    gate = Place(305, "Silivri Kapı", None, "Fatih")
+
+    result, _ = run(
+        f"Add {typed}",
+        changes(add(typed, place_id=306)),
+        route=ROUTE.model_copy(update={"candidates": [offered]}),
+        search=lambda text, *, limit: [gate],
+    )
+
+    assert result == accepted(add_places=[PlaceAddition(place_id=306)])
+
+
+@pytest.mark.parametrize(
+    ("added", "removed"),
+    [
+        ("Kapalı Çarşı", "Kapalıçarşı"),
+        ("Kapalıçarşı", "Kapalı Çarşı"),
+        ("Grand Bazaar", "Kapalıçarşı"),
+        ("Kapalıçarşı", "Grandbazaar"),
+    ],
+)
+def test_adding_and_removing_a_place_with_other_spaces_is_a_contradiction(
+    added: str, removed: str
+) -> None:
+    """#291 review: the two names are the same place, so the traveler is asked (Q-61, Q-99)."""
+    result, _ = run(
+        f"Add {added} and remove {removed}",
+        changes(add(added), remove(removed)),
+        search=lambda text, *, limit: [BAZAAR],
+    )
+
+    assert isinstance(result, EditClarification)
+    assert result.reason == "contradiction"
+
+
+@pytest.mark.parametrize(
+    ("name", "typed"),
+    [
+        ("Sultanahmet Camii", "Sultan Ahmet"),
+        ("Sultanahmet Camii", "Sultan Ahmet Camii'ni"),
+        ("Silivrikapı", "Silivri Kapı'yı"),
+        ("Kapalı Çarşı Müzesi", "Kapalıçarşı"),
+    ],
+)
+def test_a_part_or_a_suffix_of_a_route_name_is_found_with_other_spaces(
+    name: str, typed: str
+) -> None:
+    """#291 review: as in the place search, "sultan ahmet" means "Sultanahmet Camii" (Q-99)."""
+    place = Place(307, name, None, "Fatih")
+    route = ROUTE.model_copy(update={"places": [route_place(GALATA, 1), route_place(place, 1)]})
+
+    result, _ = run("Remove it", changes(remove(typed)), route=route)
+
+    assert result == accepted(remove_place_ids=[307])
+
+
+def test_a_part_of_a_route_name_as_written_comes_before_one_with_other_spaces() -> None:
+    """The order of Q-99 also holds for a part of a name, so there is no question."""
+    mosque = Place(307, "Sultanahmet Camii", None, "Fatih")
+    tomb = Place(308, "Sultan Ahmet Türbesi", None, "Fatih")
+    route = ROUTE.model_copy(update={"places": [route_place(mosque, 1), route_place(tomb, 1)]})
+
+    result, _ = run("Remove it", changes(remove("Sultan Ahmet")), route=route)
+
+    assert result == accepted(remove_place_ids=[308])
+
+
+@pytest.mark.parametrize("typed", ["Sultan Ah", "Ahmet Camii", "Sultan Ahmet Camii Müzesi"])
+def test_a_name_that_only_looks_similar_is_not_in_the_route(typed: str) -> None:
+    """A part of a word, a later word or one more word names another place, as before Q-99."""
+    place = Place(307, "Sultanahmet Camii", None, "Fatih")
+    route = ROUTE.model_copy(update={"places": [route_place(place, 1)]})
+
+    result, _ = run("Remove it", changes(remove(typed)), route=route)
+
+    assert result == accepted(notices=[EditNotice(code="place_not_in_route", place_name=typed)])
+
+
 def test_a_place_written_as_one_word_is_added_without_a_question() -> None:
     """The search also returns places with a part of the name; the name itself is meant (Q-99)."""
     mosque = Place(304, "Kapalıçarşı Çakır Ağa Camii", None, "Fatih")

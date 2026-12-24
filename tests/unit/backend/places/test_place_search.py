@@ -85,7 +85,8 @@ def test_a_place_whose_two_names_match_is_listed_once_as_exact() -> None:
 
 
 @pytest.mark.parametrize(
-    "typed", ["Kapalıçarşı", "kapalicarsi", "Kapalı Çarşı", "kapali  carsi", "Grandbazaar"]
+    "typed",
+    ["Kapalıçarşı", "KAPALIÇARŞI", "kapalicarsi", "Kapalı Çarşı", "kapali  carsi", "Grandbazaar"],
 )
 def test_a_name_written_with_or_without_its_space_is_the_same_name(typed: str) -> None:
     """People write the Grand Bazaar as one word, the place data as two (Q-99)."""
@@ -139,7 +140,7 @@ def test_no_match_gives_an_empty_list() -> None:
     assert rank_places([row(1, "Galata Kulesi")], "dolmabahce", limit=5) == []
 
 
-@pytest.mark.parametrize("text", ["", "   ", "\t\n"])
+@pytest.mark.parametrize("text", ["", "   ", "\t\n", "---"])
 def test_blank_text_finds_nothing(text: str) -> None:
     assert rank_places([row(1, "Park")], text, limit=5) == []
 
