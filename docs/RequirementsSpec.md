@@ -11,7 +11,7 @@
 | **Group members** | Deniz İnan Doğan — 150220115, İbrahim Mert Sürme — 150220052, Celil Aslan — 150210703, Mustafa Çağşak — 150220060, Hikmet Gültekin — 150220321 |
 | **Instructor** | Prof. Dr. Tolga Ovatman, Assoc. Prof. Dr. Ayşe Tosun |
 | **Submission date** | 2026-11-08 |
-| **Document version** | 1.20 |
+| **Document version** | 1.22 |
 
 ---
 
@@ -50,7 +50,7 @@
 | 1.18 | 2026-12-24 | Hikmet Gültekin (with Claude) | CR-19 (#274), first part: the account page (UI-08) shows the next trip, the places of the saved routes, today's limits, the traveler's own reviews and what is stored, with a download: FR-71 to FR-75, US-28, UC-02 A5 and four `@SC-04` scenarios |
 | 1.19 | 2026-12-24 | Hikmet Gültekin (with Claude) | CR-19 (#274), second part: changing the password (FR-76; FR-13, NFR-08, NFR-11), trip preferences (FR-77), favorite places (FR-78) and "Places you want to see" in the trip form (FR-79), with US-29, UC-02 A6, UC-03 step 3 and four scenarios; NFR-15 and FR-75 name the new data |
 | 1.20 | 2026-12-24 | Celil Aslan (with Claude) | CR-20 (#293): walking and driving legs follow the streets on the map: FR-80, with EI-03, UT-06 and UC-04; NFR-04 and US-22 refer to FR-80. Approved by İbrahim (PO) for `v1.0.0` |
-| 1.21 | 2026-12-24 | Hikmet Gültekin (with Claude) | CR-21 (#274): a visit can be marked as visited during the trip: FR-81, US-30, UC-04 A5 and one `@SC-04` scenario; NFR-15 names the new data. For İbrahim (PO) to approve in the PR |
+| 1.22 | 2026-12-24 | Hikmet Gültekin (with Claude) | CR-21 (#274): a visit can be marked as visited during the trip: FR-81, US-30, UC-04 A5 and one `@SC-04` scenario; NFR-15 names the new data. For İbrahim (PO) to approve in the PR |
 
 **Changes to the Project Plan:**
 
