@@ -1,0 +1,105 @@
+classDiagram
+    class OverpassCollector {
+        +cache_path: Path
+        +bbox: BoundingBox
+        +endpoints: tuple~str~
+        +last_used_cache: bool
+        +collect(use_cache: bool) list~RawOsmPlace~
+    }
+
+    class WikidataCollector {
+        +cache_path: Path
+        +endpoint: str
+        +batch_size: int
+        +last_used_cache: bool
+        +collect(wikidata_ids: Sequence~str~, use_cache: bool) dict~str, WikidataEntity~
+    }
+
+    class CollectPlaces {
+        <<utility>>
+        +collect_istanbul_places(output_dir: Path, use_cache: bool) list~CollectedPlaceRecord~
+        +merge_osm_and_wikidata(osm_places: Sequence~RawOsmPlace~, wikidata_map: Mapping) list~CollectedPlaceRecord~
+        +build_coverage_report(records: Sequence~CollectedPlaceRecord~, used_cached_files: bool) list~CategoryCoverage~
+        +validate_wikidata_links(osm_places: Sequence~RawOsmPlace~, wikidata_map: Mapping) list~WikidataValidationIssue~
+        +audit_places_wikidata(places: Sequence~Mapping~, cache_path: Path) WikidataAuditResult
+    }
+
+    class CollectedPlaceRecord {
+        +osm_type: Literal
+        +osm_id: int
+        +wikidata_id: str | None
+        +name: str
+        +category_code: str
+        +lat: float
+        +lon: float
+        +wikidata_sitelinks: int | None
+    }
+
+    class CategoryCoverage {
+        +category_code: str
+        +place_count: int
+        +is_complete: bool
+        +used_cached_files: bool
+        +status_note: str | None
+    }
+
+    class CleanPlaces {
+        <<utility>>
+        +run_clean_pipeline(input_path: Path, output_path: Path, verified_path: Path | None) list~dict~
+        +parse_opening_hours_to_intervals(raw_hours: str | None) list~dict~
+        +is_within_istanbul_province(lon: float, lat: float) bool
+        +clean_places_dataset(raw_places: list~dict~) list~dict~
+        +apply_verified_and_museum_data(places: list~dict~, verified_places: Mapping) list~dict~
+        +resolve_duplicate_wikidata_places(places: list~dict~) list~dict~
+    }
+
+    class LoadPlaces {
+        <<utility>>
+        +run_load_pipeline(input_path: Path, coverage_report_path: Path | None) dict~str, Any~
+        +parse_incomplete_categories_from_report(coverage_report_path: Path) set~str~
+        +format_load_report(stats: Mapping) str
+        +load_places_to_db(places_data: list~dict~, session: Session) dict~str, Any~
+    }
+
+    class GooglePlacesLookup {
+        <<interface>>
+        +lookup_place(place: Mapping) Mapping | None
+    }
+
+    class GooglePlacesClient {
+        -_api_key: str
+        -_base_url: str
+        -_timeout: float
+        +lookup_place(place: Mapping) Mapping | None
+    }
+
+    class CheckGooglePlaces {
+        <<utility>>
+        +check_places(places: Sequence~Mapping~, client: GooglePlacesLookup) VerificationReport
+        +compare_place_with_google(place: Mapping, google_place: Mapping | None) PlaceCheckResult
+        +format_verification_report(report: VerificationReport) str
+        +select_places_for_check(places: Sequence~Mapping~, limit: int) list~Mapping~
+        +main(argv: Sequence~str~ | None) int
+    }
+
+    class VerificationReport {
+        <<dataclass>>
+        +results: list~PlaceCheckResult~
+        +unchecked: list~dict~
+        +quota_reached: bool
+    }
+
+    class Place
+
+    CollectPlaces ..> OverpassCollector : runs
+    CollectPlaces ..> WikidataCollector : runs
+    CollectPlaces ..> "0..*" CollectedPlaceRecord : writes
+    CollectPlaces ..> "8" CategoryCoverage : writes
+    CollectedPlaceRecord "0..*" <.. CleanPlaces : reads
+    CleanPlaces <.. LoadPlaces : normalizers & JSON
+    LoadPlaces ..> "8" CategoryCoverage : completeness
+    LoadPlaces ..> "0..*" Place : upserts (CMP-08)
+    CleanPlaces <.. CheckGooglePlaces : cleaned JSON
+    CheckGooglePlaces ..> GooglePlacesLookup : client
+    GooglePlacesClient ..|> GooglePlacesLookup
+    CheckGooglePlaces ..> "1" VerificationReport : builds

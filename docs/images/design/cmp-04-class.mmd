@@ -1,0 +1,100 @@
+---
+config:
+  layout: elk
+  elk:
+    nodePlacementStrategy: SIMPLE
+    layeringStrategy: COFFMAN_GRAHAM
+    layeringLayerBound: 2
+  fontSize: 40
+  state:
+    useMaxWidth: false
+  class:
+    padding: 6
+  themeVariables:
+    fontSize: 26px
+  themeCSS: ".members-group div, .methods-group div { white-space: pre !important; text-align: left !important; } .text div { line-height: 1.2 !important; } .text foreignObject { transform-box: fill-box; } .members-group foreignObject, .methods-group foreignObject { transform: translateY(calc(50% - 11.6px)); } .label-group foreignObject, .annotation-group foreignObject { transform: translateY(7px); } .members-group, .methods-group { transform-box: fill-box; } .annotation-group:first-child ~ .members-group, .annotation-group:first-child ~ .methods-group { translate: -50% 0; } .edgeTerminals, .edgeTerminals * { font-size: 26px !important; } .relation { stroke-width: 2px !important; } .edge-pattern-dashed { stroke-dasharray: 8 6 !important; }"
+---
+classDiagram
+    direction TB
+    class edit["text_edits.service"] {
+        <<utility>>
+        +edit_route_by_text(db: Session, user: User,#10;    route_id: UUID, body: TextEditRequest) TextEditResult
+    }
+    class parser["llm.edit_parser"] {
+        <<utility>>
+        +parse_edit(request: EditRequest,#10;    route: EditRouteContext, *, client: LLMClient,#10;    find_places: PlaceLookup, language: Language) EditParseResult
+    }
+    class PlaceLookup["llm.edit_parser.PlaceLookup"] {
+        <<interface>>
+        +ˍˍcallˍˍ(text: str, *, limit: int) Sequence[PlaceMatch]
+    }
+    class regen["text_edits.regenerate"] {
+        <<utility>>
+        +regenerate(db: Session, route: Route, edit: RouteEdit, *,#10;    llm: LLMClient?, attempts_left: int,#10;    ors: OrsClient?, language: Language) Applied | Unchanged
+    }
+    class apply["text_edits.apply"] {
+        <<utility>>
+        +merge_edit(route: Any,#10;    interests: Sequence[str], edit: RouteEdit) MergedEdit
+        +apply_without_llm(db: Session, route: Route,#10;    edit: RouteEdit) Applied | Unchanged
+        +store_edit(db: Session, route: Route,#10;    applied: Applied) None
+    }
+    class gen["generation.service"] {
+        <<utility>>
+        +generate_route(db: Session, user: User,#10;    trip: TripRequest) StoredRoute
+        +with_explanations(route: Route,#10;    answer: LLMRoute?) Route
+    }
+    class rinputs["generation.route_inputs"] {
+        <<utility>>
+        +entry_budget_try(budget_try: Decimal,#10;    plan: DayPlanCosts, day_count: int) int
+        +day_visit_minutes(load_limit: int) int
+        +engine_fees(data: PlaceData,#10;    rules: TripRules) dict[int, Decimal?]
+        +prompt_candidate(candidate: CandidatePlace,#10;    fees: Mapping?) PromptCandidate
+        +trip_preferences(*, day_count: int, ...) TripPreferences
+    }
+    class areas["llm.areas"] {
+        <<utility>>
+        +area_of(lat: float, lon: float) AreaName
+    }
+    class checked["generation.checked_route"] {
+        <<utility>>
+        +repair_or_own_route(visits_by_day: Sequence[Sequence[int]]?,#10;    data: PlaceData, rules: TripRules, *, day_count: int,#10;    candidates: Sequence[int], required: set[int]) RepairOutcome
+    }
+    class rgen["llm.route_generation"] {
+        <<utility>>
+        +generate_llm_route(trip: TripPreferences,#10;    candidates: Sequence[PromptCandidate], *, client: LLMClient) LLMRouteResult
+        +check_route_answer(text: str, *,#10;    candidate_ids: frozenset[int], day_count: int) LLMRoute
+    }
+    class LLMClient["llm.client.LLMClient"] {
+        -_models: tuple[str, ...]
+        +attempts_started: int
+        +attempt(purpose: Purpose, messages: list[dict],#10;    parse: Callable) AttemptResult
+    }
+    class CallRecorder["llm.client.CallRecorder"] {
+        <<interface>>
+        +ˍˍcallˍˍ(records: Sequence[LLMCallRecord]) None
+    }
+    class DbCallRecorder["llm.call_log.DbCallRecorder"] {
+        +ids: list[int]
+        +ˍˍcallˍˍ(records: Sequence[LLMCallRecord]) None
+    }
+    edit ..> parser
+    edit ..> apply
+    edit ..> regen
+    apply <.. regen
+    rgen <.. regen
+    regen ..> checked
+    regen ..> rinputs
+    rgen <.. gen
+    gen ..> checked
+    gen ..> rinputs
+    rinputs ..> areas
+    parser ..> PlaceLookup
+    rgen ..> LLMClient
+    parser ..> LLMClient
+    regen ..> LLMClient
+    gen ..> LLMClient
+    gen ..> DbCallRecorder
+    edit ..> LLMClient
+    edit ..> DbCallRecorder
+    LLMClient ..> CallRecorder
+    DbCallRecorder ..|> CallRecorder

@@ -1,0 +1,117 @@
+---
+config:
+  layout: elk
+  elk:
+    nodePlacementStrategy: SIMPLE
+  fontSize: 40
+  state:
+    useMaxWidth: false
+  class:
+    padding: 5
+    nodeSpacing: 10
+    rankSpacing: 34
+  themeVariables:
+    fontSize: 26px
+  themeCSS: ".members-group div, .methods-group div { white-space: pre !important; text-align: left !important; } .text div { line-height: 1.2 !important; } .text foreignObject { transform-box: fill-box; } .members-group foreignObject, .methods-group foreignObject { transform: translateY(calc(50% - 11.6px)); } .label-group foreignObject, .annotation-group foreignObject { transform: translateY(7px); } .members-group, .methods-group { transform-box: fill-box; } .annotation-group:first-child ~ .members-group, .annotation-group:first-child ~ .methods-group { translate: -50% 0; } .edgeTerminals, .edgeTerminals * { font-size: 26px !important; } .relation { stroke-width: 2px !important; } .edge-pattern-dashed { stroke-dasharray: 8 6 !important; }"
+---
+classDiagram
+    direction LR
+    class App {
+        <<React component>>
+        -view: View
+        -formOwner: string | null
+        -openId: string | null
+        -accountDeleted: boolean
+        -planTrip(request: TripRequest)#10;    SubmitResult & #123;open?#125;
+        -deleteMyAccount(#10;    password: string) SubmitResult
+        -logOut() void
+    }
+    class AuthPage {
+        <<React component>>
+        +submit: AuthSubmit
+        +onAuthenticated: Function
+        +notice?: string
+    }
+    class AccountPage {
+        <<React component>>
+        +email: string
+        +submitDeletion(#10;    password: string) SubmitResult
+        +onLogOut() void
+    }
+    class RouteView {
+        <<React component>>
+        +editText?: TextEditClient
+        +loadTransit?: TransitLoader
+        +load() RouteResult
+        +save(route: StoredRoute,#10;    title: string) RouteResult
+        +onBack() void
+    }
+    class MyRoutesPage {
+        <<React component>>
+        +load() RoutesResult
+        +rename(route: RouteSummary,#10;    title: string) SubmitResult
+        +remove(#10;    route: RouteSummary) SubmitResult
+        +onPlanTrip() void
+        +onOpen(id: string) void
+    }
+    class TripForm {
+        <<React component>>
+        +onSubmit(request: TripRequest)#10;    SubmitResult & #123;open?#125;
+    }
+    class RouteMap {
+        <<React component>>
+        +points: MapPoints
+        +label: string
+        +tileUrl?: string
+        +legs?: MapLeg[]
+        +selected?: number
+        +onSelect?(id: number) void
+        +onPickLeg?(visit: number) void
+    }
+    class TextEditor {
+        <<React component>>
+        +route: StoredRoute
+        +submit: TextEditClient
+        +onApply(route: StoredRoute) void
+        +onReload() void
+    }
+    class VisitDialog {
+        <<React component>>
+        +route: StoredRoute
+        +id: number
+        +close() void
+        +reload() void
+    }
+    class AddVisit {
+        <<React component>>
+        +route: StoredRoute
+        +day: number
+        +query?: string
+        +add(place: number,#10;    day: number) void
+    }
+    class StayPicker {
+        <<React component>>
+        +value?: Accommodation
+        +choose(a: Accommodation) void
+    }
+    class TripRequest {
+        +start_date: string
+        +day_count: number | null
+        +budget_try: string
+        +budget_level: BudgetLevel | ''
+        +pace: Pace | ''
+        +visitor_type: VisitorType
+        +interests: Interest[]
+        +accommodation?: Accommodation
+    }
+    App *-- "0..1" AuthPage
+    App *-- "0..1" AccountPage
+    App *-- "0..1" RouteView
+    App *-- "0..1" MyRoutesPage
+    App *-- "0..1" TripForm
+    RouteView *-- "0..1" RouteMap
+    RouteView *-- "0..1" TextEditor
+    RouteView *-- "0..1" VisitDialog
+    RouteView *-- "0..1" AddVisit
+    TripForm *-- "0..1" StayPicker
+    TripForm *-- "1" TripRequest
