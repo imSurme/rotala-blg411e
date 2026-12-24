@@ -1,5 +1,5 @@
 /** The traveler's own reviews on the account page, UI-08 (CR-19, FR-67). */
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -109,6 +109,18 @@ describe('MyReviews', () => {
       expect(screen.queryByRole('heading', { name: 'Galata Tower' })).not.toBeInTheDocument(),
     )
     expect(sent('DELETE')).toHaveLength(1)
+  })
+
+  it('puts the focus on the heading after a deletion, not on the page (NFR-20)', async () => {
+    const user = userEvent.setup()
+    answer = () => json(200, { place_id: 7, average_rating: null, review_count: 0 })
+    render(<MyReviews />)
+
+    await user.click(await screen.findByRole('button', { name: 'Delete your review of Galata Tower' }))
+    await user.click(screen.getByRole('button', { name: 'Delete review' }))
+
+    await waitFor(() => expect(screen.queryByText('Galata Tower')).not.toBeInTheDocument())
+    expect(screen.getByRole('heading', { name: 'My reviews' })).toHaveFocus()
   })
 
   it('offers only the deletion for a place that is no longer active (Q-98 f)', async () => {
