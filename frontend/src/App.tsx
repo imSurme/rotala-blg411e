@@ -35,6 +35,7 @@ import { en } from '@/i18n/en'
 import { MyRoutesPage } from '@/routes/MyRoutesPage'
 import { TripForm } from '@/trip/TripForm'
 import type { SubmitResult, TripPlace, TripRequest } from '@/trip/types'
+import { usePageHistory } from '@/usePageHistory'
 
 const RouteView = lazy(() => import('@/routes/RouteView').then((m) => ({ default: m.RouteView })))
 /**
@@ -46,7 +47,8 @@ const scrollToTop = () => window.scrollTo(0, 0)
 export const SESSION_ENDED = en.messages.sessionEnded
 export const ACCOUNT_DELETED = en.messages.accountDeleted
 
-type View = 'trip' | 'routes' | 'account'
+const VIEWS = ['trip', 'routes', 'account'] as const
+type View = (typeof VIEWS)[number]
 
 const PAGES: {
   view: View
@@ -82,7 +84,8 @@ const saveRoute = async (route: StoredRoute, title: string) =>
  * in again; any other account gets a fresh form, so a traveler never sees another one's trip
  * (NFR-15). "My routes" and the account page are remounted for each account. A request is
  * answered for the session that sent it (`withSession`). A planned trip opens as the new draft in
- * the route view (UC-03 step 9). Implements FR-13, FR-14, FR-17 and UC-02 A3.
+ * the route view (UC-03 step 9). The browser's Back and Forward move between the pages
+ * (`usePageHistory`). Implements FR-13, FR-14, FR-17 and UC-02 A3.
  */
 export default function App() {
   const t = useTexts()
@@ -126,6 +129,12 @@ export default function App() {
     setOpenId(null)
   }
   if (session && accountDeleted) setAccountDeleted(false)
+  const move = useCallback((view: View, openId: string | null) => {
+    flight.current = null
+    setView(view)
+    setOpenId(openId)
+  }, [])
+  usePageHistory({ views: VIEWS, owner: session?.userId ?? null, view, openId, onMove: move })
 
   function handleAuthenticated(token: string, expiresIn: number, email: string, mode: AuthMode) {
     // Another tab logged in while this answer was on its way: its login stays, and the page,

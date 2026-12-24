@@ -56,6 +56,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals()
   localStorage.clear()
+  history.replaceState(null, '')
 })
 
 const routeRequests = () =>
@@ -210,6 +211,170 @@ describe('App', () => {
     await user.click(screen.getByRole('button', { name: 'Plan my trip' }))
 
     expect(await screen.findByRole('heading', { name: 'My routes' })).toBeInTheDocument()
+  })
+
+  describe("the browser's Back and Forward (NFR-17)", () => {
+    // At the end of the history, so no test counts the later pages of the one before.
+    beforeEach(() => history.pushState(null, ''))
+
+    async function go(to: 'back' | 'forward') {
+      let moved = false
+      await act(
+        () =>
+          new Promise<void>((resolve) => {
+            const giveUp = setTimeout(resolve, 500)
+            window.addEventListener(
+              'popstate',
+              () => {
+                clearTimeout(giveUp)
+                moved = true
+                resolve()
+              },
+              { once: true },
+            )
+            history[to]()
+          }),
+      )
+      expect(moved, 'the browser had a page to go to').toBe(true)
+    }
+    const answerRoutes = () =>
+      fetchMock.mockImplementation(async (url) =>
+        String(url).endsWith('/routes')
+          ? json(200, { saved: [SUMMARY], drafts: [] })
+          : json(200, STORED),
+      )
+    const page = () => document.querySelector('nav [aria-current="page"]')?.textContent
+
+    it('return to the list, to the form with what was typed, and to the route again', async () => {
+      saveSession(ELENA, 3600, 'elena@example.com')
+      answerRoutes()
+      const user = userEvent.setup()
+      render(<App />)
+      await user.type(screen.getByLabelText('Budget (TL)'), '3000')
+      await user.click(screen.getByRole('button', { name: 'My routes' }))
+      await user.click(await screen.findByRole('button', { name: 'Open' }))
+      await screen.findByRole('heading', { level: 1, name: STORED.title! })
+
+      await go('back')
+      expect(screen.getByRole('heading', { level: 1, name: 'My routes' })).toBeInTheDocument()
+      await go('back')
+      expect(screen.getByLabelText('Budget (TL)')).toBeVisible()
+      expect(screen.getByLabelText('Budget (TL)')).toHaveValue('3000')
+      await go('forward')
+      await go('forward')
+      expect(
+        await screen.findByRole('heading', { level: 1, name: STORED.title! }),
+      ).toBeInTheDocument()
+    })
+
+    it('make one entry for each page, and none for the login or the same page', async () => {
+      answerRoutes()
+      const user = userEvent.setup()
+      render(<App />)
+      const before = history.length
+      await logInAs(user, ELENA)
+      await screen.findByRole('button', { name: 'Open' })
+      expect(page()).toBe('My routes')
+      expect(history.length).toBe(before)
+
+      await user.click(screen.getByRole('button', { name: 'My routes' }))
+      expect(history.length).toBe(before)
+      await user.click(screen.getByRole('button', { name: 'Account' }))
+      expect(history.length).toBe(before + 1)
+    })
+
+    it('add no entry after a reload', () => {
+      history.replaceState(
+        { rotala: { owner: 'elena-id', view: 'account', openId: null } },
+        '',
+      )
+      const before = history.length
+      saveSession(ELENA, 3600, 'elena@example.com')
+      render(<App />)
+
+      expect(page()).toBe('Plan a trip')
+      expect(history.length).toBe(before)
+      expect(history.state.rotala.view).toBe('trip')
+    })
+
+    it("never open another account's page or route (NFR-15)", async () => {
+      saveSession(ELENA, 3600, 'elena@example.com')
+      answerRoutes()
+      const user = userEvent.setup()
+      render(<App />)
+      await user.click(screen.getByRole('button', { name: 'My routes' }))
+      await user.click(await screen.findByRole('button', { name: 'Open' }))
+      await screen.findByRole('heading', { level: 1, name: STORED.title! })
+      await user.click(screen.getByRole('button', { name: 'Account' }))
+      await user.click(screen.getByRole('button', { name: 'Log out' }))
+      await logInAs(user, CANER)
+      answerRoutes()
+      await user.click(screen.getByRole('button', { name: 'Account' }))
+      await go('back')
+      expect(page()).toBe('My routes')
+      fetchMock.mockClear()
+
+      await go('back') // Elena's route
+
+      expect(page()).toBe('My routes')
+      expect(fetchMock.mock.calls.some(([url]) => String(url).includes(STORED.id))).toBe(false)
+    })
+
+    it.each([
+      { owner: 'elena-id', view: 'settings', openId: null },
+      { owner: 'elena-id', view: 'routes', openId: 7 },
+    ])('stay on the open page for an entry this version does not know: %o', async (entry) => {
+      history.replaceState({ rotala: entry }, '')
+      history.pushState(null, '')
+      saveSession(ELENA, 3600, 'elena@example.com')
+      answerRoutes()
+      render(<App />)
+      expect(page()).toBe('Plan a trip')
+
+      await go('back')
+
+      expect(page()).toBe('Plan a trip')
+      expect(history.state.rotala.view).toBe('trip')
+    })
+
+    it('show nothing while nobody is logged in', async () => {
+      saveSession(ELENA, 3600, 'elena@example.com')
+      answerRoutes()
+      const user = userEvent.setup()
+      render(<App />)
+      await user.click(screen.getByRole('button', { name: 'My routes' }))
+      await user.click(screen.getByRole('button', { name: 'Account' }))
+      await user.click(screen.getByRole('button', { name: 'Log out' }))
+      fetchMock.mockClear()
+
+      await go('back')
+
+      expect(history.state.rotala.view).toBe('routes')
+      expect(screen.getByRole('tab', { name: 'Log in' })).toBeInTheDocument()
+      expect(screen.queryByRole('navigation', { name: 'Pages' })).not.toBeInTheDocument()
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it('stay in step when the traveler went back on the login page', async () => {
+      saveSession(ELENA, 3600, 'elena@example.com')
+      const user = userEvent.setup()
+      render(<App />)
+      await user.click(screen.getByRole('button', { name: 'Account' }))
+      fetchMock.mockResolvedValue(json(401, { detail: 'Not authenticated' }))
+      await user.type(screen.getByLabelText('Password'), 'correct horse battery')
+      await user.click(screen.getByRole('button', { name: 'Delete my account' }))
+      await screen.findByRole('tab', { name: 'Log in' })
+      await go('back')
+      expect(history.state.rotala.view).toBe('trip')
+      const entries = history.length
+
+      await logInAs(user, ELENA, 'elena@example.com')
+      await screen.findByRole('heading', { name: 'Account' })
+
+      expect(history.state.rotala.view).toBe('account')
+      expect(history.length).toBe(entries)
+      await go('forward') // the login took the place of the entry and dropped none after it
+    })
   })
 
   it("lets a late answer open nothing for another account's login", async () => {
