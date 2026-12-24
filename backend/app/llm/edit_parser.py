@@ -701,18 +701,17 @@ def _names(place: _Named) -> set[str]:
     return {folded for n in (place.name, place.name_en) if n and (folded := fold(n))}
 
 
-def _spellings(place: _Named) -> set[str]:
-    """The names, and each of them as one word: the place data has "Kapalı Çarşı", and most people
-    write "Kapalıçarşı" (Q-99)."""
-    names = _names(place)
-    return names | {joined(name) for name in names}
+def _joined_names(place: _Named) -> frozenset[str]:
+    """The names, each as one word: the place data has "Kapalı Çarşı", and most people write
+    "Kapalıçarşı" (Q-99)."""
+    return frozenset(joined(name) for name in _names(place))
 
 
 def _called[P: _Named](name: str, places: Sequence[P]) -> list[P]:
     """The places with this name or, without one, those whose name differs only in its spaces."""
     wanted = fold(name)
     return [p for p in places if wanted in _names(p)] or [
-        p for p in places if joined(wanted) in _spellings(p)
+        p for p in places if joined(wanted) in _joined_names(p)
     ]
 
 
@@ -955,7 +954,7 @@ class _Resolver:
                 place_id,
                 change.day,
                 change.place_name,
-                frozenset(joined(name) for name in {fold(change.place_name), *_names(place)}),
+                _joined_names(place) | {joined(fold(change.place_name))},
                 place.district,
             )
         )
