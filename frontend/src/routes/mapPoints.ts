@@ -1,4 +1,6 @@
 /** The map data of a route's day and the tile address (WBS-8.2, CR-16). */
+import type L from 'leaflet'
+
 import type { StoredRoute } from '@/api/savedRoutes'
 import { placeName } from '@/i18n'
 
@@ -36,6 +38,20 @@ export function dayPoints(route: StoredRoute, dayNumber: number): MapPoints {
     line.push([place.lat, place.lon])
   }
   return { visits, accommodation, line }
+}
+
+/**
+ * How far both maps go: from the whole region to a single building. At the first zoom the bounds are
+ * wider than a large screen; in a frame larger than they are, a dragged map springs back.
+ */
+export const MAP_LIMITS: L.MapOptions = {
+  minZoom: 8,
+  maxZoom: 19,
+  maxBounds: [
+    [38, 23.5],
+    [44, 34.5],
+  ],
+  maxBoundsViscosity: 1,
 }
 
 /** OpenStreetMap's tiles, used under its tile usage policy when the default map cannot be drawn. */
