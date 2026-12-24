@@ -41,7 +41,7 @@ export function dayPoints(route: StoredRoute, dayNumber: number): MapPoints {
 }
 
 /**
- * How far both maps go: from the whole region to a single building. At the first zoom the bounds are
+ * How far the maps go: from the whole region to a single building. At the first zoom the bounds are
  * wider than a large screen; in a frame larger than they are, a dragged map springs back.
  */
 export const MAP_LIMITS: L.MapOptions = {
@@ -52,6 +52,16 @@ export const MAP_LIMITS: L.MapOptions = {
     [44, 34.5],
   ],
   maxBoundsViscosity: 1,
+}
+
+/**
+ * For a map in the middle of a page: the wheel zooms it only while it has the focus. Before a click
+ * on it, the page scrolls past it.
+ */
+export function wheelWhileFocused(map: L.Map) {
+  map.scrollWheelZoom.disable()
+  map.on('focus', () => map.scrollWheelZoom.enable())
+  map.on('blur', () => map.scrollWheelZoom.disable())
 }
 
 /** OpenStreetMap's tiles, used under its tile usage policy when the default map cannot be drawn. */
