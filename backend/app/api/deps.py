@@ -53,18 +53,18 @@ def get_current_user(
     db: DbSession,
     settings: AppSettings,
 ) -> User:
-    """The user of the access token. Implements FR-14 and FR-17.
+    """The user of the access token. Implements FR-14, FR-17 and CR-19.
 
-    Any problem gets the same 401: an expired, tampered or otherwise-signed token, or the token
-    of an account that was deleted or is inactive. The account is read from the database on
-    every request, so no list of revoked tokens is needed.
+    Any problem gets the same 401: an expired, tampered or otherwise-signed token, the token
+    of an account that was deleted or is inactive, or one from before a password change. The
+    account is read from the database on every request, so no list of revoked tokens is needed.
     """
     try:
-        user_id = decode_access_token(credentials.credentials, settings.jwt_secret)
+        token = decode_access_token(credentials.credentials, settings.jwt_secret)
     except InvalidAccessTokenError:
         raise _not_authenticated() from None
-    user = db.get(User, user_id)
-    if user is None or not user.is_active:
+    user = db.get(User, token.user_id)
+    if user is None or not user.is_active or user.token_version != token.version:
         raise _not_authenticated()
     return user
 

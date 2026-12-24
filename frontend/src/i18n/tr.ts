@@ -205,6 +205,14 @@ export const tr: Texts = {
       deleteOf: (place) => `${place} değerlendirmeni sil`,
       confirm: (place) => `${place} değerlendirmen silinsin mi? Bu işlem geri alınamaz.`,
     },
+    password: {
+      title: 'Şifre değiştir',
+      hint: 'Değiştirince diğer tüm cihazlarından çıkış yapılır.',
+      current: 'Mevcut şifre',
+      next: 'Yeni şifre',
+      action: 'Şifremi değiştir',
+      changed: 'Şifren değişti. Diğer cihazlarından çıkış yapıldı.',
+    },
     data: {
       title: 'Verilerim ve gizlilik',
       storedTitle: 'Neyi saklıyoruz',

@@ -203,17 +203,43 @@ export function useSession(): Session | null {
   return useSyncExternalStore(subscribe, () => currentSession())
 }
 
+/** The password change that is running, if any: it replaces the token of the same traveler. */
+let renewal: Promise<unknown> | null = null
+
+/** Runs a change that saves a new token itself; a 401 of another request waits for its end. */
+export async function renewSession<T>(change: () => Promise<T>): Promise<T> {
+  const running = change()
+  renewal = running
+  try {
+    return await running
+  } finally {
+    if (renewal === running) renewal = null
+  }
+}
+
+const loginNeeded = (result: unknown) => !!(result as { loginNeeded?: boolean }).loginNeeded
+
 /**
- * Sends a request as the current session and reports whether that session is still the current
- * one when the answer arrives. A 401 ends the session that sent the request, never a newer login
- * (UC-02 A3); callers apply other effects only while `current` is true.
+ * Sends a request as the current session and reports whether the browser still belongs to the same
+ * traveler when the answer arrives. A 401 ends the session that sent the request, never a newer
+ * login (UC-02 A3); callers apply other effects only while `current` is true. When the password
+ * was changed meanwhile, a 401 was about the old token: nothing was done, so the request is sent
+ * once more with the new one (CR-19).
  */
 export async function withSession<T>(
   send: (token: string | null) => Promise<T>,
 ): Promise<{ result: T; current: boolean }> {
-  const sender = currentSession()
-  const result = await send(sender?.token ?? null)
-  const current = sender !== null && currentSession()?.token === sender.token
-  if (current && (result as { loginNeeded?: boolean }).loginNeeded) endSessionOf(sender)
+  let sender = currentSession()
+  let result = await send(sender?.token ?? null)
+  if (sender && loginNeeded(result)) {
+    await renewal?.catch(() => undefined)
+    const now = currentSession()
+    if (now && now.userId === sender.userId && now.token !== sender.token) {
+      sender = now
+      result = await send(now.token)
+    }
+  }
+  const current = sender !== null && currentSession()?.userId === sender.userId
+  if (sender && current && loginNeeded(result)) endSessionOf(sender)
   return { result, current }
 }

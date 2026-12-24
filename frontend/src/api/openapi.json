@@ -189,6 +189,59 @@
         ]
       }
     },
+    "/api/v1/account/password": {
+      "post": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Change my password and log out my other devices",
+        "description": "Change the caller's password and return a new token. Implements CR-19, NFR-08 and NFR-09.\n\nEvery token issued before is rejected from then on, so only this device stays logged in. A\nwrong current password is a 422 on its field and counts for the login's attempt limit, as in\nthe deletion (Q-42, Q-52, NFR-11).",
+        "operationId": "change_my_password_api_v1_account_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          },
+          "422": {
+            "description": "The current password is wrong (`password_incorrect`), or the new one is too short, too long or too common (`password_too_common`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "10 wrong passwords or failed logins for this account from this IP within 15 minutes; `Retry-After` gives the seconds to wait"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/account/places": {
       "get": {
         "tags": [
@@ -3068,6 +3121,34 @@
         ],
         "title": "MyRoutes",
         "description": "The traveler's saved routes and drafts, each most recently changed first (FR-60)."
+      },
+      "PasswordChangeRequest": {
+        "properties": {
+          "current_password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Current Password"
+          },
+          "new_password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "New Password",
+            "description": "8 to 128 characters, no composition rules, not a common password",
+            "examples": [
+              "correct horse battery"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "title": "PasswordChangeRequest",
+        "description": "The current password and the new one, which follows the registration rules (CR-19)."
       },
       "PlaceActiveChange": {
         "properties": {

@@ -151,7 +151,7 @@ export default function App() {
       return {
         ...result,
         open: () => {
-          if (currentSession() !== sender || shown.current !== 'trip') return
+          if (currentSession()?.userId !== sender?.userId || shown.current !== 'trip') return
           setOpenId(result.routeId)
           scrollToTop()
           setView('routes')
@@ -265,6 +265,7 @@ export default function App() {
           onLogOut={logOut}
         >
           <AccountSections
+            owner={session.userId}
             onOpenRoute={(id) => {
               setOpenId(id)
               setView('routes')

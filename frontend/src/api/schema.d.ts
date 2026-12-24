@@ -106,6 +106,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/account/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change my password and log out my other devices
+         * @description Change the caller's password and return a new token. Implements CR-19, NFR-08 and NFR-09.
+         *
+         *     Every token issued before is rejected from then on, so only this device stays logged in. A
+         *     wrong current password is a 422 on its field and counts for the login's attempt limit, as in
+         *     the deletion (Q-42, Q-52, NFR-11).
+         */
+        post: operations["change_my_password_api_v1_account_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/account/places": {
         parameters: {
             query?: never;
@@ -1145,6 +1169,20 @@ export interface components {
             saved: components["schemas"]["RouteSummary"][];
             /** Drafts */
             drafts: components["schemas"]["RouteSummary"][];
+        };
+        /**
+         * PasswordChangeRequest
+         * @description The current password and the new one, which follows the registration rules (CR-19).
+         */
+        PasswordChangeRequest: {
+            /** Current Password */
+            current_password: string;
+            /**
+             * New Password
+             * @description 8 to 128 characters, no composition rules, not a common password
+             * @example correct horse battery
+             */
+            new_password: string;
         };
         /**
          * PlaceActiveChange
@@ -2278,6 +2316,53 @@ export interface operations {
                 content?: never;
             };
             /** @description The password is wrong (`password_incorrect`) or the body is invalid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+            /** @description 10 wrong passwords or failed logins for this account from this IP within 15 minutes; `Retry-After` gives the seconds to wait */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    change_my_password_api_v1_account_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenResponse"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The current password is wrong (`password_incorrect`), or the new one is too short, too long or too common (`password_too_common`) */
             422: {
                 headers: {
                     [name: string]: unknown;

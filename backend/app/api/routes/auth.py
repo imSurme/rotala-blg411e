@@ -4,7 +4,7 @@
 - POST /api/v1/auth/login     200 and a token; 401 for wrong credentials; 429 after 10 failures
 
 There is no logout endpoint: the server keeps no list of tokens, so the frontend only drops the
-token, and a copied token stays valid until it expires (FR-13).
+token, and a copied token stays valid until it expires (FR-13) or the password is changed (CR-19).
 """
 
 from fastapi import APIRouter, HTTPException, status
@@ -41,7 +41,7 @@ def register(body: RegisterRequest, db: DbSession, settings: AppSettings) -> Tok
         user = register_user(db, body.email, body.password)
     except EmailTakenError:
         raise field_error("email", "email_taken", EMAIL_TAKEN) from None
-    return _token_for(user, settings)
+    return token_for(user, settings)
 
 
 @router.post(
@@ -77,12 +77,13 @@ def login(
             headers={"WWW-Authenticate": "Bearer"},
         )
     throttle.record_success(body.email, ip)
-    return _token_for(user, settings)
+    return token_for(user, settings)
 
 
-def _token_for(user: User, settings: Settings) -> TokenResponse:
-    """The token body after a registration or a login. Implements FR-08, FR-11, NFR-10."""
+def token_for(user: User, settings: Settings) -> TokenResponse:
+    """The token body after a registration, a login or a password change. Implements FR-08, FR-11,
+    NFR-10 and CR-19."""
     return TokenResponse(
-        access_token=create_access_token(user.id, settings.jwt_secret),
+        access_token=create_access_token(user.id, settings.jwt_secret, version=user.token_version),
         expires_in=int(ACCESS_TOKEN_LIFETIME.total_seconds()),
     )
