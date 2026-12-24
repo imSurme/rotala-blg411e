@@ -11,16 +11,16 @@ import {
   MinusIcon,
   PlusIcon,
   WarningCircleIcon,
-  XIcon,
 } from '@phosphor-icons/react'
 import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { SOMETHING_WENT_WRONG } from '@/api/trips'
 
-import { messageText, placeName, useTexts } from '@/i18n'
+import { messageText, useTexts } from '@/i18n'
 
 import { BUDGET_FORMAT_MESSAGE, DAILY_ESTIMATE_TRY, normalizeBudget } from './budget'
 import { InterestIcon } from './icons'
+import { PlacePicker } from './PlacePicker'
 import { PlanningPhotos } from './PlanningPhotos'
 import {
   dateRange,
@@ -95,7 +95,7 @@ interface TripFormProps {
   defaults?: TripDefaults
   /** The places the traveler chose for this trip (CR-19). */
   places?: TripPlace[]
-  onRemovePlace?: (placeId: number) => void
+  onPlaces?: (places: TripPlace[]) => void
   onSubmit: (request: TripRequest) => Promise<SubmitResult & { open?: () => void }>
   /** Whether the page with the form is the open one. */
   shown?: boolean
@@ -111,7 +111,7 @@ interface TripFormProps {
 export function TripForm({
   defaults,
   places = [],
-  onRemovePlace,
+  onPlaces = () => {},
   onSubmit,
   shown = true,
 }: TripFormProps) {
@@ -296,25 +296,6 @@ export function TripForm({
       </Destination>
       <div className="trip-sections">
         <h1>{t.form.heading}</h1>
-        {places.length > 0 && (
-          <Section id="Places" title={t.form.places} hint={t.form.placesHint}>
-            <ul className="trip-places">
-              {places.map((place) => (
-                <li key={place.place_id}>
-                  <span>{placeName(place)}</span>
-                  <button
-                    type="button"
-                    aria-label={t.form.removePlace(placeName(place))}
-                    disabled={submitting}
-                    onClick={() => onRemovePlace?.(place.place_id)}
-                  >
-                    <XIcon size={14} weight="bold" aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </Section>
-        )}
         <Section id="When" title={t.form.when} hint={t.form.whenHint}>
           <div className="row">
             <div className="field">
@@ -479,6 +460,9 @@ export function TripForm({
             </div>
             <FieldError field="interests" errors={fieldErrors} />
           </fieldset>
+        </Section>
+        <Section id="Places" title={t.form.places} hint={t.form.placesHint}>
+          <PlacePicker places={places} onPlaces={onPlaces} disabled={submitting} />
         </Section>
         <section className="stay">
           <button

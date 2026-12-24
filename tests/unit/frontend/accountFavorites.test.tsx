@@ -116,6 +116,16 @@ describe('the list on the account page', () => {
     expect(screen.getByText('Pera')).toBeInTheDocument()
   })
 
+  it('puts the focus on the heading after a removal, not on the page (NFR-20)', async () => {
+    const user = userEvent.setup()
+    show([])
+
+    await user.click(await screen.findByRole('button', { name: 'Remove from favorites: Pera' }))
+
+    await waitFor(() => expect(screen.queryByText('Pera')).not.toBeInTheDocument())
+    expect(screen.getByRole('heading', { name: 'My favorite places' })).toHaveFocus()
+  })
+
   it('does not offer an inactive place, or an 11th one, for the trip', async () => {
     favorites = [place(1, 'Closed', false), place(2, 'Pera')]
     show(Array.from({ length: 10 }, (_, n) => ({ place_id: 100 + n, name: 'x', name_en: null })))
@@ -153,18 +163,18 @@ describe('the new trip', () => {
     routesAnswer = () => json(201, {})
     await user.click(screen.getByRole('button', { name: 'Plan my trip' }))
     await waitFor(() => expect(plans()).toHaveLength(2))
-    await waitFor(() => expect(screen.queryByText('Places you added')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByText('Pera')).not.toBeInTheDocument())
   })
 
   it("never shows one account's places to another (NFR-15)", async () => {
     await chooseBoth(userEvent.setup())
-    expect(screen.getByText('Places you added')).toBeInTheDocument()
+    expect(screen.getByText('Pera')).toBeInTheDocument()
 
     act(() => {
       logOutEverywhere()
       saveSession(fakeToken('caner-id'), 3600, 'caner@example.com')
     })
 
-    expect(screen.queryByText('Places you added')).not.toBeInTheDocument()
+    expect(screen.queryByText('Pera')).not.toBeInTheDocument()
   })
 })

@@ -232,6 +232,22 @@
   color: var(--blue);
   font-weight: 680;
 }
+.place-picker {
+  display: grid;
+  gap: 12px;
+}
+.place-search {
+  display: flex;
+  gap: 8px;
+}
+.place-search .input {
+  flex: 1;
+  min-width: 0;
+}
+.place-results {
+  display: grid;
+  gap: 12px;
+}
 .trip-places {
   display: flex;
   flex-wrap: wrap;

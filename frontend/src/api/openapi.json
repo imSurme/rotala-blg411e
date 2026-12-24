@@ -1403,8 +1403,8 @@
         "tags": [
           "places"
         ],
-        "summary": "Search for a place to add to a route",
-        "description": "Active places by name or by main category, without the route's places. Implements FR-52.\n\nA name search ignores case, Turkish letters and punctuation (`find_places_by_name`, as the\ntext-edit parser, Q-71); a category search orders by popularity, then id. The places already\nin the route are left out before the limit, so they never take a result's place; a removed\nplace is not in the route and can be found again (BR-06). Inactive places are never found\n(FR-65).",
+        "summary": "Search for a place to add to a route or a new trip",
+        "description": "Active places by name or by main category, without the route's places. Implements FR-52\nand CR-19.\n\nA name search ignores case, Turkish letters and punctuation (`find_places_by_name`, as the\ntext-edit parser, Q-71); a category search orders by popularity, then id. The places already\nin the route are left out before the limit, so they never take a result's place; a removed\nplace is not in the route and can be found again (BR-06). Inactive places are never found\n(FR-65).",
         "operationId": "search_places_api_v1_places_search_get",
         "security": [
           {
@@ -1415,14 +1415,21 @@
           {
             "name": "route_id",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": "string",
-              "format": "uuid",
-              "description": "The route the place would be added to",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The route the place would be added to; left out for a new trip",
               "title": "Route Id"
             },
-            "description": "The route the place would be added to"
+            "description": "The route the place would be added to; left out for a new trip"
           },
           {
             "name": "q",
@@ -1501,7 +1508,7 @@
             "description": "`{\"detail\": \"Route not found\"}`: no route with this id is yours"
           },
           "422": {
-            "description": "Both or neither of `q` and `category` (`one_search` on `q`), an unknown category, a limit outside 1-20, or `route_id` missing or not a UUID",
+            "description": "Both or neither of `q` and `category` (`one_search` on `q`), an unknown category, a limit outside 1-20, or a `route_id` that is not a UUID",
             "content": {
               "application/json": {
                 "schema": {

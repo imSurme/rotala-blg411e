@@ -289,9 +289,7 @@ export default function App() {
             key={formOwner}
             defaults={preferences}
             places={tripPlaces}
-            onRemovePlace={(id) =>
-              setTripPlaces((places) => places.filter((place) => place.place_id !== id))
-            }
+            onPlaces={setTripPlaces}
             onSubmit={planTrip}
             shown={!!session && view === 'trip'}
           />

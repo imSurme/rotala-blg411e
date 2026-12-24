@@ -47,9 +47,15 @@ export function getVisit(route: StoredRoute, id: number) {
     (v) => v.place_id === id && Array.isArray(v.hours?.intervals) && !!v.current_fee,
   )
 }
-/** FR-52. The API accepts exactly one filter. */
-export function searchPlaces(route: StoredRoute, filter: { q: string } | { category: string }) {
-  const query = new URLSearchParams({ route_id: route.id, ...filter })
+/**
+ * FR-52. The API accepts exactly one filter. With a route, its own places are left out; the trip
+ * form searches before there is one (CR-19).
+ */
+export function searchPlaces(
+  route: StoredRoute | null,
+  filter: { q: string } | { category: string },
+) {
+  const query = new URLSearchParams({ ...(route && { route_id: route.id }), ...filter })
   return send<Models['PlaceSearchResult']>('GET', '/api/v1/places/search?' + query, (v) =>
     Array.isArray(v.places),
   )

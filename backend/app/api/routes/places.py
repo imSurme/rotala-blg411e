@@ -1,9 +1,10 @@
-"""The place search of a manual edit (WBS-7.1, #73).
+"""The place search of a manual edit (WBS-7.1, #73) and of the trip form (CR-19, #274).
 
 - GET /api/v1/places/search?route_id=&q=  or  ?route_id=&category=  active places to add to the
-  route, without the places already in it (FR-52, FR-65).
+  route, without the places already in it (FR-52, FR-65);
+- without `route_id`: all active places, for a trip that is not planned yet.
 
-The route is loaded by id and owner first, so another user's route gets the same 404 as an
+A given route is loaded by id and owner first, so another user's route gets the same 404 as an
 unknown one (FR-15); the search changes nothing, so no version is sent.
 """
 
@@ -51,28 +52,32 @@ class PlaceSearchResult(BaseModel):
 
 @router.get(
     "/search",
-    summary="Search for a place to add to a route",
+    summary="Search for a place to add to a route or a new trip",
     responses={
         status.HTTP_404_NOT_FOUND: {
             "description": f'`{{"detail": "{ROUTE_NOT_FOUND}"}}`: no route with this id is yours'
         },
         status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
             "Both or neither of `q` and `category` (`one_search` on `q`), an "
-            "unknown category, a limit outside 1-20, or `route_id` missing or not a UUID"
+            "unknown category, a limit outside 1-20, or a `route_id` that is not a UUID"
         ),
     },
 )
 def search_places(
     user: CurrentUser,
     db: DbSession,
-    route_id: Annotated[uuid.UUID, Query(description="The route the place would be added to")],
+    route_id: Annotated[
+        uuid.UUID | None,
+        Query(description="The route the place would be added to; left out for a new trip"),
+    ] = None,
     q: Annotated[
         str | None, Query(description="Name; case, Turkish letters and punctuation ignored")
     ] = None,
     category: Annotated[CategoryCode | None, Query(description="Main category")] = None,
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
 ) -> PlaceSearchResult:
-    """Active places by name or by main category, without the route's places. Implements FR-52.
+    """Active places by name or by main category, without the route's places. Implements FR-52
+    and CR-19.
 
     A name search ignores case, Turkish letters and punctuation (`find_places_by_name`, as the
     text-edit parser, Q-71); a category search orders by popularity, then id. The places already
@@ -80,14 +85,13 @@ def search_places(
     place is not in the route and can be found again (BR-06). Inactive places are never found
     (FR-65).
     """
-    route = get_owned_route_or_404(db, route_id, user)
+    route = None if route_id is None else get_owned_route_or_404(db, route_id, user)
     if (q is None) == (category is None):
         raise field_error("q", "one_search", ONE_SEARCH, location="query")
-    in_route = {
-        place_id
-        for place_id in db.scalars(select(RouteStop.place_id).where(RouteStop.route_id == route.id))
-        if place_id is not None
-    }
+    in_route: set[int] = set()
+    if route is not None:
+        stops = db.scalars(select(RouteStop.place_id).where(RouteStop.route_id == route.id))
+        in_route = {place_id for place_id in stops if place_id is not None}
     if category is None:
         places = find_places_by_name(db, q or "", limit=limit, exclude_ids=in_route)
     else:

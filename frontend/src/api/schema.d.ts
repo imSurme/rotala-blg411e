@@ -535,8 +535,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Search for a place to add to a route
-         * @description Active places by name or by main category, without the route's places. Implements FR-52.
+         * Search for a place to add to a route or a new trip
+         * @description Active places by name or by main category, without the route's places. Implements FR-52
+         *     and CR-19.
          *
          *     A name search ignores case, Turkish letters and punctuation (`find_places_by_name`, as the
          *     text-edit parser, Q-71); a category search orders by popularity, then id. The places already
@@ -3424,9 +3425,9 @@ export interface operations {
     };
     search_places_api_v1_places_search_get: {
         parameters: {
-            query: {
-                /** @description The route the place would be added to */
-                route_id: string;
+            query?: {
+                /** @description The route the place would be added to; left out for a new trip */
+                route_id?: string | null;
                 /** @description Name; case, Turkish letters and punctuation ignored */
                 q?: string | null;
                 /** @description Main category */
@@ -3462,7 +3463,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Both or neither of `q` and `category` (`one_search` on `q`), an unknown category, a limit outside 1-20, or `route_id` missing or not a UUID */
+            /** @description Both or neither of `q` and `category` (`one_search` on `q`), an unknown category, a limit outside 1-20, or a `route_id` that is not a UUID */
             422: {
                 headers: {
                     [name: string]: unknown;

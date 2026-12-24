@@ -5,6 +5,7 @@ import { messageText, placeName, useTexts } from '@/i18n'
 import { MAX_TRIP_PLACES, type TripPlace } from '@/trip/types'
 
 import { AccountSection, WhenLoaded } from './AccountSection'
+import { focusSection } from './focusSection'
 import { useAccountData } from './useAccountData'
 
 interface FavoritesProps {
@@ -32,6 +33,7 @@ export function Favorites({ chosen, onChoose, onPlanTrip }: FavoritesProps) {
     setBusy(undefined)
     if (!result.ok) return setProblem(result.message)
     change(() => result.data)
+    focusSection('favorites')
   }
 
   return (
