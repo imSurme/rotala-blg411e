@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import { TILE_URL } from '@/routes/mapPoints'
 import { tileLayer } from '@/routes/tileLayer'
 import { useTexts } from '@/i18n'
 import type { Accommodation } from './types'
@@ -68,6 +69,14 @@ export default function StayPicker({
         </span>
       </div>
       <p className="hint">
+        {!TILE_URL && (
+          <>
+            ©{' '}
+            <a target="_blank" rel="noreferrer" href="https://openmaptiles.org/">
+              OpenMapTiles
+            </a>{' '}
+          </>
+        )}
         ©{' '}
         <a target="_blank" rel="noreferrer" href="https://www.openstreetmap.org/copyright">
           OpenStreetMap

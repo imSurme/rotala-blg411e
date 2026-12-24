@@ -507,7 +507,16 @@ export function RouteMap({
         </p>
       )}
       <p className="map-credit">
-        {points.line.length > 1 && t.map.approximate}©{' '}
+        {points.line.length > 1 && t.map.approximate}
+        {!tileUrl && (
+          <>
+            ©{' '}
+            <a href="https://openmaptiles.org/" target="_blank" rel="noreferrer">
+              OpenMapTiles
+            </a>{' '}
+          </>
+        )}
+        ©{' '}
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
           OpenStreetMap
         </a>
