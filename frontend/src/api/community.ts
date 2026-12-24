@@ -24,8 +24,9 @@ async function sendPublic<T>(
   return { ok: false, status: res.status, message: detailMessage(value) }
 }
 
-async function sendAuth<T>(
-  method: 'GET' | 'PUT' | 'DELETE',
+/** Sends a request as the current session; `valid` checks the shape of a good answer. */
+export async function sendAuth<T>(
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   url: string,
   valid: (value: T) => boolean,
   body?: unknown,

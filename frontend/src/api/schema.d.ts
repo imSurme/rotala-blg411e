@@ -106,6 +106,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/account/places": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the places of my saved routes
+         * @description Each place of the caller's saved routes once, with its district. Implements CR-19.
+         */
+        get: operations["my_places_api_v1_account_places_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routes": {
         parameters: {
             query?: never;
@@ -932,6 +952,34 @@ export interface components {
             dinner_minute?: number | null;
             /** Meal Minutes */
             meal_minutes?: number | null;
+        };
+        /**
+         * MyPlace
+         * @description A place of the traveler's saved routes, for the map of the account page.
+         */
+        MyPlace: {
+            /** Place Id */
+            place_id: number;
+            /** Name */
+            name: string;
+            /** Name En */
+            name_en: string | null;
+            /** District */
+            district: string;
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+        };
+        /**
+         * MyPlaces
+         * @description The places of the traveler's saved routes, each once, and in how many districts they are.
+         */
+        MyPlaces: {
+            /** Places */
+            places: components["schemas"]["MyPlace"][];
+            /** District Count */
+            district_count: number;
         };
         /**
          * MyReviewResponse
@@ -2094,6 +2142,33 @@ export interface operations {
             };
             /** @description 10 wrong passwords or failed logins for this account from this IP within 15 minutes; `Retry-After` gives the seconds to wait */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    my_places_api_v1_account_places_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyPlaces"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
