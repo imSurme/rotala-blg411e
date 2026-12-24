@@ -176,7 +176,6 @@ export function RouteMap({
       const tiles = tileLayer(tileUrl)
       const m = (map = L.map(container.current, {
         attributionControl: false,
-        scrollWheelZoom: false,
         zoomControl: false,
         zoomSnap: 0.25,
       }))
