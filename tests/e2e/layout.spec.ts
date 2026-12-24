@@ -76,6 +76,22 @@ test('the languages in the header are easy to hit (NFR-20)', async ({ page, trav
   }
 })
 
+test('the names of the pages stay in the header when a finger or the wheel moves over them (NFR-17)', async ({
+  page,
+  traveler,
+}) => {
+  await logIn(page, traveler.email)
+  const pages = page.getByRole('navigation', { name: 'Pages' })
+  // The glass over the names is taller than the header.
+  await expect(pages.locator('canvas')).toBeAttached()
+  const name = pages.getByRole('button', { name: 'My routes' })
+  const before = (await name.boundingBox())!
+  await name.hover()
+  await page.mouse.wheel(0, 200)
+  await page.waitForTimeout(300)
+  expect((await name.boundingBox())!.y).toBe(before.y)
+})
+
 test('the login picture grows with larger text and cuts none of it (NFR-19)', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible()
