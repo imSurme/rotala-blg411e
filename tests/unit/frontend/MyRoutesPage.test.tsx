@@ -344,6 +344,42 @@ describe('MyRoutesPage', () => {
     expect(changed.getByRole('textbox', { name: 'Title' })).toHaveValue('Renamed in another tab')
   })
 
+  it('does not bring a cancelled title back when the list loads again (#212)', async () => {
+    const answer = (title: string, version: number): RoutesResult => ({
+      ok: true,
+      routes: { saved: [{ ...CULTURAL, title, version }], drafts: [] },
+    })
+    const page = (load: Load) => (
+      <MyRoutesPage
+        load={load}
+        rename={() => Promise.resolve(CONFLICT)}
+        remove={() => Promise.resolve({ ok: true })}
+        onPlanTrip={() => {}}
+        onOpen={() => {}}
+      />
+    )
+    const load = vi
+      .fn<Load>()
+      .mockResolvedValueOnce(answer('Cultural Istanbul', 4))
+      .mockResolvedValue(answer('Renamed in another tab', 5))
+    const user = userEvent.setup()
+    const { rerender } = render(page(load))
+    await user.click(
+      (await card('Cultural Istanbul')).getByRole('button', { name: 'Route actions' }),
+    )
+    await user.click((await card('Cultural Istanbul')).getByRole('button', { name: 'Rename' }))
+    await user.type(screen.getByRole('textbox', { name: 'Title' }), ', winter')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await user.click(await screen.findByRole('button', { name: 'Reload' }))
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }))
+
+    // Another `load`, as after a change of the language, finds the route changed once more.
+    rerender(page(() => Promise.resolve(answer('Renamed again', 6))))
+
+    expect(await screen.findByRole('listitem', { name: 'Renamed again' })).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+  })
+
   it('offers Reload for a route deleted elsewhere, which takes it off the list (FR-60, UC-07)', async () => {
     const load = vi
       .fn<Load>()

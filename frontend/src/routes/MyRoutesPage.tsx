@@ -129,6 +129,7 @@ export function MyRoutesPage({ load, rename, remove, onPlanTrip, onOpen }: MyRou
                       rename={(title) => settle(route, () => rename(route, title))}
                       remove={() => settle(route, () => remove(route))}
                       unsavedTitle={unsaved?.id === route.id ? unsaved.title : undefined}
+                      onDiscard={() => setUnsaved(undefined)}
                       onReload={(title) =>
                         reload(title === undefined ? undefined : { id: route.id, title })
                       }
@@ -153,6 +154,8 @@ interface SavedRouteCardProps {
   remove: () => Promise<SubmitResult>
   /** The title typed before a reload; the card opens with it in the title field. */
   unsavedTitle?: string
+  /** The traveler cancelled: `unsavedTitle` is not needed any more. */
+  onDiscard: () => void
   /** Loads the list again; `title` is one that could not be saved. */
   onReload: (title?: string) => void
   onOpen: () => void
@@ -182,6 +185,7 @@ function SavedRouteCard({
   rename,
   remove,
   unsavedTitle,
+  onDiscard,
   onReload,
   onOpen,
 }: SavedRouteCardProps) {
@@ -219,7 +223,10 @@ function SavedRouteCard({
     toggle(true)
     returnTo.current = mode === 'renaming' ? 'rename' : 'delete'
     setMode('view')
-    if (discard) setDraftTitle(title)
+    if (discard) {
+      setDraftTitle(title)
+      onDiscard()
+    }
     setTitleError(undefined)
   }
 
