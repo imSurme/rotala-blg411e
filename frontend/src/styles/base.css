@@ -493,7 +493,10 @@ label.field > .input,
   .topnav {
     min-width: 0;
     flex-shrink: 1;
-    overflow-x: auto;
+    /* Sideways only: the glass over the names is taller than the header, and a finger on them must
+       not scroll them out of it. */
+    overflow: auto hidden;
+    scrollbar-width: none;
   }
   .link-button {
     font-size: 12px;

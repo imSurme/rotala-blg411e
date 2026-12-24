@@ -379,6 +379,18 @@ describe('the camera and the ways (CR-20, FR-56)', () => {
     expect(low([STAY, MOSQUE, PALACE, [41.0, 28.977]])).toBeLessThan(214)
   })
 
+  it('keeps the pins and the ways below the Fit route button', () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains('fit-map') ? 60 : 300
+    })
+    const north: Point = [41.03, 28.977]
+    const { camera } = open(along(north))
+    // Half a pin above the place itself.
+    expect(camera.latLngToContainerPoint(north).y - 14).toBeGreaterThanOrEqual(60)
+  })
+
   it('stands still when the way already lies in the view', () => {
     const { camera, rerender } = open()
     const move = vi.fn()
