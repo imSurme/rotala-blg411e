@@ -1653,3 +1653,35 @@ def test_the_assistant_sees_the_explanations_of_the_open_day_only(
         {} if sent_for is None else {places[sent_for]: "Matches your interest in palaces."}
     )
     assert ("explanation_rule" in sent) is (sent_for is not None)
+
+
+def test_the_assistant_sees_the_same_dishes_as_the_route_page(
+    app: FastAPI,
+    api_client: TestClient,
+    db_session: Session,
+    traveler: User,
+    headers: dict[str, str],
+    places: dict[str, int],
+) -> None:
+    """CR-23, FR-37: every meal break reaches the prompt with the dish its page shows."""
+    route = make_trip(
+        db_session,
+        traveler,
+        [[visit(places["topkapi"], "1500.00")], [visit(places["galata"], "950.00")]],
+    )
+    shown = api_client.get(f"/api/v1/routes/{route.id}", headers=headers).json()
+    on_page = [
+        (day["day_number"], stop["label"], stop["suggestion"]["name"])
+        for day in shown["route"]["days"]
+        for stop in day["stops"]
+        if stop["kind"] == "meal"
+    ]
+    assert len(on_page) == 4
+    llm = ScriptedLLM(json.dumps({"kind": "reply", "reply": "Tamam."}))
+    use_llm(app, llm)
+
+    assert send(api_client, route, headers, "Öğlen ne yiyeyim?").json()["status"] == "reply"
+
+    sent = prompt_data(llm)["route"]
+    assert [(meal["day"], meal["label"], meal["dish"]) for meal in sent["meals"]] == on_page
+    assert "never a restaurant" in sent["dish_rule"]

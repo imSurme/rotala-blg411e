@@ -78,6 +78,7 @@ from app.llm.edit_prompts import (
     WeatherDaySummary,
 )
 from app.llm.route_generation import GENERATION_SECONDS
+from app.meals.suggestions import suggest_dishes
 from app.models import Category, LlmCall, Place, PlaceOpeningHours, Route, RouteStop, User
 from app.places.search import find_places_by_name
 from app.route_engine.costs import load_place_fees, lookup_fee
@@ -96,7 +97,7 @@ from app.route_engine.warning_codes import (
     MEAL_OUTSIDE_WINDOW,
     PLACE_CLOSED,
 )
-from app.saved_routes.service import stored_route, visited_place_ids
+from app.saved_routes.service import stored_days, stored_route, visited_place_ids
 from app.schemas.candidate import (
     WEEKDAY_NAMES,
     CandidateQueryParams,
@@ -1378,24 +1379,25 @@ def _context(
         for row in rows
     ]
 
-    meal_rows = db.execute(
-        select(
-            RouteStop.day_number,
-            RouteStop.label,
-            RouteStop.arrival_minute,
-            RouteStop.departure_minute,
-        )
-        .where(RouteStop.route_id == route.id, RouteStop.kind == "meal")
-        .order_by(RouteStop.day_number, RouteStop.position)
-    ).all()
+    # The dishes are chosen when a route is read, never stored (FR-37, CR-06): chosen here from the
+    # same stops, they are the ones on the route page. No LLM and no network.
+    with_dishes = suggest_dishes(
+        stored_days(db, route),
+        {row.id: (row.lat, row.lon) for row in rows},
+        route.budget_level,  # type: ignore[arg-type]
+    )
     meals = [
         RouteMeal(
-            day=m.day_number,
-            label=m.label or "Meal",
-            arrival=_clock_str(m.arrival_minute) or "00:00",
-            departure=_clock_str(m.departure_minute) or "00:00",
+            day=day.day_number,
+            label=stop.label or "Meal",
+            arrival=_clock_str(stop.arrival_minute) or "00:00",
+            departure=_clock_str(stop.departure_minute) or "00:00",
+            dish=None if stop.suggestion is None else stop.suggestion.name,
+            dish_en=None if stop.suggestion is None else stop.suggestion.name_en,
         )
-        for m in meal_rows
+        for day in with_dishes
+        for stop in day.stops
+        if stop.kind == "meal"
     ]
 
     candidates = _assistant_candidates(

@@ -13,6 +13,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.llm.edit_prompts import (
+    DISH_RULE,
     EXPLANATION_RULE,
     MUST_SEE_RULE,
     NO_FORECAST_RULE,
@@ -23,6 +24,7 @@ from app.llm.edit_prompts import (
     EditRouteContext,
     MuseumCardFigures,
     MuseumCardVisit,
+    RouteMeal,
     RoutePlace,
     WeatherDaySummary,
     build_edit_messages,
@@ -496,3 +498,45 @@ def test_an_explanation_is_sent_with_its_rule_and_only_for_the_visits_that_have_
 
     without = build_edit_messages(EditRequest(text="Why the tower?"), ROUTE)[1]["content"]
     assert "explanation" not in without
+
+
+@pytest.mark.parametrize(("language", "dish"), [("en", "Fish sandwich"), ("tr", "Balık ekmek")])
+def test_a_meal_break_is_sent_with_its_dish_in_the_travelers_language(
+    language: str, dish: str
+) -> None:
+    """CR-23, FR-37: the dish the route page shows at the break, under its name on that page."""
+    lunch = RouteMeal(
+        day=1,
+        label="Lunch",
+        arrival="12:30",
+        departure="13:30",
+        dish="Balık ekmek",
+        dish_en="Fish sandwich",
+    )
+    dinner = RouteMeal(day=1, label="Dinner", arrival="19:00", departure="20:00")
+    route = ROUTE.model_copy(update={"meals": [lunch, dinner]})
+
+    messages = build_edit_messages(
+        EditRequest(text="What do I eat?"),
+        route,
+        language=language,  # type: ignore[arg-type]
+    )
+
+    sent = user_data(messages)["route"]
+    assert sent["meals"] == [  # type: ignore[index]
+        {"day": 1, "label": "Lunch", "time": "12:30-13:30", "dish": dish},
+        {"day": 1, "label": "Dinner", "time": "19:00-20:00"},
+    ]
+    assert sent["dish_rule"] == DISH_RULE  # type: ignore[index]
+
+
+def test_meal_breaks_without_a_dish_have_no_dish_rule() -> None:
+    lunch = RouteMeal(day=1, label="Lunch", arrival="12:30", departure="13:30")
+    route = ROUTE.model_copy(update={"meals": [lunch]})
+
+    assert "dish" not in build_edit_messages(EditRequest(text="Lunch?"), route)[1]["content"]
+
+
+def test_the_dish_rule_names_no_restaurant_and_no_price() -> None:
+    assert "a dish, never a restaurant" in DISH_RULE
+    assert "no price" in DISH_RULE

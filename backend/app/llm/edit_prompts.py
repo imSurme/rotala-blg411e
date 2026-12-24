@@ -78,6 +78,10 @@ EXPLANATION_RULE = (  # FR-24, NFR-27
     " asks why a place is in the route, answer from it; for a visit without one do not make up a"
     " reason: say that you have none for it here"
 )
+DISH_RULE = (  # FR-37, CR-06
+    "dish: the local dish the route page suggests at this meal break; a dish, never a restaurant,"
+    " and it has no price here: name no restaurant and give no price for it; you cannot change it"
+)
 NO_FORECAST_RULE = (  # NFR-27: a forecast can end during the trip
     "there is no forecast for these trip days: if the traveler asks about the weather on one of"
     " them or on the whole trip, say so for these days; never give a temperature, rain or a"
@@ -154,6 +158,9 @@ class RouteMeal(BaseModel):
     label: str = Field(min_length=1)
     arrival: str
     departure: str
+    # The dish the route page shows at the break (FR-37, CR-06), in Turkish and English.
+    dish: str | None = None
+    dish_en: str | None = None
 
 
 class CandidateHint(BaseModel):
@@ -477,6 +484,18 @@ def _place_data(place: RoutePlace) -> dict[str, object]:
     return data
 
 
+def _meal_data(meal: RouteMeal, language: Language) -> dict[str, object]:
+    data: dict[str, object] = {
+        "day": meal.day,
+        "label": meal.label,
+        "time": f"{meal.arrival}-{meal.departure}",
+    }
+    dish = meal.dish if language == "tr" else meal.dish_en or meal.dish
+    if dish is not None:
+        data["dish"] = dish
+    return data
+
+
 def _candidate_data(candidate: CandidateHint) -> dict[str, object]:
     data: dict[str, object] = {
         "id": candidate.place_id,
@@ -572,10 +591,9 @@ def build_edit_messages(
     if route.meal_minutes is not None:
         route_data["meal_minutes"] = route.meal_minutes
     if route.meals:
-        route_data["meals"] = [
-            {"day": m.day, "label": m.label, "time": f"{m.arrival}-{m.departure}"}
-            for m in route.meals
-        ]
+        route_data["meals"] = [_meal_data(m, language) for m in route.meals]
+        if any(m.dish is not None for m in route.meals):
+            route_data["dish_rule"] = DISH_RULE
     if route.transport_mode is not None:
         route_data["transport_mode"] = route.transport_mode
     if route.transit_modes:
