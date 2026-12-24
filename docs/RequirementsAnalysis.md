@@ -11,7 +11,7 @@
 | **Group members** | Deniz İnan Doğan (150220115), İbrahim Mert Sürme (150220052), Celil Aslan (150210703), Mustafa Çağşak (150220060), Hikmet Gültekin (150220321) |
 | **Instructor** | Prof. Dr. Tolga Ovatman, Assoc. Prof. Dr. Ayşe Tosun |
 | **Submission date** | 2026-11-29 |
-| **Document version** | 1.15 |
+| **Document version** | 1.16 |
 
 ---
 
@@ -49,6 +49,7 @@
 | 1.13 | 2026-12-24 | Celil Aslan | §2, §5 | Updated | CR-22 (#229): MET Norway as the second weather source (EI-10) |
 | 1.14 | 2026-12-24 | Hikmet Gültekin | §2–§4 | Updated | CR-21 (#299): visits marked as visited (FR-81, US-30, UC-04 A5) |
 | 1.15 | 2026-12-24 | Celil Aslan | §2 | Updated | CR-24: places found by district or neighborhood (FR-52, FR-79) |
+| 1.16 | 2026-12-24 | Celil Aslan | §2 | Updated | CR-25: visits of two days exchanged for a late meal (FR-39) |
 
 ---
 
@@ -104,7 +105,7 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 | FR-36 | T-05 | D-04 | Days **shall** check pace load (visit and travel minutes, BR-11) and day window; meals and waiting excluded. | Must | `@SC-01` |
 | FR-37 | T-05 | D-04 | Days **shall** place lunch and dinner in windows at level estimate (BR-11); revalidation replaces them and warns on late meals. | Must | `@SC-01` |
 | FR-38 | T-05 | D-04 | For generated or text-edited routes, Rotala **shall** reorder daily visits to cut travel without increasing it or closing visits. | Must | `@SC-01` |
-| FR-39 | T-05 | D-04 | Failed FR-34–FR-36 checks on generated or text-edited routes **shall** try repair: reordering visits, replacing or removing non-required ones, or at most two LLM fixes (BR-12). | Must | `@SC-01`, `@SC-05` |
+| FR-39 | T-05 | D-04 | Failed FR-34–FR-36 checks on generated or text-edited routes **shall** try repair: reordering visits, exchanging visits of two days for a late meal, replacing or removing non-required ones, or at most two LLM fixes (BR-12). | Must | `@SC-01`, `@SC-05` |
 | FR-40 | T-05 | D-04 | Unrepairable violations **shall** keep best route (most required, then fewest violations, then shortest travel), warned at stop, day or route. | Must | `@SC-05` |
 | FR-41 | T-05 | D-04 | Unschedulable required places (closed all days or inactive) **shall** stay required, off timeline, warned by name with reason. | Must | `@SC-01` |
 | FR-42 | T-05 | D-04 | Warnings **shall** flag uncertain hours or fees (Q-53), prayer times, estimates, closures, overruns, late meals, unavailable places and missing explanations. | Must | `@SC-01` |

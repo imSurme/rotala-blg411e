@@ -1714,9 +1714,10 @@ def test_meal_move_does_not_hide_an_over_budget_card_purchase(pricing_enabled: b
     assert places(result) == [1, 2, 3]
     assert result.validation.complete
     if pricing_enabled:
-        assert result.visits_by_day == initial
+        # Place 1 opens day 2, in time for its card, so the price stays known (#185).
+        assert result.visits_by_day == [[2], [1, 3]]
         assert BUDGET_EXCEEDED in codes(result)
-        assert meals_outside(result) == 1
+        assert meals_outside(result) == 0
     else:
         assert result.visits_by_day == [[2, 1], [3]]
         assert result.validation.violations == meals_outside(result) == 0
@@ -1861,6 +1862,54 @@ def test_a_meal_move_never_trades_one_violation_for_another() -> None:
     assert PLACE_CLOSED not in codes(result)
     assert result.visits_by_day == [[1], [2, 3]]
     assert DAY_OVERLOADED in codes(result)
+
+
+def two_full_days(*, place_2: PlaceHours = OPEN) -> PlaceData:
+    """`late_lunch` with a full day 1: places 1 and 4 take 310 of the 420 minutes, so place 2 (150
+    minutes) fits there only instead of one of them."""
+    d = late_lunch(place_2=place_2)
+    return replace(d, visit_minutes={**d.visit_minutes, 4: 240})
+
+
+@pytest.mark.parametrize("required", [set(), {1, 2, 3, 4}])
+def test_two_full_days_exchange_a_visit_for_a_late_lunch(required: set[int]) -> None:
+    """FR-39 (#185): no visit fits on day 1, but place 2 and place 1 can change days. All four
+    places stay, and lunch after place 3 starts at 13:10 or before."""
+    before = repair_module.validate_route([[1, 4], [2, 3]], two_full_days(), rules())
+    assert before.violations == 0
+    assert [(w.code, w.day) for w in before.warnings] == [(MEAL_OUTSIDE_WINDOW, 2)]
+
+    result = repair_route(
+        [[1, 4], [2, 3]], two_full_days(), rules(), required=required, candidates=[]
+    )
+
+    assert meals_outside(result) == 0
+    assert result.validation.violations == 0
+    assert [sorted(day) for day in result.visits_by_day] == [[2, 4], [1, 3]]
+
+
+def test_an_exchange_for_a_meal_never_adds_a_violation() -> None:
+    """Place 2 is open on Sundays only, so it cannot change to day 1 (FR-39, #185)."""
+    d = two_full_days(place_2=SUNDAY_ONLY)
+
+    result = repair_route([[1, 4], [2, 3]], d, rules(), required=set(), candidates=[])
+
+    assert result.validation.violations == 0
+    assert result.visits_by_day == [[1, 4], [2, 3]]
+    assert meals_outside(result) == 1
+
+
+def test_a_move_for_a_meal_comes_before_an_exchange(monkeypatch: pytest.MonkeyPatch) -> None:
+    """With room on day 1 one visit moves, as before; no exchange is tried (FR-39)."""
+
+    def no_exchange(*_: Any) -> Any:
+        raise AssertionError("an exchange was tried although a move helps")
+
+    monkeypatch.setattr(repair_module._Search, "_exchange_with_other_days", no_exchange)
+
+    result = repair_route([[1], [2, 3]], late_lunch(), rules(), required=set(), candidates=[])
+
+    assert meals_outside(result) == 0
 
 
 def test_a_late_meal_on_one_day_does_not_stop_the_reordering_of_the_others() -> None:
