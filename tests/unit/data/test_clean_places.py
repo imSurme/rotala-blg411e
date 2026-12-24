@@ -1263,10 +1263,10 @@ def test_clean_places_dataset_includes_curated_landmarks_without_duplicating() -
             "category_code": "historic",
             "extra_categories": ["attraction"],
             "wikidata_id": "Q800973",
-            "wikidata_sitelinks": 38,
+            "wikidata_sitelinks": 29,
             "osm_tag_completeness": 0.7143,
-            "opening_hours_raw": "24/7",
-            "fee_raw": "no",
+            "opening_hours_raw": None,
+            "fee_raw": None,
         }
     ]
     without_curated = clean_places_dataset(sample)
@@ -1281,31 +1281,45 @@ def test_clean_places_dataset_includes_curated_landmarks_without_duplicating() -
     assert ("way", 549560880) in keys
 
 
-def test_post_freeze_kadikoy_landmarks_and_catalca_audit() -> None:
-    """Verify #193 acceptance criteria: 5 landmarks active and Çatalca noise deactivated."""
+def test_kadikoy_landmarks_and_catalca_audit() -> None:
+    """Verify #193 audit: Kadıköy landmarks, Haydarpaşa restoration closure, and Çatalca noise."""
     artifact_path = (
         Path(__file__).resolve().parents[3] / "data" / "processed" / "cleaned_places.json"
     )
     places = json.loads(artifact_path.read_text(encoding="utf-8"))
     by_osm = {(p["osm_type"], int(p["osm_id"])): p for p in places}
 
-    # 1. All five named landmarks from #193 are active with valid categories, coords, and statuses
-    expected_landmarks = {
-        ("way", 473151877): ("Haydarpaşa Garı", "historic"),
-        ("way", 66320564): ("Moda Sahili", "park"),
-        ("way", 236502542): ("Kadıköy Çarşısı", "market"),
-        ("way", 549560880): ("Bağdat Caddesi", "attraction"),
-        ("way", 403116670): ("Yoros", "historic"),
+    # 1. Active landmarks from #193 have valid categories, coords, and honest non-OSM statuses
+    expected_active = {
+        ("way", 66320564): ("Moda Sahili", "park", "default", "default"),
+        ("way", 236502542): ("Kadıköy Çarşısı", "market", "unknown", "default"),
+        ("way", 549560880): ("Bağdat Caddesi", "attraction", "unknown", "default"),
+        ("way", 403116670): ("Yoros", "historic", "default", "default"),
     }
-    for osm_key, (expected_name, expected_cat) in expected_landmarks.items():
+    for osm_key, (
+        expected_name,
+        expected_cat,
+        expected_hours,
+        expected_fee,
+    ) in expected_active.items():
         place = by_osm[osm_key]
         assert place["is_active"] is True
         assert place["name"] == expected_name
         assert place["category_code"] == expected_cat
         assert 40.7 <= place["lat"] <= 41.7
         assert 27.9 <= place["lon"] <= 30.0
-        assert place["hours_status"] in ("verified", "osm", "default")
-        assert place["fee_status"] in ("verified", "osm", "default")
+        assert place["hours_status"] == expected_hours
+        assert place["fee_status"] == expected_fee
+
+    # Haydarpaşa Garı is kept inactive during ongoing restoration (target opening 2027)
+    haydarpasa = by_osm[("way", 473151877)]
+    assert haydarpasa["is_active"] is False
+    assert haydarpasa["name"] == "Haydarpaşa Garı"
+    assert haydarpasa["category_code"] == "historic"
+    assert haydarpasa["hours_status"] == "default"
+    assert haydarpasa["fee_status"] == "default"
+    assert haydarpasa["wikidata_sitelinks"] == 29
+    assert by_osm[("way", 549560880)]["wikidata_sitelinks"] == 14
 
     # 2. All 41 Çatalca "Korugan" concrete pillboxes (11 QID-deduped + 30 newly deactivated) are off
     korugans = [p for p in places if p["name"] == "Korugan"]

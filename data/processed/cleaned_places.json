@@ -103576,83 +103576,77 @@
       "attraction"
     ],
     "wikidata_id": "Q800973",
-    "wikidata_sitelinks": 38,
+    "wikidata_sitelinks": 29,
     "osm_tag_completeness": 0.7143,
     "description": "Historic Ottoman-era railway terminal on the Bosphorus waterfront in Kadıköy, Istanbul",
     "address": "Rasimpaşa, Kadıköy, İstanbul",
-    "opening_hours_raw": "24/7",
-    "fee_raw": "no",
-    "is_active": true,
+    "opening_hours_raw": null,
+    "fee_raw": null,
+    "is_active": false,
     "website": null,
     "hours_source_url": null,
-    "popularity_score": 0.7262,
-    "hours_status": "osm",
+    "popularity_score": 0.6818,
+    "hours_status": "default",
     "opening_hours_intervals": [
       {
         "weekday": 0,
-        "opens_minute": 0,
-        "closes_minute": 1440,
+        "opens_minute": 540,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 1,
-        "opens_minute": 0,
-        "closes_minute": 1440,
+        "opens_minute": 540,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 2,
-        "opens_minute": 0,
-        "closes_minute": 1440,
+        "opens_minute": 540,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 3,
-        "opens_minute": 0,
-        "closes_minute": 1440,
+        "opens_minute": 540,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 4,
-        "opens_minute": 0,
-        "closes_minute": 1440,
+        "opens_minute": 540,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 5,
-        "opens_minute": 0,
-        "closes_minute": 1440,
+        "opens_minute": 540,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 6,
-        "opens_minute": 0,
-        "closes_minute": 1440,
+        "opens_minute": 540,
+        "closes_minute": 1020,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "osm",
-    "fees": [
-      {
-        "visitor_type": "standard",
-        "amount": 0.0,
-        "currency": "TRY"
-      }
-    ]
+    "fee_status": "default",
+    "fees": []
   },
   {
     "osm_type": "way",
@@ -103671,79 +103665,73 @@
     "osm_tag_completeness": 0.7143,
     "description": "Waterfront coastal park and promenade along the Sea of Marmara in Moda, Kadıköy, Istanbul",
     "address": "Caferağa, Moda, Kadıköy, İstanbul",
-    "opening_hours_raw": "24/7",
-    "fee_raw": "no",
+    "opening_hours_raw": null,
+    "fee_raw": null,
     "is_active": true,
     "website": null,
     "hours_source_url": null,
     "popularity_score": 0.5405,
-    "hours_status": "osm",
+    "hours_status": "default",
     "opening_hours_intervals": [
       {
         "weekday": 0,
-        "opens_minute": 0,
-        "closes_minute": 1440,
+        "opens_minute": 540,
+        "closes_minute": 1320,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 1,
-        "opens_minute": 0,
-        "closes_minute": 1440,
+        "opens_minute": 540,
+        "closes_minute": 1320,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 2,
-        "opens_minute": 0,
-        "closes_minute": 1440,
+        "opens_minute": 540,
+        "closes_minute": 1320,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 3,
-        "opens_minute": 0,
-        "closes_minute": 1440,
+        "opens_minute": 540,
+        "closes_minute": 1320,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 4,
-        "opens_minute": 0,
-        "closes_minute": 1440,
+        "opens_minute": 540,
+        "closes_minute": 1320,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 5,
-        "opens_minute": 0,
-        "closes_minute": 1440,
+        "opens_minute": 540,
+        "closes_minute": 1320,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       },
       {
         "weekday": 6,
-        "opens_minute": 0,
-        "closes_minute": 1440,
+        "opens_minute": 540,
+        "closes_minute": 1320,
         "last_entry_minute": null,
         "valid_from": null,
         "valid_to": null
       }
     ],
-    "fee_status": "osm",
-    "fees": [
-      {
-        "visitor_type": "standard",
-        "amount": 0.0,
-        "currency": "TRY"
-      }
-    ]
+    "fee_status": "default",
+    "fees": []
   },
   {
     "osm_type": "way",
@@ -103761,79 +103749,16 @@
     "osm_tag_completeness": 0.7143,
     "description": "Historic pedestrian market quarter with food stalls, bakeries, and shops in central Kadıköy, Istanbul",
     "address": "Caferağa, Kadıköy, İstanbul",
-    "opening_hours_raw": "Mo-Su 09:00-22:00",
-    "fee_raw": "no",
+    "opening_hours_raw": null,
+    "fee_raw": null,
     "is_active": true,
     "website": null,
     "hours_source_url": null,
     "popularity_score": 0.1071,
-    "hours_status": "osm",
-    "opening_hours_intervals": [
-      {
-        "weekday": 0,
-        "opens_minute": 540,
-        "closes_minute": 1320,
-        "last_entry_minute": null,
-        "valid_from": null,
-        "valid_to": null
-      },
-      {
-        "weekday": 1,
-        "opens_minute": 540,
-        "closes_minute": 1320,
-        "last_entry_minute": null,
-        "valid_from": null,
-        "valid_to": null
-      },
-      {
-        "weekday": 2,
-        "opens_minute": 540,
-        "closes_minute": 1320,
-        "last_entry_minute": null,
-        "valid_from": null,
-        "valid_to": null
-      },
-      {
-        "weekday": 3,
-        "opens_minute": 540,
-        "closes_minute": 1320,
-        "last_entry_minute": null,
-        "valid_from": null,
-        "valid_to": null
-      },
-      {
-        "weekday": 4,
-        "opens_minute": 540,
-        "closes_minute": 1320,
-        "last_entry_minute": null,
-        "valid_from": null,
-        "valid_to": null
-      },
-      {
-        "weekday": 5,
-        "opens_minute": 540,
-        "closes_minute": 1320,
-        "last_entry_minute": null,
-        "valid_from": null,
-        "valid_to": null
-      },
-      {
-        "weekday": 6,
-        "opens_minute": 540,
-        "closes_minute": 1320,
-        "last_entry_minute": null,
-        "valid_from": null,
-        "valid_to": null
-      }
-    ],
-    "fee_status": "osm",
-    "fees": [
-      {
-        "visitor_type": "standard",
-        "amount": 0.0,
-        "currency": "TRY"
-      }
-    ]
+    "hours_status": "unknown",
+    "opening_hours_intervals": [],
+    "fee_status": "default",
+    "fees": []
   },
   {
     "osm_type": "way",
@@ -103845,82 +103770,19 @@
     "category_code": "attraction",
     "extra_categories": [],
     "wikidata_id": "Q2873544",
-    "wikidata_sitelinks": 18,
+    "wikidata_sitelinks": 14,
     "osm_tag_completeness": 0.7143,
     "description": "Tree-lined shopping and promenade boulevard stretching along Istanbul's Anatolian coast in Kadıköy",
     "address": "Caddebostan, Kadıköy, İstanbul",
-    "opening_hours_raw": "24/7",
-    "fee_raw": "no",
+    "opening_hours_raw": null,
+    "fee_raw": null,
     "is_active": true,
     "website": null,
     "hours_source_url": null,
-    "popularity_score": 0.6047,
-    "hours_status": "osm",
-    "opening_hours_intervals": [
-      {
-        "weekday": 0,
-        "opens_minute": 0,
-        "closes_minute": 1440,
-        "last_entry_minute": null,
-        "valid_from": null,
-        "valid_to": null
-      },
-      {
-        "weekday": 1,
-        "opens_minute": 0,
-        "closes_minute": 1440,
-        "last_entry_minute": null,
-        "valid_from": null,
-        "valid_to": null
-      },
-      {
-        "weekday": 2,
-        "opens_minute": 0,
-        "closes_minute": 1440,
-        "last_entry_minute": null,
-        "valid_from": null,
-        "valid_to": null
-      },
-      {
-        "weekday": 3,
-        "opens_minute": 0,
-        "closes_minute": 1440,
-        "last_entry_minute": null,
-        "valid_from": null,
-        "valid_to": null
-      },
-      {
-        "weekday": 4,
-        "opens_minute": 0,
-        "closes_minute": 1440,
-        "last_entry_minute": null,
-        "valid_from": null,
-        "valid_to": null
-      },
-      {
-        "weekday": 5,
-        "opens_minute": 0,
-        "closes_minute": 1440,
-        "last_entry_minute": null,
-        "valid_from": null,
-        "valid_to": null
-      },
-      {
-        "weekday": 6,
-        "opens_minute": 0,
-        "closes_minute": 1440,
-        "last_entry_minute": null,
-        "valid_from": null,
-        "valid_to": null
-      }
-    ],
-    "fee_status": "osm",
-    "fees": [
-      {
-        "visitor_type": "standard",
-        "amount": 0.0,
-        "currency": "TRY"
-      }
-    ]
+    "popularity_score": 0.5647,
+    "hours_status": "unknown",
+    "opening_hours_intervals": [],
+    "fee_status": "default",
+    "fees": []
   }
 ]

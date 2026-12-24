@@ -358,6 +358,11 @@ _GATELESS_MONUMENT_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
         ("node", 4481332089),  # Alibeyköy Mısır Heykeli (open-air monument)
         ("node", 10285668491),  # İçerenköy Kavşağı Heykeli (open-air monument)
         ("way", 1080728907),  # İstanbul Kuş Cenneti (open-air lagoon shoreline)
+        # Curated Kadıköy landmarks without OSM fee tags (#193)
+        ("way", 473151877),  # Haydarpaşa Garı (exterior/curated, inactive during restoration)
+        ("way", 66320564),  # Moda Sahili (open coastal park)
+        ("way", 236502542),  # Kadıköy Çarşısı (open pedestrian market quarter)
+        ("way", 549560880),  # Bağdat Caddesi (open public boulevard)
     }
 )
 
@@ -517,11 +522,14 @@ _DEACTIVATED_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
         ("way", 1108097141),  # Kurşunlugerme Su Kemeri (duplicate of way/240067842)
         ("node", 7107675458),  # Atatürk Anıtı (Binkılıç rural village monument)
         ("node", 6502392074),  # Atatürk Anıtı (Akören rural village monument)
+        # Closed for ongoing restoration, target opening 2027 (Gazete Oksijen, 2026-09-23, #193)
+        ("way", 473151877),  # Haydarpaşa Garı
     }
 )
 
 # Curated Istanbul landmarks missing from the raw Overpass tourism query (Issue #193, FR-01, FR-02).
 # Coordinates and OSM element IDs verified via OpenStreetMap Nominatim on 2026-12-24.
+# None of the four OSM elements carry `opening_hours` or `fee` tags, so both stay `None`.
 _CURATED_PLACES: tuple[dict[str, Any], ...] = (
     {
         "osm_type": "way",
@@ -533,14 +541,14 @@ _CURATED_PLACES: tuple[dict[str, Any], ...] = (
         "category_code": "historic",
         "extra_categories": ["attraction"],
         "wikidata_id": "Q800973",
-        "wikidata_sitelinks": 38,
+        "wikidata_sitelinks": 29,
         "osm_tag_completeness": 0.7143,
         "description": (
             "Historic Ottoman-era railway terminal on the Bosphorus waterfront in Kadıköy, Istanbul"
         ),
         "address": "Rasimpaşa, Kadıköy, İstanbul",
-        "opening_hours_raw": "24/7",
-        "fee_raw": "no",
+        "opening_hours_raw": None,
+        "fee_raw": None,
     },
     {
         "osm_type": "way",
@@ -559,8 +567,8 @@ _CURATED_PLACES: tuple[dict[str, Any], ...] = (
             " in Moda, Kadıköy, Istanbul"
         ),
         "address": "Caferağa, Moda, Kadıköy, İstanbul",
-        "opening_hours_raw": "24/7",
-        "fee_raw": "no",
+        "opening_hours_raw": None,
+        "fee_raw": None,
     },
     {
         "osm_type": "way",
@@ -579,8 +587,8 @@ _CURATED_PLACES: tuple[dict[str, Any], ...] = (
             " in central Kadıköy, Istanbul"
         ),
         "address": "Caferağa, Kadıköy, İstanbul",
-        "opening_hours_raw": "Mo-Su 09:00-22:00",
-        "fee_raw": "no",
+        "opening_hours_raw": None,
+        "fee_raw": None,
     },
     {
         "osm_type": "way",
@@ -592,15 +600,15 @@ _CURATED_PLACES: tuple[dict[str, Any], ...] = (
         "category_code": "attraction",
         "extra_categories": [],
         "wikidata_id": "Q2873544",
-        "wikidata_sitelinks": 18,
+        "wikidata_sitelinks": 14,
         "osm_tag_completeness": 0.7143,
         "description": (
             "Tree-lined shopping and promenade boulevard stretching along"
             " Istanbul's Anatolian coast in Kadıköy"
         ),
         "address": "Caddebostan, Kadıköy, İstanbul",
-        "opening_hours_raw": "24/7",
-        "fee_raw": "no",
+        "opening_hours_raw": None,
+        "fee_raw": None,
     },
 )
 
