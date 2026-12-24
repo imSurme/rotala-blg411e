@@ -254,6 +254,17 @@ describe('RouteView', () => {
     expect(screen.getByRole('link', { name: 'OpenStreetMap' })).toBeInTheDocument()
   })
 
+  it('shows the shape of the route while it loads', async () => {
+    let answer: (result: Awaited<ReturnType<Load>>) => void = () => {}
+    setup({ load: vi.fn<Load>(() => new Promise((resolve) => (answer = resolve))) })
+
+    expect(screen.getByRole('status')).toHaveTextContent('Loading the route…')
+    expect(document.querySelector('.skeleton')).toHaveAttribute('aria-hidden', 'true')
+    answer({ ok: true, route: STORED })
+    await screen.findByRole('region', { name: 'Trip totals' })
+    expect(document.querySelector('.skeleton')).toBeNull()
+  })
+
   it('tries again after a failed load', async () => {
     const { user } = setup({
       load: vi
@@ -309,6 +320,17 @@ describe('RouteView', () => {
       expect(totals.getByText('At least ₺200')).toBeInTheDocument()
       expect(totals.getByText('1 h 50 min')).toBeInTheDocument()
       expect(screen.getByText('The planned costs are above your budget')).toBeInTheDocument()
+    })
+
+    it.each([
+      ['marks an overspend as a problem', STRAINED, ['Over budget']],
+      ['marks nothing while the budget holds', STORED, []],
+    ])('%s (FR-35, NFR-17)', async (_, route, labels) => {
+      setup({ load: vi.fn<Load>().mockResolvedValue({ ok: true, route }) })
+
+      const totals = await screen.findByRole('region', { name: 'Trip totals' })
+      const marked = [...totals.querySelectorAll('[data-over]')]
+      expect(marked.map((stat) => stat.querySelector('.stat-label')?.textContent)).toEqual(labels)
     })
 
     it('never shows the route as within budget while a fee is unknown (FR-35)', async () => {
@@ -474,6 +496,9 @@ describe('RouteView', () => {
       expect(prefs.getByText('Metro, Ferry')).toBeInTheDocument()
       expect(prefs.getByText('11:30–21:00')).toBeInTheDocument()
       expect(prefs.getByText('Hotel in Sultanahmet')).toBeInTheDocument()
+      // The row scrolls sideways on a phone, but a very long name still ends with dots there; its
+      // title has the whole name (NFR-19).
+      expect(prefs.getByTitle('Hotel in Sultanahmet')).toBeInTheDocument()
       expect(prefs.getByText('More parks')).toBeInTheDocument()
       expect(prefs.getByText('No museums')).toBeInTheDocument()
       expect(prefs.getByText('Walk ≤ 10 min')).toBeInTheDocument()

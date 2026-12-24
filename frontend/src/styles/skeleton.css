@@ -1,0 +1,93 @@
+/* The shape of a page while its data is on the way (components/ui/Skeleton.tsx). It shows only when
+   the answer takes a moment, so a fast one does not flash; with reduced motion it does not fade in. */
+.skeleton {
+  animation: skeleton-wait 0s 0.25s backwards;
+}
+@keyframes skeleton-wait {
+  from {
+    opacity: 0;
+  }
+}
+.skeleton i {
+  display: block;
+  border-radius: 10px;
+  background: #eef1f6;
+}
+.skeleton-card {
+  display: grid;
+  gap: 12px;
+  padding-bottom: 22px;
+  border: 1px solid var(--line);
+  border-radius: var(--panel);
+  overflow: hidden;
+}
+.skeleton .skeleton-cover {
+  aspect-ratio: 2.1;
+  border-radius: 0;
+}
+.skeleton-line {
+  height: 14px;
+  width: 45%;
+  margin-left: 18px;
+}
+.skeleton-cover + .skeleton-line {
+  height: 20px;
+  width: 62%;
+}
+.skeleton-info {
+  display: grid;
+  gap: 14px;
+}
+.skeleton-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.skeleton-thumb {
+  width: 60px;
+  height: 60px;
+}
+.skeleton-title {
+  width: 55%;
+  height: 30px;
+}
+.skeleton .skeleton-tabs {
+  height: 56px;
+  border-radius: 22px;
+}
+.skeleton-stop {
+  height: 84px;
+}
+.skeleton .skeleton-map {
+  height: calc(100svh - var(--bar) - 110px);
+  min-height: 300px;
+  border-radius: var(--panel);
+}
+.route-page > [role='status'] {
+  margin-bottom: 14px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton {
+    animation-duration: 0.2s;
+  }
+  .skeleton i {
+    animation: skeleton-breathe 1.4s ease-in-out infinite alternate;
+  }
+  @keyframes skeleton-breathe {
+    to {
+      background: #f7f8fb;
+    }
+  }
+}
+@media (max-width: 960px) {
+  .skeleton-info {
+    gap: 12px;
+  }
+  .skeleton-stop {
+    display: none !important;
+  }
+  .skeleton .skeleton-map {
+    height: 46svh;
+    margin-top: 12px;
+  }
+}

@@ -241,7 +241,7 @@ describe('the language switch', () => {
     await user.click(screen.getByLabelText('Museums'))
     await user.click(screen.getByLabelText('Economy'))
     await user.click(screen.getByRole('button', { name: 'Plan my trip' }))
-    await screen.findByText('Field required')
+    await screen.findByText('Choose a pace')
 
     act(() => chooseLanguage('tr'))
 
@@ -252,7 +252,7 @@ describe('the language switch', () => {
     expect(screen.getByLabelText('Bütçe (TL)')).toHaveValue('3000,50')
     expect(screen.getByLabelText('Müzeler')).toBeChecked()
     expect(screen.getByLabelText('Ekonomik')).toBeChecked()
-    expect(screen.getByText('Bu alan zorunlu')).toBeInTheDocument()
+    expect(screen.getByText('Bir tempo seç')).toBeInTheDocument()
     expect(screen.getByRole('alert')).toHaveTextContent('Bir şeyler ters gitti')
     expect(onSubmit).toHaveBeenCalledTimes(1)
     expectNoEnglish()

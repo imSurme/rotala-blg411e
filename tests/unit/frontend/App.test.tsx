@@ -154,6 +154,25 @@ describe('App', () => {
     expect(screen.getByLabelText('Budget (TL)')).toBeVisible()
   })
 
+  it('names the open page in the title of the browser tab (WCAG 2.4.2)', async () => {
+    saveSession(ELENA, 3600, 'elena@example.com')
+    const user = userEvent.setup()
+    render(<App />)
+    expect(document.title).toBe('Plan a trip · Rotala')
+    fetchMock.mockResolvedValueOnce(json(200, { saved: [SUMMARY], drafts: [] }))
+
+    await user.click(screen.getByRole('button', { name: 'My routes' }))
+    expect(document.title).toBe('My routes · Rotala')
+    fetchMock.mockResolvedValueOnce(json(200, STORED))
+    await user.click(await screen.findByRole('button', { name: 'Open' }))
+    await screen.findByRole('heading', { level: 1, name: STORED.title! })
+    expect(document.title).toBe(`${STORED.title} · Rotala`)
+    await user.click(screen.getByRole('button', { name: 'Account' }))
+    expect(document.title).toBe('Account · Rotala')
+    await user.click(screen.getByRole('button', { name: 'Log out' }))
+    expect(document.title).toBe('Log in · Rotala')
+  })
+
   it('asks for a new login when the list is answered with 401', async () => {
     saveSession(ELENA, 3600, 'elena@example.com')
     const user = userEvent.setup()

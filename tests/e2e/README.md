@@ -31,6 +31,7 @@ by git. Adding the run to CI is a separate step (Celil, `.github/workflows/`).
 | `glass.spec.ts` | The Liquid Glass controls: the lens, the plan button, the cover, focus after a dialog and the phone's sheet. |
 | `language.spec.ts` | Every page in Turkish (#175): the typed values stay after the switch, the choice outlives a reload, the page's `lang`, the checks of each page, and no label wider than its button. |
 | `web_security.spec.ts` | A place name, an explanation, an address and a title with a script are shown as plain text and nothing runs; a `javascript:` website is no link (NFR-12). |
+| `layout.spec.ts` | What only a real browser can measure (#274): a long accommodation name does not widen the page and the preferences scroll in one row on a phone; the budget message is under its field; the language buttons are at least 32 px. |
 | `real_api.spec.ts` | The whole flow against the real API and database; see below. |
 | `helpers.ts` | A new account per test, deleted afterwards; Istanbul dates; the login, which waits for the trip form or My routes; and the checks of each page: no *serious* or *critical* axe violation of WCAG 2.2 A/AA, with `color-contrast` (4.5:1) and `target-size` (24 × 24 px) required to have run; nodes whose contrast axe could not decide are listed as annotations in the HTML report; no horizontal scrolling (`scrollWidth <= clientWidth`). |
 

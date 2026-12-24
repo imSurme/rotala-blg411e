@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { GlassLayer } from '@/components/ui/glass'
 import { createPortal } from 'react-dom'
 import {
@@ -123,6 +123,9 @@ export function TextEditor({
   const edges = useRef<HTMLDivElement>(null)
   const host = useRef<HTMLFormElement>(null)
   const [expanded, expand] = useState(false)
+  // The field has the focus without the panel for typing: after an answer, or after Escape.
+  const quiet = useRef(false)
+  const answered = useRef(false)
   // NFR-19. Mobile keyboards can shrink only the visual viewport.
   useEffect(() => {
     const viewport = window.visualViewport
@@ -174,6 +177,22 @@ export function TextEditor({
   const question = result?.status === 'clarification' ? result : null
   const [problem, setProblem] = useState<Problem>()
   const disabled = pending || locked
+
+  /** Puts the focus on the field. A phone would open its keyboard over the answer, so not there. */
+  const focusField = useCallback(() => {
+    if (window.matchMedia?.('(pointer: coarse)')?.matches) return
+    quiet.current = true
+    input.current?.focus()
+    quiet.current = false
+  }, [])
+
+  // The field is disabled while the assistant works, which drops the focus. It comes back with the
+  // answer, unless the traveler has moved on by then (NFR-20).
+  useEffect(() => {
+    if (disabled || !answered.current) return
+    answered.current = false
+    if (document.activeElement === document.body) focusField()
+  }, [disabled, focusField])
 
   async function run(value: string) {
     const sentence = value.trim()
@@ -239,6 +258,7 @@ export function TextEditor({
       })
     } finally {
       busy.current = false
+      answered.current = true
       setPending(false)
       onBusy?.(false)
     }
@@ -324,6 +344,20 @@ export function TextEditor({
     input.current?.blur()
   }
 
+  // Escape closes the panel wherever the focus is: it can be on the page behind it (NFR-20). A
+  // window over the page, such as a visit's details, has its own Escape.
+  useEffect(() => {
+    if (!showPanel || pending) return
+    function onEscape(e: KeyboardEvent) {
+      if (e.key !== 'Escape' || e.isComposing || document.querySelector('dialog[open]')) return
+      const inside = host.current?.contains(document.activeElement)
+      dismiss()
+      if (inside || document.activeElement === document.body) focusField()
+    }
+    document.addEventListener('keydown', onEscape)
+    return () => document.removeEventListener('keydown', onEscape)
+  })
+
   function clearChat() {
     if (pending) return
     setHistory([])
@@ -341,9 +375,6 @@ export function TextEditor({
       data-pending={pending}
       aria-label="Rotala AI"
       onSubmit={send}
-      onKeyDown={(e) => {
-        if (e.key === 'Escape' && !e.nativeEvent.isComposing) dismiss()
-      }}
       onBlur={(e) => {
         if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) expand(false)
       }}
@@ -503,8 +534,12 @@ export function TextEditor({
             disabled={pending || locked}
             value={value}
             placeholder={question ? t.editor.answerPlaceholder : t.editor.placeholder}
-            onFocus={() => expand(true)}
+            onFocus={() => {
+              if (!quiet.current) expand(true)
+            }}
+            onClick={() => expand(true)}
             onChange={(e) => {
+              expand(true)
               setProblem(undefined)
               if (question) reply(e.target.value)
               else {

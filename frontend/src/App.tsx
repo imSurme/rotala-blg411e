@@ -30,6 +30,8 @@ import {
   withSession,
 } from '@/auth/session'
 import { LanguageSwitch } from '@/components/layout/LanguageSwitch'
+import { usePageTitle } from '@/components/layout/usePageTitle'
+import { RouteSkeleton } from '@/components/ui/Skeleton'
 import { useTexts } from '@/i18n'
 import { en } from '@/i18n/en'
 import { MyRoutesPage } from '@/routes/MyRoutesPage'
@@ -196,6 +198,12 @@ export default function App() {
     return result
   }
 
+  // The other pages, which are not kept while hidden, name themselves.
+  usePageTitle(
+    !session || view === 'routes'
+      ? undefined
+      : t.common[view === 'trip' ? 'planTrip' : 'account'],
+  )
   const notice = accountDeleted ? ACCOUNT_DELETED : formOwner ? SESSION_ENDED : undefined
 
   return (
@@ -246,9 +254,12 @@ export default function App() {
       {session && view === 'routes' && openId && (
         <Suspense
           fallback={
-            <p className="page" role="status">
-              {t.common.loadingRoute}
-            </p>
+            <main className="page route-page">
+              <p role="status" className="hint">
+                {t.common.loadingRoute}
+              </p>
+              <RouteSkeleton />
+            </main>
           }
         >
           <RouteView

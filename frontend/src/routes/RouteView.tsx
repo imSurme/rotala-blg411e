@@ -33,6 +33,8 @@ import { getTransit, type RouteTransit, type TransitLoader } from '@/api/transit
 import { changeVisit, type Change, type Problem } from '@/api/visits'
 import { placePhoto, routeCoverPhoto } from '@/assets/placePhoto'
 import { Cover } from '@/components/layout/Destination'
+import { usePageTitle } from '@/components/layout/usePageTitle'
+import { RouteSkeleton } from '@/components/ui/Skeleton'
 import { PlaceThumb } from './PlaceThumb'
 import { TextEditor, type TextEditClient } from './TextEditor'
 import { VisitDialog, AddVisit, Refusal } from './VisitDialogs'
@@ -168,6 +170,10 @@ export function RouteView({
     </button>
   )
 
+  usePageTitle(
+    view.status === 'ready' ? (view.route.title ?? t.common.draft) : t.common.myRoutes,
+  )
+
   const activeDayNumber =
     view.status === 'ready'
       ? view.route.route.days[Math.min(selected, view.route.route.days.length - 1)].day_number
@@ -183,9 +189,12 @@ export function RouteView({
       </div>
 
       {view.status === 'loading' && (
-        <p role="status" className="hint">
-          {t.common.loadingRoute}
-        </p>
+        <>
+          <p role="status" className="hint">
+            {t.common.loadingRoute}
+          </p>
+          <RouteSkeleton />
+        </>
       )}
       {view.status === 'failed' && (
         <div role="alert" className="form-error routes-problem">
@@ -570,6 +579,7 @@ function LoadedRoute({
 /** Active route preferences strip: above the map on desktop, below the back link on mobile (CR-16). */
 function TripPrefs({ route, dayNumber }: { route: StoredRoute; dayNumber: number }) {
   const t = useTexts()
+  const strip = useScrollableStrip()
   const { trip, preferences } = route
   const dayKey = String(dayNumber)
   const transitModes = preferences?.transit_modes ?? []
@@ -610,8 +620,10 @@ function TripPrefs({ route, dayNumber }: { route: StoredRoute; dayNumber: number
     .filter(([, w]) => w === 0)
     .map(([c]) => c as keyof typeof t.categories)
 
+  const stayName = trip.accommodation?.name || t.route.prefStay
+
   return (
-    <ul className="trip-prefs" aria-label={t.route.preferences}>
+    <ul ref={strip} className="trip-prefs" aria-label={t.route.preferences}>
       <li data-custom={isTransit || undefined}>
         {isTransit ? (
           <TrainIcon size={14} aria-hidden="true" />
@@ -641,7 +653,7 @@ function TripPrefs({ route, dayNumber }: { route: StoredRoute; dayNumber: number
       {trip.accommodation && (
         <li>
           <HouseIcon size={14} aria-hidden="true" />
-          <span>{trip.accommodation.name || t.route.prefStay}</span>
+          <span title={stayName}>{stayName}</span>
         </li>
       )}
       {interestSummary && (
@@ -678,6 +690,34 @@ function TripPrefs({ route, dayNumber }: { route: StoredRoute; dayNumber: number
   )
 }
 
+/**
+ * On a phone the preferences are one row that scrolls sideways (routes.css), so the route starts
+ * higher on the screen. While part of the row is outside, the keyboard can reach and scroll it, and
+ * its end fades out (NFR-19, NFR-20).
+ */
+function useScrollableStrip() {
+  const strip = useRef<HTMLUListElement>(null)
+  useEffect(() => {
+    const node = strip.current
+    if (!node || typeof ResizeObserver === 'undefined') return
+    const measure = () => {
+      const rest = node.scrollWidth - node.clientWidth
+      if (rest > 1) node.tabIndex = 0
+      else node.removeAttribute('tabindex')
+      node.toggleAttribute('data-more', rest - node.scrollLeft > 1)
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    for (const chip of node.children) observer.observe(chip)
+    node.addEventListener('scroll', measure, { passive: true })
+    return () => {
+      observer.disconnect()
+      node.removeEventListener('scroll', measure)
+    }
+  })
+  return strip
+}
+
 function Balance({
   left,
   incomplete,
@@ -699,6 +739,7 @@ function Balance({
   return (
     <Stat
       label={label}
+      over={over}
       value={bound(incomplete && (over ? t.atLeast : t.atMost), Math.abs(left))}
     />
   )
@@ -1430,9 +1471,9 @@ function LegTransit({
   )
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value, over }: { label: string; value: string; over?: boolean }) {
   return (
-    <div className="stat">
+    <div className="stat" data-over={over || undefined}>
       <span className="stat-value">{value}</span>
       <span className="stat-label">{label}</span>
     </div>
