@@ -11,7 +11,7 @@
 | **Group members** | Deniz İnan Doğan — 150220115, İbrahim Mert Sürme — 150220052, Celil Aslan — 150210703, Mustafa Çağşak — 150220060, Hikmet Gültekin — 150220321 |
 | **Instructor** | Prof. Dr. Tolga Ovatman, Assoc. Prof. Dr. Ayşe Tosun |
 | **Submission date** | 2026-11-08 |
-| **Document version** | 1.19 |
+| **Document version** | 1.20 |
 
 ---
 
@@ -49,6 +49,7 @@
 | 1.17 | 2026-12-23 | İbrahim Mert Sürme (with Claude) | CR-07 (#231): FR-70, SC-09, US-27 and UC-14, with the `@SC-09` scenarios: museum cards for foreign visitors and Turkish citizens, museums that open only with the MüzeKart, palace tickets (#167), the card's validity and entry times; calculated by the validation layer and shown with fixed texts, without the LLM (UT-05, §3.3); FR-35 and FR-40 refer to FR-70 (R16, #176). CR-08 (#166): BR-11: 10 extra minutes per car ride on staging and for the demo |
 | 1.18 | 2026-12-24 | Hikmet Gültekin (with Claude) | CR-19 (#274), first part: the account page (UI-08) shows the next trip, the places of the saved routes, today's limits, the traveler's own reviews and what is stored, with a download: FR-71 to FR-75, US-28, UC-02 A5 and four `@SC-04` scenarios |
 | 1.19 | 2026-12-24 | Hikmet Gültekin (with Claude) | CR-19 (#274), second part: changing the password (FR-76; FR-13, NFR-08, NFR-11), trip preferences (FR-77), favorite places (FR-78) and "Places you want to see" in the trip form (FR-79), with US-29, UC-02 A6, UC-03 step 3 and four scenarios; NFR-15 and FR-75 name the new data |
+| 1.20 | 2026-12-24 | Celil Aslan (with Claude) | CR-20 (#293): walking and driving legs follow the streets on the map: FR-80, with EI-03, UT-06 and UC-04; NFR-04 and US-22 refer to FR-80. Approved by İbrahim (PO) for `v1.0.0` |
 
 **Changes to the Project Plan:**
 
@@ -162,6 +163,7 @@ Each requirement is linked to its Project Plan task (with the WBS activity) and 
 | FR-55 | T-08 (WBS-8.1) | D-05 | For a selected visit, the system **shall** show the place's address, website, opening hours on the visit date with their status, the planned cost of the visit and the place's current fee for the traveler's visitor type with its source or the label "synthetic".<br>*Rationale: travelers can check the facts behind the plan; a saved plan keeps its planned prices while the place data may change; synthetic fees must be labelled (R3).* | Must | Component tests; E2E on a place with each hours status and on a visit whose planned cost differs from the current fee | Plan WBS-8.1; Customer Meeting 1 notes, R3 |
 | FR-56 | T-08 (WBS-8.2) | D-05 | The system **shall** show each day's visits on a map as markers numbered in visit order, joined by lines in visit order, with a distinct marker for the accommodation; meal breaks have no marker.<br>*Rationale: the map shows whether a day's route is compact.* | Must | E2E: marker count, numbers and order for a fixture day with meal breaks | Charter §3 (Map view); Plan WBS-8.2 |
 | FR-57 | T-08 (WBS-8.2) | D-05 | The system **shall** show the credit "© OpenStreetMap contributors", linked to the OpenStreetMap copyright page, on the map and on every page that shows place data from OpenStreetMap. While OpenFreeMap is the default map (no other tile address is set), the map **shall** also show the credit "© OpenMapTiles", linked to its page.<br>*Rationale: required by the ODbL licence of the data and the map tiles (NFR-29).* | Must | E2E: credit visible and linked on the route, map and place pages | Plan §1.1 (Data); OSM copyright page |
+| FR-80 | T-08 (WBS-8.2), T-05 (WBS-5.1) | D-05 | When a route is opened, the system **may** draw each walking and driving leg of the shown day along the streets, from marker to marker, with the shape from the routing service (EI-03). The route **shall** be shown without waiting for the shapes. A leg **shall** keep its straight line, which the map calls approximate, when the service is not set up, does not answer, finds no way or its limit is reached, when the leg's travel time is an estimate (FR-32), when it is a ferry crossing to or between the Princes' Islands, and when it is a public transport leg without a suggestion (FR-69). The shapes **shall not** change the route, its times or its costs. A leg asked for a short time before **shall** be answered from the server's memory, without a new request to the service. While such a way is drawn, the map **shall** show the credit "© openrouteservice by HeiGIT".<br>*Rationale: a straight line crosses buildings and water, so it does not show the traveler which way to go; the credit is a condition of the service's licence (CC BY-SA 4.0).* | Could | Integration tests with a fake routing service: ownership, version, each case without a way, the limits, the memory, no position in the logs; Vitest tests of the map | CR-20 (#293); İbrahim (PO), 24 Dec |
 | FR-58 | T-08 (WBS-8.1) | D-05 | The system **shall** show every warning as plain-language text next to the stop, day or route it applies to, never as a code.<br>*Rationale: warnings are useful only if travelers understand them (Week 5 slide 45, understandable encoding).* | Must | Component test: every warning code has a text; E2E: no code visible | DatabaseSchema §3.3 (codes → text) |
 | FR-59 | T-09 (WBS-9.1) | D-02, D-05 | The system **shall** let a traveler save a draft route with a title of 1–200 characters; a saved route **shall** be kept until the traveler deletes it, and later edits to it **shall** be stored automatically.<br>*Rationale: travelers plan at home and use the plan during the trip.* | Must | Integration test: draft → saved; title limits; an edit of a saved route is stored | Charter §3; Plan WBS-9.1 |
 | FR-60 | T-09 (WBS-9.1, WBS-9.2) | D-02, D-05 | The system **shall** list the traveler's saved routes, most recently changed first, with title, start date, number of days and date of the last change, and, in a separate list, their unsaved drafts with a note that drafts are deleted after 7 days without changes; it **shall** open a route with the stops, costs, explanations and warnings it was stored with, plus a warning for any place that is no longer active.<br>*Rationale: travelers find their plans again on any device; a saved plan keeps the prices it was planned with, but a closed place must be flagged (FR-65). How drafts look is a UI design decision (Q-08).* | Must | Integration tests of both lists (order, contents, other users' routes absent); E2E open flow | Plan WBS-9.1, WBS-9.2; DatabaseSchema §3.1 (fee lookup), Q-08 |
@@ -237,7 +239,7 @@ Optional extensions (FR-67 to FR-70) were first specified only so far as was nee
 | NFR-01 | Performance | Route generation for a 3-day trip **shall** complete within 30 s for at least 18 of a fixed set of 20 sample requests, under the measurement rules of the notes below.<br>*Rationale: Project Plan target; cold starts of the free hosting tier are excluded (EI-08).* | FR-22 to FR-43 | Performance test (WBS-10.3) on the deployed system; durations of trips of other lengths are also recorded | Plan §1.4 (Performance) |
 | NFR-02 | Performance | A text edit **should** complete within 30 s for at least 18 of a fixed set of 20 sample edits, under the same rules.<br>*Rationale: a text edit may regenerate days, so it gets the generation target, not the 2 s target.* | FR-44 to FR-49 | Performance test (WBS-10.3) | İbrahim (PO), 6 Nov (PP-08) |
 | NFR-03 | Performance | Every other API request **shall** be answered within 2 s for at least 95% of the requests of the performance test; manual edits (FR-50 to FR-53) **shall** meet this target on their own as well.<br>*Rationale: Project Plan target; Week 5 slide 44 asks for fast feedback for most operations; many fast requests must not hide slow manual edits.* | Whole API except the operations of NFR-01 and NFR-02 | Performance test (WBS-10.3), with manual edits evaluated separately | Plan §1.4 (Performance) |
-| NFR-04 | Reliability | When an external service (LLM providers, routing service, map tiles) fails, times out or rate-limits, the affected operation **shall** either finish with a degraded result and a notice or fail with a readable message; the API **shall not** return an unhandled error.<br>*Rationale: Project Plan: "the app shows an error instead of crashing".* | FR-26, FR-32, FR-69; whole system | Fault-injection tests (mocked rate limit, server error, timeout) at API level; E2E with a failing backend | Plan §1.4 (Reliability), R-08 |
+| NFR-04 | Reliability | When an external service (LLM providers, routing service, map tiles) fails, times out or rate-limits, the affected operation **shall** either finish with a degraded result and a notice or fail with a readable message; the API **shall not** return an unhandled error.<br>*Rationale: Project Plan: "the app shows an error instead of crashing".* | FR-26, FR-32, FR-69, FR-80; whole system | Fault-injection tests (mocked rate limit, server error, timeout) at API level; E2E with a failing backend | Plan §1.4 (Reliability), R-08 |
 | NFR-05 | Reliability | Every route change (generation, text edit, manual edit, save, rename, delete) **shall** be applied completely or not at all.<br>*Rationale: a half-applied edit would leave a route that breaks its own rules.* | FR-27, FR-47, FR-50 to FR-53, FR-59, FR-61 to FR-63 | Integration tests that make a step fail in the middle of a change and check that nothing changed | DatabaseSchema §3.3 |
 | NFR-06 | Availability | For the demo, the same release **shall** run both on the cloud deployment and locally with Docker Compose, and the deployed system **shall** offer a liveness and a readiness check that are used to warm it up 10 minutes before the demo.<br>*Rationale: risk R-01 (free tiers sleep or hit limits).* | Whole system | Health-check script before the demo; rehearsal of the local fallback (WBS-10.5) | Plan R-01 |
 | NFR-07 | Security | The system **shall** store passwords only as Argon2id hashes and **shall never** write a password or its hash to logs, return it in a response or send it to any service other than Rotala's own API.<br>*Rationale: stolen databases or logs must not reveal passwords.* | FR-08, FR-11, FR-17 | Unit test of the hash format; log scan in the security test (WBS-10.3) | Plan §1.4 (Security); DatabaseSchema §3.2 |
@@ -275,7 +277,7 @@ Optional extensions (FR-67 to FR-70) were first specified only so far as was nee
 - *Thresholds* come from the Project Plan (30 s, 2 s, 80%, 5 users), the cited standards (ASVS, WCAG), the Product Owner (BR-11, FR-29, NFR-02) or the authentication owner (the 60-minute token lifetime of FR-11, the 128-character password limit of NFR-08 and the login throttling of NFR-11).
 - *Constraints:* **C-01** the stack is fixed by the Charter §4 (FastAPI, PostgreSQL with PostGIS, SQLAlchemy and Alembic, JWT; React with Vite, Leaflet with MapLibre GL over OpenFreeMap, OpenStreetMap tiles as the fallback; LiteLLM with Gemini Flash and Groq as fallback, Pydantic for LLM outputs; pytest, Vitest, Playwright; Docker Compose, GitHub Actions; Render and Neon). **C-02** the LLM only selects and orders candidates, writes short explanations and parses edit requests (Charter §1). **C-03** only free tiers are used, except the LLM provider of staging and the demo (NFR-26). **C-04** Istanbul only, as a mobile-friendly web application. **C-05** documents in `docs/`, tests in `tests/`, every change through a branch, a pull request and a teammate's review; Code Freeze release `v1.0.0` on 25 Dec 2026, from which the demo on 26 Dec runs. **C-06** licences: OpenStreetMap ODbL attribution (NFR-29), Wikidata CC0, no storage of Google Places content (NFR-30).
 - *Assumptions:* **A-01** users have a current browser and an internet connection. **A-02** a route is planned for one traveler; fees and estimates are per person (BR-05). **A-03** the free tiers and models stay available until the demo; their limits are recorded in the external interfaces below (R-08). **A-04** opening hours and fees change; the top 100 places are checked again before the demo. **A-05** public holidays and one-off closures are not modelled; temporary closures are handled by deactivating the place (FR-65). **A-06** one euro-to-lira rate is set by hand before the demo (BR-01). **A-07** Rotala is a course prototype used by the team, the TA and test participants, not a public service. This does not exempt it from KVKK: it minimizes personal data (NFR-15) and informs users (NFR-16). Whether hosting abroad needs further steps under KVKK Art. 9 is not decided in this document.
-- *External interfaces* (the secondary actors of §3.1): **EI-01** Google Gemini API through LiteLLM (UT-05; measured free-tier limits of our project: Gemini 3.8 Flash 20 requests per day, 3.5 Flash Lite 500 per day, Q-30); **EI-02** Groq API through LiteLLM (fallback model `openai/gpt-oss-120b`, UT-05; 1,000 requests and 200K tokens per day, 8K tokens per minute, Q-30); **EI-03** OpenRouteService Matrix API v2 (UT-06; 500 matrix requests per day and 40 per minute, Q-26; the old host `api.openrouteservice.org` is retired in the first week of November 2026, requests go to `api.heigit.org/openrouteservice`); **EI-04** OpenStreetMap Overpass API and **EI-05** Wikidata SPARQL endpoint (pipeline only, UT-07; fair-use limits, responses cached); **EI-06** Google Places API (verification check only, UT-08; monthly free usage; NFR-30); **EI-07** OpenFreeMap vector tiles (OpenStreetMap data, no key) with the OpenStreetMap tile server as the fallback (UT-09; tile usage policy, NFR-29); **EI-08** Render and Neon (hosting; Render's free services stop after 15 minutes without traffic, Neon suspends idle compute); **EI-09** Google Routes API `computeRoutes` in transit mode (UT-10; optional, T-13, CR-11): a field mask keeps each request in the Essentials tier with its monthly free requests, and a daily limit in the Google project keeps the cost at zero (NFR-26); each request carries only the positions of the leg's two ends (a place or the accommodation, as the routing service gets them; nothing that identifies the traveler, NFR-15) and the departure time; answers are kept in memory for a day and never stored in the database, and they are shown on our Leaflet map with the credit "via Google", which the TA allowed for this course project; **EI-10** Open-Meteo Forecast API (CR-16): keyless, free non-commercial daily Istanbul weather forecasts queried with fixed central Istanbul coordinates only (`41.0082, 28.9784`; no user data or accommodation sent, NFR-15), cached in memory, and gracefully omitted when `WEATHER_ENABLED=false` or the service is unreachable (NFR-04, NFR-26).
+- *External interfaces* (the secondary actors of §3.1): **EI-01** Google Gemini API through LiteLLM (UT-05; measured free-tier limits of our project: Gemini 3.8 Flash 20 requests per day, 3.5 Flash Lite 500 per day, Q-30); **EI-02** Groq API through LiteLLM (fallback model `openai/gpt-oss-120b`, UT-05; 1,000 requests and 200K tokens per day, 8K tokens per minute, Q-30); **EI-03** OpenRouteService Matrix API v2 (UT-06; 500 matrix requests per day and 40 per minute, Q-26; the old host `api.openrouteservice.org` is retired in the first week of November 2026, requests go to `api.heigit.org/openrouteservice`) and Directions API v2 for the ways on the map (FR-80, CR-20; 2,000 requests per day and 40 per minute, counted apart from the matrix requests; one server stops itself at 1,500 and 30): each request carries only the positions of the legs' ends (places and the accommodation; nothing that identifies the traveler, NFR-15), and the shapes are kept in memory for up to a day and never stored in the database; **EI-04** OpenStreetMap Overpass API and **EI-05** Wikidata SPARQL endpoint (pipeline only, UT-07; fair-use limits, responses cached); **EI-06** Google Places API (verification check only, UT-08; monthly free usage; NFR-30); **EI-07** OpenFreeMap vector tiles (OpenStreetMap data, no key) with the OpenStreetMap tile server as the fallback (UT-09; tile usage policy, NFR-29); **EI-08** Render and Neon (hosting; Render's free services stop after 15 minutes without traffic, Neon suspends idle compute); **EI-09** Google Routes API `computeRoutes` in transit mode (UT-10; optional, T-13, CR-11): a field mask keeps each request in the Essentials tier with its monthly free requests, and a daily limit in the Google project keeps the cost at zero (NFR-26); each request carries only the positions of the leg's two ends (a place or the accommodation, as the routing service gets them; nothing that identifies the traveler, NFR-15) and the departure time; answers are kept in memory for a day and never stored in the database, and they are shown on our Leaflet map with the credit "via Google", which the TA allowed for this course project; **EI-10** Open-Meteo Forecast API (CR-16): keyless, free non-commercial daily Istanbul weather forecasts queried with fixed central Istanbul coordinates only (`41.0082, 28.9784`; no user data or accommodation sent, NFR-15), cached in memory, and gracefully omitted when `WEATHER_ENABLED=false` or the service is unreachable (NFR-04, NFR-26).
 
 ---
 ## 3. Use Cases
@@ -285,11 +287,11 @@ Optional extensions (FR-67 to FR-70) were first specified only so far as was nee
 | User type ID | User type / actor | Description and responsibilities | Goals / typical actions | Related requirement ID(s) |
 |---|---|---|---|---|
 | UT-01 | Guest | Primary actor: anyone who opens Rotala without being logged in | Register, log in; read place reviews (optional) | FR-08, FR-10, FR-11, FR-12, FR-67 |
-| UT-02 | Traveler | Primary actor: a logged-in individual traveler, tourist or local, planning a short Istanbul trip (personas P-01, P-02) | Request, view, edit (by text and by hand), save, rename and delete routes; delete the account; write reviews (optional) | FR-13 to FR-15, FR-17 to FR-64, FR-67, FR-69 to FR-79 |
+| UT-02 | Traveler | Primary actor: a logged-in individual traveler, tourist or local, planning a short Istanbul trip (personas P-01, P-02) | Request, view, edit (by text and by hand), save, rename and delete routes; delete the account; write reviews (optional) | FR-13 to FR-15, FR-17 to FR-64, FR-67, FR-69 to FR-80 |
 | UT-03 | Administrator | Primary actor: a team member with the role `admin` (persona P-03) | Deactivate and reactivate places through the API; see LLM usage (optional) | FR-16, FR-65, FR-66 |
 | UT-04 | Data maintainer | Primary actor: a team member who runs the data pipeline with database credentials (persona P-03); works outside the web app | Collect, clean and load places; verify hours and fees; run the Google Places check | FR-01 to FR-07 |
 | UT-05 | LLM provider | Secondary actor, external system: Google Gemini (main) and Groq (fallback), through LiteLLM (EI-01, EI-02) | Choose and order candidates, explain stops, parse edits, help repair | FR-24 to FR-26, FR-28, FR-39, FR-45, FR-46, FR-49 |
-| UT-06 | Routing service | Secondary actor, external system: OpenRouteService Matrix API (EI-03) | Return walking and driving times | FR-31, FR-32 |
+| UT-06 | Routing service | Secondary actor, external system: OpenRouteService Matrix and Directions APIs (EI-03) | Return walking and driving times, and the way along the streets for the map | FR-31, FR-32, FR-80 |
 | UT-07 | Place data sources | Secondary actor, external system: OpenStreetMap Overpass API and Wikidata (EI-04, EI-05) | Provide place data to the pipeline | FR-01, FR-02, FR-06 |
 | UT-08 | Google Places API | Secondary actor, external system: Google Maps Platform (EI-06) | Return current hours and business status for the check | FR-07 |
 | UT-09 | Map tile server | Secondary actor, external system: OpenFreeMap; OpenStreetMap tiles as the fallback (EI-07) | Provide map data and images to the browser | FR-56, FR-57 |
@@ -423,7 +425,7 @@ Every WBS activity of Project Plan v1.1 is listed with its original ID. User-fac
 | SC-03 | WBS-7.1 | **US-19** As a traveler, I want my manual changes kept exactly as I made them and only warned about, so that I stay in control of my day. | FR-43, FR-53, FR-63 |
 | SC-03 | WBS-7.2 | **US-20** As a traveler, I want buttons to remove a stop, move it up or down and add a place I searched for, so that I can adjust a day quickly. | FR-50, FR-51, FR-52 |
 | SC-01, SC-03 | WBS-8.1 | **US-21** As a traveler, I want each day as a list with times, costs, reasons and warnings in plain words, so that I know what to do and when. | FR-54, FR-55, FR-58 |
-| SC-01 | WBS-8.2 | **US-22** As a traveler, I want each day's stops numbered on a map with my hotel, so that I can picture the walk. | FR-56, FR-57 |
+| SC-01 | WBS-8.2 | **US-22** As a traveler, I want each day's stops numbered on a map with my hotel, so that I can picture the walk. | FR-56, FR-57, FR-80 |
 | SC-04, SC-07 | WBS-9.1 | **US-23** As a traveler, I want my plans saved to my account, so that I can open them on any device during the trip. | FR-59, FR-60, FR-63, FR-64 |
 | SC-04 | WBS-9.2 | **US-24** As a traveler, I want a list of my saved trips where I can open, rename or delete them, so that my plans stay organized. | FR-60, FR-61, FR-62 |
 | – | WBS-10.1 | No user story: repository, CI and Docker setup are development infrastructure. They enforce NFR-13 and NFR-22 and provide the local run of NFR-25. | NFR-13, NFR-22, NFR-25 |
@@ -499,6 +501,7 @@ flowchart LR
     UC08 --- ORS
     UC13 --- Transit
     UC04 --- Tiles
+    UC04 --- ORS
     UC09 --- Sources
     UC10 --- Google
 
@@ -601,14 +604,16 @@ flowchart LR
     end
 
     Tiles["«system» UT-09 Map tile server"]
+    ORS["«system» UT-06 Routing service"]
 
     Traveler --- UC04
     Traveler --- UC07
     UC04 --- Tiles
+    UC04 --- ORS
 ```
 
-**Functionality covered:** T-08, T-09 / FR-54 to FR-64 / UC-04, UC-07  
-**Diagram notes:** UC-07 covers saving, listing, opening, renaming and deleting; opening a route continues in UC-04, which shows the days, the stops and the map with tiles from the map tile server. Draft cleanup (FR-64) needs no actor (BR-07).
+**Functionality covered:** T-08, T-09 / FR-54 to FR-64, FR-80 / UC-04, UC-07  
+**Diagram notes:** UC-07 covers saving, listing, opening, renaming and deleting; opening a route continues in UC-04, which shows the days, the stops and the map with tiles from the map tile server and, where the routing service has one, the way along the streets (FR-80). Draft cleanup (FR-64) needs no actor (BR-07).
 
 #### 3.3.6 Functionality-Specific Use Case Diagram — Place data and administration
 
@@ -676,7 +681,7 @@ flowchart LR
 | T-05 | FR-30 to FR-43 | UC-08 (included by UC-03, UC-05, UC-06) | SC-01, SC-03, SC-05 | US-13, US-14, US-15 |
 | T-06 | FR-44 to FR-49 | UC-05 | SC-02 | US-16, US-17, US-18 |
 | T-07 | FR-50 to FR-53 | UC-06 | SC-03 | US-19, US-20 |
-| T-08 | FR-54 to FR-58 | UC-04 | SC-01, SC-03 | US-21, US-22 |
+| T-08 | FR-54 to FR-58, FR-80 | UC-04 | SC-01, SC-03 | US-21, US-22 |
 | T-09 | FR-59 to FR-64 | UC-07 | SC-04 | US-23, US-24 |
 | T-10 | No functional requirement: testing, CI/CD and release verify the requirements (NFR-01 to NFR-25) | No use case (process task) | – | – |
 | T-11 | No functional requirement of its own: documents and project management (NFR-24, NFR-26); FR-28 supplies the usage numbers for the sprint reviews | No use case (process task) | – | – |
@@ -849,9 +854,9 @@ A draft route owned by the traveler is stored with its days, stops, timeline, to
 | **Use case ID** | UC-04 |
 | **Use case name** | View route and map |
 | **Goal / Purpose** | A traveler understands what to do on each day, when, where and at what cost |
-| **Actor(s)** | UT-02 — Traveler (primary); UT-09 — Map tile server (secondary) |
+| **Actor(s)** | UT-02 — Traveler (primary); UT-09 — Map tile server, UT-06 — Routing service (secondary) |
 | **Related Project Plan task(s)** | T-08 (WBS-8.1, WBS-8.2) |
-| **Related functional requirement(s)** | FR-54, FR-55, FR-56, FR-57, FR-58, FR-60 |
+| **Related functional requirement(s)** | FR-54, FR-55, FR-56, FR-57, FR-58, FR-60, FR-80 |
 | **Related non-functional requirement(s)** | NFR-03, NFR-12, NFR-18 to NFR-21, NFR-29, NFR-31 |
 | **Priority** | Must |
 
@@ -862,7 +867,7 @@ The traveler is logged in and opens a route they own (from UC-03, UC-05, UC-06 o
 
 1. **System:** Shows the days of the route with day 1 selected, and the totals and remaining budget (FR-54).
 2. **System:** Lists the day's stops with their times, legs, costs, explanations and warnings as text (FR-54, FR-58).
-3. **System:** Shows the day's visits on the map, numbered and joined in visit order, with the accommodation and the map credits (FR-56, FR-57).
+3. **System:** Shows the day's visits on the map, numbered and joined in visit order, with the accommodation and the map credits (FR-56, FR-57). When the routing service has answered, the walks and drives follow the streets (FR-80).
 4. **Actor:** Selects another day.
 5. **System:** Shows that day's list and map.
 6. **Actor:** Selects a stop.
@@ -876,6 +881,8 @@ The traveler is logged in and opens a route they own (from UC-03, UC-05, UC-06 o
   1. The list stays usable and the map area says that the map is unavailable.
 - **A3 — Narrow screen (branches from step 1):**
   1. On a phone, the list and the map are shown one after the other without horizontal scrolling (NFR-19).
+- **A4 — No way along the streets for a leg (branches from step 3):**
+  1. The leg keeps its straight line and the map says "Approximate path"; no error is shown (FR-80).
 
 **Exception / error flows (if applicable):**
 
