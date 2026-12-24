@@ -483,6 +483,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/routes/{route_id}/explanations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The route's explanations in the language of the page
+         * @description The explanations of one of the caller's routes that are not in `language`, translated.
+         *     Implements FR-24, FR-29, NFR-04, NFR-31 and FR-15 (CR-26).
+         *
+         *     The page asks after the route is shown and keeps the original texts until then, and for every
+         *     text that is not in the answer. Only texts without a stored translation go to the LLM, all in
+         *     one call, which counts for the daily limit `TRANSLATIONS_PER_DAY` (30 by default). A failing
+         *     LLM and a reached limit are still 200, with a `status`. No version is needed: the texts are
+         *     matched by the original, and neither the route's `version` nor `updated_at` changes.
+         */
+        post: operations["explanations_in_language_api_v1_routes__route_id__explanations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routes/{route_id}/visited/{place_id}": {
         parameters: {
             query?: never;
@@ -1061,6 +1088,39 @@ export interface components {
              * Format: date-time
              */
             deactivated_by_admin_at: string;
+        };
+        /**
+         * ExplanationRequest
+         * @description The language the page shows (CR-26, NFR-31).
+         */
+        ExplanationRequest: {
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "tr";
+        };
+        /**
+         * ExplanationTranslations
+         * @description The translated explanations of a route (FR-24, CR-26). A text that is not in the list is
+         *     shown as it was written.
+         *
+         *     `status`: `complete` when nothing is missing; `unavailable` when the LLM gave no usable answer
+         *     for some of them; `daily_limit` when the traveler has used today's translations (FR-29).
+         */
+        ExplanationTranslations: {
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "tr";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "complete" | "unavailable" | "daily_limit";
+            /** Translations */
+            translations: components["schemas"]["TranslatedExplanation"][];
         };
         /**
          * Favorite
@@ -1789,6 +1849,11 @@ export interface components {
              * @description The route's visits the traveler marked as visited, by `place_id` (FR-81)
              */
             visited_place_ids?: number[];
+            /**
+             * Explanation Languages
+             * @description The languages the route's explanations are written in; the page asks for a translation when another one than its own is among them (FR-24, CR-26)
+             */
+            explanation_languages?: ("en" | "tr")[];
         };
         /**
          * StoredTrip
@@ -2194,6 +2259,16 @@ export interface components {
                 number,
                 number
             ][][];
+        };
+        /**
+         * TranslatedExplanation
+         * @description An explanation of the route and its text in the language asked for.
+         */
+        TranslatedExplanation: {
+            /** Original */
+            original: string;
+            /** Text */
+            text: string;
         };
         /**
          * TripRequest
@@ -3399,6 +3474,55 @@ export interface operations {
                 content?: never;
             };
             /** @description `route_id` is not a UUID, or `version` or `day` is missing or not a positive integer */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+        };
+    };
+    explanations_in_language_api_v1_routes__route_id__explanations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                route_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExplanationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExplanationTranslations"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Route not found"}`: no route with this id is yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `route_id` is not a UUID, `language` is missing or neither `en` nor `tr`, or the body has another field */
             422: {
                 headers: {
                     [name: string]: unknown;

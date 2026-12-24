@@ -472,6 +472,7 @@ def test_opening_a_route_returns_it_as_it_was_stored(
             {"day_number": 2, "transport_try": "500.00", "cost_try": "500.00"},
         ],
         "visited_place_ids": [],
+        "explanation_languages": ["en"],
     }
 
 

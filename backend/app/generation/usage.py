@@ -9,7 +9,8 @@ fails later keeps its count, and the user's row is not locked while the LLM answ
 
 Text edits are counted the same way (`has_text_edits_left`, `count_text_edit`), against their
 own limit: a traveler who has used every generation can still edit by text, and the other way
-round.
+round. So are the translations of a route's explanations (`has_translations_left`,
+`count_translation`, CR-26).
 """
 
 import math
@@ -29,6 +30,7 @@ _COUNT_GENERATION = text(
     UPDATE users SET
         generations = CASE WHEN usage_day = :today THEN generations ELSE 0 END + 1,
         text_edits = CASE WHEN usage_day = :today THEN text_edits ELSE 0 END,
+        translations = CASE WHEN usage_day = :today THEN translations ELSE 0 END,
         usage_day = :today
     WHERE id = :id AND (usage_day IS DISTINCT FROM :today OR generations < :limit)
     RETURNING generations
@@ -41,9 +43,23 @@ _COUNT_TEXT_EDIT = text(
     UPDATE users SET
         generations = CASE WHEN usage_day = :today THEN generations ELSE 0 END,
         text_edits = CASE WHEN usage_day = :today THEN text_edits ELSE 0 END + 1,
+        translations = CASE WHEN usage_day = :today THEN translations ELSE 0 END,
         usage_day = :today
     WHERE id = :id AND (usage_day IS DISTINCT FROM :today OR text_edits < :limit)
     RETURNING text_edits
+    """
+)
+
+
+_COUNT_TRANSLATION = text(
+    """
+    UPDATE users SET
+        generations = CASE WHEN usage_day = :today THEN generations ELSE 0 END,
+        text_edits = CASE WHEN usage_day = :today THEN text_edits ELSE 0 END,
+        translations = CASE WHEN usage_day = :today THEN translations ELSE 0 END + 1,
+        usage_day = :today
+    WHERE id = :id AND (usage_day IS DISTINCT FROM :today OR translations < :limit)
+    RETURNING translations
     """
 )
 
@@ -59,6 +75,11 @@ def has_generations_left(user: User, today: date, *, limit: int) -> bool:
 def has_text_edits_left(user: User, today: date, *, limit: int) -> bool:
     """Whether the counts loaded with `user` allow one more text edit today (FR-29)."""
     return user.usage_day != today or user.text_edits < limit
+
+
+def has_translations_left(user: User, today: date, *, limit: int) -> bool:
+    """Whether the counts loaded with `user` allow one more translation today (FR-29, CR-26)."""
+    return user.usage_day != today or user.translations < limit
 
 
 def count_generation(
@@ -82,6 +103,16 @@ def count_text_edit(
     call, so a regeneration that follows counts as part of the same text edit (Q-88).
     """
     return _count(sessions, _COUNT_TEXT_EDIT, user_id, today=today, limit=limit)
+
+
+def count_translation(
+    sessions: Callable[[], Session], user_id: uuid.UUID, *, today: date, limit: int
+) -> bool:
+    """Add one translation to the user's count for `today` and commit it. Implements FR-29 (CR-26).
+
+    As `count_generation`, against the translation limit; called just before the LLM call.
+    """
+    return _count(sessions, _COUNT_TRANSLATION, user_id, today=today, limit=limit)
 
 
 def _count(

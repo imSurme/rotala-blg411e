@@ -63,7 +63,9 @@ class LlmCall(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (
-        CheckConstraint("purpose IN ('generate', 'repair', 'edit_parse')", name="purpose"),
+        CheckConstraint(
+            "purpose IN ('generate', 'repair', 'edit_parse', 'translate')", name="purpose"
+        ),
         CheckConstraint("prompt_tokens >= 0", name="prompt_tokens"),
         CheckConstraint("completion_tokens >= 0", name="completion_tokens"),
         CheckConstraint("latency_ms >= 0", name="latency"),

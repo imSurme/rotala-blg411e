@@ -121,6 +121,8 @@ class Settings(BaseSettings):
     route_generations_per_day: int = Field(default=5, gt=0)
     # Text edits and assistant messages per traveler and Istanbul calendar day (FR-29, CR-16).
     text_edits_per_day: int = Field(default=50, gt=0)
+    # Translations of a route's explanations per traveler and Istanbul calendar day (FR-29, CR-26).
+    translations_per_day: int = Field(default=30, gt=0)
 
     @field_validator("database_url")
     @classmethod

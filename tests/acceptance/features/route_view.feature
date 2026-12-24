@@ -62,3 +62,11 @@ Feature: Route view and map
     And she opens the route on another device
     Then "Galata Tower" is shown as visited and "Pera Museum" is not
     And the times, the costs and the version of the route are the same as before
+
+  @SC-01 @US-12 @FR-24 @NFR-31
+  Scenario: The explanations are shown in the chosen language
+    Given Elena's route was planned in English, with an explanation for each visit
+    When she switches the language to Turkish
+    Then every visit shows its explanation in Turkish
+    And opening the route in Turkish again asks the LLM for nothing
+    And the times, the costs and the version of the route are the same as before
