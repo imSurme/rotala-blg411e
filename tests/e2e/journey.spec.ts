@@ -141,6 +141,8 @@ test('plan, move a visit, save and reopen on any screen', async ({ page, travele
   await page.getByLabel('Museums').check()
   await page.getByRole('button', { name: 'Choose on map' }).click()
   const stay = page.getByRole('region', { name: 'Accommodation map' })
+  await expect(stay).toBeInViewport({ ratio: 0.99 })
+  await expect(page.getByRole('button', { name: 'Use map center' })).toBeInViewport({ ratio: 0.99 })
   await stay.press('ArrowLeft')
   await page.getByRole('button', { name: 'Use map center' }).click()
   await page.getByLabel('Accommodation name').fill('Hotel')
@@ -222,6 +224,11 @@ test('seven dates, keyboard markers, mobile list and place search (FR-52, FR-56â
   await expect(chat.getByRole('group', { name: 'Quick edits' })).toBeInViewport({ ratio: 1 })
   expect(await chat.locator('.ai-panel').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   await expect(chat.locator('.ai-rim')).toHaveCSS('background-image', /radial-gradient/)
+  // A focus inside must not scroll the frame: that left an empty strip under the field.
+  expect(await chat.locator('.ai-rim').evaluate((el) => {
+    el.scrollTop = 200
+    return el.scrollTop
+  })).toBe(0)
   await expectNoSeriousA11yViolations(page, 'AI quick edits')
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect.poll(() => edges.evaluate((node) => node.getAnimations({ subtree: true }).length)).toBe(0)

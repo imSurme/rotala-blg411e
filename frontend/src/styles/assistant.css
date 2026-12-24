@@ -30,6 +30,8 @@
   box-shadow: 0 6px 24px #244a9924, 0 2px 5px #244a9910;
   position: relative;
   overflow: hidden;
+  /* A hidden overflow still scrolls when something inside gets the focus. */
+  overflow: clip;
 }
 .ai-capsule:has(input:focus-visible) {
   outline: 2px solid #4467dd;

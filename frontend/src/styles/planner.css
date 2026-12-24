@@ -382,6 +382,10 @@
   border-color: #6a8ee9;
   color: var(--blue);
 }
+/* Room for the summary that sticks to the bottom of a small screen. */
+.stay-map {
+  scroll-margin-bottom: 120px;
+}
 .stay-map,
 .stay-selected {
   margin-top: 12px;
