@@ -279,6 +279,36 @@
         ]
       }
     },
+    "/api/v1/account/export": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Download my account, routes and reviews",
+        "description": "The caller's account, routes and reviews as JSON; never the password hash.\nImplements CR-19 (KVKK Art. 11).",
+        "operationId": "export_my_data_api_v1_account_export_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountExport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/routes": {
       "get": {
         "tags": [
@@ -1715,6 +1745,96 @@
         ],
         "title": "AccountDeletionRequest",
         "description": "The password that confirms the deletion of the caller's account (FR-17)."
+      },
+      "AccountExport": {
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/AccountRecord"
+          },
+          "routes": {
+            "items": {
+              "$ref": "#/components/schemas/StoredRoute"
+            },
+            "type": "array",
+            "title": "Routes"
+          },
+          "reviews": {
+            "items": {
+              "$ref": "#/components/schemas/MyReview"
+            },
+            "type": "array",
+            "title": "Reviews"
+          }
+        },
+        "type": "object",
+        "required": [
+          "account",
+          "routes",
+          "reviews"
+        ],
+        "title": "AccountExport",
+        "description": "One traveler's data, for the download (KVKK Art. 11). A route is as its page shows it, so its\ninternal edit settings (`routes.constraints`) are not part of it."
+      },
+      "AccountRecord": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "last_login_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Login At"
+          },
+          "usage_day": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usage Day"
+          },
+          "generations": {
+            "type": "integer",
+            "title": "Generations"
+          },
+          "text_edits": {
+            "type": "integer",
+            "title": "Text Edits"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email",
+          "role",
+          "created_at",
+          "last_login_at",
+          "usage_day",
+          "generations",
+          "text_edits"
+        ],
+        "title": "AccountRecord",
+        "description": "The account itself, without the password hash (NFR-07)."
       },
       "AdditionalCharge": {
         "properties": {

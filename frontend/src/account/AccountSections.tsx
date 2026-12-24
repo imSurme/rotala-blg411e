@@ -1,4 +1,5 @@
 import { DailyUsage } from './DailyUsage'
+import { DataPrivacy } from './DataPrivacy'
 import { MyReviews } from './MyReviews'
 import { SavedPlaces } from './SavedPlaces'
 import { TripSummary } from './TripSummary'
@@ -16,6 +17,7 @@ export function AccountSections({ onOpenRoute, onPlanTrip }: AccountSectionsProp
       <DailyUsage />
       <SavedPlaces />
       <MyReviews />
+      <DataPrivacy />
     </>
   )
 }

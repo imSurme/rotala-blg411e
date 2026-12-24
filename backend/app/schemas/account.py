@@ -1,8 +1,10 @@
 """Responses of the account page's endpoints (UI-08, CR-19)."""
 
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel
+
+from app.schemas.stored_route import StoredRoute
 
 
 class MyPlace(BaseModel):
@@ -52,4 +54,25 @@ class MyReview(BaseModel):
 class MyReviews(BaseModel):
     """The traveler's reviews, last changed first."""
 
+    reviews: list[MyReview]
+
+
+class AccountRecord(BaseModel):
+    """The account itself, without the password hash (NFR-07)."""
+
+    email: str
+    role: str
+    created_at: datetime
+    last_login_at: datetime | None
+    usage_day: date | None
+    generations: int
+    text_edits: int
+
+
+class AccountExport(BaseModel):
+    """One traveler's data, for the download (KVKK Art. 11). A route is as its page shows it, so its
+    internal edit settings (`routes.constraints`) are not part of it."""
+
+    account: AccountRecord
+    routes: list[StoredRoute]
     reviews: list[MyReview]

@@ -205,6 +205,25 @@ export const tr: Texts = {
       deleteOf: (place) => `${place} değerlendirmeni sil`,
       confirm: (place) => `${place} değerlendirmen silinsin mi? Bu işlem geri alınamaz.`,
     },
+    data: {
+      title: 'Verilerim ve gizlilik',
+      storedTitle: 'Neyi saklıyoruz',
+      stored: [
+        'E-posta adresin ve şifrenin özeti; şifrenin kendisi hiçbir zaman saklanmaz',
+        'Rotaların ve taslakların, girdiysen konakladığın yerle birlikte',
+        'Puanların ve yorumların',
+        'Son giriş zamanın ve günlük haklarından ne kadarını kullandığın',
+      ],
+      notSentTitle: 'Yapay zekâya hiç gitmeyenler',
+      notSent: ['E-posta adresin ve hesabın', 'Konakladığın yer', 'Puanların ve yorumların'],
+      typed:
+        'Rota asistanına yazdıkların yapay zekâya gider; içindeki e-posta adresleri ve telefon numaraları maskelenir.',
+      notice: 'Aydınlatma metninin tamamını oku',
+      download: 'Verilerimi indir',
+      downloading: 'Hazırlanıyor…',
+      downloadHint: 'Hesabın, rotaların, taslakların ve yorumların tek bir JSON dosyasında.',
+      ready: 'Verilerin indirildi.',
+    },
     places: {
       title: 'Kayıtlı rotalarımdaki yerler',
       total: (districts, places) => `${districts} ilçe, ${places} yer`,

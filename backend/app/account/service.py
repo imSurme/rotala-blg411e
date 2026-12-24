@@ -11,7 +11,17 @@ from sqlalchemy.orm import Session
 
 from app.candidates.selection import resolve_district
 from app.models import Place, PlaceReview, Route, RouteStop, User
-from app.schemas.account import DailyAllowance, DailyUsage, MyPlace, MyPlaces, MyReview, MyReviews
+from app.saved_routes.service import stored_route
+from app.schemas.account import (
+    AccountExport,
+    AccountRecord,
+    DailyAllowance,
+    DailyUsage,
+    MyPlace,
+    MyPlaces,
+    MyReview,
+    MyReviews,
+)
 
 
 def saved_places(db: Session, user: User) -> MyPlaces:
@@ -88,3 +98,19 @@ def my_reviews(db: Session, user: User) -> MyReviews:
         .order_by(PlaceReview.updated_at.desc(), PlaceReview.id.desc())
     )
     return MyReviews(reviews=[MyReview.model_validate(row, from_attributes=True) for row in rows])
+
+
+def export_account(db: Session, user: User) -> AccountExport:
+    """The user's account, saved routes, drafts and reviews. Implements CR-19 (KVKK Art. 11).
+
+    A new table or column with data about a traveler belongs here too, and in the privacy notice
+    (NFR-16).
+    """
+    routes = db.scalars(
+        select(Route).where(Route.user_id == user.id).order_by(Route.updated_at.desc(), Route.id)
+    )
+    return AccountExport(
+        account=AccountRecord.model_validate(user, from_attributes=True),
+        routes=[stored_route(db, route) for route in routes.all()],
+        reviews=my_reviews(db, user).reviews,
+    )

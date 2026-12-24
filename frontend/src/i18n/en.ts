@@ -218,6 +218,29 @@ export const en = {
       deleteOf: (place: string) => `Delete your review of ${place}`,
       confirm: (place: string) => `Delete your review of ${place}? This cannot be undone.`,
     },
+    data: {
+      title: 'My data and privacy',
+      storedTitle: 'What we store',
+      stored: [
+        'Your e-mail address, and a hash of your password, never the password itself',
+        'Your routes and drafts, with where you stay if you entered it',
+        'Your ratings and reviews',
+        'Your last login and what you used of the daily limits',
+      ],
+      notSentTitle: 'What never goes to the AI',
+      notSent: [
+        'Your e-mail address and your account',
+        'Where you stay',
+        'Your ratings and reviews',
+      ],
+      typed:
+        'What you type to the route assistant does go to the AI, with e-mail addresses and phone numbers masked.',
+      notice: 'Read the whole privacy notice',
+      download: 'Download my data',
+      downloading: 'Preparing…',
+      downloadHint: 'One JSON file with your account, routes, drafts and reviews.',
+      ready: 'Your data has been downloaded.',
+    },
     places: {
       title: 'Places in my saved routes',
       total: (districts: number, places: number) =>
