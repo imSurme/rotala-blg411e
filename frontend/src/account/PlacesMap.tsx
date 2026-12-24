@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 
 import type { MyPlace } from '@/api/accountData'
 import { placeName, useLanguage, useTexts } from '@/i18n'
-import { TILE_URL } from '@/routes/mapPoints'
+import { MAP_LIMITS, TILE_URL, wheelWhileFocused } from '@/routes/mapPoints'
 import { tileLayer } from '@/routes/tileLayer'
 
 /**
@@ -23,7 +23,8 @@ export default function PlacesMap({ places }: { places: MyPlace[] }) {
     let map: L.Map | undefined
     try {
       const tiles = tileLayer()
-      map = L.map(node.current, { scrollWheelZoom: false, attributionControl: false })
+      map = L.map(node.current, { ...MAP_LIMITS, attributionControl: false })
+      wheelWhileFocused(map)
       let loaded = false
       tiles
         .on('tileerror', () => {
