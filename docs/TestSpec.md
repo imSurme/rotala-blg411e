@@ -28,7 +28,7 @@ The cover names the course, the project, the group with each member's student ID
 | 0.1 | 2026-12-21 | Celil Aslan (with Claude) | All, §1, §2.1, §2.2, §2.4.3 | Added | Skeleton with every template heading; introduction, testing strategy, test subjects and testing tools |
 | 0.2 | 2026-12-21 | Celil Aslan (with Claude) | All | Updated | Owner, word cap and reviewer under each heading; worked example in §2.3; empty tables of §2.4.1, §4.1, §4.2 and §4.3; §1, §2.1, §2.2 and §2.4.3 aligned with issue #237 |
 | 0.3 | 2026-12-22 | Celil Aslan (with Claude) | §2.1, §2.2, §2.3, §2.4.1, §3.1 | Added, updated | Traceability matrix, code structure, black-box cases of UC-01, UC-02 and UC-11, account security tests; strategy shortened to its cap |
-| 0.3 | 2026-12-23 | Deniz İnan Doğan (with Gemini) | §2.3, §3.4 | Added | Black-box partitions and cases (UC-06, UC-07, UC-09, UC-10; UC-12 status) and UAT plan |
+| 0.3 | 2026-12-23 | Deniz İnan Doğan (with Gemini) | §2.2, §2.3, §3.4 | Added | Black-box partitions and cases (UC-06, UC-07, UC-09, UC-10, UC-12) and UAT plan |
 | 0.3 | 2026-12-22 | İbrahim Mert Sürme (with Claude) | §2.3, §3.1 | Added | Black-box partitions and cases of UC-03, UC-05 and UC-13, scope of UC-14; security tests of the LLM input and output (SEC-10 to SEC-14) |
 | 0.3 | 2026-12-22 | Mustafa Çağşak (with Claude) | §2.3, §2.4.2, §3.2, §3.3 | Added | Black-box cases of UC-08, unit test table, test doubles, white-box example, performance and load plans |
 | 0.3 | 2026-12-23 | Hikmet Gültekin (with Claude) | §2.3, §3.1 | Added | Partitions and black-box cases of UC-04 and the browser checks (NFR-19 to NFR-21); web app security tests (SEC-15 to SEC-17) |
@@ -130,7 +130,7 @@ The Gherkin scenario tests (`tests/acceptance/`) and the end-to-end tests (`test
 | UC-09 | FR-01, FR-02, FR-04, FR-06, FR-65 | CMP-07, CMP-08 | IT-09 | BB-58–BB-62 |
 | UC-10 | FR-03, FR-05, FR-07 | CMP-07, CMP-08 | – | BB-63–BB-68 |
 | UC-11 | FR-16, FR-60, FR-65, FR-66 | CMP-02, CMP-03, CMP-06, CMP-08 | IT-02, IT-08 | BB-93–BB-97 |
-| UC-12 | FR-67, FR-68 | CMP-01, CMP-02, CMP-06, CMP-08 | IT-13 | <!-- Deniz: final IDs, from BB-69 and BB-110 --> |
+| UC-12 | FR-67, FR-68 | CMP-01, CMP-02, CMP-06, CMP-08 | IT-13 | BB-69, BB-110–BB-114 |
 | UC-13 | FR-69 | CMP-01, CMP-02, CMP-06, CMP-08 | IT-08 | BB-24–BB-27 |
 | UC-14 | FR-05, FR-70 | CMP-01, CMP-04–CMP-06, CMP-08 | IT-06 |  |
 
@@ -205,6 +205,7 @@ Other widths and browsers have no requirement, so no case.
 | Access, version, draft (UC-06–UC-07) | FR-15, FR-63–FR-64, BR-07 | V1: owner, version = stored ≥1, draft <7 d/saved | I1: other user; I2: wrong version; I3: version <1/non-int; I4: draft ≥7 d | 7d−1µs/7d/8d; 0/1/2, v−1/v/v+1 |
 | Place, report (UC-09) | FR-01–FR-02, FR-06 | V1: Istanbul, valid fields, ≥300 active, complete report | I1: outside Istanbul; I2: bad name/category/URL; I3: incomplete/no report | Name 0/1/2, 199/200/201; active 299/300/301 |
 | Verified, Google (UC-10) | FR-03, FR-05, FR-07, NFR-30 | V1: non-Google URL+date; synthetic >0; visit 1–32767; ≤300 m | I1: missing/Google URL; I2: bad synthetic/visit; I3: >300 m | 299/300/301 m; visit 0/1/2, 32766/32767/32768 |
+| Review (UC-12) | FR-67–FR-68, NFR-12, Q-98 | V1: int 1–5, comment ≤1000/none, no NUL, active (own inactive read/delete) | I1: rating <1/>5/non-int; I2: >1000/NUL; I3: guest write; I4: extra field; I5: inactive public read/write | Rating 0/1/2, 4/5/6; comment 999/1000/1001 |
 
 In rows with several inputs, each input has its own disjoint, exhaustive classes; three boundaries per ordered limit.
 
@@ -331,8 +332,14 @@ Rejected edits and transit answers change no route. UC-03 E2 is UC-02 A3 (BB-91)
 | BB-66 | UC-10 A3 | Verify V1 | Closed venues | Inactive | `test_clean_places.py::test_processed_cleaned_places_artifact_complies_with_all_schema_constraints` |
 | BB-67 | UC-10 A4 | Verify V1 | No official hours | Honest fallback | `test_verified_places.py::test_verified_entries_and_top100_places_have_honest_hours_and_fees` |
 | BB-68 | UC-10 E1 | Verify I1, I2 | Bad/Google URL | `ValueError` | `test_verified_places.py::test_apply_verified_validation_and_loader_date_parsing` |
+| BB-69 | UC-12 main | Review V1 | Guest read | Reviews, avg 4.5 | `test_SC10_place_reviews.py::test_SC10_anyone_can_read_reviews` |
+| BB-110 | UC-12 A1 | Review I3 | Guest write | 401, none stored | `test_SC10_place_reviews.py::test_SC10_writing_a_review_needs_a_login` |
+| BB-111 | UC-12 A2, A3, post | Review I1–I2, I4 | Bad input, injection | 422; not logged/in place | `test_reviews_api.py::test_review_validation_ownership_and_no_log_or_prompt_leak` |
+| BB-112 | UC-12 main, A3 | Review V1 | Post, edit, delete | Neutral, 1/user, avg updated | `test_reviews_api.py::test_public_reviews_and_guest_write_401` |
+| BB-113 | UC-12 A3 (Q-98) | Review I5, V1 | Inactive; delete acct | 404; own delete, cascade | `test_reviews_api.py::test_inactive_place_delete_own_review_and_account_delete_cascade` |
+| BB-114 | UC-12 E1 | Review V1 | 503 on submit | Error; draft kept | `placeCommunity.test.tsx::PlaceCommunity (reviews, #173) > preserves unsent review text when submission fails` |
 
-Invalid cases vary one input; IT-03, IT-07–IT-09, `MyRoutesPage.test.tsx` and BB-102 test other rules; exact 299/300/301 m, visit 1/2/32766/32767, active 299/300/301, 2879/2880/2881, limit 19, name 1/2/199–201 and title 2/199 points are not tested. **UC-12 (FR-67–FR-68):** #225 merged on `main`; BB-69 and BB-110+ follow separately. <!-- Deniz: #225 merged on main (50767b4); add UC-12 partitions + BB-69 and BB-110–BB-115 in a follow-up PR (`test_SC10_place_reviews.py`, `test_reviews_api.py`, `test_community_schemas.py`, `placeCommunity.test.tsx`, Q-98) and note BB-110–BB-129 in #237. -->
+Invalid cases vary one input; IT-03, IT-07–IT-09, IT-13, `test_community_schemas.py`, `MyRoutesPage.test.tsx`, `placeCommunity.test.tsx`, BB-102 test other rules; exact 299/300/301 m, visit 1/2/32766/32767, active 299/300/301, 2879/2880/2881, limit 19, name 1/2/199–201, title 2/199, comment 999 and direct FR-68 prompt-builder execution are untested.
 
 **Validation and repair**
 
@@ -614,7 +621,7 @@ SEC-15 runs in a real browser (Playwright), SEC-16 with Vitest, SEC-17 with pyte
 | ID | Scope and setup | Tasks or items | Pass criterion |
 |---|---|---|---|
 | UAT-01 | Usability (NFR-17): 5 non-team users (P1–P5) on staging (`v1.0.0`, real data), think-aloud, 24–26 Dec (`RUN-90`–`RUN-94`) | 1) Register/log in; 2) Plan 2-day trip; 3) Lower budget by text; 4) Move visit manually; 5) Save route | All 5 finish all 5 tasks without facilitator help; any prompt fails that step with cause and fix logged |
-| UAT-02 | Client acceptance at final demo (Fri 25 Dec, 17:00–20:00, `2026-F-23`), `v1.0.0` (`RUN-95`) | Shipped customer requests: R1 (data, Google check), R2/R17 (transit), R3 (museum fees), R4 (reviews), R5/R16 (cards if enabled), R15 (TR/EN UI), R18 (dishes), R19 (no past dates) | Explicit jury/TA acceptance per request; any request without a decision stays pending, never accepted |
+| UAT-02 | Client acceptance at final demo (Fri 25 Dec, 17:00–20:00, `2026-F-23`), `v1.0.0` (`RUN-95`) | Shipped customer requests: R1 (data, Google check), R2/R17 (transit), R3 (museum fees), R4 (reviews), R5/R16 (cards), R15 (TR/EN UI), R18 (dishes), R19 (no past dates) | Explicit jury/TA acceptance per request; any request without a decision stays pending, never accepted |
 
 Notes go in `tests/usability/` (P1–P5, no names or e-mails) with completion, time and help given; without physical phones, NFR-21 phone checks are *Blocked* with emulation noted. Client acceptance (UAT-02) is separate from NFR-17 usability (UAT-01).
 
