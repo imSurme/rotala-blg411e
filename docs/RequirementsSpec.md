@@ -11,7 +11,7 @@
 | **Group members** | Deniz İnan Doğan — 150220115, İbrahim Mert Sürme — 150220052, Celil Aslan — 150210703, Mustafa Çağşak — 150220060, Hikmet Gültekin — 150220321 |
 | **Instructor** | Prof. Dr. Tolga Ovatman, Assoc. Prof. Dr. Ayşe Tosun |
 | **Submission date** | 2026-11-08 |
-| **Document version** | 1.17 |
+| **Document version** | 1.18 |
 
 ---
 
@@ -47,6 +47,7 @@
 | 1.15 | 2026-12-23 | İbrahim Mert Sürme (with Claude) | CR-16 (#229): FR-48 and UC-05: the answer to an applied edit names the warnings the edit caused (budget exceeded and by how much, a day too long or ending too late, a place closed), compared by code, not by the LLM; the traveler can undo the last assistant edit in one step (UC-05 A7), which restores the earlier plan with its planned costs (BR-01) as a new version (BR-10) and uses no text edit of the day (FR-29). FR-69: a trip by car shows the public transport suggestions too, as information only (R17, #177). FR-39: direct assistant actions do not run the repair (Q-82). FR-40: a correction of the LLM never drops a visit only for a meal or a shorter travel time (#250) |
 | 1.16 | 2026-12-23 | Celil Aslan (with Claude) | CR-18 (#271): the map is drawn from OpenFreeMap with MapLibre GL inside Leaflet, with OpenStreetMap tiles as the fallback (C-01, EI-07, UT-09); FR-57 adds the credit to OpenMapTiles (#268) |
 | 1.17 | 2026-12-23 | İbrahim Mert Sürme (with Claude) | CR-07 (#231): FR-70, SC-09, US-27 and UC-14, with the `@SC-09` scenarios: museum cards for foreign visitors and Turkish citizens, museums that open only with the MüzeKart, palace tickets (#167), the card's validity and entry times; calculated by the validation layer and shown with fixed texts, without the LLM (UT-05, §3.3); FR-35 and FR-40 refer to FR-70 (R16, #176). CR-08 (#166): BR-11: 10 extra minutes per car ride on staging and for the demo |
+| 1.18 | 2026-12-24 | Hikmet Gültekin (with Claude) | CR-19 (#274), first part: the account page (UI-08) shows the next trip, the places of the saved routes, today's limits, the traveler's own reviews and what is stored, with a download: FR-71 to FR-75, US-28, UC-02 A5 and four `@SC-04` scenarios |
 
 **Changes to the Project Plan:**
 
@@ -167,6 +168,11 @@ Each requirement is linked to its Project Plan task (with the WBS activity) and 
 | FR-62 | T-09 (WBS-9.2) | D-02, D-05 | The system **should** let a traveler delete a saved route or a draft after confirming the deletion.<br>*Rationale: travelers clean up old plans; the confirmation prevents mistakes (Week 5 slide 44). Drafts are listed too (FR-60) and may hold the accommodation (FR-18); the traveler need not wait for the 7-day cleanup (FR-64).* | Should | Integration test; E2E with the confirmation | Week 5 slide 44; İbrahim (PO), Q-28; İbrahim (PO), Q-65, 5 Dec (CR-03) |
 | FR-63 | T-06, T-07, T-09 (WBS-9.1) | D-02 | The system **shall** reject a change that was made on an older version of a route than the stored one (for example in a second browser tab), leave the route unchanged and ask the traveler to reload it.<br>*Rationale: two open tabs must not overwrite each other silently.* | Must | Integration test: a change with an old version gets HTTP 409 and changes nothing | DatabaseSchema §3.3 (optimistic locking) |
 | FR-64 | T-09 (WBS-9.1) | D-02 | Each time any traveler generates a route, the system **shall** delete the drafts that have not changed for 7 days (BR-07); a draft that is changed at the same moment **shall not** be deleted, and saved routes **shall never** be deleted automatically.<br>*Rationale: unsaved experiments do not pile up personal data or use the free database storage; the free hosting tier has no scheduler.* | Must | Integration tests with drafts and saved routes of different ages, at the 7-day boundary, and with a draft edited during the cleanup | DatabaseSchema §3.3 (Q-08) |
+| FR-71 | T-02 (WBS-2.3) | D-05 | The account page **may** show the traveler's next saved trip (or the one that is on) with its photo, title, dates and the days left, counted in Istanbul time, and the numbers of saved routes, drafts and days of saved routes.<br>*Rationale: the traveler sees what comes next without opening the list of routes.* | Could | Frontend tests of the choice of the trip and the counts | CR-19 (#274); İbrahim (PO), 24 Dec |
+| FR-72 | T-02 (WBS-2.3) | D-05 | The account page **may** show every place of the traveler's saved routes once on one map, with a list of the same places and the numbers of places and districts; drafts **shall not** count, because they are deleted after 7 days (BR-07).<br>*Rationale: the traveler sees which parts of the city they have planned; the list gives the same places without the map (NFR-20).* | Could | `@SC-04`; integration tests; frontend tests | CR-19 (#274); İbrahim (PO), 24 Dec |
+| FR-73 | T-02 (WBS-2.3) | D-05 | The account page **may** show how many route generations and assistant messages the traveler has left today (FR-29); reading them **shall not** count as use.<br>*Rationale: the limit is known before it is reached.* | Could | `@SC-04`; integration tests for a new day, a used-up and a lowered limit | CR-19 (#274); İbrahim (PO), 24 Dec |
+| FR-74 | T-02 (WBS-2.3) | D-05 | The account page **may** list the traveler's own reviews (FR-67), last changed first, and let them change or delete each one there; the review of a place that is no longer active **shall** only offer the deletion.<br>*Rationale: a review can be found again without looking for a route with the place.* | Could | `@SC-04`; integration and frontend tests | CR-19 (#274); İbrahim (PO), 24 Dec |
+| FR-75 | T-02 (WBS-2.3) | D-05 | The account page **may** say which data is stored and what is never sent to the LLM (NFR-15), link the privacy notice (NFR-16) and let the traveler download their own data (account, routes and reviews) as one JSON file. The file **shall never** contain the password hash or another traveler's data.<br>*Rationale: KVKK Art. 11 gives people the right to know what is stored about them.* | Could | `@SC-04`; integration test with two travelers | CR-19 (#274); İbrahim (PO), 24 Dec; KVKK Art. 11 |
 | FR-65 | T-02 (WBS-2.2), T-01 | D-02 | The system **should** offer an API operation, without admin screens, that lets an administrator deactivate and reactivate a place and list the places administrators deactivated; a deactivated place **shall not** be selected as a candidate or found by the place search, and a later data load **shall** keep it inactive until an administrator reactivates it.<br>*Rationale: temporary closures (e.g. restoration) are handled without waiting for the next data load (DatabaseSchema §7), and the next load must not undo them (Q-34); the list lets an administrator find the places again, because the place search shows only active places (Q-48).* | Should | Integration tests: deactivated place not in candidates or search; routes containing it get a warning (FR-60); a load keeps a deactivated place inactive; the list shows only the places administrators deactivated | DatabaseSchema §7; İbrahim (PO), Q-27, 6 Nov; Q-34 (Celil, Deniz, 18 Nov); Q-48 (İbrahim, 18 Nov) |
 | FR-66 | T-02 (WBS-2.2), T-11 | D-02 | The system **may** let an administrator see, per day, the number of LLM requests by provider and outcome and their token totals.<br>*Rationale: the team checks the free-tier usage (NFR-26); until this is built, the team reads the LLM records (FR-28) in the database.* | Could | Integration test on fixture LLM records | Plan §1.4 (Cost); İbrahim (PO), Q-27, 6 Nov |
 | FR-67 | T-12 (WBS-12.1) | D-09 | A traveler **may** write one review per place, with a rating of 1–5 and an optional text of up to 1,000 characters, and change or delete only their own review; anyone, logged in or not, **may** read the reviews and the average rating of a place ("No reviews yet" when there are none); writing a review without logging in **shall** be rejected (HTTP 401).<br>*Rationale: customer request R4; reviews of routes are not planned because routes are private (Q-32, agreed by the PO).* | Could | API tests per rule; E2E | Customer Meeting 1 notes, R4 |
@@ -274,7 +280,7 @@ Optional extensions (FR-67 to FR-70) were first specified only so far as was nee
 | User type ID | User type / actor | Description and responsibilities | Goals / typical actions | Related requirement ID(s) |
 |---|---|---|---|---|
 | UT-01 | Guest | Primary actor: anyone who opens Rotala without being logged in | Register, log in; read place reviews (optional) | FR-08, FR-10, FR-11, FR-12, FR-67 |
-| UT-02 | Traveler | Primary actor: a logged-in individual traveler, tourist or local, planning a short Istanbul trip (personas P-01, P-02) | Request, view, edit (by text and by hand), save, rename and delete routes; delete the account; write reviews (optional) | FR-13 to FR-15, FR-17 to FR-64, FR-67, FR-69, FR-70 |
+| UT-02 | Traveler | Primary actor: a logged-in individual traveler, tourist or local, planning a short Istanbul trip (personas P-01, P-02) | Request, view, edit (by text and by hand), save, rename and delete routes; delete the account; write reviews (optional) | FR-13 to FR-15, FR-17 to FR-64, FR-67, FR-69 to FR-75 |
 | UT-03 | Administrator | Primary actor: a team member with the role `admin` (persona P-03) | Deactivate and reactivate places through the API; see LLM usage (optional) | FR-16, FR-65, FR-66 |
 | UT-04 | Data maintainer | Primary actor: a team member who runs the data pipeline with database credentials (persona P-03); works outside the web app | Collect, clean and load places; verify hours and fees; run the Google Places check | FR-01 to FR-07 |
 | UT-05 | LLM provider | Secondary actor, external system: Google Gemini (main) and Groq (fallback), through LiteLLM (EI-01, EI-02) | Choose and order candidates, explain stops, parse edits, help repair | FR-24 to FR-26, FR-28, FR-39, FR-45, FR-46, FR-49 |
@@ -327,10 +333,10 @@ Looking at day 2, Elena wants to see the Spice Bazaar before the Archaeology Mus
 
 **SC-04 — Elena saves her plan and uses it during the trip**  
 **Persona:** P-01 — Elena Rostova  
-**Related requirements:** FR-11 to FR-15, FR-17, FR-59 to FR-64  
+**Related requirements:** FR-11 to FR-15, FR-17, FR-59 to FR-64, FR-71 to FR-75  
 **Acceptance criteria:** scenarios tagged `@SC-04` in `tests/acceptance/features/`
 
-Satisfied, Elena saves the draft as "Cultural Istanbul". On 26 December she logs in on her phone in the hotel lobby, opens "My routes", where the trip is listed first, and opens it with the same stops, costs and reasons. During the day her session expires; Rotala asks her to log in again and brings her back to the route without losing anything. In the evening she changes day 3 on her phone while her laptop still shows the route in an old tab; when she later presses a button in that tab, Rotala refuses the outdated change and asks her to reload. The drafts she created while experimenting are deleted after a week without changes; the saved route stays until she deletes it, and nobody else can open it. Back home in January, she deletes her account, and her routes are deleted with it.
+Satisfied, Elena saves the draft as "Cultural Istanbul". On 26 December she logs in on her phone in the hotel lobby, opens "My routes", where the trip is listed first, and opens it with the same stops, costs and reasons. During the day her session expires; Rotala asks her to log in again and brings her back to the route without losing anything. In the evening she changes day 3 on her phone while her laptop still shows the route in an old tab; when she later presses a button in that tab, Rotala refuses the outdated change and asks her to reload. The drafts she created while experimenting are deleted after a week without changes; the saved route stays until she deletes it, and nobody else can open it. Back home in January, her account page shows the places she planned on one map and the reviews she wrote; she downloads her data, deletes her account, and her routes are deleted with it.
 
 **SC-05 — Caner plans a tight weekend on his phone**  
 **Persona:** P-02 — Caner Yılmaz  
@@ -395,6 +401,7 @@ Every WBS activity of Project Plan v1.1 is listed with its original ID. User-fac
 | SC-01, SC-04 | WBS-2.2 | **US-05** As a traveler, I want to register and log in so that only I can see and change my routes. | FR-08 to FR-12, FR-14, FR-15, FR-17 |
 | SC-07 | WBS-2.2 | **US-06** As an administrator, I want to deactivate a temporarily closed place and see the daily LLM usage, so that routes avoid closed places and the team stays within the free quotas. | FR-16, FR-65, FR-66 |
 | SC-01, SC-04 | WBS-2.3 | **US-07** As a guest on my phone, I want short registration and login pages that bring me back to where I was, so that I can start planning quickly. | FR-08, FR-10, FR-11, FR-13 |
+| SC-04 | WBS-2.3 | **US-28** As a traveler, I want one page with my next trip, my places, my reviews, today's limits and my data, so that I see what Rotala knows about me and can correct or download it. | FR-71 to FR-75 |
 | SC-05 | WBS-3.1 | **US-08** As a traveler, I want my trip request checked with a clear message for each wrong field, so that I can fix it before anything is generated. | FR-18, FR-19 |
 | SC-01, SC-05 | WBS-3.2 | **US-09** As a traveler, I want one form for my dates, budget, pace, visitor type, interests and hotel, so that I can describe my trip in one place. | FR-18, FR-20, FR-21 |
 | – | WBS-4.1 | No user story: the route data format is the internal contract between the LLM module and the route engine (completed in #12). It supports FR-24, FR-25 and FR-30. | FR-24, FR-25, FR-30 |
@@ -517,8 +524,8 @@ flowchart LR
     Admin --- UC11
 ```
 
-**Functionality covered:** T-02 / FR-08 to FR-17, FR-65, FR-66 / UC-01, UC-02, UC-11  
-**Diagram notes:** Registration always creates a traveler (FR-09); administrators exist only through a setup command (BR-08) and log in like everyone else. Deleting the account (FR-17) is an alternative flow of UC-02. The access checks (FR-14 to FR-16) apply to every use case of a logged-in user.
+**Functionality covered:** T-02 / FR-08 to FR-17, FR-65, FR-66, FR-71 to FR-75 / UC-01, UC-02, UC-11  
+**Diagram notes:** Registration always creates a traveler (FR-09); administrators exist only through a setup command (BR-08) and log in like everyone else. Deleting the account (FR-17) and the account page (FR-71 to FR-75) are alternative flows of UC-02. The access checks (FR-14 to FR-16) apply to every use case of a logged-in user.
 
 #### 3.3.3 Functionality-Specific Use Case Diagram — Trip planning and validation
 
@@ -657,7 +664,7 @@ flowchart LR
 | Project Plan task ID | Functional requirement ID(s) | Use case ID(s) | Scenario ID(s) | User story ID(s) |
 |---|---|---|---|---|
 | T-01 | FR-01 to FR-07 | UC-09, UC-10 | SC-06 | US-01 to US-04 |
-| T-02 | FR-08 to FR-17, FR-65, FR-66 | UC-01, UC-02, UC-11 | SC-01, SC-04, SC-07 | US-05, US-06, US-07 |
+| T-02 | FR-08 to FR-17, FR-65, FR-66, FR-71 to FR-75 | UC-01, UC-02, UC-11 | SC-01, SC-04, SC-07 | US-05, US-06, US-07, US-28 |
 | T-03 | FR-18 to FR-21 | UC-03 | SC-01, SC-05 | US-08, US-09 |
 | T-04 | FR-22 to FR-29 | UC-03 | SC-01, SC-02, SC-05, SC-08 | US-10, US-11, US-12 |
 | T-05 | FR-30 to FR-43 | UC-08 (included by UC-03, UC-05, UC-06) | SC-01, SC-03, SC-05 | US-13, US-14, US-15 |
@@ -722,11 +729,11 @@ An active account with the role `traveler` exists for the e-mail address, its pa
 | **Use case ID** | UC-02 |
 | **Use case name** | Log in and log out |
 | **Goal / Purpose** | A registered user starts and ends a session, so that their routes are reachable only by them |
-| **Actor(s)** | UT-01 — Guest (log in); UT-02 — Traveler (log out, delete account); UT-03 — Administrator (log out) |
+| **Actor(s)** | UT-01 — Guest (log in); UT-02 — Traveler (log out, use the account page, delete account); UT-03 — Administrator (log out, use the account page) |
 | **Related Project Plan task(s)** | T-02 (WBS-2.2, WBS-2.3) |
-| **Related functional requirement(s)** | FR-11, FR-12, FR-13, FR-14, FR-17 |
+| **Related functional requirement(s)** | FR-11, FR-12, FR-13, FR-14, FR-17, FR-71 to FR-75 |
 | **Related non-functional requirement(s)** | NFR-07, NFR-10, NFR-11 |
-| **Priority** | Must (account deletion: Should) |
+| **Priority** | Must (account deletion: Should; account page: Could) |
 
 **Pre-condition(s):**  
 An active account exists for the user.
@@ -754,6 +761,10 @@ An active account exists for the user.
 - **A4 — Delete the account (branches from step 6):**
   1. The traveler chooses "Delete account" and confirms with the password (travelers only; administrator accounts are managed with the setup command, BR-08).
   2. The system deletes the account and all its routes, rejects its tokens from then on, and continues at step 7.
+- **A5 — Look at the account page (branches from step 6):**
+  1. The user opens "Account". The system shows the next trip and the trip counts (FR-71), the places of the saved routes on one map (FR-72), what is left of today's limits (FR-73), the user's reviews (FR-74) and what is stored about them (FR-75).
+  2. The user may open the next trip (UC-04), change or delete a review, or download their data.
+  3. When one section cannot be loaded, it says so and offers to try again; the others, "Log out" and "Delete account" keep working. The flow returns to step 6.
 
 **Exception / error flows (if applicable):**
 

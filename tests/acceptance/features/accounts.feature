@@ -80,3 +80,33 @@ Feature: Accounts and access control
     Then her account no longer exists
     And none of her routes exists
     And a request with the token issued at 10:00 is rejected as unauthenticated (HTTP 401)
+
+  @SC-04 @US-28 @FR-72
+  Scenario: The account page shows each place of the saved routes once
+    Given Elena's saved routes "Cultural Istanbul" and "Spring visit" both contain "Galata Tower"
+    And her draft contains "Pera Museum"
+    When she opens the account page
+    Then the map of her places shows "Galata Tower" once
+    And it does not show "Pera Museum"
+
+  @SC-04 @US-28 @FR-73 @FR-29
+  Scenario: The account page shows what is left of today's limits
+    Given Elena has generated 3 of 5 routes and sent 43 of 50 assistant messages today
+    When she opens the account page
+    Then it shows that 2 routes and 7 messages are left today
+
+  @SC-04 @US-28 @FR-74 @FR-67
+  Scenario: The account page lists only the traveler's own reviews
+    Given Elena reviewed "Galata Tower" with 4 stars
+    And Caner reviewed "Galata Tower" with 1 star
+    When Elena opens the account page
+    Then it lists her review with 4 stars and not Caner's
+    And after she deletes it there, the list is empty
+
+  @SC-04 @US-28 @FR-75 @NFR-15
+  Scenario: A traveler downloads their own data
+    Given Elena has the saved route "Cultural Istanbul" and a review of "Galata Tower"
+    And Caner has the saved route "Caner's weekend"
+    When Elena downloads her data
+    Then the file contains her e-mail address, her route and her review
+    And it contains neither her password hash nor anything of Caner's
