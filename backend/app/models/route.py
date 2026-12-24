@@ -175,3 +175,23 @@ class RouteStop(Base):
         ),
         Index("ix_route_stops_place", "place_id"),
     )
+
+
+class VisitedPlace(Base):
+    """A visit of a route that the traveler marked as visited (CR-21).
+
+    Not a column of `route_stops`: an edit writes the stops again, and a mark is no change of the
+    route, so `routes.version` and `updated_at` stay.
+    """
+
+    __tablename__ = "visited_places"
+
+    route_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("routes.id", ondelete="CASCADE"), primary_key=True
+    )
+    place_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("places.id", ondelete="CASCADE"), primary_key=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (Index("ix_visited_places_place", "place_id"),)

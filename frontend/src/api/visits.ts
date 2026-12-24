@@ -16,7 +16,7 @@ export type Result<T> = { ok: true; data: T } | Problem
 
 /** Keep HTTP errors and version conflicts visible, and drop stale sessions. FR-14, FR-63. */
 export async function send<T>(
-  method: 'GET' | 'POST' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   url: string,
   valid: (value: T) => boolean,
   body?: unknown,
@@ -77,4 +77,12 @@ export function changeVisit(route: StoredRoute, edit: Change) {
     day: edit.day,
     place_id: edit.place,
   } satisfies Models['VisitAdd'])
+}
+/** FR-81. Marks a visit as visited or takes the mark back; the route and its version stay. */
+export function markVisited(route: StoredRoute, place: number, visited: boolean) {
+  return send<Models['VisitedPlaces']>(
+    visited ? 'PUT' : 'DELETE',
+    `${routeUrl(route)}/visited/${place}`,
+    (v) => Array.isArray(v.place_ids),
+  )
 }

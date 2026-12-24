@@ -19,12 +19,13 @@ TABLES = {
     "routes",
     "route_interests",
     "route_stops",
+    "visited_places",
     "travel_times",
     "llm_calls",
 }
 
 
-def test_metadata_has_the_eleven_tables() -> None:
+def test_metadata_has_all_tables() -> None:
     assert set(Base.metadata.tables) == TABLES
 
 

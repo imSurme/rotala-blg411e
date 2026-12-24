@@ -11,7 +11,7 @@
 | **Group members** | Deniz İnan Doğan (150220115), İbrahim Mert Sürme (150220052), Celil Aslan (150210703), Mustafa Çağşak (150220060), Hikmet Gültekin (150220321) |
 | **Instructor** | Prof. Dr. Tolga Ovatman, Assoc. Prof. Dr. Ayşe Tosun |
 | **Submission date** | 2026-11-29 |
-| **Document version** | 1.12 |
+| **Document version** | 1.14 |
 
 ---
 
@@ -46,6 +46,7 @@
 | 1.10 | 2026-12-24 | Hikmet Gültekin | §2–§4 | Updated | CR-19 (#274): account page (FR-71–FR-75, US-28, UC-02 A4, UI-08) |
 | 1.11 | 2026-12-24 | Hikmet Gültekin | §2–§4 | Updated | CR-19 (#274): password change, preferences, favorites, chosen places (FR-76–FR-79, US-29) |
 | 1.12 | 2026-12-24 | Celil Aslan | §2–§5 | Updated | CR-20 (#293): walks and drives follow the streets on the map (FR-80, EI-03, UT-06, UC-04) |
+| 1.14 | 2026-12-24 | Hikmet Gültekin | §2–§4 | Updated | CR-21 (#299): visits marked as visited (FR-81, US-30, UC-04 A5) |
 
 ---
 
@@ -121,6 +122,7 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 | FR-56 | T-08 | D-05 | Daily visits **shall** appear numbered and connected on a map with accommodation marker; meals have no marker. | Must | `@SC-01` |
 | FR-57 | T-08 | D-05 | Maps and OSM-data pages **shall** show "© OpenStreetMap contributors" linked to copyright page; the default map also "© OpenMapTiles". | Must | `@SC-01` |
 | FR-80 | T-08, T-05 | D-05 | Walks and drives **may** follow the streets on the map (EI-03), without delaying the route or changing it; without a way the straight line stays, called approximate. | Could | Integration; component |
+| FR-81 | T-08 | D-02, D-05 | Travelers **may** mark a visit as visited by hand; the mark is kept with the route and never changes the plan. | Could | `@SC-04`; component |
 | FR-58 | T-08 | D-05 | Rotala **shall** show every warning as plain-language text beside its stop, day or route, never codes. | Must | `@SC-01` |
 | FR-59 | T-09 | D-02, D-05 | Rotala **shall** let travelers save drafts with 1–200-character titles; saved routes **shall** persist until deleted, auto-saving edits. | Must | `@SC-04` |
 | FR-60 | T-09 | D-02, D-05 | Saved routes **shall** list newest-changed first (title, start date, days, last-change date), drafts separately with expiry; routes open as stored, inactive places flagged. | Must | `@SC-04`, `@SC-07` |
@@ -206,7 +208,7 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 | ID | Actor | Role / description | Typical actions | FRs |
 |---|---|---|---|---|
 | UT-01 | Guest | Unauthenticated visitor | Register, log in | FR-08–FR-12 |
-| UT-02 | Traveler | Logged-in user (P-01, P-02) | Plan, view, edit and save routes; use account page; delete account | FR-13–FR-15, FR-17–FR-64, FR-71–FR-80 |
+| UT-02 | Traveler | Logged-in user (P-01, P-02) | Plan, view, edit and save routes; use account page; delete account | FR-13–FR-15, FR-17–FR-64, FR-71–FR-81 |
 | UT-03 | Administrator | Team `admin` (P-03), also traveler | Deactivate places via API; LLM usage (Could) | FR-11–FR-13, FR-16, FR-65, FR-66 |
 | UT-04 | Data maintainer | Team member running pipeline (P-03) | Load and verify places; Google Places check | FR-01–FR-07 |
 | UT-05 | LLM provider | External: Gemini, Groq fallback (EI-01, EI-02) | Select, order and explain; parse edits; repair | FR-24–FR-26, FR-28, FR-39, FR-45, FR-46, FR-49 |
@@ -241,7 +243,7 @@ Caner types "Lower budget to 2600 TL, remove Galata Tower" on his 3,400 TL draft
 
 Elena moves Spice Bazaar above Archaeology Museums: Rotala keeps her order, recalculates arrivals and legs from her hotel, redraws the map and flags the museum's missed last entry. She adds Süleymaniye Camii via "suleymaniye" and removes a stop; later edits keep both changes.
 
-**SC-04: Elena saves her plan and uses it during the trip** (*P-01; FR-11–FR-15, FR-17, FR-59–FR-64, FR-71–FR-78*)
+**SC-04: Elena saves her plan and uses it during the trip** (*P-01; FR-11–FR-15, FR-17, FR-59–FR-64, FR-71–FR-78, FR-81*)
 
 Elena saves "Cultural Istanbul"; after her session expires, she logs in on her phone and reopens it. A stale tab's edit is refused. Only she sees it, kept until she deletes it or her account.
 
@@ -290,6 +292,7 @@ Primary LLM rate-limits Elena; Rotala falls back and returns her route seconds l
 | US-20 | SC-03 | WBS-7.2 | As a traveler, I want buttons to remove, reorder or add searched places, so I adjust days quickly. | FR-50–FR-52 |
 | US-21 | SC-01, SC-03 | WBS-8.1 | As a traveler, I want daily times, costs, reasons and plain-language warnings listed, so I know what is next. | FR-54–FR-55, FR-58 |
 | US-22 | SC-01 | WBS-8.2 | As a traveler, I want each day's stops numbered on a map with my hotel, so I picture the walk. | FR-56–FR-57, FR-80 |
+| US-30 | SC-04 | WBS-8.1, WBS-8.2 | As a traveler, I want to mark the places I have been to, so I see what is left on every device. | FR-81 |
 | US-23 | SC-04, SC-07 | WBS-9.1 | As a traveler, I want routes saved to my account, so I can reopen them on any device. | FR-59–FR-60, FR-63–FR-64 |
 | US-24 | SC-04 | WBS-9.2 | As a traveler, I want one list to open, rename or delete trips, so plans stay organized. | FR-60–FR-62 |
 | – | – | WBS-4.1,<br>WBS-10.1–WBS-10.5,<br>WBS-11.1–WBS-11.3 | No user story: route format, testing, CI/CD, deployment, release, project management and docs (optional WBS-12.1–WBS-14.1 omitted). | – |
@@ -353,7 +356,7 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
 | T-05 | FR-30–FR-43 | UC-08 | SC-01, SC-03, SC-05 |
 | T-06 | FR-44–FR-49 | UC-05 | SC-02 |
 | T-07 | FR-50–FR-53 | UC-06 | SC-03 |
-| T-08 | FR-54–FR-58, FR-80 | UC-04 | SC-01, SC-03 |
+| T-08 | FR-54–FR-58, FR-80, FR-81 | UC-04 | SC-01, SC-03, SC-04 |
 | T-09 | FR-59–FR-64 | UC-07 | SC-04, SC-07 |
 | T-10, T-11 | Process tasks (NFR-01–NFR-26; FR-28, FR-66 support T-11) | – | – |
 | T-12 | Optional (Could), outside baseline | – | – |
@@ -416,7 +419,7 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
 
 #### 3.4.5 UC-04: View route and map
 
-- **Goal:** Inspect daily stops, costs and map. **Actors:** UT-02; UT-09; UT-06 (optional, not drawn in §3.3). **Tasks:** T-08. **FRs:** FR-54–FR-58, FR-60, FR-80
+- **Goal:** Inspect daily stops, costs and map. **Actors:** UT-02; UT-09; UT-06 (optional, not drawn in §3.3). **Tasks:** T-08. **FRs:** FR-54–FR-58, FR-60, FR-80, FR-81
 - **Pre-condition:** Traveler opens own route.
 - **Main:**
     1. System shows day 1 totals, budget and stops with text warnings.
@@ -427,10 +430,11 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
     - **A1 (1→2):** Inactive stop flagged.
     - **A2 (2→3):** Missing tiles keep list usable.
     - **A3 (1→2):** Phone stacks views (NFR-19).
+    - **A5 (2→2):** Traveler marks a visit as visited, or takes it back (FR-81).
 - **Exception flows:**
     - **E1 (1→end):** Missing or unowned shows "Route not found".
     - **E2 (1→1):** Logged out opens UC-02.
-- **Post-condition:** Viewed; no changes.
+- **Post-condition:** Viewed; no changes except the marks of A5.
 
 #### 3.4.6 UC-05: Edit route in natural language
 
@@ -566,7 +570,7 @@ Mobile-first responsive web app (admin operations are API-only, FR-65, FR-66). E
 |---|---|---|---|---|
 | UI-01 | Log in and register | US-05, US-07 | WBS-2.3 | FR-08–FR-12; UC-01, UC-02 |
 | UI-02 | Trip request form | US-08, US-09 | WBS-3.1, WBS-3.2, WBS-8.2 | FR-18–FR-21, FR-29; UC-03 |
-| UI-03 | Route view (days and map) | US-11–US-15, US-21, US-22 | WBS-8.1, WBS-8.2 | FR-26, FR-31–FR-37, FR-54, FR-56–FR-58, FR-60, FR-80; UC-04 |
+| UI-03 | Route view (days and map) | US-11–US-15, US-21, US-22 | WBS-8.1, WBS-8.2 | FR-26, FR-31–FR-37, FR-54, FR-56–FR-58, FR-60, FR-80, FR-81; UC-04 |
 | UI-04 | Stop details | US-21 | WBS-8.1 | FR-55, FR-57; UC-04 |
 | UI-05 | Natural-language edit | US-16–US-18 | WBS-6.3 | FR-29, FR-44–FR-49, FR-63; UC-05 |
 | UI-06 | Manual edit and place search | US-19, US-20 | WBS-7.2 | FR-50–FR-53, FR-57, FR-63; UC-06 |
