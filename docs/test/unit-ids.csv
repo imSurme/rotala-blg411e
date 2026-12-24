@@ -138,3 +138,12 @@ UNIT-136,tests/unit/frontend/tileLayer.test.ts
 UNIT-137,tests/unit/frontend/tripPlaces.test.tsx
 UNIT-138,tests/unit/scripts/test_build_test_index.py
 UNIT-139,tests/unit/scripts/test_build_test_results.py
+UNIT-140,tests/unit/backend/test_assistant_topics.py
+UNIT-141,tests/unit/backend/test_llm_translation.py
+UNIT-142,tests/unit/backend/test_text_language.py
+UNIT-143,tests/unit/backend/test_transit_question.py
+UNIT-144,tests/unit/backend/weather/test_met_norway.py
+UNIT-145,tests/unit/frontend/explanationLanguage.test.tsx
+UNIT-146,tests/unit/frontend/privacyParagraphs.test.tsx
+UNIT-147,tests/unit/frontend/ratingPromise.test.ts
+UNIT-148,tests/unit/frontend/visitedPlaces.test.tsx

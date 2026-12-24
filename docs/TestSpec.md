@@ -12,8 +12,8 @@
 | **Group name / number** | enAI |
 | **Group members** | Deniz İnan Doğan — 150220115, İbrahim Mert Sürme — 150220052, Celil Aslan — 150210703, Mustafa Çağşak — 150220060, Hikmet Gültekin — 150220321 |
 | **Instructor** | Prof. Dr. Tolga Ovatman, Assoc. Prof. Dr. Ayşe Tosun |
-| **Submission date** | 2026-12-24 (draft) |
-| **Document version** | 0.9 |
+| **Submission date** | 2026-12-25 (draft) |
+| **Document version** | 0.10 |
 
 The cover identifies the course, the project, the group and this version of the document.
 
@@ -34,6 +34,7 @@ The cover identifies the course, the project, the group and this version of the 
 | 0.7 | 2026-12-23 | Celil Aslan (with Claude) | §1, §2.1, §2.2, §2.4.1, §2.4.3, §3.1 | Updated | Aligned with `main`: weather and review modules, IT-13, counts |
 | 0.8 | 2026-12-23 | Deniz İnan Doğan (with Gemini) | §2.2, §2.3, §3.4 | Added | Cases of UC-06, UC-07, UC-09, UC-10 and UC-12; acceptance plan |
 | 0.9 | 2026-12-24 | Celil Aslan (with Claude) | All but §4 | Updated | Checked against `main`: cases for UC-14, account page, chosen places, street paths and candidate limits; new unit modules, graph and counts |
+| 0.10 | 2026-12-25 | Celil Aslan (with Claude) | §1, §2 | Updated | Aligned with `v1.0.0`: visited places, translated explanations, area search; counts |
 
 Each row is one revision; AI help is named in brackets.
 
@@ -45,9 +46,9 @@ Each row is one revision; AI help is named in brackets.
 
 Rotala plans day-by-day trips in Istanbul. An LLM selects, orders and explains places from Rotala's own database; deterministic code checks and repairs the route against opening hours, fees, travel times and the budget. This document plans the tests of the agreed requirements and reports their results.
 
-The build under test is the release `v1.0.0` on `main`, tagged at the Code Freeze on 24 December 2026 (the Charter and the Project Plan say 25 December). Section 4 reports only results observed on that build: **Not run** marks a test that was not executed, **Blocked** one that could not run, with the reason.
+The build under test is the release `v1.0.0` on `main`, tagged at the Code Freeze on 24 December 2026. Section 4 reports only results observed on that build: **Not run** marks a test that was not executed, **Blocked** one that could not run, with the reason.
 
-Requirement, business rule, use case and external interface IDs (`FR-`, `NFR-`, `BR-`, `UC-`, `EI-`) come from the Requirements Specification v1.20, component IDs (`CMP-`) from the Design Specification v1.0, risk IDs (`R-`) from the Project Plan. Tests have their own IDs: `UNIT-##` (unit test modules), `IT-##` (integration areas), `BB-##` (black-box cases), and `SEC-##`, `PERF-##`, `LOAD-##` and `UAT-##` (additional tests). Each execution is a run, `RUN-##`; a retest gets a new one. No ID changes its meaning.
+Requirement, business rule, use case and external interface IDs (`FR-`, `NFR-`, `BR-`, `UC-`, `EI-`) come from the Requirements Specification v1.27, component IDs (`CMP-`) from the Design Specification v1.0, risk IDs (`R-`) from the Project Plan. Tests have their own IDs: `UNIT-##` (unit test modules), `IT-##` (integration areas), `BB-##` (black-box cases), and `SEC-##`, `PERF-##`, `LOAD-##` and `UAT-##` (additional tests). Each execution is a run, `RUN-##`; a retest gets a new one. No ID changes its meaning.
 
 The techniques follow the course slides on software testing (weeks 11 and 12), Schach (8th ed.), Ch. 6, and Pressman and Maxim (9th ed.), Ch. 19–21.
 
@@ -69,7 +70,7 @@ The techniques follow the course slides on software testing (weeks 11 and 12), S
 | Integration | API endpoints, SQL queries, schema rules, migrations and the data loader (IT-01 to IT-13) | PostgreSQL 17 with PostGIS 3.6; a scripted LLM and a fake routing client; Google and transit calls blocked | Migrations apply to an empty database | All integration tests pass in CI on the same commit; a skipped test is reported with its reason |
 | System | Main flow in a browser; the composed system; the deployed system | Playwright in Chromium (360 × 800, 1366 × 768, 1920 × 1080), Firefox and WebKit (1366 × 768) against the Compose API, partly with fixed answers, once with a scripted LLM; staging on Render and Neon with the real LLM and routing service | `v1.0.0` tagged; staging deployed from it and warmed up | End-to-end tests pass with no serious or critical axe violation; the manual checks of NFR-20 and NFR-21 and the criteria of §3 are met |
 
-CI runs on every pull request and push to `main`: backend (lint, format, migrations, pytest), frontend (type check, lint, unit tests, build), gitleaks and the Compose smoke test. The gate requires 80% combined statement and branch coverage of `backend/app` and `data/scripts` (NFR-22). A pull request is merged only when all four jobs pass and a teammate approves.
+CI runs on every pull request and push to `main`: backend (lint, format, migrations, pytest), frontend (type check, lint, unit tests, build), gitleaks and the Compose smoke test. The gate is 80% combined statement and branch coverage of `backend/app` and `data/scripts` (NFR-22). A merge needs all four jobs and a teammate's approval.
 
 **Order on `v1.0.0`:** unit, integration and scenario tests; browser and load tests on Compose; then on staging the smoke, security, performance, usability and acceptance tests.
 
@@ -85,12 +86,12 @@ The test subjects are the eight components of the Design Specification and the c
 
 | ID | Component | Code under test | Tests | Main requirements |
 |---|---|---|---|---|
-| CMP-01 | Web app | `frontend/src/` | Unit (Vitest); end-to-end | FR-13, FR-18–FR-21, FR-44, FR-48, FR-54–FR-58, FR-69–FR-80 (display), NFR-16, NFR-18–NFR-21, NFR-31 |
+| CMP-01 | Web app | `frontend/src/` | Unit (Vitest); end-to-end | FR-13, FR-18–FR-21, FR-44, FR-48, FR-54–FR-58, FR-69–FR-81 (display), NFR-16, NFR-18–NFR-21, NFR-31 |
 | CMP-02 | Accounts and administration | `auth/`, `admin/`, `account/` | Unit; IT-01, IT-02 | FR-08–FR-12, FR-14–FR-17, FR-65, FR-66, FR-71–FR-78, NFR-07–NFR-11 |
 | CMP-03 | Candidate selection and place search | `candidates/`, `places/`, `geo/` | Unit; IT-03 | FR-22, FR-23, FR-52 |
-| CMP-04 | Route generation and text edits | `generation/`, `llm/`, `text_edits/`, `weather/` | Unit; IT-04, IT-05 | FR-18, FR-19, FR-24–FR-29, FR-45–FR-49, FR-79, NFR-14, NFR-15 |
+| CMP-04 | Route generation and text edits | `generation/`, `llm/`, `text_edits/`, `explanations/`, `weather/` | Unit; IT-04, IT-05 | FR-18, FR-19, FR-24–FR-29, FR-45–FR-49, FR-79, NFR-14, NFR-15 |
 | CMP-05 | Route engine | `route_engine/`, `route_paths/` | Unit; IT-06, IT-08 | FR-30–FR-43, FR-69 (timeline), FR-70, FR-80, NFR-28 |
-| CMP-06 | Saved routes and manual edits | `saved_routes/`, `manual_edits/`, `meals/`, `transit/`, `community/` | Unit; IT-07, IT-08, IT-13 | FR-37 (dishes), FR-43 (after manual edits), FR-50–FR-53, FR-55, FR-59–FR-64, FR-67, FR-68, FR-69 (suggestions) |
+| CMP-06 | Saved routes and manual edits | `saved_routes/`, `manual_edits/`, `meals/`, `transit/`, `community/` | Unit; IT-07, IT-08, IT-13 | FR-37 (dishes), FR-43 (after manual edits), FR-50–FR-53, FR-55, FR-59–FR-64, FR-67, FR-68, FR-69 (suggestions), FR-81 |
 | CMP-07 | Place data pipeline | `data/scripts/` | Unit; IT-09 | FR-01–FR-07, NFR-30 |
 | CMP-08 | Data model | `models/`, `db/`, `backend/migrations/` | Unit; IT-09, IT-10 | Storage rules of FR-01, FR-63 (route version) and BR-09; NFR-27 |
 | – | API entry point and shared support | `main.py`, `api/`, `core/`, `schemas/errors.py`, `schemas/dates.py` | Unit; IT-11 | FR-63 (stale version rejected), NFR-04, NFR-10, NFR-23, NFR-32 |
@@ -103,41 +104,41 @@ Paths without a prefix are under `backend/app/`. Brackets name the part of a sha
 | IT-01 | Registration, login, tokens, throttling, ownership, admin role, password, account page and deletion | `auth/` (11), `test_account_*.py` (6) |
 | IT-02 | Administrator place and usage endpoints | `test_admin_places_api.py`, `test_llm_usage_api.py` |
 | IT-03 | Candidate selection and place search | `test_candidates.py`, `places/` |
-| IT-04 | Trip request, generation, LLM call log | `generation/` (3), `test_trip_request_api.py`, `test_llm_call_log.py` |
-| IT-05 | Text edits | `text_edits/` (8), `test_admission_pricing_text_edits.py` |
-| IT-06 | Hours, fees, travel times and admission prices with SQL | `route_engine/` (6), `test_admission_pricing_api.py`, `test_museum_card_routes.py`, `test_car_ride_minutes.py`, `test_configured_straight_line.py` |
+| IT-04 | Trip request, generation, LLM call log | `generation/` (4), `test_trip_request_api.py`, `test_llm_call_log.py` |
+| IT-05 | Text edits | `text_edits/` (10), `test_admission_pricing_text_edits.py` |
+| IT-06 | Hours, fees, travel times and admission prices with SQL | `route_engine/` (7), `test_admission_pricing_api.py`, `test_museum_card_routes.py`, `test_car_ride_minutes.py`, `test_configured_straight_line.py` |
 | IT-07 | Manual edits | `manual_edits/` (12) |
-| IT-08 | Drafts, saved routes, visit details, transit, street paths | `saved_routes/` (8) |
+| IT-08 | Drafts, saved routes, visit details, transit, street paths, marks, translations | `saved_routes/` (10) |
 | IT-09 | Loading places and category defaults | `test_load_places.py`, `test_category_defaults.py` |
 | IT-10 | Schema rules, example queries, migrations | `test_schema_*.py` (3), `test_migrations.py` |
 | IT-11 | Database health check; Compose configuration | `test_health_db.py`, `../compose/` |
 | IT-12 | PDF export of the documents | `../scripts/test_export_pdf_cli.py` |
 | IT-13 | Place reviews | `test_reviews_api.py` |
 
-Paths are relative to `tests/integration/backend/`; brackets count test files. The first table links each area to its component. An area passes only when all its tests pass.
+Paths are relative to `tests/integration/backend/`; brackets count test files. An area passes only when all its tests pass.
 
 The scenario tests (`tests/acceptance/`) and the end-to-end tests (`tests/e2e/`) implement black-box cases of §2.3. External services are not test subjects: LLM providers, routing, Google, transit, Overpass, Wikidata, weather (EI-10) and maps. Tests use fakes for them; only the staging runs use the real LLM and routing service.
 
 **Traceability matrix**
 
-| Use case | Functional requirements | Components | Integration | Black box |
-|---|---|---|---|---|
-| UC-01 | FR-08–FR-10 | CMP-01, CMP-02, CMP-08 | IT-01 | BB-80–BB-86 |
-| UC-02 | FR-11–FR-14, FR-17, FR-71–FR-78 | CMP-01, CMP-02, CMP-08 | IT-01 | BB-86–BB-92, BB-98, BB-99 |
-| UC-03 | FR-18–FR-43, FR-64, FR-77, FR-79 | CMP-01–CMP-06, CMP-08 | IT-03, IT-04, IT-06 | BB-01–BB-09, BB-37–BB-39 |
-| UC-04 | FR-54–FR-58, FR-60, FR-80 | CMP-01, CMP-02, CMP-05, CMP-06, CMP-08 | IT-08 | BB-70–BB-77, BB-115 |
-| UC-05 | FR-23, FR-43–FR-49, FR-63 | CMP-01–CMP-06, CMP-08 | IT-05 | BB-10–BB-23 |
-| UC-06 | FR-43, FR-50–FR-53, FR-63 | CMP-01–CMP-03, CMP-05, CMP-06, CMP-08 | IT-03, IT-07 | BB-40–BB-47 |
-| UC-07 | FR-15, FR-59–FR-64 | CMP-01, CMP-02, CMP-05, CMP-06, CMP-08 | IT-01, IT-08 | BB-48–BB-57 |
-| UC-08 | FR-30–FR-43 | CMP-03–CMP-06, CMP-08 | IT-06 | BB-100–BB-107 |
-| UC-09 | FR-01, FR-02, FR-04, FR-06, FR-65 | CMP-07, CMP-08 | IT-09 | BB-58–BB-62, BB-116 |
-| UC-10 | FR-03, FR-05, FR-07 | CMP-07, CMP-08 | – | BB-63–BB-68, BB-116 |
-| UC-11 | FR-16, FR-60, FR-65, FR-66 | CMP-02, CMP-03, CMP-06, CMP-08 | IT-02, IT-08 | BB-93–BB-97 |
-| UC-12 | FR-67, FR-68 | CMP-01, CMP-02, CMP-06, CMP-08 | IT-13 | BB-69, BB-110–BB-114 |
-| UC-13 | FR-69 | CMP-01, CMP-02, CMP-06, CMP-08 | IT-08 | BB-24–BB-27 |
-| UC-14 | FR-05, FR-70 | CMP-01, CMP-04–CMP-06, CMP-08 | IT-05, IT-06 | BB-28–BB-36 |
+| Use case | Functional requirements | Integration | Black box |
+|---|---|---|---|
+| UC-01 | FR-08–FR-10 | IT-01 | BB-80–BB-86 |
+| UC-02 | FR-11–FR-14, FR-17, FR-71–FR-78 | IT-01 | BB-86–BB-92, BB-98, BB-99 |
+| UC-03 | FR-18–FR-43, FR-64, FR-77, FR-79 | IT-03, IT-04, IT-06 | BB-01–BB-09, BB-37–BB-39 |
+| UC-04 | FR-24, FR-29, FR-54–FR-58, FR-60, FR-80, FR-81 | IT-08 | BB-70–BB-77, BB-115, BB-117–BB-119 |
+| UC-05 | FR-23, FR-43–FR-49, FR-63, FR-81 | IT-05 | BB-10–BB-23, BB-122 |
+| UC-06 | FR-43, FR-50–FR-53, FR-63 | IT-03, IT-07 | BB-40–BB-47, BB-120 |
+| UC-07 | FR-15, FR-59–FR-64 | IT-01, IT-08 | BB-48–BB-57 |
+| UC-08 | FR-30–FR-43 | IT-06 | BB-100–BB-107, BB-121 |
+| UC-09 | FR-01, FR-02, FR-04, FR-06, FR-65 | IT-09 | BB-58–BB-62, BB-116 |
+| UC-10 | FR-03, FR-05, FR-07 | – | BB-63–BB-68, BB-116 |
+| UC-11 | FR-16, FR-60, FR-65, FR-66 | IT-02, IT-08 | BB-93–BB-97 |
+| UC-12 | FR-67, FR-68 | IT-13 | BB-69, BB-110–BB-114 |
+| UC-13 | FR-69 | IT-08 | BB-24–BB-27 |
+| UC-14 | FR-05, FR-70 | IT-05, IT-06 | BB-28–BB-36 |
 
-The matrix names the main tests of each use case; BB-78 and BB-79 test NFR-20 and NFR-21 instead. `docs/test/requirement-matrix.md` lists the tests that name each requirement; those of FR-71 (UNIT-126) and FR-80 (UNIT-112, UNIT-135, IT-08) do not name it. Known gap: 10 of the 102 Gherkin scenarios have no scenario test. Six describe the page, which Vitest and Playwright test; other backend tests cover parts of the other four. <!-- Celil: counted on main at 89f4a24 with `uv run python -m scripts.check_traceability`; recount on the tag -->
+The first table links the requirements to components. BB-78 and BB-79 test NFR-20 and NFR-21, not a use case. `docs/test/requirement-matrix.md` lists the tests that name each requirement; those of FR-71 (UNIT-126) and FR-80 (UNIT-112, UNIT-135, IT-08) do not name it. Known gap: 10 of the 104 Gherkin scenarios have no scenario test. Six describe the page, which Vitest and Playwright test; other backend tests cover parts of the other four. <!-- Celil: counted on `v1.0.0` with `uv run python -m scripts.check_traceability` -->
 
 ### 2.3 Black Box Testing
 
@@ -178,7 +179,7 @@ The classes of an input are disjoint and cover every value: any password string 
 | Place on an island | FR-22 | V1: accommodation on an island; V2: required place | I1: neither | – |
 | Chosen places | FR-79 | V1: 1–10; V2: none | I1: over 10; I2: wrong type; I3: unknown or inactive | 9/10/11 |
 | LLM answer | FR-25 | V1: right format, candidates once, 1–13 daily | I1: wrong format; I2: unknown place; I3: repeated place; I4: visit count | 0/1/2; 12/13/14 |
-| Used today | FR-29 | V1: under 5 plans, 50 edits | I1: limit reached | 3/4/5; 48/49/50 |
+| Used today | FR-29 | V1: under 5 plans, 50 edits, 30 translations | I1: limit reached | 3/4/5; 48/49/50; 29/30 |
 | Edit request | FR-45, FR-46 | V1: supported change; V2: needing confirmation; V3: question | I1: unclear; I2: unsupported; I3: unknown place | – |
 | Walking limit | BR-13 | V1: 0–20 minutes | I1: under 0; I2: over 20 | −1/0/1; 19/20/21 |
 | Route version | FR-63 | V1: stored | I1: another | – |
@@ -187,7 +188,7 @@ The classes of an input are disjoint and cover every value: any password string 
 | Entry with the card (UC-14) | FR-70 | V1: before 19:00, by the last entry | I1: from 19:00; I2: earlier, after the last entry | 18:59/19:00/19:01; 18:44/18:45/18:46 (last entry 18:45) |
 | Trip days, MuseumPass (UC-14) | FR-70 | V1: 1–5; V2: 6–7, best start day | – | 5/6/7 |
 
-The classes of an input are disjoint. FR-19 sets no upper limit for the date or the budget, and 30 matching places are no boundary, because fewer are all used, too (FR-22). An invalid district, island or card class is left out or priced as unknown, not refused.
+FR-19 sets no upper limit for the date or the budget, and 30 matching places are no boundary, because fewer are all used, too (FR-22). An invalid district, island or card class is left out or priced as unknown, not refused.
 
 **Route view in the browser**
 
@@ -197,6 +198,8 @@ The classes of an input are disjoint. FR-19 sets no upper limit for the date or 
 | Place | FR-60 | V1: active | I1: inactive | – |
 | Map tiles | FR-56 | V1: some load | I1: none | 0, 1 |
 | Way along the streets | FR-80 | V1: found | I1: none, service fails or leg estimated | – |
+| Mark "visited" | FR-81 | V1: visit of the route | I1: other place; I2: no place ID | – |
+| Explanations | FR-24 | V1: in the page's language; V2: in the other | I1: no usable translation | – |
 | Link | NFR-12 | V1: `http(s)`; V2: none | I1: other | – |
 | Width (px) | NFR-19 | V1: 360–1920 | I1: narrower; I2: wider | 360, 1920 |
 | Browser | NFR-21 | V1: Chrome, Edge, Firefox, Safari | I1: other | – |
@@ -209,14 +212,14 @@ No requirement covers other widths and browsers, so they have no case.
 |---|---|---|---|---|
 | Visits/day (UC-06) | FR-50, FR-52, BR-04 | V1: 1–13 | I1: 0; I2: 14+ | 0/1/2; 12/13/14 |
 | Edit target (UC-06) | FR-51–FR-52, Q-69 | V1: movable visit, or active place not in the route, day 1–d, day ends by 48:00 | I1: first visit up, last down; I2: unknown, inactive or visited place; I3: no such day; I4: day ends after 48:00; I5: wrong type | Day 0/1/2, d−1/d/d+1; minute 2879/2880/2881 |
-| Place search (UC-06) | FR-52, Q-71 | V1: name or category, limit 1–20, a match; V2: the same, no match | I1: both or neither; I2: unknown category; I3: limit under 1; I4: limit over 20 | Limit 0/1/2; 19/20/21 |
+| Place search (UC-06) | FR-52, Q-71 | V1: name or category, limit 1–20, a match; V2: the same, no match; V3: name of an area | I1: both or neither; I2: unknown category; I3: limit under 1; I4: limit over 20 | Limit 0/1/2; 19/20/21 |
 | Route title (UC-07) | FR-59, FR-61, BR-09 | V1: 1–200 characters, one visible, no NUL | I1: missing or blank; I2: over 200; I3: NUL or only invisible characters; I4: not a string | 0/1/2; 199/200/201 |
 | Access, version, draft (UC-06–UC-07) | FR-15, FR-63–FR-64, BR-07 | V1: owner, stored version, saved or draft under 7 days old | I1: other user; I2: another version; I3: version under 1 or no integer; I4: draft 7 days or older | 7 days − 1 µs, 7, 8 days; version 0/1/2, v−1/v/v+1 |
 | Place, report (UC-09) | FR-01–FR-02, FR-06 | V1: in Istanbul, valid fields, complete report | I1: outside Istanbul; I2: bad name, category or URL; I3: incomplete or no report | Name 0/1/2, 199/200/201; active places 299/300/301 |
 | Verified, Google (UC-10) | FR-03, FR-05, FR-07, NFR-30 | V1: official URL and date, synthetic fee above 0, visit 1–32767 minutes, match within 300 m | I1: missing or Google URL; I2: other fee or visit; I3: match farther | 299/300/301 m; minutes 0/1/2, 32766/32767/32768 |
 | Review (UC-12) | FR-67–FR-68, NFR-12, Q-98 | V1: whole rating 1–5, comment up to 1,000 characters or none, active place (inactive: own review, delete only) | I1: rating under 1, over 5 or not whole; I2: comment over 1,000 or with NUL; I3: guest writes; I4: extra field; I5: inactive place | Rating 0/1/2, 4/5/6; comment 999/1000/1001 |
 
-A row with several inputs has disjoint classes for each of them.
+Each input of a row has its own disjoint classes.
 
 **Validation and repair**
 
@@ -259,7 +262,7 @@ An invalid class here is a violation or a warning, not a refused request.
 | BB-98 | UC-02 A5 | Token V1 | Reviews, preferences, download; list fails | Own data only, no password hash; "Log out" works | `test_SC04_account_page.py::test_SC04_the_account_page_lists_only_the_travelers_own_reviews`, `test_SC04_account_page.py::test_SC04_trip_preferences_are_kept_for_the_next_trip`, `test_SC04_account_page.py::test_SC04_a_traveler_downloads_their_own_data`, `accountTrips.test.tsx::the account page with the summary > still logs out and deletes the account when the list fails (FR-13, FR-17)` |
 | BB-99 | UC-02 A6 | Current password V1, I1; new password I2–I4 | Each alone | New token, older ones 401; otherwise 422 on the field, nothing changes | `test_SC04_account_page.py::test_SC04_changing_the_password_logs_out_the_other_devices`, `test_password_change.py::test_a_wrong_current_password_changes_nothing`, `test_password_change.py::test_the_new_password_follows_the_registration_rules` |
 
-Each invalid case changes one input. IT-01, UNIT-04, UNIT-07, UNIT-09 and UNIT-10 test the other classes and points.
+In all tables, an invalid case changes one input. IT-01, UNIT-04, UNIT-07, UNIT-09 and UNIT-10 test the other classes and points.
 
 **Trip planning, text edits, transit and museum card**
 
@@ -288,6 +291,7 @@ Each invalid case changes one input. IT-01, UNIT-04, UNIT-07, UNIT-09 and UNIT-1
 | BB-21 | UC-05 A7 | Version V1 | Undo | Earlier plan | `test_SC02_natural_language_editing.py::test_SC02_caner_undoes_the_last_assistant_edit` |
 | BB-22 | UC-05 E1 | Version I1 | Any edit | 409 | `test_text_edit_api.py::test_another_version_gets_409_without_an_llm_call_or_a_count` |
 | BB-23 | UC-05 E2 | – | Models fail | 503 | `test_text_edit_api.py::test_no_provider_gives_503_and_changes_nothing` |
+| BB-122 | UC-05 main | Request V1 | Slower pace; one visit marked as visited | It stays on its day | `test_apply_without_llm.py::test_a_slower_pace_moves_no_visited_place_to_another_day` |
 | BB-24 | UC-13 main | Transit V1 | Tram T1 | Line, stops | `test_SC11_public_transport.py::test_SC11_a_leg_gets_a_public_transport_suggestion_where_one_exists` |
 | BB-25 | UC-13 A1 | Transit I1–I4 | Each alone | Reason shown | `test_SC11_public_transport.py::test_SC11_a_leg_without_a_suggestion_says_why` |
 | BB-26 | UC-13 A2 | Transit V1 | Asked twice | One request | `test_SC11_public_transport.py::test_SC11_a_leg_asked_for_a_short_time_before_comes_from_the_cache` |
@@ -322,6 +326,9 @@ A rejected edit or a missing transit answer changes no route. UC-03 E2 is BB-91.
 | BB-78 | NFR-20 | – | Keyboard only | Trip requested | `keyboard.spec.ts::the login and the trip form work with the keyboard alone (NFR-20)` |
 | BB-79 | NFR-21 | Browser V1 | Main flow, also on Android and iOS | Works | Manual |
 | BB-115 | UC-04 main, A4 | Way V1, I1 | Way found; service fails | Its points; none and no error, so the line stays straight | `test_route_paths_api.py::test_a_day_gets_the_ways_of_its_walks_and_drives`, `test_route_paths_api.py::test_a_failing_service_is_not_an_error_and_no_position_is_logged` |
+| BB-117 | UC-04 A5 | Mark V1, I1, I2 | Mark; other device; other place | Shown there, version unchanged; 404 or 422 | `test_SC04_visited_places.py::test_SC04_a_place_marked_as_visited_on_the_phone_is_marked_on_every_device`, `test_visited_places_api.py::test_only_a_visit_of_the_route_can_be_marked` |
+| BB-118 | UC-04 A6 | Explanations V2, I1 | English route in Turkish; model fails | Translated by one request, stored; original stays | `test_SC01_explanation_language.py::test_SC01_the_explanations_are_shown_in_the_chosen_language`, `test_explanation_language_api.py::test_a_failing_llm_leaves_the_original_and_the_next_time_it_is_asked_again` |
+| BB-119 | UC-04 A6 | Used I1 | 31st translation | No request; original stays | `test_explanation_language_api.py::test_the_limit_is_30_a_day_and_stored_translations_stay_available` |
 
 BB-79 is run by hand in installed browsers, because Playwright drives only their engines. UNIT-135 tests how the map draws BB-115.
 
@@ -337,6 +344,7 @@ BB-79 is run by hand in installed browsers, because Playwright drives only their
 | BB-45 | UC-06 A4 | Visit I1 | Last visit | 422 `last_visit_of_day` | `test_SC03_manual_editing.py::test_SC03_the_api_rejects_removing_the_last_visit_of_a_day` |
 | BB-46 | UC-06 E1 | Version I2 | Wrong version | 409 | `test_edit_access.py::test_an_edit_based_on_another_version_gets_409_and_changes_nothing` |
 | BB-47 | UC-06 E2 | Target V1 | Routing fails | Stored, estimated | `test_edit_routing.py::test_an_edit_is_stored_once_when_the_routing_service_fails` |
+| BB-120 | UC-06 main | Search V3 | "galata" | The tower first, then places of the area | `test_place_search_api.py::test_an_area_gives_matching_names_first_and_then_its_places` |
 | BB-48 | UC-07 main | Title V1 | Title of 1; 200 characters | Saved, version 2 | `test_saved_routes_api.py::test_titles_of_1_and_200_characters_after_trimming_are_accepted` |
 | BB-49 | UC-07 main | Owner V1 | List, then open | Listed, same stops | `test_SC04_saved_routes.py::test_SC04_elena_saves_her_route_and_opens_it_on_her_phone` |
 | BB-50 | UC-07 A1 | Title I1–I4 | Bad title | 422 | `test_saved_routes_api.py::test_an_invalid_change_gets_422_on_its_field_and_changes_nothing` |
@@ -361,12 +369,12 @@ BB-79 is run by hand in installed browsers, because Playwright drives only their
 | BB-68 | UC-10 E1 | Verify I1, I2 | Bad; Google URL | Data run stops | `test_verified_places.py::test_apply_verified_validation_and_loader_date_parsing` |
 | BB-69 | UC-12 main | Review V1 | Guest reads | Reviews, average 4.5 | `test_SC10_place_reviews.py::test_SC10_anyone_can_read_reviews` |
 | BB-110 | UC-12 A1 | Review I3 | Guest writes | 401, none stored | `test_SC10_place_reviews.py::test_SC10_writing_a_review_needs_a_login` |
-| BB-111 | UC-12 A2, A3, post | Review I1–I2, I4 | Bad input; instructions in the text | 422; text not logged, not among the place data | `test_reviews_api.py::test_review_validation_ownership_and_no_log_or_prompt_leak` |
+| BB-111 | UC-12 A2, A3, post | Review I1–I2, I4 | Bad input; instructions in the text | 422; text not logged, not sent to the LLM | `test_reviews_api.py::test_review_validation_ownership_and_no_log_or_prompt_leak`, `test_smart_assistant_api.py::test_the_assistant_sees_average_ratings_but_never_a_review_or_its_author` |
 | BB-112 | UC-12 main, A3 | Review V1 | Write, change, delete | One per user, neutral author, average updated | `test_reviews_api.py::test_public_reviews_and_guest_write_401` |
 | BB-113 | UC-12 A3 (Q-98) | Review I5, V1 | Inactive place; account deleted | 404, own review can be deleted; reviews gone | `test_reviews_api.py::test_inactive_place_delete_own_review_and_account_delete_cascade` |
 | BB-114 | UC-12 E1 | Review V1 | 503 on sending | Error; text kept | `placeCommunity.test.tsx::PlaceCommunity (reviews, #173) > preserves unsent review text when submission fails` |
 
-Each invalid case changes one input. IT-03, IT-07 to IT-09, IT-13, UNIT-27, UNIT-71 and UNIT-115 cover the other classes and points. No test uses 299–301 m; visits of 1, 2, 32766 and 32767 minutes; 299–301 active places; minute 2879; a search limit of 19; names of 1, 2 and 199–201 characters; titles of 2 and 199; comments of 999; or checks that a prompt contains no review text (FR-68).
+IT-03, IT-07 to IT-09, IT-13, UNIT-27, UNIT-71 and UNIT-115 cover the other classes and points. No test uses 299–301 m; visits of 1, 2, 32766 and 32767 minutes; 299–301 active places; minute 2879; a search limit of 19; names of 1, 2 and 199–201 characters; titles of 2 and 199; or comments of 999.
 
 **Validation and repair**
 
@@ -380,6 +388,7 @@ Each invalid case changes one input. IT-03, IT-07 to IT-09, IT-13, UNIT-27, UNIT
 | BB-105 | A5 | Times I2, fees I1 | Unknown hours and fee | Warnings only | `test_validate.py::test_unknown_hours_and_an_unknown_fee_are_warnings_not_violations` |
 | BB-106 | E1 | – | Database fails while storing | 503, no route | `test_generation_sessions.py::test_a_generation_that_fails_after_the_first_llm_call_is_still_counted` |
 | BB-107 | main | Day V1, I1 | Boundary values | Warning only above | `test_load.py::test_a_day_above_the_limit_gets_day_overloaded` |
+| BB-121 | main | – | Late lunch, two full days | Two visits exchanged | `test_repair.py::test_two_full_days_exchange_a_visit_for_a_late_lunch` |
 
 UNIT-15, UNIT-18 and UNIT-24 test the boundaries of the other inputs.
 
@@ -391,18 +400,18 @@ UNIT-15, UNIT-18 and UNIT-24 test the boundaries of the other inputs.
 
 | Component | Packages and modules | Classes | Functions | Logic that needs verification |
 |---|---|---:|---:|---|
-| CMP-01 | `frontend/src/` (87 modules) | 0 | 392 | Session and form state; warnings; map failures |
+| CMP-01 | `frontend/src/` (90 modules) | 0 | 401 | Session and form state; warnings; map failures |
 | CMP-02 | `auth/`, `admin/`, `account/` (9) | 9 | 49 | Password rules and change, tokens, throttling, roles, export of own data only |
-| CMP-03 | `candidates/`, `places/`, `geo/` (3) | 1 | 26 | Ranking, district cap, name search |
-| CMP-04 | `generation/`, `llm/`, `text_edits/`, `weather/` (20) | 57 | 223 | Checking LLM answers, retries, fallback, merging and undoing edits |
-| CMP-05 | `route_engine/`, `route_paths/` (15) | 37 | 169 | Timeline, hours, fees, museum cards, budget, repair |
-| CMP-06 | `saved_routes/`, `manual_edits/`, `meals/`, `transit/`, `community/` (8) | 13 | 98 | Versions, recalculation, draft cleanup, one review per place |
+| CMP-03 | `candidates/`, `places/`, `geo/` (3) | 1 | 30 | Ranking, district cap, name search |
+| CMP-04 | `generation/`, `llm/`, `text_edits/`, `explanations/`, `weather/` (25) | 63 | 265 | Checking LLM answers, retries, fallback, merging and undoing edits |
+| CMP-05 | `route_engine/`, `route_paths/` (15) | 37 | 173 | Timeline, hours, fees, museum cards, budget, repair |
+| CMP-06 | `saved_routes/`, `manual_edits/`, `meals/`, `transit/`, `community/` (8) | 13 | 102 | Versions, recalculation, draft cleanup, one review per place |
 | CMP-07 | `data/scripts/` (4) | 16 | 73 | Deduplication, opening hours, deactivation |
-| CMP-08 | `models/`, `db/`, `backend/migrations/` (21) | 14 | 35 | Constraints, migration order |
-| Shared | `main.py`, `api/`, `core/`, `schemas/` (33) | 115 | 129 | Input validation, error answers |
+| CMP-08 | `models/`, `db/`, `backend/migrations/` (23) | 16 | 39 | Constraints, migration order |
+| Shared | `main.py`, `api/`, `core/`, `schemas/` (34) | 119 | 133 | Input validation, error answers |
 | Test tooling | `scripts/` (8) | 25 | 146 | Scenario tracing, measurements |
 
-<!-- Celil: counted on main at 89f4a24 with Python's `ast` and the TypeScript compiler; recount on the tag. -->
+<!-- Celil: counted on `v1.0.0` with Python's `ast` and the TypeScript compiler. -->
 
 Brackets count modules, without declaration files and `__init__.py`. Classes include Pydantic schemas, dataclasses and database models; functions include methods, named inner functions and React components. `frontend/vendor/` is third-party code and not counted. CMP-04 and CMP-05 need the closest verification: LLM answers are not deterministic, and every route passes the engine's checks.
 
@@ -462,6 +471,10 @@ Brackets count modules, without declaration files and `__init__.py`. Classes inc
 | UNIT-135 | `streetPaths.test.tsx` | `routes/RouteMap.tsx` |
 | UNIT-136 | `tileLayer.test.ts` | `routes/tileLayer.ts` |
 | UNIT-137 | `tripPlaces.test.tsx` | `trip/TripForm.tsx` |
+| UNIT-145 | `explanationLanguage.test.tsx` | `routes/RouteView.tsx` |
+| UNIT-146 | `privacyParagraphs.test.tsx` | `auth/PrivacyParagraphs.tsx` |
+| UNIT-147 | `ratingPromise.test.ts` | `i18n/` |
+| UNIT-148 | `visitedPlaces.test.tsx` | `routes/VisitedButton.tsx` |
 | **CMP-02** |  |  |
 | UNIT-01 | `test_llm_usage.py` | `admin/llm_usage.py` |
 | UNIT-02 | `test_llm_usage_endpoint.py` | `admin/llm_usage.py` |
@@ -504,6 +517,10 @@ Brackets count modules, without declaration files and `__init__.py`. Classes inc
 | UNIT-117 | `test_smart_assistant.py` | `llm/edit_parser.py` |
 | UNIT-118 | `test_text_edit_planned_fees.py` | `text_edits/apply.py` |
 | UNIT-119 | `test_weather_service.py` | `weather/service.py` |
+| UNIT-140 | `test_assistant_topics.py` | `text_edits/topics.py` |
+| UNIT-141 | `test_llm_translation.py` | `llm/translation.py` |
+| UNIT-143 | `test_transit_question.py` | `text_edits/transit_lines.py` |
+| UNIT-144 | `test_met_norway.py` | `weather/met_norway.py` |
 | **CMP-05** |  |  |
 | UNIT-14 | `test_admissions.py` | `route_engine/admissions.py` |
 | UNIT-15 | `test_costs.py` | `route_engine/costs.py` |
@@ -552,6 +569,7 @@ Brackets count modules, without declaration files and `__init__.py`. Classes inc
 | UNIT-56 | `test_text.py` | `core/text.py` |
 | UNIT-59 | `test_too_many_attempts.py` | `api/errors.py` |
 | UNIT-62 | `test_validation_errors.py` | `api/errors.py` |
+| UNIT-142 | `test_text_language.py` | `core/text_language.py` |
 | **Test tooling** |  |  |
 | UNIT-103 | `test_check_traceability.py` | `scripts/check_traceability.py` |
 | UNIT-104 | `test_export_openapi.py` | `scripts/export_openapi.py` |
@@ -562,7 +580,7 @@ Brackets count modules, without declaration files and `__init__.py`. Classes inc
 | UNIT-138 | `test_build_test_index.py` | `scripts/build_test_index.py` |
 | UNIT-139 | `test_build_test_results.py` | `scripts/build_test_results.py` |
 
-Each row is one of the 139 unit test modules with the main code it tests; the paths leave out `tests/unit/`, `backend/app/`, `frontend/src/` and `data/scripts/`. `docs/test/unit-index.md` lists all their code and test functions. <!-- Celil: IDs from `docs/test/unit-ids.csv`, main at 89f4a24; run `build_test_index --update-ids` again on the tag -->
+Each row is one of the 148 unit test modules with the main code it tests; the paths leave out `tests/unit/`, `backend/app/`, `frontend/src/` and `data/scripts/`. `docs/test/unit-index.md` lists all their code and test functions. <!-- Celil: IDs from `docs/test/unit-ids.csv`, on `v1.0.0` -->
 
 | Test double | Replaces | Reason |
 |---|---|---|
@@ -609,8 +627,6 @@ Compound conditions are split: nodes 5 and 6 are one expression with `or`, nodes
 | Playwright, `@axe-core/playwright` | 1.65.1 / 4.14.0 | End-to-end tests and accessibility checks |
 | Ruff, with the bandit (`S`) rules | 0.17.3 | Lint and static security checks |
 | gitleaks | 8.30.1 | Secret scan of every pull request (NFR-13) |
-| Docker Compose, GitHub Actions | – | Local system and CI |
-| Our own `scripts/` | – | Performance, traceability, warm-up, staging smoke test |
 
 The versions are those locked in `uv.lock`, `frontend/package-lock.json` and the CI workflow. §3 and §4 also use Locust 2.48.0 (load test), `@vitest/coverage-v8` 5.1.0 (frontend coverage), and `pip-audit` and `npm audit` (dependency audit), whose versions are recorded with the runs.
 

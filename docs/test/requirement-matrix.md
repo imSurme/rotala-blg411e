@@ -8,17 +8,17 @@ Which tests are linked to each requirement of the Requirements Specification. A 
 
 | Component | Unit modules | Unit test functions |
 |---|---:|---:|
-| CMP-01 | 49 | 639 |
+| CMP-01 | 53 | 661 |
 | CMP-02 | 10 | 101 |
-| CMP-03 | 3 | 37 |
-| CMP-04 | 26 | 565 |
-| CMP-05 | 17 | 471 |
+| CMP-03 | 3 | 42 |
+| CMP-04 | 30 | 621 |
+| CMP-05 | 17 | 476 |
 | CMP-06 | 9 | 154 |
-| CMP-07 | 5 | 76 |
+| CMP-07 | 5 | 79 |
 | CMP-08 | 3 | 12 |
-| Shared | 9 | 67 |
+| Shared | 10 | 70 |
 | Test tooling | 8 | 208 |
-| **Total** | 139 | 2330 |
+| **Total** | 148 | 2424 |
 
 ## By requirement
 
@@ -45,22 +45,22 @@ Which tests are linked to each requirement of the Requirements Specification. A 
 | FR-19 | Must | UNIT-30, UNIT-37, UNIT-60, UNIT-61, UNIT-62, UNIT-75, UNIT-81 | – | test_SC05_trip_request.py::test_SC05_an_invalid_trip_request_is_rejected_with_a_message_for_the_field | 8 |
 | FR-20 | Should | UNIT-75, UNIT-81, UNIT-85, UNIT-100, UNIT-132 | – | test_SC05_trip_request.py::test_SC05_entered_values_are_kept_after_a_rejection | 6 |
 | FR-21 | Should | UNIT-81, UNIT-91, UNIT-132 | – | – | 3 |
-| FR-22 | Must | UNIT-17, UNIT-22, UNIT-29, UNIT-68, UNIT-100 | IT-03, IT-04, IT-05, IT-06 | test_SC01_route_generation.py::test_SC01_fewer_matching_places_than_trip_days_give_no_route | 10 |
+| FR-22 | Must | UNIT-17, UNIT-22, UNIT-29, UNIT-42, UNIT-68, UNIT-100 | IT-03, IT-04, IT-05, IT-06 | test_SC01_route_generation.py::test_SC01_fewer_matching_places_than_trip_days_give_no_route | 11 |
 | FR-23 | Must | UNIT-17, UNIT-29, UNIT-48, UNIT-57 | IT-03, IT-04 | test_SC01_chosen_places.py::test_SC01_a_place_found_by_name_is_part_of_the_new_trip, test_SC01_required_places.py::test_SC01_a_required_place_that_is_no_longer_active_is_reported_not_planned, test_SC02_natural_language_editing.py::test_SC02_a_place_removed_and_added_again_is_required, test_SC02_natural_language_editing.py::test_SC02_a_removed_place_does_not_come_back_after_a_later_change, test_SC02_natural_language_editing.py::test_SC02_a_required_place_outside_the_chosen_interests_stays_in_the_route | 11 |
-| FR-24 | Must | UNIT-46, UNIT-48, UNIT-50, UNIT-100 | IT-04, IT-05, IT-06 | test_SC01_route_generation.py::test_SC01_an_llm_day_with_more_than_13_visits_is_not_accepted, test_SC01_route_generation.py::test_SC01_elena_gets_a_3_day_route_made_only_of_database_places | 9 |
+| FR-24 | Must | UNIT-46, UNIT-48, UNIT-50, UNIT-100, UNIT-141, UNIT-142, UNIT-145 | IT-04, IT-05, IT-06, IT-08 | test_SC01_explanation_language.py::test_SC01_the_explanations_are_shown_in_the_chosen_language, test_SC01_route_generation.py::test_SC01_an_llm_day_with_more_than_13_visits_is_not_accepted, test_SC01_route_generation.py::test_SC01_elena_gets_a_3_day_route_made_only_of_database_places | 14 |
 | FR-25 | Must | UNIT-22, UNIT-40, UNIT-41, UNIT-48, UNIT-50 | IT-04, IT-05 | test_SC01_route_generation.py::test_SC01_an_llm_day_with_more_than_13_visits_is_not_accepted, test_SC01_route_generation.py::test_SC01_elena_gets_a_3_day_route_made_only_of_database_places, test_SC08_route_generation.py::test_SC08_invalid_llm_answers_are_retried_and_then_replaced_by_rotalas_own_ordering | 10 |
-| FR-26 | Must | UNIT-17, UNIT-33, UNIT-40, UNIT-45, UNIT-50, UNIT-54 | IT-04, IT-05, IT-06 | test_SC08_route_generation.py::test_SC08_a_route_is_still_produced_when_both_providers_fail, test_SC08_route_generation.py::test_SC08_the_fallback_provider_is_used_when_the_main_provider_is_rate_limited | 11 |
+| FR-26 | Must | UNIT-17, UNIT-33, UNIT-40, UNIT-45, UNIT-50, UNIT-54 | IT-04, IT-05, IT-06, IT-08 | test_SC08_route_generation.py::test_SC08_a_route_is_still_produced_when_both_providers_fail, test_SC08_route_generation.py::test_SC08_the_fallback_provider_is_used_when_the_main_provider_is_rate_limited | 12 |
 | FR-27 | Must | UNIT-73 | IT-04, IT-08 | test_SC01_route_generation.py::test_SC01_elena_gets_a_3_day_route_made_only_of_database_places | 4 |
-| FR-28 | Must | UNIT-39, UNIT-40 | IT-04, IT-05 | – | 4 |
-| FR-29 | Should | UNIT-35, UNIT-100, UNIT-127 | IT-01, IT-04, IT-05, IT-10 | test_SC02_natural_language_editing.py::test_SC02_caner_undoes_the_last_assistant_edit, test_SC04_account_page.py::test_SC04_the_account_page_shows_what_is_left_of_todays_limits, test_SC05_route_generation.py::test_SC05_the_daily_limit_of_route_generations_is_reached | 10 |
+| FR-28 | Must | UNIT-39, UNIT-40 | IT-04, IT-05, IT-08, IT-10 | – | 6 |
+| FR-29 | Should | UNIT-35, UNIT-100, UNIT-127 | IT-01, IT-04, IT-05, IT-08, IT-10 | test_SC02_natural_language_editing.py::test_SC02_caner_undoes_the_last_assistant_edit, test_SC04_account_page.py::test_SC04_the_account_page_shows_what_is_left_of_todays_limits, test_SC05_route_generation.py::test_SC05_the_daily_limit_of_route_generations_is_reached | 11 |
 | FR-30 | Must | UNIT-24, UNIT-25, UNIT-109 | IT-05, IT-06 | – | 5 |
 | FR-31 | Must | UNIT-74 | IT-06 | – | 2 |
 | FR-32 | Must | UNIT-11, UNIT-20, UNIT-78 | IT-05, IT-06, IT-07 | – | 6 |
-| FR-33 | Must | UNIT-21, UNIT-24, UNIT-25, UNIT-109 | IT-06, IT-07 | test_SC01_validation.py::test_SC01_a_car_ride_counts_the_extra_minutes | 7 |
+| FR-33 | Must | UNIT-21, UNIT-24, UNIT-25, UNIT-42, UNIT-109 | IT-06, IT-07 | test_SC01_validation.py::test_SC01_a_car_ride_counts_the_extra_minutes | 8 |
 | FR-34 | Must | UNIT-18, UNIT-22, UNIT-24, UNIT-25, UNIT-102, UNIT-113 | IT-05, IT-08 | test_SC01_validation.py::test_SC01_a_visit_must_fit_inside_one_opening_interval, test_SC01_validation.py::test_SC01_no_place_is_planned_on_a_day_it_is_closed, test_SC01_validation.py::test_SC01_unknown_opening_hours_give_a_warning_not_a_closed_visit | 11 |
 | FR-35 | Must | UNIT-14, UNIT-15, UNIT-22, UNIT-23, UNIT-25, UNIT-29, UNIT-48, UNIT-68, UNIT-78, UNIT-114, UNIT-128 | IT-03, IT-05, IT-06, IT-08 | test_SC01_validation.py::test_SC01_an_unknown_fee_makes_the_total_a_lower_bound, test_SC05_validation.py::test_SC05_the_fee_for_the_travelers_visitor_type_is_used, test_SC09_museum_card.py::test_SC09_a_card_only_visit_without_a_price_makes_the_total_a_lower_bound, test_SC09_museum_card.py::test_SC09_a_late_card_only_visit_does_not_hide_the_comparison_of_the_other_museums | 19 |
 | FR-36 | Must | UNIT-17, UNIT-19, UNIT-22, UNIT-24, UNIT-25, UNIT-33, UNIT-34, UNIT-109 | IT-04, IT-05, IT-06 | test_SC01_validation.py::test_SC01_a_car_ride_counts_the_extra_minutes, test_SC01_validation.py::test_SC01_no_day_is_planned_beyond_the_daily_load_of_the_pace | 13 |
-| FR-37 | Must | UNIT-12, UNIT-24, UNIT-25, UNIT-89 | IT-07 | test_SC01_meal_dishes.py::test_SC01_a_suggestion_names_a_dish_of_the_area_never_a_restaurant_or_a_price, test_SC01_meal_dishes.py::test_SC01_after_an_edit_every_day_still_has_one_lunch_and_one_dinner_each_with_a_dish, test_SC01_meal_dishes.py::test_SC01_every_meal_break_suggests_a_local_dish_of_the_budget_level, test_SC01_meal_dishes.py::test_SC01_no_dish_is_suggested_on_two_days_in_a_row, test_SC01_validation.py::test_SC01_every_day_has_a_lunch_and_a_dinner_break_with_the_estimates_of_the_budget_level, test_SC01_validation.py::test_SC01_validating_a_route_again_does_not_add_meal_breaks | 11 |
+| FR-37 | Must | UNIT-12, UNIT-24, UNIT-25, UNIT-42, UNIT-89 | IT-05, IT-07 | test_SC01_meal_dishes.py::test_SC01_a_suggestion_names_a_dish_of_the_area_never_a_restaurant_or_a_price, test_SC01_meal_dishes.py::test_SC01_after_an_edit_every_day_still_has_one_lunch_and_one_dinner_each_with_a_dish, test_SC01_meal_dishes.py::test_SC01_every_meal_break_suggests_a_local_dish_of_the_budget_level, test_SC01_meal_dishes.py::test_SC01_no_dish_is_suggested_on_two_days_in_a_row, test_SC01_validation.py::test_SC01_every_day_has_a_lunch_and_a_dinner_break_with_the_estimates_of_the_budget_level, test_SC01_validation.py::test_SC01_validating_a_route_again_does_not_add_meal_breaks | 13 |
 | FR-38 | Must | UNIT-21, UNIT-22, UNIT-33 | IT-04, IT-05 | test_SC01_validation.py::test_SC01_reordering_a_day_does_not_increase_its_travel_time | 6 |
 | FR-39 | Must | UNIT-15, UNIT-22, UNIT-24, UNIT-25, UNIT-33, UNIT-116 | IT-04, IT-05 | test_SC01_validation.py::test_SC01_a_full_day_gives_a_visit_to_a_day_with_room_so_that_lunch_is_in_its_window, test_SC01_validation.py::test_SC01_no_place_is_planned_on_a_day_it_is_closed, test_SC05_validation.py::test_SC05_a_route_over_budget_is_repaired_with_free_places | 11 |
 | FR-40 | Must | UNIT-15, UNIT-22, UNIT-25, UNIT-33 | IT-04, IT-05 | test_SC01_validation.py::test_SC01_a_full_day_gives_a_visit_to_a_day_with_room_so_that_lunch_is_in_its_window, test_SC05_validation.py::test_SC05_a_budget_that_cannot_be_met_gives_a_warning | 8 |
@@ -82,6 +82,7 @@ Which tests are linked to each requirement of the Requirements Specification. A 
 | FR-56 | Must | UNIT-77, UNIT-78, UNIT-93, UNIT-98, UNIT-99, UNIT-130, UNIT-135, UNIT-136 | – | – | 8 |
 | FR-57 | Must | UNIT-77, UNIT-87, UNIT-90 | – | – | 3 |
 | FR-80 | Could | – | – | – | **none** |
+| FR-81 | Could | UNIT-22, UNIT-42, UNIT-58, UNIT-148 | IT-05, IT-08 | test_SC04_visited_places.py::test_SC04_a_place_marked_as_visited_on_the_phone_is_marked_on_every_device | 7 |
 | FR-58 | Must | UNIT-78, UNIT-102 | – | – | 2 |
 | FR-59 | Must | UNIT-27, UNIT-75, UNIT-78, UNIT-93 | IT-06, IT-07, IT-08 | test_SC04_saved_routes.py::test_SC04_elena_saves_her_route_and_opens_it_on_her_phone | 8 |
 | FR-60 | Must | UNIT-26, UNIT-76, UNIT-78, UNIT-93 | IT-06, IT-07, IT-08 | test_SC04_saved_routes.py::test_SC04_elena_saves_her_route_and_opens_it_on_her_phone, test_SC04_saved_routes.py::test_SC04_saved_routes_are_listed_with_the_most_recently_changed_first, test_SC07_administration.py::test_SC07_a_deactivated_place_is_no_longer_planned | 10 |
@@ -96,13 +97,13 @@ Which tests are linked to each requirement of the Requirements Specification. A 
 | FR-75 | Could | – | – | test_SC04_account_page.py::test_SC04_a_traveler_downloads_their_own_data | 1 |
 | FR-76 | Could | – | – | test_SC04_account_page.py::test_SC04_changing_the_password_logs_out_the_other_devices | 1 |
 | FR-77 | Could | – | – | test_SC04_account_page.py::test_SC04_trip_preferences_are_kept_for_the_next_trip | 1 |
-| FR-78 | Could | – | – | test_SC04_account_page.py::test_SC04_a_favorite_that_is_no_longer_active_is_marked | 1 |
-| FR-79 | Could | – | – | test_SC01_chosen_places.py::test_SC01_a_place_found_by_name_is_part_of_the_new_trip | 1 |
+| FR-78 | Could | UNIT-42 | IT-05 | test_SC04_account_page.py::test_SC04_a_favorite_that_is_no_longer_active_is_marked | 3 |
+| FR-79 | Could | UNIT-42 | IT-05 | test_SC01_chosen_places.py::test_SC01_a_place_found_by_name_is_part_of_the_new_trip | 3 |
 | FR-65 | Should | UNIT-26, UNIT-70 | IT-02, IT-03, IT-07, IT-08, IT-09 | test_SC07_administration.py::test_SC07_a_deactivated_place_is_no_longer_planned, test_SC07_administration.py::test_SC07_a_later_data_load_keeps_a_deactivated_place_inactive | 9 |
 | FR-66 | Could | UNIT-01, UNIT-02 | IT-02 | – | 3 |
 | FR-67 | Could | UNIT-08, UNIT-115, UNIT-125 | IT-01, IT-13 | test_SC04_account_page.py::test_SC04_the_account_page_lists_only_the_travelers_own_reviews, test_SC10_place_reviews.py::test_SC10_anyone_can_read_reviews, test_SC10_place_reviews.py::test_SC10_writing_a_review_needs_a_login | 8 |
-| FR-68 | Could | UNIT-115 | IT-13 | – | 2 |
-| FR-69 | Could | UNIT-63, UNIT-64, UNIT-65, UNIT-66, UNIT-73, UNIT-74, UNIT-75, UNIT-78, UNIT-91, UNIT-98 | IT-05, IT-08 | test_SC02_natural_language_editing.py::test_SC02_caner_switches_from_the_car_to_public_transport, test_SC11_public_transport.py::test_SC11_a_leg_asked_for_a_short_time_before_comes_from_the_cache, test_SC11_public_transport.py::test_SC11_a_leg_gets_a_public_transport_suggestion_where_one_exists, test_SC11_public_transport.py::test_SC11_a_leg_without_a_suggestion_says_why, test_SC11_public_transport.py::test_SC11_public_transport_information_is_not_available, test_SC11_public_transport.py::test_SC11_suggestions_do_not_change_the_route | 18 |
+| FR-68 | Could | UNIT-42, UNIT-115, UNIT-147 | IT-05, IT-13 | – | 5 |
+| FR-69 | Could | UNIT-42, UNIT-63, UNIT-64, UNIT-65, UNIT-66, UNIT-73, UNIT-74, UNIT-75, UNIT-78, UNIT-91, UNIT-98, UNIT-143 | IT-05, IT-08 | test_SC02_natural_language_editing.py::test_SC02_caner_switches_from_the_car_to_public_transport, test_SC11_public_transport.py::test_SC11_a_leg_asked_for_a_short_time_before_comes_from_the_cache, test_SC11_public_transport.py::test_SC11_a_leg_gets_a_public_transport_suggestion_where_one_exists, test_SC11_public_transport.py::test_SC11_a_leg_without_a_suggestion_says_why, test_SC11_public_transport.py::test_SC11_public_transport_information_is_not_available, test_SC11_public_transport.py::test_SC11_suggestions_do_not_change_the_route | 20 |
 | FR-70 | Could | UNIT-14, UNIT-34, UNIT-42, UNIT-114, UNIT-128 | IT-05, IT-06 | test_SC09_museum_card.py::test_SC09_a_card_for_one_covered_museum_is_used_only_when_it_is_cheaper, test_SC09_museum_card.py::test_SC09_a_card_only_visit_without_a_price_makes_the_total_a_lower_bound, test_SC09_museum_card.py::test_SC09_a_late_card_only_visit_does_not_hide_the_comparison_of_the_other_museums, test_SC09_museum_card.py::test_SC09_a_museum_card_is_chosen_when_it_is_cheaper, test_SC09_museum_card.py::test_SC09_a_museum_that_opens_only_with_the_muzekart_adds_one_card, test_SC09_museum_card.py::test_SC09_a_palace_ticket_pays_for_its_second_museum_before_the_card_is_compared, test_SC09_museum_card.py::test_SC09_single_tickets_are_kept_when_the_card_is_not_cheaper, test_SC09_museum_card.py::test_SC09_the_museumpass_starts_on_its_best_day_on_a_seven_day_trip, test_SC09_museum_card.py::test_SC09_the_ticket_of_topkapi_palace_pays_for_hagia_irene_on_the_same_day_only | 16 |
 | BR-01 | – | UNIT-15, UNIT-25, UNIT-29, UNIT-34 | IT-03, IT-05, IT-07, IT-08 | – | 8 |
 | BR-02 | – | UNIT-67, UNIT-113 | – | – | 2 |
@@ -112,7 +113,7 @@ Which tests are linked to each requirement of the Requirements Specification. A 
 | BR-06 | – | UNIT-41, UNIT-48, UNIT-57 | IT-05, IT-07 | – | 5 |
 | BR-07 | – | – | IT-04, IT-08 | – | 2 |
 | BR-08 | – | UNIT-03, UNIT-72, UNIT-82 | IT-01 | – | 4 |
-| BR-09 | – | UNIT-27 | IT-08 | – | 2 |
+| BR-09 | – | UNIT-27, UNIT-141 | IT-08 | – | 3 |
 | BR-10 | – | – | IT-05, IT-07, IT-08 | – | 3 |
 | BR-11 | – | UNIT-12, UNIT-15, UNIT-16, UNIT-19, UNIT-21, UNIT-24, UNIT-25, UNIT-29, UNIT-34, UNIT-48, UNIT-66, UNIT-81 | IT-05, IT-06 | – | 14 |
 | BR-12 | – | UNIT-22, UNIT-40, UNIT-41, UNIT-50, UNIT-116, UNIT-117 | IT-04, IT-05 | – | 8 |
@@ -120,7 +121,7 @@ Which tests are linked to each requirement of the Requirements Specification. A 
 | NFR-01 | – | UNIT-20 | IT-06 | – | 2 |
 | NFR-02 | – | – | – | – | **none** |
 | NFR-03 | – | – | IT-07 | – | 1 |
-| NFR-04 | – | UNIT-66, UNIT-97, UNIT-100, UNIT-119, UNIT-136 | IT-02, IT-04, IT-05 | test_SC08_route_generation.py::test_SC08_a_route_is_still_produced_when_both_providers_fail, test_SC08_route_generation.py::test_SC08_the_fallback_provider_is_used_when_the_main_provider_is_rate_limited | 10 |
+| NFR-04 | – | UNIT-66, UNIT-97, UNIT-100, UNIT-119, UNIT-136, UNIT-144 | IT-02, IT-04, IT-05, IT-06, IT-08 | test_SC08_route_generation.py::test_SC08_a_route_is_still_produced_when_both_providers_fail, test_SC08_route_generation.py::test_SC08_the_fallback_provider_is_used_when_the_main_provider_is_rate_limited | 13 |
 | NFR-05 | – | UNIT-41, UNIT-75, UNIT-80 | IT-04, IT-05, IT-07, IT-08 | – | 7 |
 | NFR-06 | – | – | IT-11 | – | 1 |
 | NFR-07 | – | UNIT-03, UNIT-07, UNIT-32, UNIT-62 | IT-01 | – | 5 |
@@ -130,9 +131,9 @@ Which tests are linked to each requirement of the Requirements Specification. A 
 | NFR-11 | – | UNIT-06, UNIT-09, UNIT-31, UNIT-53, UNIT-59, UNIT-74, UNIT-82, UNIT-84, UNIT-86, UNIT-122 | IT-01, IT-11 | – | 12 |
 | NFR-12 | – | UNIT-04, UNIT-60, UNIT-61 | IT-01, IT-02, IT-07, IT-08 | test_SC01_accounts.py::test_SC01_a_registration_with_an_extra_field_is_rejected | 8 |
 | NFR-13 | – | UNIT-05, UNIT-45 | IT-01 | – | 3 |
-| NFR-14 | – | UNIT-41, UNIT-42, UNIT-48, UNIT-50, UNIT-117 | – | test_SC02_natural_language_editing.py::test_SC02_an_unsupported_or_manipulative_request_changes_nothing | 6 |
-| NFR-15 | – | UNIT-06, UNIT-10, UNIT-34, UNIT-40, UNIT-41, UNIT-42, UNIT-43, UNIT-46, UNIT-47, UNIT-48, UNIT-60, UNIT-73, UNIT-117, UNIT-119, UNIT-120, UNIT-121, UNIT-122, UNIT-124, UNIT-134, UNIT-135 | IT-02, IT-04, IT-05, IT-07 | test_SC02_natural_language_editing.py::test_SC02_an_email_address_in_an_edit_request_does_not_reach_an_llm_provider, test_SC04_account_page.py::test_SC04_a_traveler_downloads_their_own_data | 26 |
-| NFR-16 | – | UNIT-74, UNIT-120 | – | – | 2 |
+| NFR-14 | – | UNIT-41, UNIT-42, UNIT-48, UNIT-50, UNIT-117, UNIT-141 | – | test_SC02_natural_language_editing.py::test_SC02_an_unsupported_or_manipulative_request_changes_nothing | 7 |
+| NFR-15 | – | UNIT-06, UNIT-10, UNIT-34, UNIT-40, UNIT-41, UNIT-42, UNIT-43, UNIT-46, UNIT-47, UNIT-48, UNIT-60, UNIT-73, UNIT-117, UNIT-119, UNIT-120, UNIT-121, UNIT-122, UNIT-124, UNIT-134, UNIT-135, UNIT-144 | IT-02, IT-04, IT-05, IT-07, IT-08 | test_SC02_natural_language_editing.py::test_SC02_an_email_address_in_an_edit_request_does_not_reach_an_llm_provider, test_SC04_account_page.py::test_SC04_a_traveler_downloads_their_own_data | 28 |
+| NFR-16 | – | UNIT-74, UNIT-120, UNIT-147 | – | – | 3 |
 | NFR-17 | – | UNIT-73, UNIT-74, UNIT-75, UNIT-76, UNIT-78, UNIT-81 | – | – | 6 |
 | NFR-18 | – | UNIT-81 | – | – | 1 |
 | NFR-19 | – | UNIT-75, UNIT-78, UNIT-80, UNIT-98, UNIT-132 | – | – | 5 |
@@ -147,7 +148,7 @@ Which tests are linked to each requirement of the Requirements Specification. A 
 | NFR-28 | – | UNIT-23, UNIT-29, UNIT-30, UNIT-61, UNIT-78, UNIT-114 | IT-03, IT-06, IT-08 | test_SC05_validation.py::test_SC05_the_fee_for_the_travelers_visitor_type_is_used | 10 |
 | NFR-29 | – | UNIT-77, UNIT-79, UNIT-136 | – | – | 3 |
 | NFR-30 | – | UNIT-67, UNIT-71, UNIT-90 | – | test_SC06_google_check.py::test_SC06_google_check_lists_differences_without_storing_google_data | 4 |
-| NFR-31 | – | UNIT-42, UNIT-43, UNIT-46, UNIT-76, UNIT-77, UNIT-80, UNIT-87, UNIT-92, UNIT-97, UNIT-98, UNIT-100, UNIT-128, UNIT-130, UNIT-132 | – | – | 14 |
+| NFR-31 | – | UNIT-42, UNIT-43, UNIT-46, UNIT-76, UNIT-77, UNIT-80, UNIT-87, UNIT-92, UNIT-97, UNIT-98, UNIT-100, UNIT-128, UNIT-130, UNIT-132, UNIT-142, UNIT-145 | IT-08 | test_SC01_explanation_language.py::test_SC01_the_explanations_are_shown_in_the_chosen_language | 18 |
 | NFR-32 | – | UNIT-54 | – | – | 1 |
 
 ## By use case
@@ -157,16 +158,16 @@ The functional requirements each use case relates to, and the tests linked to th
 | Use case | Name | Functional requirements | Unit modules | Integration areas | Scenario tests | Without a link |
 |---|---|---|---:|---|---:|---|
 | UC-01 | Register an account | FR-08, FR-09, FR-10 | 4 | IT-01 | 4 | – |
-| UC-02 | Log in and log out | FR-11, FR-12, FR-13, FR-14, FR-17, FR-71, FR-72, FR-73, FR-74, FR-75, FR-76, FR-77, FR-78 | 13 | IT-01, IT-02, IT-04, IT-07, IT-08, IT-13 | 11 | FR-71 |
-| UC-03 | Plan a trip route (CRITICAL) | FR-18, FR-19, FR-20, FR-21, FR-22, FR-23, FR-24, FR-25, FR-26, FR-27, FR-28, FR-29, FR-30, FR-31, FR-32, FR-33, FR-34, FR-35, FR-36, FR-37, FR-38, FR-39, FR-40, FR-41, FR-42, FR-43, FR-64, FR-77, FR-79 | 55 | IT-01, IT-03, IT-04, IT-05, IT-06, IT-07, IT-08, IT-10 | 39 | – |
-| UC-04 | View route and map | FR-54, FR-55, FR-56, FR-57, FR-58, FR-60, FR-80 | 15 | IT-06, IT-07, IT-08 | 3 | FR-80 |
+| UC-02 | Log in and log out | FR-11, FR-12, FR-13, FR-14, FR-17, FR-71, FR-72, FR-73, FR-74, FR-75, FR-76, FR-77, FR-78 | 14 | IT-01, IT-02, IT-04, IT-05, IT-07, IT-08, IT-13 | 11 | FR-71 |
+| UC-03 | Plan a trip route (CRITICAL) | FR-18, FR-19, FR-20, FR-21, FR-22, FR-23, FR-24, FR-25, FR-26, FR-27, FR-28, FR-29, FR-30, FR-31, FR-32, FR-33, FR-34, FR-35, FR-36, FR-37, FR-38, FR-39, FR-40, FR-41, FR-42, FR-43, FR-64, FR-77, FR-79 | 59 | IT-01, IT-03, IT-04, IT-05, IT-06, IT-07, IT-08, IT-10 | 40 | – |
+| UC-04 | View route and map | FR-24, FR-54, FR-55, FR-56, FR-57, FR-58, FR-60, FR-80, FR-81 | 26 | IT-04, IT-05, IT-06, IT-07, IT-08 | 7 | FR-80 |
 | UC-05 | Edit route in natural language | FR-23, FR-43, FR-44, FR-45, FR-46, FR-47, FR-48, FR-49, FR-63 | 20 | IT-03, IT-04, IT-05, IT-06, IT-07, IT-08 | 17 | – |
 | UC-06 | Edit route manually | FR-43, FR-50, FR-51, FR-52, FR-53, FR-63 | 12 | IT-03, IT-05, IT-06, IT-07, IT-08 | 6 | – |
 | UC-07 | Save and manage routes | FR-15, FR-59, FR-60, FR-61, FR-62, FR-63, FR-64 | 10 | IT-01, IT-03, IT-04, IT-05, IT-06, IT-07, IT-08 | 8 | – |
-| UC-08 | Validate and repair route | FR-30, FR-31, FR-32, FR-33, FR-34, FR-35, FR-36, FR-37, FR-38, FR-39, FR-40, FR-41, FR-42, FR-43 | 33 | IT-03, IT-04, IT-05, IT-06, IT-07, IT-08 | 22 | – |
+| UC-08 | Validate and repair route | FR-30, FR-31, FR-32, FR-33, FR-34, FR-35, FR-36, FR-37, FR-38, FR-39, FR-40, FR-41, FR-42, FR-43 | 34 | IT-03, IT-04, IT-05, IT-06, IT-07, IT-08 | 22 | – |
 | UC-09 | Collect and load place data | FR-01, FR-02, FR-04, FR-06, FR-65 | 5 | IT-02, IT-03, IT-07, IT-08, IT-09 | 6 | – |
 | UC-10 | Verify place hours and fees | FR-03, FR-05, FR-07 | 3 | – | 2 | – |
 | UC-11 | Administer places and LLM usage | FR-16, FR-60, FR-65, FR-66 | 7 | IT-01, IT-02, IT-03, IT-06, IT-07, IT-08, IT-09 | 5 | – |
-| UC-12 | Write and read place reviews (optional) | FR-67, FR-68 | 3 | IT-01, IT-13 | 3 | – |
-| UC-13 | See public transport suggestions (optional) | FR-69 | 10 | IT-05, IT-08 | 6 | – |
+| UC-12 | Write and read place reviews (optional) | FR-67, FR-68 | 5 | IT-01, IT-05, IT-13 | 3 | – |
+| UC-13 | See public transport suggestions (optional) | FR-69 | 12 | IT-05, IT-08 | 6 | – |
 | UC-14 | Get a museum card suggestion (optional) | FR-05, FR-70 | 7 | IT-05, IT-06 | 10 | – |
