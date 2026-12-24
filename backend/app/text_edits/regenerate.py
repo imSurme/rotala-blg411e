@@ -276,6 +276,7 @@ def regenerate(
         day_count=merged.day_count,
         candidates=candidate_ids,
         required=keep,
+        fixed=set(visited),
         deadline=deadline,
         clock=clock,
         arrange=arranged,
