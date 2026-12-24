@@ -589,14 +589,17 @@ export interface paths {
         };
         /**
          * Search for a place to add to a route or a new trip
-         * @description Active places by name or by main category, without the route's places. Implements FR-52
-         *     and FR-79.
+         * @description Active places by name or area, or by main category, without the route's places. Implements
+         *     FR-52 and FR-79.
          *
-         *     A name search ignores case, Turkish letters and punctuation (`find_places_by_name`, as the
-         *     text-edit parser, Q-71); a category search orders by popularity, then id. The places already
-         *     in the route are left out before the limit, so they never take a result's place; a removed
-         *     place is not in the route and can be found again (BR-06). Inactive places are never found
-         *     (FR-65).
+         *     A name search ignores case, Turkish letters and punctuation, as the text-edit parser does
+         *     (Q-71). When the text is the name of a district or a neighbourhood ("Kadıköy", "Karaköy"), the
+         *     most popular places of that district follow the places with that name (CR-24). A category
+         *     search orders by popularity, then id.
+         *
+         *     The places already in the route are left out before the limit, so they never take a result's
+         *     place; a removed place is not in the route and can be found again (BR-06). Inactive places are
+         *     never found (FR-65).
          */
         get: operations["search_places_api_v1_places_search_get"];
         put?: never;
@@ -3676,7 +3679,7 @@ export interface operations {
             query?: {
                 /** @description The route the place would be added to; left out for a new trip */
                 route_id?: string | null;
-                /** @description Name; case, Turkish letters and punctuation ignored */
+                /** @description Name of a place or an area; case, Turkish letters and punctuation ignored */
                 q?: string | null;
                 /** @description Main category */
                 category?: ("museum" | "palace" | "historic" | "place_of_worship" | "viewpoint" | "park" | "market" | "attraction") | null;

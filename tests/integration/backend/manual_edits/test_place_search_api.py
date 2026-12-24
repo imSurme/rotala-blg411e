@@ -200,3 +200,30 @@ def test_a_search_without_a_route_needs_a_login_and_one_filter(
 ) -> None:
     assert search_places(api_client, None, q="muze").status_code == 401
     assert search_places(api_client, as_elena).status_code == 422
+
+
+def test_an_area_gives_matching_names_first_and_then_its_places(
+    api_client: TestClient, route: Route, places: dict[str, int], as_elena: dict[str, str]
+) -> None:
+    """CR-24: "Galata" is in the name of the tower and a neighbourhood of Beyoğlu; every place
+    comes once, and the limit counts them together."""
+    found = names(search_places(api_client, as_elena, q="galata"))
+    one = names(search_places(api_client, as_elena, q="galata", limit=1))
+
+    assert found[0] == "Galata Kulesi"
+    assert "Pera Müzesi" in found
+    assert len(found) == len(set(found))
+    assert one == ["Galata Kulesi"]
+
+
+def test_an_area_search_leaves_out_the_routes_places_and_inactive_ones(
+    api_client: TestClient, route: Route, places: dict[str, int], as_elena: dict[str, str]
+) -> None:
+    """CR-24, FR-65: Galata Kulesi is in Elena's route."""
+    in_route = names(search_places(api_client, as_elena, route_id=str(route.id), q="Beyoğlu"))
+    new_trip = names(search_places(api_client, as_elena, q="Beyoğlu", limit=20))
+
+    assert "Pera Müzesi" in in_route
+    assert "Galata Kulesi" not in in_route
+    assert "Galata Kulesi" in new_trip
+    assert not any("Rahmi" in name for name in new_trip)

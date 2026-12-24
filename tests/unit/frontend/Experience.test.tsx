@@ -196,7 +196,7 @@ it('filters existing places and adds to the chosen day (FR-52)', async () => {
     )
     .mockResolvedValueOnce(response({ ...draft, version: 5 }))
   await user.click(await screen.findByRole('button', { name: 'Add a place' }))
-  await user.type(screen.getByLabelText('Place name'), 'suleymaniye')
+  await user.type(screen.getByLabelText('Place name or area'), 'suleymaniye')
   await user.click(screen.getByRole('button', { name: 'Search' }))
   expect(screen.queryByText('Already here')).toBeNull()
   await user.selectOptions(screen.getByLabelText('Add to day'), '2')
@@ -351,7 +351,7 @@ it('opens the place search with the name a sentence could not match (FR-46, FR-5
   await user.click(screen.getByRole('button', { name: 'Apply change' }))
   await user.click(await screen.findByRole('button', { name: 'Search for a place' }))
 
-  expect(screen.getByLabelText('Place name')).toHaveValue('Korugan')
+  expect(screen.getByLabelText('Place name or area')).toHaveValue('Korugan')
 })
 
 it('drops the last refusal when a new place search starts (FR-52)', async () => {
@@ -362,7 +362,7 @@ it('drops the last refusal when a new place search starts (FR-52)', async () => 
     .mockResolvedValueOnce(response({ detail: [{ msg: 'This day is full.' }] }, 422))
     .mockResolvedValueOnce(response({ places: [found] }))
   await user.click(await screen.findByRole('button', { name: 'Add a place' }))
-  await user.type(screen.getByLabelText('Place name'), 'cami')
+  await user.type(screen.getByLabelText('Place name or area'), 'cami')
   await user.click(screen.getByRole('button', { name: 'Search' }))
   await user.click(await screen.findByRole('button', { name: 'Add Süleymaniye Camii' }))
   expect(await screen.findByText('This day is full.')).toBeVisible()
