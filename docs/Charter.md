@@ -58,7 +58,7 @@ Travel and tourism. The key users are individual travelers (tourists and locals)
 
 ### Frontend Stack
 * React (Vite)
-* Leaflet with OpenStreetMap tiles
+* Leaflet with MapLibre GL over OpenFreeMap, OpenStreetMap tiles as the fallback (CR-18)
 * Vitest
 * Playwright
 

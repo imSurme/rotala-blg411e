@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import { TILE_URL } from '@/routes/mapPoints'
 import { tileLayer } from '@/routes/tileLayer'
 import { useTexts } from '@/i18n'
 import type { Accommodation } from './types'
@@ -30,8 +31,13 @@ export default function StayPicker({
     setOffline(false)
     try {
       const tiles = tileLayer()
-      m = L.map(node.current, { scrollWheelZoom: false, attributionControl: false })
+      // The wheel keeps the pin's point, and works only while the map has the focus: before a
+      // click on it, the form scrolls past the map.
+      m = L.map(node.current, { scrollWheelZoom: 'center', attributionControl: false })
       const created = m
+      created.scrollWheelZoom.disable()
+      created.on('focus', () => created.scrollWheelZoom.enable())
+      created.on('blur', () => created.scrollWheelZoom.disable())
       const chosen = lat !== undefined && lon !== undefined
       created.setView(chosen ? [lat, lon] : [41.018, 28.978], chosen ? 16 : 12)
       let loaded = false
@@ -68,6 +74,14 @@ export default function StayPicker({
         </span>
       </div>
       <p className="hint">
+        {!TILE_URL && (
+          <>
+            ©{' '}
+            <a target="_blank" rel="noreferrer" href="https://openmaptiles.org/">
+              OpenMapTiles
+            </a>{' '}
+          </>
+        )}
         ©{' '}
         <a target="_blank" rel="noreferrer" href="https://www.openstreetmap.org/copyright">
           OpenStreetMap
