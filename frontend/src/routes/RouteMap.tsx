@@ -316,9 +316,15 @@ export function RouteMap({
         const top = card instanceof HTMLElement ? card.offsetTop : 0
         return top ? Math.min(y - top + 18, y * 0.5) : Math.min(128, y * 0.35)
       }
+      // The height the button takes at the top, with half a pin below it.
+      const above = () => {
+        const button = m.getContainer().closest('.route-map')?.querySelector('.fit-map')
+        const bottom = button instanceof HTMLElement ? button.offsetTop + button.offsetHeight : 0
+        return Math.max(40, Math.min(bottom + 18, m.getSize().y * 0.25))
+      }
       // Room for the controls and the card.
       const margins = () => ({
-        paddingTopLeft: [45, 40] as L.PointTuple,
+        paddingTopLeft: [45, above()] as L.PointTuple,
         paddingBottomRight: [55, below()] as L.PointTuple,
         maxZoom: 16,
       })
@@ -504,7 +510,7 @@ export function RouteMap({
         const stop = index < 0 ? undefined : visits[index]
         if (pan && stop && stop.id !== seen)
           m.panInside([stop.lat, stop.lon], {
-            paddingTopLeft: [32, 32],
+            paddingTopLeft: [32, above() - 8],
             paddingBottomRight: [45, below() - 8],
             animate: false,
           })
