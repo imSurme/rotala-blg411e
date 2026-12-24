@@ -89,6 +89,14 @@ RATING_RULE = (  # FR-67, FR-68
     " from another source; you never see the text of a review or who wrote it: the reviews are in"
     " the visit's details on the route page"
 )
+FAVORITE_RULE = (  # FR-78
+    "favorite true: the traveler marked this place as a favorite in Rotala; when they ask to add"
+    " one of their favorites without naming it, choose one yourself from the candidates with"
+    " favorite true, without asking which, and give its place_name and place_id in add_place; when"
+    " no candidate has it, say that no favorite is left to add to this route and do not add another"
+    " place in its stead; some favorites may be missing here, all of them are on the account page;"
+    " you cannot set or take back a favorite: the heart in the visit's details does it"
+)
 NO_FORECAST_RULE = (  # NFR-27: a forecast can end during the trip
     "there is no forecast for these trip days: if the traveler asks about the weather on one of"
     " them or on the whole trip, say so for these days; never give a temperature, rain or a"
@@ -158,6 +166,7 @@ class RoutePlace(BaseModel):
     # review or who wrote it (FR-68).
     rating: float | None = None
     rating_count: int | None = None
+    favorite: bool = False  # the traveler's own mark on the place (FR-78)
 
 
 class RouteMeal(BaseModel):
@@ -195,6 +204,7 @@ class CandidateHint(BaseModel):
     distance_km: float | None = None
     rating: float | None = None  # as for a visit of the route (FR-68)
     rating_count: int | None = None
+    favorite: bool = False
 
 
 class WeatherDaySummary(BaseModel):
@@ -285,8 +295,9 @@ class EditRouteContext(BaseModel):
     weather: list[WeatherDaySummary] = Field(default_factory=list)
     # The trip days that the forecast in `weather` leaves out (CR-23).
     days_without_forecast: list[int] = Field(default_factory=list)
-    # The request is about ratings: the rule is sent even when no place has one (CR-23).
+    # The request is about ratings or favorites: their rule is sent even when there is none (CR-23).
     asks_about_ratings: bool = False
+    asks_about_favorites: bool = False
     # The engine's museum card figures, or a note on what to say while there are none (NFR-27).
     museum_card: MuseumCardFigures | str | None = None
 
@@ -473,6 +484,11 @@ def _rating_data(place: RoutePlace | CandidateHint) -> dict[str, object]:
     return {"rating": place.rating, "rating_count": place.rating_count}
 
 
+def _marks_data(place: RoutePlace | CandidateHint) -> dict[str, object]:
+    """What travelers said about a place: its average rating (FR-68) and the own favorite mark."""
+    return _rating_data(place) | ({"favorite": True} if place.favorite else {})
+
+
 def _place_data(place: RoutePlace) -> dict[str, object]:
     data: dict[str, object] = {"id": place.place_id, "name": place.name}
     if place.name_en and place.name_en != place.name:
@@ -503,7 +519,7 @@ def _place_data(place: RoutePlace) -> dict[str, object]:
         data["must_see"] = True
     if place.explanation is not None:
         data["explanation"] = place.explanation
-    return data | _rating_data(place)
+    return data | _marks_data(place)
 
 
 def _meal_data(meal: RouteMeal, language: Language) -> dict[str, object]:
@@ -538,7 +554,7 @@ def _candidate_data(candidate: CandidateHint) -> dict[str, object]:
         data["closed_weekdays"] = candidate.closed_weekdays
     if candidate.distance_km is not None:
         data["distance_km"] = candidate.distance_km
-    return data | _rating_data(candidate)
+    return data | _marks_data(candidate)
 
 
 def _weather_data(day: WeatherDaySummary) -> dict[str, object]:
@@ -647,6 +663,10 @@ def build_edit_messages(
         _rating_data(place) for place in (*route.places, *route.candidates)
     ):
         data["rating_rule"] = RATING_RULE
+    if route.asks_about_favorites or any(
+        place.favorite for place in (*route.places, *route.candidates)
+    ):
+        data["favorite_rule"] = FAVORITE_RULE
     if route.weather:
         data["weather"] = [_weather_data(w) for w in route.weather]
     elif route.weather_status not in ("disabled", "not_requested"):

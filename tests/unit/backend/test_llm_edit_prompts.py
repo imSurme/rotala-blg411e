@@ -15,6 +15,7 @@ from pydantic import ValidationError
 from app.llm.edit_prompts import (
     DISH_RULE,
     EXPLANATION_RULE,
+    FAVORITE_RULE,
     MUST_SEE_RULE,
     NO_FORECAST_RULE,
     RATING_RULE,
@@ -597,3 +598,36 @@ def test_the_prompt_data_has_no_field_for_the_text_or_the_author_of_a_review(
     # FR-68: review text can carry instructions to the LLM, so it has no way into the prompt.
     assert not {"comment", "review", "reviews", "user_id", "author"} & set(model.model_fields)
     assert model.model_config["extra"] == "forbid"
+
+
+def test_favorites_are_marked_on_visits_and_candidates_with_their_rule() -> None:
+    """CR-23, FR-78: sent only as a mark on a place that is in the data anyway."""
+    tower, hagia_sophia = ROUTE.places
+    route = ROUTE.model_copy(
+        update={
+            "places": [tower.model_copy(update={"favorite": True}), hagia_sophia],
+            "candidates": [CANDIDATE, CANDIDATE.model_copy(update={"favorite": True})],
+        }
+    )
+
+    data = user_data(build_edit_messages(EditRequest(text="Add a favorite"), route))
+
+    assert [p.get("favorite") for p in data["route"]["places"]] == [True, None]  # type: ignore[index]
+    assert [c.get("favorite") for c in data["candidates"]] == [None, True]  # type: ignore[attr-defined]
+    assert data["favorite_rule"] == FAVORITE_RULE
+
+
+def test_without_a_favorite_the_rule_is_sent_only_when_the_traveler_asks() -> None:
+    route = ROUTE.model_copy(update={"candidates": [CANDIDATE]})
+    request = EditRequest(text="Add one more place")
+
+    assert "favorite" not in build_edit_messages(request, route)[1]["content"]
+    asked = route.model_copy(update={"asks_about_favorites": True})
+    assert user_data(build_edit_messages(request, asked))["favorite_rule"] == FAVORITE_RULE
+
+
+def test_the_favorite_rule_forbids_naming_another_place_a_favorite() -> None:
+    assert "choose one yourself from the candidates with favorite true" in FAVORITE_RULE
+    assert "without asking which" in FAVORITE_RULE
+    assert "give its place_name and place_id in add_place" in FAVORITE_RULE  # gpt-oss left it out
+    assert "do not add another place in its stead" in FAVORITE_RULE

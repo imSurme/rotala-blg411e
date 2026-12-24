@@ -15,6 +15,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 from tests.integration.backend.generation.support import (
     ScriptedLLM,
+    insert_place,
     offline,
     share_sessions,
     use_llm,
@@ -22,7 +23,7 @@ from tests.integration.backend.generation.support import (
 from tests.integration.backend.manual_edits.edit_data import PLACES, add_spec
 from tests.integration.backend.saved_routes.route_data import LUNCH, store_route, visit
 
-from app.models import PlaceReview, Route, User, VisitedPlace
+from app.models import PlaceFavorite, PlaceReview, Route, User, VisitedPlace
 from app.text_edits import service as text_edit_service
 from app.weather import DailyWeather, WeatherCache, WeatherUnavailableError
 
@@ -1771,3 +1772,149 @@ def test_a_question_about_ratings_without_any_gets_the_rule_and_no_rating(
     data = prompt_data(llm)
     assert ("rating_rule" in data) is told
     assert not [p for p in data["route"]["places"] + data["candidates"] if "rating" in p]
+
+
+def like(db: Session, user: User, *place_ids: int) -> None:
+    """`place_ids` as favorites of the user, the first one added first."""
+    for minute, place_id in enumerate(place_ids):
+        added = NOW + timedelta(minutes=minute)
+        db.add(PlaceFavorite(user_id=user.id, place_id=place_id, created_at=added))
+    db.flush()
+
+
+def test_the_assistant_sees_the_travelers_favorites_that_the_route_can_get(
+    app: FastAPI,
+    api_client: TestClient,
+    db_session: Session,
+    traveler: User,
+    headers: dict[str, str],
+    places: dict[str, int],
+    make_user: Callable[..., Any],
+) -> None:
+    """CR-23, FR-78: a favorite is marked where it stands; one that is not in the route is a
+    candidate whatever its category. Not offered: another traveler's favorite, an inactive place,
+    one the traveler removed from this route and one of a category they do not want."""
+    route = make_trip(
+        db_session,
+        traveler,
+        [[visit(places["topkapi"], "1500.00"), visit(places["hagia_sophia"], "0.00")]],
+    )
+    park, removed, show = (
+        insert_place(db_session, name, category, popularity=0.1)
+        for name, category in (("Park", "park"), ("Gone", "park"), ("Show", "attraction"))
+    )
+    closed = insert_place(db_session, "Closed for good", "park")
+    db_session.execute(text("UPDATE places SET is_active = false WHERE id = :id"), {"id": closed})
+    constrain(
+        db_session,
+        route,
+        {"removed_place_ids": [removed], "category_weights": {"attraction": 0}},
+    )
+    like(db_session, traveler, places["topkapi"], places["camlica"], park, removed, show, closed)
+    like(db_session, make_user("other@example.com"), places["galata"], places["hagia_sophia"])
+    llm = ScriptedLLM(json.dumps({"kind": "reply", "reply": "Tamam."}))
+    use_llm(app, llm)
+
+    response = send(api_client, route, headers, "Favorilerimden hangileri rotada yok?")
+    assert response.json()["status"] == "reply"
+
+    data = prompt_data(llm)
+    assert [p["id"] for p in data["route"]["places"] if p.get("favorite")] == [places["topkapi"]]
+    offered = {c["id"]: c for c in data["candidates"] if c.get("favorite")}
+    assert set(offered) == {places["camlica"], park}
+    assert len({c["id"] for c in data["candidates"]}) == len(data["candidates"])
+    # A favorite has the same facts as any other candidate (NFR-27).
+    assert {"district", "visit_minutes", "fee_try", "hours_on_trip_days"} <= set(offered[park])
+    assert "favorite_rule" in data
+
+
+def test_add_one_of_my_favorites_adds_a_favorite_that_is_not_in_the_route(
+    app: FastAPI,
+    api_client: TestClient,
+    db_session: Session,
+    traveler: User,
+    headers: dict[str, str],
+    places: dict[str, int],
+) -> None:
+    """The acceptance criterion of CR-23 (#301): the ID of a favorite is accepted as a candidate."""
+    route = make_trip(db_session, traveler, [[visit(places["topkapi"], "1500.00")]])
+    park = insert_place(db_session, "Yıldız Parkı", "park", popularity=0.1)
+    like(db_session, traveler, park)
+    llm = ScriptedLLM(
+        json.dumps(
+            {
+                "kind": "changes",
+                "changes": [{"type": "add_place", "place_name": "Yıldız Parkı", "place_id": park}],
+                "reply": "Favorilerinden Yıldız Parkı'nı ekledim.",
+            }
+        )
+    )
+    use_llm(app, llm)
+
+    body = send(api_client, route, headers, "Favorilerimden birini ekle").json()
+
+    assert body["status"] == "applied"
+    planned = [s["place_id"] for d in body["route"]["route"]["days"] for s in d["stops"]]
+    assert park in planned
+
+
+@pytest.mark.parametrize(
+    ("message", "limit"), [("Ne önerirsin?", 15), ("Yağmur yağarsa ne yapalım?", 20)]
+)
+def test_favorites_do_not_make_the_list_of_candidates_longer(
+    app: FastAPI,
+    api_client: TestClient,
+    db_session: Session,
+    traveler: User,
+    headers: dict[str, str],
+    places: dict[str, int],
+    monkeypatch: pytest.MonkeyPatch,
+    message: str,
+    limit: int,
+) -> None:
+    """Groq takes 8K tokens a minute: the last five favorites take the places of the last
+    candidates."""
+    monkeypatch.setattr(
+        text_edit_service, "get_weather_client", lambda _: ShortForecast(date(2026, 12, 27))
+    )
+    monkeypatch.setattr(text_edit_service, "get_weather_cache", WeatherCache)
+    route = make_trip(db_session, traveler, [[visit(places["topkapi"], "1500.00")]])
+    for number in range(60):  # enough indoor and outdoor places before every favorite
+        category = ("museum", "viewpoint")[number % 2]
+        insert_place(db_session, f"Better {number}", category, popularity=0.9)
+    parks = [insert_place(db_session, f"P {n}", "park", popularity=0.0) for n in range(7)]
+    like(db_session, traveler, *parks)
+    llm = ScriptedLLM(json.dumps({"kind": "reply", "reply": "Tamam."}))
+    use_llm(app, llm)
+
+    assert send(api_client, route, headers, message).json()["status"] == "reply"
+
+    candidates = prompt_data(llm)["candidates"]
+    assert len(candidates) == limit
+    # The last added ones, behind the others: an unnamed replacement still takes the best candidate.
+    assert [c["id"] for c in candidates[-5:]] == parks[:1:-1]
+    assert not any(c.get("favorite") for c in candidates[:-5])
+
+
+@pytest.mark.parametrize(
+    ("message", "told"), [("Add one of my favourites", True), ("Bir yer daha ekle", False)]
+)
+def test_a_traveler_without_favorites_gets_the_rule_only_when_asking(
+    app: FastAPI,
+    api_client: TestClient,
+    db_session: Session,
+    traveler: User,
+    headers: dict[str, str],
+    places: dict[str, int],
+    message: str,
+    told: bool,
+) -> None:
+    route = make_trip(db_session, traveler, [[visit(places["topkapi"], "1500.00")]])
+    llm = ScriptedLLM(json.dumps({"kind": "reply", "reply": "Tamam."}))
+    use_llm(app, llm)
+
+    assert send(api_client, route, headers, message).json()["status"] == "reply"
+
+    data = prompt_data(llm)
+    assert ("favorite_rule" in data) is told
+    assert not any(c.get("favorite") for c in data["candidates"])

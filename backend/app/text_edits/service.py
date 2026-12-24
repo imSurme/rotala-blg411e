@@ -37,10 +37,11 @@ from typing import Any
 
 from fastapi import HTTPException, status
 from geoalchemy2 import Geometry
-from sqlalchemy import cast, func, select, update
+from sqlalchemy import Select, cast, func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.account.service import favorites_of
 from app.api.deps import lock_route_for_change
 from app.candidates import resolve_district
 from app.candidates.selection import (
@@ -149,6 +150,7 @@ SessionFactory = Callable[[], Session]
 
 MAX_ASSISTANT_CANDIDATES = 15
 MAX_WEATHER_ASSISTANT_CANDIDATES = 20
+MAX_FAVORITE_CANDIDATES = 5  # within the two limits above, so the prompt does not grow (CR-23)
 
 _INDOOR_CATEGORIES = frozenset({"museum", "palace", "place_of_worship"})
 _INDOOR_NAME_TOKENS = (
@@ -199,6 +201,8 @@ def _wants_weather(
 _RATING_RE = re.compile(
     r"\b(puan\w*|yildiz\w*|yorum\w*|degerlendir\w*|rating\w*|rated|stars?|score\w*|review\w*)\b"
 )
+
+_FAVORITE_RE = re.compile(r"\b(favori\w*|favou?rite\w*)\b")  # FR-78, in folded text
 
 
 def _mentions(
@@ -404,11 +408,13 @@ def _edit(
         db,
         route,
         stored_interests,
+        favorites=[f.place_id for f in favorites_of(db, user).favorites if f.is_active],
         settings=settings,
         today=today,
         include_weather=_wants_weather(body.text, body.history, body.clarification),
         active_day=active_day,
         asks_about_ratings=_mentions(_RATING_RE, body.text, body.history, body.clarification),
+        asks_about_favorites=_mentions(_FAVORITE_RE, body.text, body.history, body.clarification),
     )
     context = context_for(
         focus_area=_mentioned_area(body.text, body.history, body.clarification, db=db)
@@ -1333,8 +1339,11 @@ def _context(
     active_day: int | None = None,
     focus_area: tuple[str, float, float] | None = None,
     asks_about_ratings: bool = False,
+    favorites: Sequence[int] = (),
+    asks_about_favorites: bool = False,
 ) -> EditRouteContext:
-    """Grounded, privacy-safe route context for the assistant (NFR-15, NFR-27)."""
+    """Grounded, privacy-safe route context for the assistant (NFR-15, NFR-27). `favorites` are the
+    traveler's active favorite places, last added first (FR-78)."""
     rows = db.execute(
         select(
             RouteStop.day_number,
@@ -1406,6 +1415,7 @@ def _context(
             ),
             visited=row.id in visited,
             must_see=row.id in must_see,
+            favorite=row.id in favorites,
             explanation=row.explanation if row.day_number == active_day else None,
         )
         for row in rows
@@ -1441,6 +1451,17 @@ def _context(
         settings,
         balance_indoor_outdoor=include_weather,
         focus_area=focus_area,
+    )
+    candidates = _with_favorites(
+        db,
+        route,
+        constraints,
+        candidates,
+        [place_id for place_id in favorites if place_id not in route_place_ids],
+        settings,
+        limit=MAX_WEATHER_ASSISTANT_CANDIDATES
+        if include_weather or focus_area is not None
+        else MAX_ASSISTANT_CANDIDATES,
     )
     candidates = _with_trip_hours(db, route, candidates)  # whichever way they were chosen
     ratings = _average_ratings(db, [*route_place_ids, *(c.place_id for c in candidates)])
@@ -1516,6 +1537,7 @@ def _context(
         weather=weather_days,
         days_without_forecast=days_without_forecast,
         asks_about_ratings=asks_about_ratings,
+        asks_about_favorites=asks_about_favorites,
         museum_card=museum_card,
     )
 
@@ -1533,36 +1555,15 @@ def _nearest_area_candidates(
     limit: int = 12,
 ) -> list[CandidateHint]:
     """Zero-cost PostGIS retrieval of the closest active DB places to a mentioned district/area."""
-    excluded_ids = route_place_ids | set(constraints.removed_place_ids)
-    excluded_cats = {cat for cat, w in constraints.category_weights.items() if w == 0}
     exclude_islands = area_name != "Adalar"
     anchor = func.ST_GeogFromText(f"SRID=4326;POINT({area_lon} {area_lat})")
     distance_expr = func.ST_Distance(Place.location, anchor).label("distance_m")
-    geom = cast(Place.location, Geometry)
     stmt = (
-        select(
-            Place.id,
-            Place.name,
-            Place.name_en,
-            Place.category_code,
-            Place.address,
-            func.coalesce(Place.visit_minutes, Category.default_visit_minutes, 60).label(
-                "visit_minutes"
-            ),
-            Place.hours_status,
-            func.ST_Y(geom).label("lat"),
-            func.ST_X(geom).label("lon"),
-            distance_expr,
-        )
-        .join(Category, Category.code == Place.category_code)
-        .where(Place.is_active.is_(True))
+        _hint_rows(route_place_ids, constraints)
+        .add_columns(distance_expr)
         .order_by(distance_expr.asc(), Place.popularity_score.desc())
         .limit(limit * 4)
     )
-    if excluded_ids:
-        stmt = stmt.where(Place.id.notin_(excluded_ids))
-    if excluded_cats:
-        stmt = stmt.where(Place.category_code.notin_(excluded_cats))
     raw_rows = db.execute(stmt).all()
     if exclude_islands:
         raw_rows = sorted(raw_rows, key=lambda r: is_princes_island(r.lat, r.lon))
@@ -1583,6 +1584,47 @@ def _nearest_area_candidates(
             break
     if len(rows) < limit:
         rows.extend(overflow[: limit - len(rows)])
+    distances = {row.id: round(float(row.distance_m) / 1000.0, 1) for row in rows}
+    return [
+        hint.model_copy(update={"distance_km": distances[hint.place_id]})
+        for hint in _hints(db, route, rows, settings)
+    ]
+
+
+def _hint_rows(route_place_ids: set[int], constraints: RouteConstraints) -> Select[Any]:
+    """The active places that may be offered for the route, with the columns `_hints` needs: none
+    of the route, none the traveler removed from it and none of a category they do not want."""
+    geom = cast(Place.location, Geometry)
+    stmt = (
+        select(
+            Place.id,
+            Place.name,
+            Place.name_en,
+            Place.category_code,
+            Place.address,
+            func.coalesce(Place.visit_minutes, Category.default_visit_minutes, 60).label(
+                "visit_minutes"
+            ),
+            Place.hours_status,
+            func.ST_Y(geom).label("lat"),
+            func.ST_X(geom).label("lon"),
+        )
+        .join(Category, Category.code == Place.category_code)
+        .where(Place.is_active.is_(True))
+    )
+    excluded_ids = route_place_ids | set(constraints.removed_place_ids)
+    excluded_cats = {cat for cat, w in constraints.category_weights.items() if w == 0}
+    if excluded_ids:
+        stmt = stmt.where(Place.id.notin_(excluded_ids))
+    if excluded_cats:
+        stmt = stmt.where(Place.category_code.notin_(excluded_cats))
+    return stmt
+
+
+def _hints(
+    db: Session, route: Route, rows: Sequence[Any], settings: Settings
+) -> list[CandidateHint]:
+    """The rows of `_hint_rows` as candidates, with their fees and closed weekdays."""
     ids = [row.id for row in rows]
     fees = load_place_fees(db, ids)
     open_days: dict[int, set[int]] = {pid: set() for pid in ids}
@@ -1615,10 +1657,45 @@ def _nearest_area_candidates(
                 else int(fee.amount_try.to_integral_value(rounding=ROUND_CEILING)),
                 indoor=_is_indoor(row.category_code, row.name, row.name_en),
                 closed_weekdays=closed,
-                distance_km=round(float(row.distance_m) / 1000.0, 1),
             )
         )
     return hints
+
+
+def _with_favorites(
+    db: Session,
+    route: Route,
+    constraints: RouteConstraints,
+    candidates: Sequence[CandidateHint],
+    favorites: Sequence[int],
+    settings: Settings,
+    *,
+    limit: int,
+) -> list[CandidateHint]:
+    """The candidates with the traveler's `favorites` marked, and the last added ones that are not
+    among them added (at most `MAX_FAVORITE_CANDIDATES`). Implements FR-78 for the assistant: it can
+    only add a place it gets as a candidate (NFR-27).
+
+    They come last, in the places of the last candidates once there are `limit`: a replacement
+    without a name still takes the best candidate, and the prompt does not grow.
+    """
+    known = {c.place_id for c in candidates}
+    missing = [place_id for place_id in favorites if place_id not in known]
+    rows = {
+        row.id: row
+        for row in db.execute(_hint_rows(set(), constraints).where(Place.id.in_(missing)))
+    }
+    added = [rows[p] for p in missing if p in rows][:MAX_FAVORITE_CANDIDATES]
+    marked = [
+        c.model_copy(update={"favorite": True}) if c.place_id in favorites else c
+        for c in candidates
+    ]
+    if not added:
+        return marked
+    kept = marked[: limit - len(added)]
+    return kept + [
+        hint.model_copy(update={"favorite": True}) for hint in _hints(db, route, added, settings)
+    ]
 
 
 def _assistant_candidates(
