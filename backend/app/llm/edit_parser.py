@@ -17,7 +17,7 @@ from typing import Annotated, Literal, Protocol, get_args
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.clock import today_in_istanbul
-from app.core.text import fold
+from app.core.text import fold, joined
 from app.geo.istanbul import is_in_istanbul
 from app.llm.client import LLMClient
 from app.llm.edit_prompts import (
@@ -701,6 +701,21 @@ def _names(place: _Named) -> set[str]:
     return {folded for n in (place.name, place.name_en) if n and (folded := fold(n))}
 
 
+def _spellings(place: _Named) -> set[str]:
+    """The names, and each of them as one word: the place data has "Kapalı Çarşı", and most people
+    write "Kapalıçarşı" (Q-99)."""
+    names = _names(place)
+    return names | {joined(name) for name in names}
+
+
+def _called[P: _Named](name: str, places: Sequence[P]) -> list[P]:
+    """The places with this name or, without one, those whose name differs only in its spaces."""
+    wanted = fold(name)
+    return [p for p in places if wanted in _names(p)] or [
+        p for p in places if joined(wanted) in _spellings(p)
+    ]
+
+
 def _place_label(place: _Named) -> str:
     return f"{place.name} ({place.district})"
 
@@ -733,14 +748,19 @@ def _beginning_of(text: str, name: str) -> bool:
 
 def _named_route_places(name: str, places: Sequence[RoutePlace]) -> list[RoutePlace]:
     wanted = fold(name)
-    exact = [p for p in places if wanted in _names(p)]
-    if exact:
-        return exact
-    return [
-        p
-        for p in places
-        if any(_beginning_of(wanted, n) or _with_suffix(wanted, n) for n in _names(p))
-    ]
+
+    def shortened_or_with_suffix(names: Callable[[_Named], set[str]]) -> list[RoutePlace]:
+        return [
+            p
+            for p in places
+            if any(_beginning_of(wanted, n) or _with_suffix(wanted, n) for n in names(p))
+        ]
+
+    return (
+        _called(name, places)
+        or shortened_or_with_suffix(_names)
+        or shortened_or_with_suffix(_spellings)
+    )
 
 
 @dataclass(frozen=True)
@@ -906,9 +926,9 @@ class _Resolver:
         in_candidates = [c for c in self.route.candidates if c.place_id == place_id]
         in_candidates = _in_district(in_candidates, district)
         if in_candidates and any(
-            fold(name) in _names(c) or _beginning_of(fold(name), n) or _with_suffix(fold(name), n)
+            _beginning_of(fold(name), n) or _with_suffix(fold(name), n)
             for c in in_candidates
-            for n in _names(c)
+            for n in _spellings(c)
         ):
             return in_candidates[0], in_candidates[0].place_id
         matches = self._search(name, district)
@@ -1086,9 +1106,7 @@ class _Resolver:
     def _search(self, name: str, district: str | None) -> list[PlaceMatch]:
         limit = PLACE_SEARCH_ALL if district else PLACE_SEARCH_LIMIT
         matches = _in_district(self.find_places(name, limit=limit), district)
-        wanted = fold(name)
-        exact = [m for m in matches if wanted in _names(m)]
-        return exact or matches
+        return _called(name, matches) or matches
 
     @staticmethod
     def _ambiguous(matches: Sequence[_Named], place_name: str, wording: _Wording) -> _NoChangeError:

@@ -84,6 +84,51 @@ def test_a_place_whose_two_names_match_is_listed_once_as_exact() -> None:
     assert [r.id for r in rank_places(rows, "galata", limit=5)] == [2, 1]
 
 
+@pytest.mark.parametrize(
+    "typed", ["Kapalıçarşı", "kapalicarsi", "Kapalı Çarşı", "kapali  carsi", "Grandbazaar"]
+)
+def test_a_name_written_with_or_without_its_space_is_the_same_name(typed: str) -> None:
+    """People write the Grand Bazaar as one word, the place data as two (Q-99)."""
+    rows = [
+        row(1, "Kapalıçarşı Çakır Ağa Camii", popularity=0.9),
+        row(2, "Kapalı Çarşı", "Grand Bazaar", popularity=0.1),
+    ]
+
+    found = names(rank_places(rows, typed, limit=5))
+    assert found[0] == "Kapalı Çarşı"
+    # The other place with the word stays in the list.
+    assert found[1:] == ([] if typed == "Grandbazaar" else ["Kapalıçarşı Çakır Ağa Camii"])
+
+
+def test_the_name_as_typed_comes_before_one_that_differs_in_its_spaces() -> None:
+    rows = [row(1, "Silivri Kapı", popularity=0.9), row(2, "Silivrikapı", popularity=0.1)]
+
+    assert [r.id for r in rank_places(rows, "silivrikapi", limit=5)] == [2, 1]
+    assert [r.id for r in rank_places(rows, "silivri kapi", limit=5)] == [1, 2]
+
+
+@pytest.mark.parametrize(
+    ("typed", "found"),
+    [
+        ("sultan ahmet", ["Sultanahmet Camii", "Sultan Ahmet Türbesi"]),
+        ("eyupsultan", ["Eyüp Sultan Camii"]),
+        ("sultancamii", ["Eyüp Sultan Camii"]),  # from the second word
+        ("ahmet turbesi", ["Sultan Ahmet Türbesi"]),
+        ("hmetcamii", []),  # not from the middle of a word
+    ],
+)
+def test_a_part_of_a_name_is_found_with_other_spaces_from_the_start_of_a_word(
+    typed: str, found: list[str]
+) -> None:
+    rows = [
+        row(1, "Sultanahmet Camii", popularity=0.9),
+        row(2, "Eyüp Sultan Camii", popularity=0.5),
+        row(3, "Sultan Ahmet Türbesi", popularity=0.1),
+    ]
+
+    assert names(rank_places(rows, typed, limit=5)) == found
+
+
 def test_the_limit_applies_after_ordering() -> None:
     rows = [row(i, f"Park {i}", popularity=i / 10) for i in range(1, 8)]
 

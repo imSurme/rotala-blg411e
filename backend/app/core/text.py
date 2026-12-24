@@ -43,3 +43,10 @@ def fold(text: str) -> str:
     """
     composed = unicodedata.normalize("NFC", text)
     return " ".join(_without_punctuation(composed.translate(_TURKISH_LETTERS).casefold()).split())
+
+
+def joined(folded: str) -> str:
+    """A folded name as one word, to compare names that people write both ways: "Kapalıçarşı" and
+    "Kapalı Çarşı". Implements the name comparison of FR-52 with `fold` (Q-99).
+    """
+    return folded.replace(" ", "")

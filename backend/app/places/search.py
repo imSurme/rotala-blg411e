@@ -8,8 +8,10 @@ name means:
 - `name` and `name_en` are compared with `app.core.text.fold`, which ignores case, Turkish
   letters, punctuation and extra spaces ("suleymaniye" finds "Süleymaniye Camii", "St Antoine"
   finds "St. Antoine", Q-71);
-- exact matches (a folded name equals the folded text) come first, then partial ones (a folded
-  name contains it), each by `popularity_score` descending and then `id`, so the order is fixed;
+- exact matches (a folded name equals the folded text) come first, then names that differ only in
+  their spaces ("Kapalıçarşı" finds "Kapalı Çarşı", Q-99), then partial ones (a folded name
+  contains the text, or has it with other spaces from the start of a word: "sultan ahmet" finds
+  "Sultanahmet Camii"), each by `popularity_score` descending and then `id`, so the order is fixed;
 - blank text, or text of punctuation only, finds nothing.
 
 With fewer than 2,000 places there is no name index (DatabaseSchema §7): each search reads the
@@ -28,7 +30,7 @@ from sqlalchemy import text as sql_text
 from sqlalchemy.orm import Session
 
 from app.candidates import resolve_district
-from app.core.text import fold
+from app.core.text import fold, joined
 from app.schemas.place import PlaceMatch
 
 DEFAULT_LIMIT = 5
@@ -73,22 +75,30 @@ class PlaceRow:
 def rank_places(rows: Iterable[PlaceRow], text: str, *, limit: int) -> list[PlaceRow]:
     """The places whose name or English name matches `text`, best first. Implements FR-52.
 
-    Exact matches come before partial ones; within each, more popular places first and then the
-    lower id. At most `limit` places are returned.
+    Exact matches come first, then names with other spaces, then partial ones; within each, more
+    popular places first and then the lower id. At most `limit` places are returned.
     """
     _check_limit(limit)
     wanted = fold(text)
     if not wanted:
         return []
-    exact: list[PlaceRow] = []
-    partial: list[PlaceRow] = []
+    groups: tuple[list[PlaceRow], ...] = ([], [], [])
     for row in rows:
         names = [fold(name) for name in (row.name, row.name_en) if name]
         if wanted in names:
-            exact.append(row)
-        elif any(wanted in name for name in names):
-            partial.append(row)
-    return (sorted(exact, key=_order) + sorted(partial, key=_order))[:limit]
+            groups[0].append(row)
+        elif joined(wanted) in map(joined, names):
+            groups[1].append(row)
+        elif any(wanted in name or _from_a_word(joined(wanted), name) for name in names):
+            groups[2].append(row)
+    return [row for group in groups for row in sorted(group, key=_order)][:limit]
+
+
+def _from_a_word(typed: str, name: str) -> bool:
+    """Whether `name`, read from the start of one of its words without the spaces, begins with
+    `typed`, which has none."""
+    words = name.split(" ")
+    return any("".join(words[start:]).startswith(typed) for start in range(len(words)))
 
 
 def find_places_by_name(
@@ -100,9 +110,9 @@ def find_places_by_name(
 ) -> list[PlaceMatch]:
     """Active places whose name or English name matches `text`, exact matches first.
 
-    Implements FR-52 (search by name, ignoring case, Turkish letters and punctuation, Q-71) and
-    FR-65 (a deactivated place is not found). Blank text, or punctuation only, returns an empty
-    list without a query.
+    Implements FR-52 (search by name, ignoring case, Turkish letters, punctuation (Q-71) and
+    spaces (Q-99)) and FR-65 (a deactivated place is not found). Blank text, or punctuation only,
+    returns an empty list without a query.
     Places in `exclude_ids` (those already in a route, #73) are left out before the limit.
     """
     _check_limit(limit)
