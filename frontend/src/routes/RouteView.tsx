@@ -38,6 +38,7 @@ import { RouteSkeleton } from '@/components/ui/Skeleton'
 import { PlaceThumb } from './PlaceThumb'
 import { TextEditor, type TextEditClient } from './TextEditor'
 import { VisitDialog, AddVisit, Refusal } from './VisitDialogs'
+import { VisitedButton } from './VisitedButton'
 import { clock, kurus } from './visitFormat'
 import {
   Fragment,
@@ -292,6 +293,18 @@ function LoadedRoute({
     !plan.days.some((d) => d.stops.some((s) => s.kind === 'visit' && s.place_id === details))
   )
     show(undefined)
+  // Apart from the route: a mark is no new version of it, so the map and the ways stay as they are.
+  const [visited, setVisited] = useState<ReadonlySet<number>>(
+    () => new Set(route.visited_place_ids),
+  )
+  const markAs = useCallback((id: number, marked: boolean) => {
+    setVisited((current) => {
+      const next = new Set(current)
+      if (marked) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }, [])
   const ref = useRef(false)
   function chooseDay(index: number) {
     select(index)
@@ -458,6 +471,7 @@ function LoadedRoute({
         <h2 className="visually-hidden">{dayName(trip.start_date, day.day_number)}</h2>
         <DayMap
           updates={updates}
+          visited={visited}
           route={route}
           dayNumber={day.day_number}
           active={active}
@@ -523,6 +537,9 @@ function LoadedRoute({
             details={show}
             busy={busy}
             change={change}
+            visited={visited}
+            markAs={markAs}
+            reload={onReload}
             transit={shownTransit(transit)}
           />
         </div>
@@ -748,6 +765,7 @@ function Balance({
 /** FR-56. Pins and rows share place IDs, even after rearranging the day's meals. */
 function DayMap({
   updates,
+  visited,
   route,
   dayNumber,
   active,
@@ -763,6 +781,7 @@ function DayMap({
   route: StoredRoute
   dayNumber: number
   updates: ReadonlyMap<number, ChangeLabel>
+  visited: ReadonlySet<number>
   active?: RouteStop
   selectedLeg?: number
   pick: (id: number) => void
@@ -805,6 +824,7 @@ function DayMap({
       key={dayNumber}
       points={points}
       updates={updates}
+      visited={visited}
       label={t.route.mapOfDay(dayNumber)}
       selected={index}
       selectedLeg={selectedLeg}
@@ -949,7 +969,13 @@ function DayView({
   change,
   updates,
   transit,
+  visited,
+  markAs,
+  reload,
 }: {
+  visited: ReadonlySet<number>
+  markAs: (id: number, visited: boolean) => void
+  reload: () => void
   transit?: RouteTransit
   updates: ReadonlyMap<number, ChangeLabel>
   active?: number | null
@@ -1108,6 +1134,7 @@ function DayView({
               <li
                 className="stop"
                 data-visit={id ?? undefined}
+                data-visited={(id != null && visited.has(id)) || undefined}
                 data-active={legKey != null && active === legKey}
                 aria-label={name}
               >
@@ -1203,6 +1230,17 @@ function DayView({
                         <TrashIcon />
                       </button>
                     </div>
+                  )}
+                  {id != null && number != null && (
+                    <VisitedButton
+                      route={route}
+                      placeId={id}
+                      name={name}
+                      visited={visited.has(id)}
+                      disabled={busy}
+                      onChange={markAs}
+                      reload={reload}
+                    />
                   )}
                   {stop.explanation && <p className="stop-why">{stop.explanation}</p>}
                   <Warnings

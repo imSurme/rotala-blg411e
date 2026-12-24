@@ -177,7 +177,7 @@ export const en = {
     passwordRules: '8 to 128 characters. Common passwords are not accepted.',
     privacyTitle: 'Privacy notice',
     privacy: [
-      'The Rotala project team (BLG 411E course project, Istanbul Technical University) is the data controller. To give you an account and keep your routes, we store the e-mail address, the routes you enter, including where you stay, the trip preferences and favorite places you save, a hash of your password (never the password itself), your role, the time of your last login, and any star ratings or reviews you post.',
+      'The Rotala project team (BLG 411E course project, Istanbul Technical University) is the data controller. To give you an account and keep your routes, we store the e-mail address, the routes you enter, including where you stay and the visits you mark as visited, the trip preferences and favorite places you save, a hash of your password (never the password itself), your role, the time of your last login, and any star ratings or reviews you post.',
       'Your e-mail address, routes and accommodation are private to your account. Review ratings and review text are public under the neutral label "Traveler" (without your e-mail address or account ID) and are never sent to AI providers or written to application logs.',
       'The legal basis is KVKK Article 5(2)(c): we need this data to provide the account and the trip planning you ask for, so we do not ask for a separate consent.',
       'This data is stored on servers in Germany (Render and Neon). Your e-mail address, your account and your accommodation are never sent to the AI providers (Google Gemini, Groq); text you type as an edit or chat message (and recent turns of the open chat, which stay only in your browser memory and are never stored in the database) is sent with e-mail addresses and phone numbers masked. When you ask about weather, only the trip dates and fixed Istanbul city-center coordinates are sent to Open-Meteo.',
@@ -256,7 +256,7 @@ export const en = {
       storedTitle: 'What we store',
       stored: [
         'Your e-mail address, and a hash of your password, never the password itself',
-        'Your routes and drafts, with where you stay if you entered it',
+        'Your routes and drafts, with where you stay if you entered it and the visits you marked',
         'Your ratings, reviews, favorite places and trip preferences',
         'Your last login and what you used of the daily limits',
       ],
@@ -434,6 +434,9 @@ export const en = {
     moveUp: (name: string) => `Move ${name} up`,
     moveDown: (name: string) => `Move ${name} down`,
     remove: (name: string) => `Remove ${name}`,
+    /** The mark of a stop the traveler has been to (FR-81). */
+    visited: 'Visited',
+    visitedNamed: (name: string) => `Visited: ${name}`,
     titleExample: 'e.g. Cultural Istanbul',
     saveRoute: 'Save route',
     /** The leg before a stop, between its card and the previous one. */
@@ -525,7 +528,8 @@ export const en = {
     unavailable: 'The map is not available right now.',
     approximate: 'Approximate path · ',
     stay: 'Your accommodation',
-    select: (number: number, name: string) => `${number}. Select ${name}`,
+    select: (number: number, name: string, visited: boolean) =>
+      `${number}. Select ${name}${visited ? ' (visited)' : ''}`,
   },
 
   /** Public transport suggestions next to the legs (FR-69, R17 #177); information only. */

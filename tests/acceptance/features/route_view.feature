@@ -54,3 +54,11 @@ Feature: Route view and map
     Given the lunch break of Elena's route suggests "balık ekmek"
     When she switches the language to Turkish
     Then the lunch break shows "Önerilen lezzet: balık ekmek"
+
+  @SC-04 @US-30 @FR-81
+  Scenario: A place marked as visited on the phone is marked on every device
+    Given Elena's saved route visits "Galata Tower" and "Pera Museum"
+    When she marks "Galata Tower" as visited on her phone
+    And she opens the route on another device
+    Then "Galata Tower" is shown as visited and "Pera Museum" is not
+    And the times, the costs and the version of the route are the same as before
