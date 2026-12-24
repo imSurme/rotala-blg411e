@@ -6,6 +6,7 @@ import { deleteMyReview, saveMyReview } from '@/api/community'
 import { messageText, placeName, useTexts } from '@/i18n'
 
 import { AccountSection, WhenLoaded } from './AccountSection'
+import { focusSection } from './focusSection'
 import { useAccountData } from './useAccountData'
 
 const MAX_COMMENT = 1000
@@ -35,11 +36,12 @@ export function MyReviews() {
                       reviews: data.reviews.map((r) => (r.place_id === next.place_id ? next : r)),
                     }))
                   }
-                  onDeleted={() =>
+                  onDeleted={() => {
                     change((data) => ({
                       reviews: data.reviews.filter((r) => r.place_id !== review.place_id),
                     }))
-                  }
+                    focusSection('reviews')
+                  }}
                 />
               ))}
             </ul>

@@ -38,16 +38,16 @@ export function dayPoints(route: StoredRoute, dayNumber: number): MapPoints {
   return { visits, accommodation, line }
 }
 
-/** OpenStreetMap's tiles, used under its tile usage policy. */
+/** OpenStreetMap's tiles, used under its tile usage policy when the default map cannot be drawn. */
 export const OSM_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
 
 /**
- * The tile address (NFR-29) from a setting: OpenStreetMap's when the setting is missing or blank,
- * another provider's otherwise. Tiles are only loaded for what the map shows; nothing is
+ * The tile address (NFR-29) from a setting: undefined when it is missing or blank, which means the
+ * default map (tileLayer.ts); another provider's otherwise. Tiles are only loaded for what the map shows; nothing is
  * prefetched.
  */
-export function tileUrlFrom(setting: string | undefined): string {
-  return setting?.trim() || OSM_TILES
+export function tileUrlFrom(setting: string | undefined): string | undefined {
+  return setting?.trim() || undefined
 }
 
 export const TILE_URL = tileUrlFrom(import.meta.env.VITE_TILE_URL)
