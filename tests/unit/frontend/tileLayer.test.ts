@@ -1,8 +1,10 @@
 /** The map behind both maps: OpenFreeMap, with OpenStreetMap's tiles as its fallback. Tests FR-56, NFR-04 and NFR-29. */
+import { featureFilter, validateStyleMin } from '@maplibre/maplibre-gl-style-spec'
 import L from 'leaflet'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import { OSM_TILES } from '@/routes/mapPoints'
+import { SIGNS } from '@/routes/mapSigns'
 import { mapStyle } from '@/routes/mapStyle'
 import { tileLayer } from '@/routes/tileLayer'
 
@@ -226,30 +228,100 @@ it('adds nothing to a map that was closed while the drawing code was loading', a
   expect(pictures()).toEqual([])
 })
 
-it('names districts, water and stations, and streets only when zoomed in close', () => {
-  const words = mapStyle.layers.filter((layer) => layer.type === 'symbol')
-  const named = words.map((layer) =>
-    layer.source === 'map' ? layer['source-layer'] : layer.source,
-  )
-  expect(new Set(named)).toEqual(
-    new Set(['place', 'water_name', 'transportation_name', 'straits', 'poi']),
-  )
-  for (const layer of words)
-    if (layer['source-layer'] === 'transportation_name')
-      expect(layer.minzoom).toBeGreaterThanOrEqual(16)
+/** The names the map writes for something in the data, at this zoom of MapLibre (Leaflet's - 1). */
+const written = (part: string, zoom: number, properties: Record<string, string | number>) =>
+  mapStyle.layers
+    .filter(
+      (layer) =>
+        layer.type === 'symbol' &&
+        layer['source-layer'] === part &&
+        (layer.minzoom ?? 0) <= zoom &&
+        featureFilter(layer.filter, 'filter').filter(
+          { zoom },
+          { type: 1, properties: { name: 'A name', ...properties } },
+        ),
+    )
+    .map((layer) => layer.id)
+const place = (kind: string, more = {}) => {
+  const [of, subclass] = kind.split('/')
+  return { class: of, subclass: subclass ?? of, ...more }
+}
+const in9Languages = Object.fromEntries(
+  ['en', 'de', 'fr', 'es', 'it', 'ru', 'ja', 'ar', 'zh'].map((code) => [`name:${code}`, 'x']),
+)
+
+it('is a map style without mistakes', () => {
+  expect(validateStyleMin(mapStyle)).toEqual([])
 })
 
-it('names metro and train stations before tram stops, and no other kind of place', () => {
-  const stations = mapStyle.layers.filter(
-    (layer) => 'source-layer' in layer && layer['source-layer'] === 'poi',
+it('names districts, islands and water', () => {
+  for (const kind of ['town', 'village', 'island'])
+    expect(written('place', 11, { class: kind }), kind).toEqual(['district-name'])
+  expect(written('place', 13, { class: 'suburb' })).toEqual(['neighbourhood-name'])
+  expect(written('water_name', 11, { class: 'bay' })).toEqual(['bay-name'])
+  expect(mapStyle.layers.map((layer) => layer.id)).toContain('strait-name')
+})
+
+it('names streets only when zoomed in close, the main ones first', () => {
+  const main = { class: 'secondary' }
+  const side = { class: 'minor' }
+  const pedestrian = { class: 'path', subclass: 'pedestrian' }
+  for (const street of [main, side, pedestrian])
+    expect(written('transportation_name', 14.9, street)).toEqual([])
+  expect(written('transportation_name', 15, main)).toEqual(['main-road-name'])
+  expect(written('transportation_name', 15, side)).toEqual([])
+  expect(written('transportation_name', 15.5, side)).toEqual(['street-name'])
+  expect(written('transportation_name', 15.5, pedestrian)).toEqual(['street-name'])
+})
+
+it('writes no ferry line and no tunnel on the sea as if it were a street', () => {
+  const names: Record<string, string>[] = [
+    { class: 'ferry', name: 'Kadıköy - Eminönü' },
+    { class: 'trunk', name: 'Avrasya Tüneli' },
+    { class: 'path', subclass: 'cycleway', name: 'Sarayburnu - Yedikule Bisiklet/Yaya Yolu' },
+  ]
+  for (const name of names) expect(written('transportation_name', 18, name), name.name).toEqual([])
+})
+
+it('names metro and train stations and ferry piers first, then tram stops, then bus stops', () => {
+  for (const kind of ['railway/station', 'railway/subway', 'railway/halt'])
+    expect(written('poi', 13, place(kind)), kind).toEqual(['station-name'])
+  expect(written('poi', 13, place('ferry_terminal'))).toEqual(['pier-name'])
+  expect(written('poi', 13.9, place('railway/tram_stop'))).toEqual([])
+  expect(written('poi', 14, place('railway/tram_stop'))).toEqual(['tram-stop-name'])
+  expect(written('poi', 15.9, place('bus/bus_stop'))).toEqual([])
+  expect(written('poi', 16, place('bus/bus_stop'))).toEqual(['bus-stop-name'])
+  expect(written('poi', 18, place('railway/subway_entrance'))).toEqual([])
+})
+
+it('names famous sights before those known less, and parks', () => {
+  const mosque = (more = {}) => place('place_of_worship/muslim', more)
+  const known = mosque({ 'name:en': 'x', 'name:de': 'x', 'name:fr': 'x' })
+  expect(written('poi', 14, mosque(in9Languages))).toEqual(['famous-sight-name'])
+  expect(written('poi', 14, place('grocery/marketplace', in9Languages))).toEqual([
+    'famous-sight-name',
+  ])
+  expect(written('poi', 14.9, known)).toEqual([])
+  expect(written('poi', 15, known)).toEqual(['known-sight-name'])
+  expect(written('poi', 15.9, mosque({ 'name:en': 'x' }))).toEqual([])
+  expect(written('poi', 16, mosque({ 'name:en': 'x' }))).toEqual(['sight-name'])
+  expect(written('poi', 14.5, place('park/park'))).toEqual(['park-name'])
+})
+
+it('names no shop, restaurant or hotel, however known or close', () => {
+  const kinds = ['shop/gift', 'grocery/supermarket', 'restaurant', 'cafe', 'bar', 'fast_food']
+  for (const kind of [...kinds, 'lodging/hotel', 'bank', 'pharmacy', 'parking'])
+    expect(written('poi', 18, place(kind, in9Languages)), kind).toEqual([])
+})
+
+it('has a drawing for each sign the map asks for', () => {
+  const asked = JSON.stringify(
+    mapStyle.layers.map((layer) => layer.type === 'symbol' && layer.layout?.['icon-image']),
   )
-  const shown = (kind: string) =>
-    stations.find((layer) => JSON.stringify('filter' in layer && layer.filter).includes(`"${kind}"`))
-  for (const layer of stations)
-    expect(JSON.stringify('filter' in layer && layer.filter)).toContain('"railway"')
-  for (const kind of ['station', 'subway', 'halt'])
-    expect(shown(kind)?.minzoom, kind).toBeLessThan(shown('tram_stop')?.minzoom ?? 0)
-  expect(shown('subway_entrance')).toBeUndefined()
+  for (const sign of Object.keys(SIGNS)) expect(asked).toContain(`"${sign}"`)
+  const names = asked.match(/"sign-[^"]+"/g)?.map((name) => name.slice(1, -1)) ?? []
+  expect(names.length).toBeGreaterThan(0)
+  for (const name of names) expect(Object.keys(SIGNS)).toContain(name)
 })
 
 it('draws no road or railway where it runs in a tunnel, such as under the Bosphorus', () => {

@@ -4,6 +4,7 @@ import { setWorkerUrl } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 
+import { SIGN_SCALE, signImage } from './mapSigns'
 import { mapStyle } from './mapStyle'
 
 // MapLibre looks for its worker beside its own file, where a Vite build does not put it. The file is
@@ -30,6 +31,15 @@ const VectorLayer = MaplibreGL.extend({
       this.fire('part')
     })
     drawing.on('error', () => this.fire('failed'))
+    // Each sign is drawn when the first name with it comes into view.
+    drawing.setMissingStyleImageResolver((id) => {
+      try {
+        const sign = signImage(id)
+        if (sign) drawing.addImage(id, sign, { pixelRatio: SIGN_SCALE })
+      } catch {
+        // The names come without their signs; an error here would count as a failed part of the map.
+      }
+    })
     return this
   },
   onRemove(this: L.MaplibreGL, map: L.Map) {
