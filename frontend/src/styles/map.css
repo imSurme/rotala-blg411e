@@ -184,7 +184,8 @@
   }
   .floating-stop {
     padding: 10px 13px;
-    bottom: 25px;
+    /* Above a credit of two lines. */
+    bottom: 40px;
     border-radius: 16px;
     gap: 10px;
   }
@@ -215,6 +216,12 @@
 @media (prefers-reduced-motion: reduce) {
   .leaflet-gl-layer .maplibregl-canvas {
     transition: none;
+  }
+}
+/* Above a credit of three lines. */
+@media (max-width: 340px) {
+  .floating-stop {
+    bottom: 54px;
   }
 }
 /* On a phone the credit needs the whole width; the scale would lie under it. */

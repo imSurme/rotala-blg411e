@@ -15,6 +15,7 @@ import { STORED, STRAINED } from './storedRoute'
 // Public transport suggestions (FR-69) are tested in transit.test.tsx; here they never answer, so
 // the page asks the API for nothing else than these tests expect.
 vi.mock('@/api/transit', () => ({ getTransit: () => new Promise(() => {}) }))
+vi.mock('@/api/paths', () => ({ getPaths: () => new Promise(() => {}) })) // tested in streetPaths.test.tsx
 
 afterEach(() => vi.restoreAllMocks())
 

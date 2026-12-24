@@ -58,3 +58,13 @@ def test_a_point_outside_the_earth_is_refused() -> None:
 def test_a_very_long_string_is_refused_before_it_is_read() -> None:
     with pytest.raises(ValueError, match="too long"):
         decode_polyline("?" * 50_001)
+
+
+def test_repeated_points_are_kept_when_asked_so_indexes_still_fit() -> None:
+    # OpenRouteService names a leg's ends by their index in the shape (CR-20).
+    assert decode_polyline("_p~iF~ps|U??_ulLnnqC", keep_repeated=True) == [
+        (38.5, -120.2),
+        (38.5, -120.2),
+        (40.7, -120.95),
+    ]
+    assert len(decode_polyline("_p~iF~ps|U??_ulLnnqC")) == 2
