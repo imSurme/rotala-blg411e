@@ -42,7 +42,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.text import fold
+from app.core.text import fold, joined
 from app.schemas.candidate import (
     DEFAULT_MAX_CANDIDATES,
     DEFAULT_REFERENCE_RADIUS_METERS,
@@ -176,6 +176,27 @@ _NEIGHBORHOOD_TO_DISTRICT: tuple[tuple[str, str], ...] = (
     ("göktürk", "Eyüpsultan"),
     ("kemerburgaz", "Eyüpsultan"),
 )
+
+# Neighborhoods whose name means a landmark first: who searches for one of them wants the mosque or
+# the palace, not the district around it.
+_LANDMARK_NEIGHBORHOODS = frozenset({"süleymaniye", "dolmabahçe"})
+_AREA_DISTRICTS: dict[str, str] = {
+    **{
+        joined(fold(n)): d for n, d in _NEIGHBORHOOD_TO_DISTRICT if n not in _LANDMARK_NEIGHBORHOODS
+    },
+    "eyup": "Eyüpsultan",
+    **{joined(fold(d)): d for d in ISTANBUL_DISTRICTS},
+}
+
+
+def district_of_area(text: str) -> str | None:
+    """The district that `text` names, or whose neighborhood it names; None for any other text.
+
+    Only the whole name counts, in any spelling that `fold` and `joined` ignore. Implements the
+    area search of FR-52 (CR-24).
+    """
+    return _AREA_DISTRICTS.get(joined(fold(text)))
+
 
 _STREET_SEGMENT_RE = re.compile(
     r"(?<!\w)(sokak|sokağı|sk\.?|caddesi|cad\.?|cd\.?|bulvarı|blv\.?)(?!\w)"

@@ -111,7 +111,7 @@ describe('Places you want to see', () => {
     render(<Form />)
     await find(user)
     await answer(0, json(200, { places: [] }))
-    expect(screen.getByText('No place found. Try another name.')).toBeInTheDocument()
+    expect(screen.getByText('No place found. Try another name or an area, for example Karaköy.')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Search' }))
     await answer(1, json(503, { detail: 'Try later' }))

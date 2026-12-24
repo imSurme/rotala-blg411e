@@ -11,7 +11,7 @@ from tests.unit.backend.test_llm_edit_parser import FALLBACK, MAIN, Recorder, Sc
 from app.candidates import resolve_district
 from app.llm.client import LLMClient
 from app.llm.edit_parser import EditRequest, PlaceAddition, PlaceLookup, parse_edit
-from app.places import find_places_by_category, find_places_by_name
+from app.places import find_places_by_category, find_places_by_name, search_places
 from app.schemas.place import PlaceMatch
 
 pytestmark = pytest.mark.integration
@@ -226,3 +226,11 @@ def test_a_category_search_finds_active_places_of_the_main_category(db_session: 
 
     assert [place.id for place in everything] == [high, low, tie]
     assert [place.id for place in without_high] == [low]
+
+
+def test_the_edit_parsers_lookup_stays_a_search_by_name(db_session: Session) -> None:
+    """CR-24 is for the search of the interface: "add Beyoğlu" in a sentence names no place."""
+    add_place(db_session, "Pera Müzesi", lon=28.9752, lat=41.0318)
+
+    assert find_places_by_name(db_session, "Beyoğlu", limit=5) == []
+    assert [m.name for m in search_places(db_session, "Beyoğlu", limit=5)] == ["Pera Müzesi"]
