@@ -17,6 +17,7 @@ from app.llm.edit_prompts import (
     EXPLANATION_RULE,
     MUST_SEE_RULE,
     NO_FORECAST_RULE,
+    RATING_RULE,
     VISITED_RULE,
     CandidateHint,
     Clarification,
@@ -540,3 +541,59 @@ def test_meal_breaks_without_a_dish_have_no_dish_rule() -> None:
 def test_the_dish_rule_names_no_restaurant_and_no_price() -> None:
     assert "a dish, never a restaurant" in DISH_RULE
     assert "no price" in DISH_RULE
+
+
+CANDIDATE = CandidateHint(
+    place_id=201,
+    name="Çamlıca Tepesi",
+    category="viewpoint",
+    district="Üsküdar",
+    visit_minutes=60,
+)
+
+
+def test_an_average_rating_is_sent_only_with_its_number_of_ratings() -> None:
+    """CR-23, FR-68: of a visit and of a candidate, one of the two alone never."""
+    tower, hagia_sophia = ROUTE.places
+    rated = tower.model_copy(update={"rating": 4.3, "rating_count": 12})
+    route = ROUTE.model_copy(
+        update={
+            "places": [rated, hagia_sophia.model_copy(update={"rating": 5.0})],
+            "candidates": [CANDIDATE.model_copy(update={"rating": 5.0, "rating_count": 1})],
+        }
+    )
+
+    data = user_data(build_edit_messages(EditRequest(text="Is the tower good?"), route))
+
+    first, second = data["route"]["places"]  # type: ignore[index]
+    assert (first["rating"], first["rating_count"]) == (4.3, 12)
+    assert not {"rating", "rating_count"} & set(second)
+    [candidate] = data["candidates"]  # type: ignore[misc]
+    assert (candidate["rating"], candidate["rating_count"]) == (5.0, 1)
+    assert data["rating_rule"] == RATING_RULE
+
+
+def test_places_without_ratings_have_no_rating_rule() -> None:
+    route = ROUTE.model_copy(update={"candidates": [CANDIDATE]})
+
+    content = build_edit_messages(EditRequest(text="Is the tower good?"), route)[1]["content"]
+    assert "rating" not in content
+
+    # Asked about ratings, the assistant is told that there are none, or it could make one up.
+    asked = route.model_copy(update={"asks_about_ratings": True})
+    data = user_data(build_edit_messages(EditRequest(text="Its rating?"), asked))
+    assert data["rating_rule"] == RATING_RULE
+
+
+def test_the_rating_rule_asks_for_the_number_and_names_the_missing_review_text() -> None:
+    assert "always say how many ratings" in RATING_RULE
+    assert "you never see the text of a review or who wrote it" in RATING_RULE
+
+
+@pytest.mark.parametrize("model", [RoutePlace, CandidateHint])
+def test_the_prompt_data_has_no_field_for_the_text_or_the_author_of_a_review(
+    model: type[RoutePlace] | type[CandidateHint],
+) -> None:
+    # FR-68: review text can carry instructions to the LLM, so it has no way into the prompt.
+    assert not {"comment", "review", "reviews", "user_id", "author"} & set(model.model_fields)
+    assert model.model_config["extra"] == "forbid"

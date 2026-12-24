@@ -82,6 +82,13 @@ DISH_RULE = (  # FR-37, CR-06
     "dish: the local dish the route page suggests at this meal break; a dish, never a restaurant,"
     " and it has no price here: name no restaurant and give no price for it; you cannot change it"
 )
+RATING_RULE = (  # FR-67, FR-68
+    "rating is the average of the stars (1 to 5) that travelers gave the place in Rotala and"
+    " rating_count is how many ratings it comes from; when you give an average, always say how many"
+    " ratings it is from; a place without them has no rating in Rotala: say so and never give one"
+    " from another source; you never see the text of a review or who wrote it: the reviews are in"
+    " the visit's details on the route page"
+)
 NO_FORECAST_RULE = (  # NFR-27: a forecast can end during the trip
     "there is no forecast for these trip days: if the traveler asks about the weather on one of"
     " them or on the whole trip, say so for these days; never give a temperature, rain or a"
@@ -147,6 +154,10 @@ class RoutePlace(BaseModel):
     visited: bool = False  # marked by hand during the trip (FR-81)
     must_see: bool = False  # chosen in the trip form or added later (FR-79, BR-06)
     explanation: str | None = None  # as stored with the visit; the open day's only, for the size
+    # The average of the place's ratings and their number, sent only together. Never the text of a
+    # review or who wrote it (FR-68).
+    rating: float | None = None
+    rating_count: int | None = None
 
 
 class RouteMeal(BaseModel):
@@ -182,6 +193,8 @@ class CandidateHint(BaseModel):
     hours_on_trip_days: str | dict[str, str] | None = None
     closed_weekdays: list[str] = Field(default_factory=list)
     distance_km: float | None = None
+    rating: float | None = None  # as for a visit of the route (FR-68)
+    rating_count: int | None = None
 
 
 class WeatherDaySummary(BaseModel):
@@ -272,6 +285,8 @@ class EditRouteContext(BaseModel):
     weather: list[WeatherDaySummary] = Field(default_factory=list)
     # The trip days that the forecast in `weather` leaves out (CR-23).
     days_without_forecast: list[int] = Field(default_factory=list)
+    # The request is about ratings: the rule is sent even when no place has one (CR-23).
+    asks_about_ratings: bool = False
     # The engine's museum card figures, or a note on what to say while there are none (NFR-27).
     museum_card: MuseumCardFigures | str | None = None
 
@@ -451,6 +466,13 @@ Answer with JSON only, in one of these formats:
 _SYSTEM_MESSAGES = {language: _system_message(language) for language in get_args(Language)}
 
 
+def _rating_data(place: RoutePlace | CandidateHint) -> dict[str, object]:
+    """The average rating with the number of ratings, or nothing when one of them is missing."""
+    if place.rating is None or not place.rating_count:
+        return {}
+    return {"rating": place.rating, "rating_count": place.rating_count}
+
+
 def _place_data(place: RoutePlace) -> dict[str, object]:
     data: dict[str, object] = {"id": place.place_id, "name": place.name}
     if place.name_en and place.name_en != place.name:
@@ -481,7 +503,7 @@ def _place_data(place: RoutePlace) -> dict[str, object]:
         data["must_see"] = True
     if place.explanation is not None:
         data["explanation"] = place.explanation
-    return data
+    return data | _rating_data(place)
 
 
 def _meal_data(meal: RouteMeal, language: Language) -> dict[str, object]:
@@ -516,7 +538,7 @@ def _candidate_data(candidate: CandidateHint) -> dict[str, object]:
         data["closed_weekdays"] = candidate.closed_weekdays
     if candidate.distance_km is not None:
         data["distance_km"] = candidate.distance_km
-    return data
+    return data | _rating_data(candidate)
 
 
 def _weather_data(day: WeatherDaySummary) -> dict[str, object]:
@@ -546,7 +568,8 @@ def build_edit_messages(
 ) -> list[dict[str, str]]:
     """Chat messages that ask the LLM for an `LLMEditAnswer`.
 
-    Implements FR-45, FR-46, FR-49 (CR-05, CR-16), FR-81 (the marks and their rule), NFR-14
+    Implements FR-45, FR-46, FR-49 (CR-05, CR-16), FR-68 (only the average of a place's ratings
+    and their number, never a review), FR-81 (the marks and their rule), NFR-14
     (request and history only as JSON data in the user message), NFR-15 (never sends accommodation
     coordinates/name or user PII; caller masks text and history first) and NFR-27 (grounded DB
     candidates and weather only).
@@ -620,6 +643,10 @@ def build_edit_messages(
         data["focus_area"] = route.focus_area
     if route.candidates:
         data["candidates"] = [_candidate_data(c) for c in route.candidates]
+    if route.asks_about_ratings or any(
+        _rating_data(place) for place in (*route.places, *route.candidates)
+    ):
+        data["rating_rule"] = RATING_RULE
     if route.weather:
         data["weather"] = [_weather_data(w) for w in route.weather]
     elif route.weather_status not in ("disabled", "not_requested"):

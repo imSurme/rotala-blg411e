@@ -79,7 +79,16 @@ from app.llm.edit_prompts import (
 )
 from app.llm.route_generation import GENERATION_SECONDS
 from app.meals.suggestions import suggest_dishes
-from app.models import Category, LlmCall, Place, PlaceOpeningHours, Route, RouteStop, User
+from app.models import (
+    Category,
+    LlmCall,
+    Place,
+    PlaceOpeningHours,
+    PlaceReview,
+    Route,
+    RouteStop,
+    User,
+)
 from app.places.search import find_places_by_name
 from app.route_engine.costs import load_place_fees, lookup_fee
 from app.route_engine.distance import ors_client_from_settings
@@ -183,14 +192,27 @@ def _wants_weather(
     """Attach live weather only when the traveler asks about weather, clothing or indoor/outdoor
     conditions (or immediately follows up on a weather turn), avoiding unprompted weather chatter.
     """
-    if _WEATHER_RE.search(fold(text)):
-        return True
+    return _mentions(_WEATHER_RE, text, history, clarification)
+
+
+# Star ratings and reviews (FR-67), in folded text.
+_RATING_RE = re.compile(
+    r"\b(puan\w*|yildiz\w*|yorum\w*|degerlendir\w*|rating\w*|rated|stars?|score\w*|review\w*)\b"
+)
+
+
+def _mentions(
+    pattern: re.Pattern[str],
+    text: str,
+    history: Sequence[Any] = (),
+    clarification: Any = None,
+) -> bool:
+    """Whether the message, the question it answers or one of the last two turns matches."""
+    texts = [text]
     if clarification is not None:
-        for field in ("original_request", "question"):
-            if _WEATHER_RE.search(fold(getattr(clarification, field, "") or "")):
-                return True
-    recent = history[-2:]
-    return any(_WEATHER_RE.search(fold(getattr(turn, "text", ""))) for turn in recent)
+        texts += [getattr(clarification, f, "") or "" for f in ("original_request", "question")]
+    texts += [getattr(turn, "text", "") or "" for turn in history[-2:]]
+    return any(pattern.search(fold(item)) for item in texts)
 
 
 _PROXIMITY_TR_RE = re.compile(
@@ -377,7 +399,8 @@ def _edit(
         if body.active_day is not None and 1 <= body.active_day <= route.day_count
         else None
     )
-    context = _context(
+    context_for = partial(
+        _context,
         db,
         route,
         stored_interests,
@@ -385,7 +408,10 @@ def _edit(
         today=today,
         include_weather=_wants_weather(body.text, body.history, body.clarification),
         active_day=active_day,
-        focus_area=_mentioned_area(body.text, body.history, body.clarification, db=db),
+        asks_about_ratings=_mentions(_RATING_RE, body.text, body.history, body.clarification),
+    )
+    context = context_for(
+        focus_area=_mentioned_area(body.text, body.history, body.clarification, db=db)
     )
 
     if time.monotonic() >= started + EDIT_PARSE_SECONDS:
@@ -414,16 +440,7 @@ def _edit(
     if isinstance(parsed, EditLookupArea):
         attempts_left = MAX_ATTEMPTS - parser.attempts_started
         if attempts_left > 0 and time.monotonic() < started + EDIT_PARSE_SECONDS:
-            context = _context(
-                db,
-                route,
-                stored_interests,
-                settings=settings,
-                today=today,
-                include_weather=_wants_weather(body.text, body.history, body.clarification),
-                active_day=active_day,
-                focus_area=(parsed.area_name, parsed.lat, parsed.lon),
-            )
+            context = context_for(focus_area=(parsed.area_name, parsed.lat, parsed.lon))
             parsed = parse_edit(
                 EditRequest(
                     text=body.text,
@@ -1237,6 +1254,20 @@ def _with_trip_hours(
     ]
 
 
+def _average_ratings(db: Session, place_ids: Sequence[int]) -> dict[int, dict[str, Any]]:
+    """`rating` and `rating_count` of the places that have ratings, as their public average shows
+    them (FR-67). Implements FR-68: neither the text of a review nor its author is read here."""
+    rows = db.execute(
+        select(PlaceReview.place_id, func.avg(PlaceReview.rating), func.count())
+        .where(PlaceReview.place_id.in_(place_ids))
+        .group_by(PlaceReview.place_id)
+    )
+    return {
+        place_id: {"rating": round(float(average), 1), "rating_count": count}
+        for place_id, average, count in rows
+    }
+
+
 def _format_warnings(db: Session, warnings: Sequence[Mapping[str, Any]]) -> list[str]:
     """The stored warnings as short lines for the assistant (NFR-27).
 
@@ -1301,6 +1332,7 @@ def _context(
     include_weather: bool = False,
     active_day: int | None = None,
     focus_area: tuple[str, float, float] | None = None,
+    asks_about_ratings: bool = False,
 ) -> EditRouteContext:
     """Grounded, privacy-safe route context for the assistant (NFR-15, NFR-27)."""
     rows = db.execute(
@@ -1411,6 +1443,9 @@ def _context(
         focus_area=focus_area,
     )
     candidates = _with_trip_hours(db, route, candidates)  # whichever way they were chosen
+    ratings = _average_ratings(db, [*route_place_ids, *(c.place_id for c in candidates)])
+    places = [p.model_copy(update=ratings.get(p.place_id, {})) for p in places]
+    candidates = [c.model_copy(update=ratings.get(c.place_id, {})) for c in candidates]
 
     day_weekdays = [
         WEEKDAY_NAMES[(route.start_date + timedelta(days=n)).weekday()]
@@ -1480,6 +1515,7 @@ def _context(
         weather_status=weather_status,
         weather=weather_days,
         days_without_forecast=days_without_forecast,
+        asks_about_ratings=asks_about_ratings,
         museum_card=museum_card,
     )
 
