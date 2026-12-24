@@ -448,8 +448,13 @@ def create_draft(
         total_travel_minutes=plan.total_travel_minutes,
         warnings=[warning.model_dump(exclude_none=True) for warning in plan.warnings],
     )
+    constraints: dict[str, Any] = {}
     if trip.transport_mode is not None:
-        route.constraints = {"transport_mode": trip.transport_mode}
+        constraints["transport_mode"] = trip.transport_mode
+    if trip.required_place_ids:  # a later text edit keeps them too (BR-06, CR-19)
+        constraints["required_place_ids"] = trip.required_place_ids
+    if constraints:
+        route.constraints = constraints
     if trip.accommodation is not None:
         route.accommodation_name = trip.accommodation.name
         route.accommodation_location = (

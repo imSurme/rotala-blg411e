@@ -20,9 +20,9 @@ route with the kept places as required places when no usable LLM answer comes):
   Rotala's own route is repaired without the LLM.
 - **No route** is a typed result, never an exception: `DayDoesNotFit` when a day of Rotala's own
   route still ends after 48:00 after the repair (FR-36), `RequiredPlacesDoNotFit` when the
-  required places are more than the days hold at 13 visits (BR-04). A trip request has no
-  required places, so generation never gets the second one; WBS-6.2 turns it into a 422 for
-  edits.
+  required places are more than the days hold at 13 visits (BR-04). A trip request has at most
+  10 required places (CR-19), so generation never gets the second one; WBS-6.2 turns it into a
+  422 for edits.
 
 Explanations are the caller's to attach (Q-78): this step works on place ids only. Required
 places that cannot be scheduled at all (FR-41) are reported by the route engine (#52), not here.
@@ -87,7 +87,8 @@ def repair_or_own_route(
     `visits_by_day` is the LLM's answer (place ids per day, `day_count` days) or None when no
     usable answer came; an answer with a day that still does not fit after the repair is replaced
     by Rotala's own route too (Q-87). `candidates` are best first and `data` covers them and the
-    visits; `required` are the places the route must keep (empty for a trip request). `deadline`
+    visits; `required` are the places the route must keep (for a trip request, the places the
+    traveler chose, CR-19). `deadline`
     is a `clock()` value and bounds both repairs. `arrange`, if given, changes Rotala's own route
     before its repair (a text edit puts additions on their named days, Q-91). Raises ValueError
     for an answer with another number of days than `day_count`.

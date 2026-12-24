@@ -41,6 +41,7 @@ export default defineConfig({
       '@testing-library/react',
       '@testing-library/user-event',
       'leaflet',
+      '@maplibre/maplibre-gl-style-spec',
     ],
   },
   server: {
