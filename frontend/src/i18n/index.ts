@@ -52,12 +52,13 @@ export function chooseLanguage(next: Language) {
   show(next)
 }
 
-function subscribe(listener: () => void) {
+/** Calls `listener` when another language is chosen; the result ends that. */
+export function onLanguage(listener: () => void) {
   listeners.add(listener)
   return () => void listeners.delete(listener)
 }
 
-export const useLanguage = (): Language => useSyncExternalStore(subscribe, language)
+export const useLanguage = (): Language => useSyncExternalStore(onLanguage, language)
 
 /** The texts for a component, which renders again when the language changes. */
 export const useTexts = (): Texts => TEXTS[useLanguage()]

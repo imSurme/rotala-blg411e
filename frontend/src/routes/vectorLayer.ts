@@ -4,17 +4,25 @@ import { setWorkerUrl } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 
+import { language } from '@/i18n'
+
+import { keepNames } from './mapNames'
+import { SIGN_SCALE, signImage } from './mapSigns'
 import { mapStyle } from './mapStyle'
 
 // MapLibre looks for its worker beside its own file, where a Vite build does not put it. The file is
 // used as it is (`?url`): bundled again (`?worker`), it fails with "e is not defined".
 setWorkerUrl(workerUrl)
 
+/** As large as a pin (map.css). */
+const PIN = 28
+
 /**
  * The map drawn in the browser from OpenFreeMap's data. It fires `answer` when the server says
  * which parts there are, `part` for each part that has arrived and `failed` for each that could not
- * be loaded. In its own file, so MapLibre is downloaded only when a map is opened.
- * Implements FR-56 and NFR-29.
+ * be loaded. Its names follow the language of the page and keep clear of the pins on the map. In its
+ * own file, so MapLibre is downloaded only when a map is opened.
+ * Implements FR-56, NFR-29 and NFR-31.
  */
 const VectorLayer = MaplibreGL.extend({
   onAdd(this: L.MaplibreGL, map: L.Map) {
@@ -30,6 +38,20 @@ const VectorLayer = MaplibreGL.extend({
       this.fire('part')
     })
     drawing.on('error', () => this.fire('failed'))
+    // Each sign is drawn when the first name with it comes into view.
+    drawing.setMissingStyleImageResolver((id) => {
+      if (id === 'pin-place') {
+        const empty = { width: PIN, height: PIN, data: new Uint8Array(PIN * PIN * 4) }
+        return void drawing.addImage(id, empty)
+      }
+      try {
+        const sign = signImage(id)
+        if (sign) drawing.addImage(id, sign, { pixelRatio: SIGN_SCALE })
+      } catch {
+        // The names come without their signs; an error here would count as a failed part of the map.
+      }
+    })
+    keepNames(map, drawing)
     return this
   },
   onRemove(this: L.MaplibreGL, map: L.Map) {
@@ -43,5 +65,5 @@ const VectorLayer = MaplibreGL.extend({
 export function vectorLayer(): L.Layer {
   // Leaflet's `extend` loses the constructor's type.
   const Layer = VectorLayer as unknown as new (options: L.LeafletMaplibreGLOptions) => L.Layer
-  return new Layer({ style: mapStyle, interactive: false })
+  return new Layer({ style: mapStyle, interactive: false, globalState: { language: language() } })
 }
