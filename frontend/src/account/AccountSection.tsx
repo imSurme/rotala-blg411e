@@ -16,7 +16,9 @@ interface AccountSectionProps {
 export function AccountSection({ id, title, hint, children }: AccountSectionProps) {
   return (
     <section className="account-section" data-section={id} aria-labelledby={`account-${id}`}>
-      <h2 id={`account-${id}`}>{title}</h2>
+      <h2 id={`account-${id}`} tabIndex={-1}>
+        {title}
+      </h2>
       {hint && <p className="hint">{hint}</p>}
       {children}
     </section>
