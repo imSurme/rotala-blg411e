@@ -1,7 +1,7 @@
 /* The shape of a page while its data is on the way (components/ui/Skeleton.tsx). It shows only when
-   the answer takes a moment, so a fast one does not flash. */
+   the answer takes a moment, so a fast one does not flash; with reduced motion it does not fade in. */
 .skeleton {
-  animation: skeleton-wait 0.2s 0.25s backwards;
+  animation: skeleton-wait 0s 0.25s backwards;
 }
 @keyframes skeleton-wait {
   from {
@@ -67,6 +67,9 @@
   margin-bottom: 14px;
 }
 @media (prefers-reduced-motion: no-preference) {
+  .skeleton {
+    animation-duration: 0.2s;
+  }
   .skeleton i {
     animation: skeleton-breathe 1.4s ease-in-out infinite alternate;
   }

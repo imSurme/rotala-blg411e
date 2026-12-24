@@ -385,9 +385,6 @@
 .stay-map,
 .stay-selected {
   margin-top: 12px;
-}
-.stay-map,
-.stay-selected {
   width: 100%;
   gap: 8px;
   justify-items: start;

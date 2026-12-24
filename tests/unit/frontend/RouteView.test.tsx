@@ -495,7 +495,8 @@ describe('RouteView', () => {
       expect(prefs.getByText('Metro, Ferry')).toBeInTheDocument()
       expect(prefs.getByText('11:30–21:00')).toBeInTheDocument()
       expect(prefs.getByText('Hotel in Sultanahmet')).toBeInTheDocument()
-      // A long name is cut on a phone, so the whole name stays within reach (NFR-19).
+      // The row scrolls sideways on a phone, but a very long name still ends with dots there; its
+      // title has the whole name (NFR-19).
       expect(prefs.getByTitle('Hotel in Sultanahmet')).toBeInTheDocument()
       expect(prefs.getByText('More parks')).toBeInTheDocument()
       expect(prefs.getByText('No museums')).toBeInTheDocument()
