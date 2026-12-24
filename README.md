@@ -56,7 +56,7 @@ checks at `/health` and `/health/ready`. Open the [staging trip planner](https:/
   as a failed login: after ten of them within 15 minutes, logins of that account from your
   address are blocked for 15 minutes (NFR-11).
 - Staging is for testing: use test accounts with made-up e-mail addresses, never real personal
-  data, until the registration page shows the privacy notice (NFR-16).
+  data.
 - The frontend calls the API directly (`VITE_API_BASE_URL` in `render.yaml`), and the API allows
   browser requests only from the frontend's origin (`CORS_ORIGINS`, NFR-10). There is no `/api`
   rewrite and there are no pull request previews: through a rewrite, every user's login reached
@@ -75,26 +75,27 @@ Rehearse all steps on that laptop while online. The first build downloads images
 
 1. Copy [`.env.example`](.env.example) to `.env` in the repository root. The demo and its
    Compose fallback use the staging provider keys. Get `GEMINI_API_KEY`, `GROQ_API_KEY`,
-   and `ORS_API_KEY` from Celil and keep them in the ignored local `.env` file.
+   `ORS_API_KEY` and `GOOGLE_ROUTES_API_KEY` (public transport suggestions) from Celil and keep
+   them in the ignored local `.env` file.
    See the [18 December PO decision in #47](https://github.com/imSurme/rotala-blg411e/issues/47#issuecomment-7841623779).
 
    Use the same effective non-secret values as staging for the settings below.
 
    - `EUR_TRY_RATE` for euro entry fees.
+   - `ADMISSION_PRICING_ENABLED` (`true` on staging, never empty) for the museum card prices. It
+     goes with the place data: load the same `cleaned_places.json` as staging.
+   - `WEATHER_ENABLED` for the assistant's weather answers.
    - `LLM_ROUTE_MODELS` for the ordered generation and repair model chain, and `LLM_EDIT_MODELS`
      for the text-edit and assistant chain.
    - `ROUTE_GENERATIONS_PER_DAY` and `TEXT_EDITS_PER_DAY` for the per-traveler limits.
    - BR-11 day and meal windows (`DAY_WINDOW_*`, `LUNCH_*_START`, `DINNER_*_START`),
      `MEAL_MINUTES`, `WALKING_LIMIT_MINUTES`, the extra minutes per car ride
-     (`CAR_RIDE_EXTRA_MINUTES`), and pace limits (`DAILY_LOAD_MINUTES_*`).
+     (`CAR_RIDE_EXTRA_MINUTES`, 10 on staging), and pace limits (`DAILY_LOAD_MINUTES_*`).
      Also match the per-person meal and transport estimates (`LUNCH_TRY_*`, `DINNER_TRY_*`,
      `TRANSPORT_TRY_*`).
 
-   Straight-line estimates use the built-in defaults until the fix for
-   [#153](https://github.com/imSurme/rotala-blg411e/issues/153) in
-   [#209](https://github.com/imSurme/rotala-blg411e/pull/209) is merged and included in the
-   demo release. Once it ships, also match staging's `STRAIGHT_LINE_DETOUR`,
-   `STRAIGHT_LINE_WALKING_KMH`, and `STRAIGHT_LINE_DRIVING_KMH`.
+   Also match the straight-line estimates: `STRAIGHT_LINE_DETOUR`, `STRAIGHT_LINE_WALKING_KMH`
+   and `STRAIGHT_LINE_DRIVING_KMH`.
 
    Keep `ENVIRONMENT=local`. Compose sets the API's `DATABASE_URL` to its own PostGIS service.
    Generate a separate local `JWT_SECRET_KEY` of at least 32 characters using the command in
@@ -136,4 +137,5 @@ If the generation providers return no usable answer, Rotala plans a deterministi
 from its local place data and shows that explanations are unavailable (FR-26). When the
 text-edit providers are unavailable, the API returns 503 for text edits and still accepts
 manual edits (UC-05 E2). When OpenRouteService is unavailable, uncached legs use straight-line
-estimates (FR-32). Offline, OpenStreetMap tiles may be missing and the itinerary list stays usable.
+estimates (FR-32). Offline, the map may be missing (it comes
+from OpenFreeMap, with OpenStreetMap as the fallback) and the itinerary list stays usable.

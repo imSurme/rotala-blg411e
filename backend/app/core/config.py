@@ -79,6 +79,7 @@ class Settings(BaseSettings):
     # EUR/TRY exchange rate for converting EUR entry fees into TRY (BR-01, NFR-28,
     # DatabaseSchema.md §3.1).
     eur_try_rate: Decimal = Field(default=Decimal("38.00"), gt=0)
+    # Museum card prices (FR-70, #176). Off by default; on for staging and the demo.
     admission_pricing_enabled: bool = False
     # Day plan amounts per person in lira (BR-11, decided by the PO on 6 Nov, Q-17): settings, so
     # they can change before the demo without a release.
@@ -107,8 +108,8 @@ class Settings(BaseSettings):
     meal_minutes: int = Field(default=60, gt=0)
     # Longest walk of a leg in minutes; a traveler can only lower it (FR-33, BR-13).
     walking_limit_minutes: int = Field(default=20, gt=0, le=20)
-    # Extra minutes counted for every car ride, for getting in and out (CR-08, #166). 0 until the
-    # staging test decides the value; then the PO confirms it and BR-11 gets it.
+    # Extra minutes counted for every car ride, for getting in and out (BR-11, CR-08, #166).
+    # 0 by default; 10 on staging and for the demo.
     car_ride_extra_minutes: int = Field(default=0, ge=0)
     # Straight-line fallback (BR-11, Q-22; FR-32): the straight-line distance times the detour
     # factor, at these speeds in km/h. Infinite values are refused: they overflow or give legs of

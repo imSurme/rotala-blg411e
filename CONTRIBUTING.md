@@ -137,7 +137,7 @@ a line of its own between blank lines (GitHub shows nothing). If Edge is not in
 `C:\Program Files (x86)\Microsoft\Edge\Application`, point to it with
 `$env:EDGE = '<path>\msedge.exe'`.
 
-The only release on `main` is **`v1.0.0` at Code Freeze (25 Dec)**; the final demo runs from it.
+The only release on `main` is **`v1.0.0` at Code Freeze (24 Dec)**; the final demo runs from it.
 
 ## 8. Customer requests
 
