@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { MAP_LIMITS, TILE_URL } from '@/routes/mapPoints'
+import { MAP_LIMITS, TILE_URL, wheelWhileFocused } from '@/routes/mapPoints'
 import { tileLayer } from '@/routes/tileLayer'
 import { useTexts } from '@/i18n'
 import type { Accommodation } from './types'
@@ -31,17 +31,14 @@ export default function StayPicker({
     setOffline(false)
     try {
       const tiles = tileLayer()
-      // The wheel keeps the pin's point, and works only while the map has the focus: before a
-      // click on it, the form scrolls past the map.
+      // The wheel keeps the pin's point.
       m = L.map(node.current, {
         ...MAP_LIMITS,
         scrollWheelZoom: 'center',
         attributionControl: false,
       })
       const created = m
-      created.scrollWheelZoom.disable()
-      created.on('focus', () => created.scrollWheelZoom.enable())
-      created.on('blur', () => created.scrollWheelZoom.disable())
+      wheelWhileFocused(created)
       const chosen = lat !== undefined && lon !== undefined
       created.setView(chosen ? [lat, lon] : [41.018, 28.978], chosen ? 16 : 12)
       let loaded = false

@@ -40,3 +40,27 @@ export const getAccountExport = () =>
     '/api/v1/account/export',
     (v) => !!v.account && Array.isArray(v.routes) && Array.isArray(v.reviews),
   )
+
+export type Preferences = Required<Models['Preferences']>
+
+const isPreferences = (v: Preferences) => Array.isArray(v.interests) && 'pace' in v
+
+/** The traveler's usual choices for a new trip, empty until saved. */
+export const getPreferences = () =>
+  sendAuth<Preferences>('GET', '/api/v1/account/preferences', isPreferences)
+
+export const savePreferences = (preferences: Preferences) =>
+  sendAuth<Preferences>('PUT', '/api/v1/account/preferences', isPreferences, preferences)
+
+export type Favorite = Models['Favorite']
+type Favorites = Models['Favorites']
+
+const FAVORITES_URL = '/api/v1/account/favorites'
+const isFavorites = (v: Favorites) => Array.isArray(v.favorites)
+
+/** The favorite places, last added first; a change answers with the new list. */
+export const getFavorites = () => sendAuth<Favorites>('GET', FAVORITES_URL, isFavorites)
+export const addFavorite = (placeId: number) =>
+  sendAuth<Favorites>('PUT', `${FAVORITES_URL}/${placeId}`, isFavorites)
+export const removeFavorite = (placeId: number) =>
+  sendAuth<Favorites>('DELETE', `${FAVORITES_URL}/${placeId}`, isFavorites)

@@ -189,13 +189,66 @@
         ]
       }
     },
+    "/api/v1/account/password": {
+      "post": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Change my password and log out my other devices",
+        "description": "Change the caller's password and return a new token. Implements FR-76, NFR-08 and NFR-09.\n\nEvery token issued before is rejected from then on, so only this device stays logged in. A\nwrong current password is a 422 on its field and counts for the login's attempt limit, as in\nthe deletion (Q-42, Q-52, NFR-11).",
+        "operationId": "change_my_password_api_v1_account_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          },
+          "422": {
+            "description": "The current password is wrong (`password_incorrect`), or the new one is too short, too long or too common (`password_too_common`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "10 wrong passwords or failed logins for this account from this IP within 15 minutes; `Retry-After` gives the seconds to wait"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/account/places": {
       "get": {
         "tags": [
           "account"
         ],
         "summary": "List the places of my saved routes",
-        "description": "Each place of the caller's saved routes once, with its district. Implements CR-19.",
+        "description": "Each place of the caller's saved routes once, with its district. Implements FR-72.",
         "operationId": "my_places_api_v1_account_places_get",
         "responses": {
           "200": {
@@ -225,7 +278,7 @@
           "account"
         ],
         "summary": "Read what is left of my daily limits",
-        "description": "Routes and assistant messages left until midnight in Istanbul. Implements CR-19, FR-29.",
+        "description": "Routes and assistant messages left until midnight in Istanbul. Implements FR-73, FR-29.",
         "operationId": "my_usage_api_v1_account_usage_get",
         "responses": {
           "200": {
@@ -255,7 +308,7 @@
           "account"
         ],
         "summary": "List my reviews",
-        "description": "The caller's reviews, last changed first; they are changed and deleted through\n`/api/v1/places/{place_id}/reviews/me`. Implements CR-19 and FR-67.",
+        "description": "The caller's reviews, last changed first; they are changed and deleted through\n`/api/v1/places/{place_id}/reviews/me`. Implements FR-74 and FR-67.",
         "operationId": "list_my_reviews_api_v1_account_reviews_get",
         "responses": {
           "200": {
@@ -279,13 +332,228 @@
         ]
       }
     },
+    "/api/v1/account/preferences": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Read my trip preferences",
+        "description": "The caller's usual choices for a new trip, empty until saved. Implements FR-77.",
+        "operationId": "my_preferences_api_v1_account_preferences_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preferences"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Save my trip preferences",
+        "description": "Replace the caller's preferences; what is left out becomes no preference.\nImplements FR-77 and NFR-12.",
+        "operationId": "replace_my_preferences_api_v1_account_preferences_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Preferences"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preferences"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          },
+          "422": {
+            "description": "An unknown value or an unexpected field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/account/favorites": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "List my favorite places",
+        "description": "The caller's favorite places, last added first. Implements FR-78.",
+        "operationId": "my_favorites_api_v1_account_favorites_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Favorites"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/account/favorites/{place_id}": {
+      "put": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Add a favorite place",
+        "description": "Mark an active place as a favorite of the caller. Implements FR-78.",
+        "operationId": "add_my_favorite_api_v1_account_favorites__place_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "place_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Place Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Favorites"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          },
+          "404": {
+            "description": "Place not found"
+          },
+          "422": {
+            "description": "The place id is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Remove a favorite place",
+        "description": "Take a place out of the caller's favorites; nothing changes when it was not there.\nImplements FR-78.",
+        "operationId": "remove_my_favorite_api_v1_account_favorites__place_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "place_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Place Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Favorites"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          },
+          "422": {
+            "description": "The place id is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/account/export": {
       "get": {
         "tags": [
           "account"
         ],
         "summary": "Download my account, routes and reviews",
-        "description": "The caller's account, routes and reviews as JSON; never the password hash.\nImplements CR-19 (KVKK Art. 11).",
+        "description": "The caller's account, routes and reviews as JSON; never the password hash.\nImplements FR-75 (KVKK Art. 11).",
         "operationId": "export_my_data_api_v1_account_export_get",
         "responses": {
           "200": {
@@ -898,6 +1166,222 @@
         }
       }
     },
+    "/api/v1/routes/{route_id}/paths": {
+      "get": {
+        "tags": [
+          "routes"
+        ],
+        "summary": "The way of a day's walks and drives along the streets",
+        "description": "The shape of the walking and driving legs of one day of one of the caller's routes, for the\nmap. Implements FR-80 (CR-20), NFR-04 and FR-15.\n\nInformation only: the route keeps its order, times and costs, and nothing is stored. The page\nasks after the route is shown and draws straight lines until then. A leg that has no shape is\nleft out and stays a straight line: its time is an estimate, it is a public transport leg, no\nkey is set, a limit is reached, or OpenRouteService did not answer. That is still 200. Another\nversion than the stored one gets 409. No browser or proxy keeps the answer.",
+        "operationId": "day_paths_api_v1_routes__route_id__paths_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "route_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Route Id"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The version of the route on the page",
+              "title": "Version"
+            },
+            "description": "The version of the route on the page"
+          },
+          {
+            "name": "day",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The number of the day on the map",
+              "title": "Day"
+            },
+            "description": "The number of the day on the map"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayPaths"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          },
+          "404": {
+            "description": "`{\"detail\": \"Route not found\"}`: no route with this id is yours"
+          },
+          "409": {
+            "description": "`{\"detail\": \"This route was changed elsewhere. Reload to see the latest version.\"}`: `version` is not the stored version; nothing is changed"
+          },
+          "422": {
+            "description": "`route_id` is not a UUID, or `version` or `day` is missing or not a positive integer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/routes/{route_id}/visited/{place_id}": {
+      "put": {
+        "tags": [
+          "routes"
+        ],
+        "summary": "Mark a visit as visited",
+        "description": "Mark a visit of one of the caller's routes as visited. Implements FR-81 and FR-15.\n\nNo version is needed: the plan does not change, and marking twice is the same as once.",
+        "operationId": "mark_as_visited_api_v1_routes__route_id__visited__place_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "route_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Route Id"
+            }
+          },
+          {
+            "name": "place_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "description": "The visited place's id",
+              "title": "Place Id"
+            },
+            "description": "The visited place's id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitedPlaces"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          },
+          "404": {
+            "description": "`{\"detail\": \"Route not found\"}`: no route with this id is yours; `{\"detail\": \"Place not found in this route\"}`: the route has no visit of this place"
+          },
+          "422": {
+            "description": "An id is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "routes"
+        ],
+        "summary": "Take the visited mark of a visit back",
+        "description": "Take a mark back; nothing changes when there is none. Implements FR-81 and FR-15.",
+        "operationId": "unmark_as_visited_api_v1_routes__route_id__visited__place_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "route_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Route Id"
+            }
+          },
+          {
+            "name": "place_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "description": "The visited place's id",
+              "title": "Place Id"
+            },
+            "description": "The visited place's id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitedPlaces"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          },
+          "404": {
+            "description": "`{\"detail\": \"Route not found\"}`: no route with this id is yours"
+          },
+          "422": {
+            "description": "An id is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/routes/{route_id}/visits/{place_id}": {
       "delete": {
         "tags": [
@@ -1135,8 +1619,8 @@
         "tags": [
           "places"
         ],
-        "summary": "Search for a place to add to a route",
-        "description": "Active places by name or by main category, without the route's places. Implements FR-52.\n\nA name search ignores case, Turkish letters and punctuation (`find_places_by_name`, as the\ntext-edit parser, Q-71); a category search orders by popularity, then id. The places already\nin the route are left out before the limit, so they never take a result's place; a removed\nplace is not in the route and can be found again (BR-06). Inactive places are never found\n(FR-65).",
+        "summary": "Search for a place to add to a route or a new trip",
+        "description": "Active places by name or by main category, without the route's places. Implements FR-52\nand FR-79.\n\nA name search ignores case, Turkish letters and punctuation (`find_places_by_name`, as the\ntext-edit parser, Q-71); a category search orders by popularity, then id. The places already\nin the route are left out before the limit, so they never take a result's place; a removed\nplace is not in the route and can be found again (BR-06). Inactive places are never found\n(FR-65).",
         "operationId": "search_places_api_v1_places_search_get",
         "security": [
           {
@@ -1147,14 +1631,21 @@
           {
             "name": "route_id",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": "string",
-              "format": "uuid",
-              "description": "The route the place would be added to",
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The route the place would be added to; left out for a new trip",
               "title": "Route Id"
             },
-            "description": "The route the place would be added to"
+            "description": "The route the place would be added to; left out for a new trip"
           },
           {
             "name": "q",
@@ -1233,7 +1724,7 @@
             "description": "`{\"detail\": \"Route not found\"}`: no route with this id is yours"
           },
           "422": {
-            "description": "Both or neither of `q` and `category` (`one_search` on `q`), an unknown category, a limit outside 1-20, or `route_id` missing or not a UUID",
+            "description": "Both or neither of `q` and `category` (`one_search` on `q`), an unknown category, a limit outside 1-20, or a `route_id` that is not a UUID",
             "content": {
               "application/json": {
                 "schema": {
@@ -1751,6 +2242,16 @@
           "account": {
             "$ref": "#/components/schemas/AccountRecord"
           },
+          "preferences": {
+            "$ref": "#/components/schemas/Preferences"
+          },
+          "favorites": {
+            "items": {
+              "$ref": "#/components/schemas/Favorite"
+            },
+            "type": "array",
+            "title": "Favorites"
+          },
           "routes": {
             "items": {
               "$ref": "#/components/schemas/StoredRoute"
@@ -1769,6 +2270,8 @@
         "type": "object",
         "required": [
           "account",
+          "preferences",
+          "favorites",
           "routes",
           "reviews"
         ],
@@ -2373,6 +2876,34 @@
         "title": "DayHoursOverride",
         "description": "Per-day touring window override stored in `routes.constraints` (CR-16)."
       },
+      "DayPaths": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version",
+            "description": "The route's version the paths are for; the page drops an answer for another version than the one it shows"
+          },
+          "day_number": {
+            "type": "integer",
+            "title": "Day Number"
+          },
+          "legs": {
+            "items": {
+              "$ref": "#/components/schemas/LegPath"
+            },
+            "type": "array",
+            "title": "Legs",
+            "description": "Only the legs with a known way; the map keeps a straight line for the others"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "day_number",
+          "legs"
+        ],
+        "title": "DayPaths"
+      },
       "DayTotal": {
         "properties": {
           "day_number": {
@@ -2428,6 +2959,74 @@
         ],
         "title": "DeactivatedPlace",
         "description": "A place an administrator deactivated, as listed for them. Implements FR-65 (Q-48)."
+      },
+      "Favorite": {
+        "properties": {
+          "place_id": {
+            "type": "integer",
+            "title": "Place Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name En"
+          },
+          "category_code": {
+            "type": "string",
+            "enum": [
+              "museum",
+              "palace",
+              "historic",
+              "place_of_worship",
+              "viewpoint",
+              "park",
+              "market",
+              "attraction"
+            ],
+            "title": "Category Code"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          }
+        },
+        "type": "object",
+        "required": [
+          "place_id",
+          "name",
+          "name_en",
+          "category_code",
+          "is_active"
+        ],
+        "title": "Favorite",
+        "description": "A favorite place; one that is no longer active cannot be put into a new trip."
+      },
+      "Favorites": {
+        "properties": {
+          "favorites": {
+            "items": {
+              "$ref": "#/components/schemas/Favorite"
+            },
+            "type": "array",
+            "title": "Favorites"
+          }
+        },
+        "type": "object",
+        "required": [
+          "favorites"
+        ],
+        "title": "Favorites",
+        "description": "The traveler's favorite places, last added first."
       },
       "FeeQuote": {
         "properties": {
@@ -2674,6 +3273,39 @@
         ],
         "title": "HoursOnDate",
         "description": "A place's opening hours on the visit date and what they mean for the visit (FR-34)."
+      },
+      "LegPath": {
+        "properties": {
+          "to_position": {
+            "type": "integer",
+            "title": "To Position",
+            "description": "The `position` of the stop the leg arrives at"
+          },
+          "path": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "array",
+            "title": "Path",
+            "description": "The way as [lat, lon] points, from the last place to the next one"
+          }
+        },
+        "type": "object",
+        "required": [
+          "to_position",
+          "path"
+        ],
+        "title": "LegPath"
       },
       "LlmUsageByProvider": {
         "properties": {
@@ -3069,6 +3701,34 @@
         "title": "MyRoutes",
         "description": "The traveler's saved routes and drafts, each most recently changed first (FR-60)."
       },
+      "PasswordChangeRequest": {
+        "properties": {
+          "current_password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Current Password"
+          },
+          "new_password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "New Password",
+            "description": "8 to 128 characters, no composition rules, not a common password",
+            "examples": [
+              "correct horse battery"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "title": "PasswordChangeRequest",
+        "description": "The current password and the new one, which follows the registration rules (CR-19)."
+      },
       "PlaceActiveChange": {
         "properties": {
           "is_active": {
@@ -3270,6 +3930,78 @@
         ],
         "title": "PlaceSearchResult",
         "description": "The places found; empty when nothing matches (UC-06 A2)."
+      },
+      "Preferences": {
+        "properties": {
+          "pace": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "relaxed",
+                  "normal",
+                  "intensive"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pace"
+          },
+          "budget_level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "economy",
+                  "mid_range",
+                  "high"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Level"
+          },
+          "transport_mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "driving",
+                  "transit"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transport Mode"
+          },
+          "interests": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "museum",
+                "palace",
+                "historic",
+                "place_of_worship",
+                "viewpoint",
+                "park",
+                "market",
+                "attraction"
+              ]
+            },
+            "type": "array",
+            "title": "Interests"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Preferences",
+        "description": "The traveler's usual choices; a new trip form starts with them (CR-19). None or an empty\nlist is no preference."
       },
       "PricingExplanation": {
         "properties": {
@@ -4102,6 +4834,14 @@
             "type": "array",
             "title": "Day Totals",
             "description": "Per day, in day order: transport estimate and cost; the costs add up to `total_cost_try` (FR-54, NFR-28)"
+          },
+          "visited_place_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Visited Place Ids",
+            "description": "The route's visits the traveler marked as visited, by `place_id` (FR-81)"
           }
         },
         "type": "object",
@@ -5448,6 +6188,17 @@
             "title": "Transport Mode",
             "description": "Preferred way of getting around for longer legs: 'driving' (taxi/car, default) or 'transit' (public transport + walking, CR-16)"
           },
+          "required_place_ids": {
+            "items": {
+              "type": "integer",
+              "maximum": 9.223372036854776e+18,
+              "minimum": 1.0
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Required Place Ids",
+            "description": "Places the route must keep, e.g. favorites (CR-19); one that cannot be planned is named in a warning (FR-41)"
+          },
           "language": {
             "type": "string",
             "enum": [
@@ -5713,6 +6464,23 @@
         ],
         "title": "VisitMove",
         "description": "Move a visit one place up or down within its day. Implements FR-51."
+      },
+      "VisitedPlaces": {
+        "properties": {
+          "place_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Place Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "place_ids"
+        ],
+        "title": "VisitedPlaces",
+        "description": "The visits of a route that are marked as visited (FR-81)."
       }
     },
     "securitySchemes": {

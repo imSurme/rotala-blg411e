@@ -1,7 +1,7 @@
 # End-to-end smoke tests (WBS-10.2, #103)
 
-Playwright tests of the main flow in a real browser, at NFR-19's three sizes (360 × 800,
-1366 × 768 and 1920 × 1080), with an axe accessibility check and a horizontal-scrolling check on
+Playwright tests of the main flow in a real browser, at NFR-19's three sizes in Chromium (360 × 800,
+1366 × 768 and 1920 × 1080) and at 1366 × 768 in Firefox and WebKit (NFR-21), with an axe accessibility check and a horizontal-scrolling check on
 each visited page (NFR-19, NFR-20).
 
 ## Run
@@ -9,8 +9,9 @@ each visited page (NFR-19, NFR-20).
 ```bash
 docker compose up -d --build                     # the database and the API on port 8000
 cd frontend
-npx playwright install chromium                  # once
+npx playwright install chromium firefox webkit   # once
 npm run e2e                                      # starts Vite on 5173 unless it already runs
+npm run e2e -- --project=phone-360 --project=desktop-1366 --project=desktop-1920   # Chromium only
 ```
 
 Each test registers its own account through the API and deletes it at the end (FR-17), so no
@@ -24,10 +25,14 @@ by git. Adding the run to CI is a separate step (Celil, `.github/workflows/`).
 | File | Checks |
 |---|---|
 | `smoke.spec.ts` | Log in, submit a valid trip request with the token (201 with a draft, or 503 with the API's message while no route can be planned, as without LLM keys); past date and no interest are named and the values stay (SC-05, FR-19, FR-20); a budget with a thousands separator is refused before sending (FR-18). axe on the login page, the registration page with the privacy notice, the trip form, and the trip form with field errors. |
+| `history.spec.ts` | The browser's Back and Forward between the form, My routes and a route (#274): the typed trip stays, each page opens at its top, two quick presses add no entry, the address stays the same. |
+| `visited.spec.ts` | A visit marked as visited (FR-81) with fixed API answers: the tick on the row and on the pin, still there after a reload of the route, no wider page, axe. |
 | `keyboard.spec.ts` | The login and the trip form with the keyboard only: each control is reached with Tab in reading order, and every stop on the way matches `:focus-visible` and looks different from the same element without the focus (an outline, ring or border on it or on its card); radios move with the arrow keys, checkboxes toggle with Space, the forms are sent with Enter, and both empty fields are named. |
 | `journey.spec.ts` | The route view with fixed API answers: plan, move, details, save and reopen; a removal with and without motion; seven days, keyboard markers, the phone's list and the place search. |
 | `glass.spec.ts` | The Liquid Glass controls: the lens, the plan button, the cover, focus after a dialog and the phone's sheet. |
 | `language.spec.ts` | Every page in Turkish (#175): the typed values stay after the switch, the choice outlives a reload, the page's `lang`, the checks of each page, and no label wider than its button. |
+| `web_security.spec.ts` | A place name, an explanation, an address and a title with a script are shown as plain text and nothing runs; a `javascript:` website is no link (NFR-12). |
+| `layout.spec.ts` | What only a real browser can measure (#274): a long accommodation name does not widen the page and the preferences scroll in one row on a phone; the budget message is under its field; the language buttons are at least 32 px. |
 | `real_api.spec.ts` | The whole flow against the real API and database; see below. |
 | `helpers.ts` | A new account per test, deleted afterwards; Istanbul dates; the login, which waits for the trip form or My routes; and the checks of each page: no *serious* or *critical* axe violation of WCAG 2.2 A/AA, with `color-contrast` (4.5:1) and `target-size` (24 × 24 px) required to have run; nodes whose contrast axe could not decide are listed as annotations in the HTML report; no horizontal scrolling (`scrollWidth <= clientWidth`). |
 

@@ -624,6 +624,87 @@ describe('an error after its field changes (#240, FR-20)', () => {
   })
 })
 
+describe('a refusal of empty fields (FR-20, NFR-18)', () => {
+  const REQUIRED = {
+    start_date: 'Field required',
+    day_count: 'Field required',
+    budget_try: 'Field required',
+    budget_level: 'Field required',
+    pace: 'Field required',
+  }
+  const FIELDS = [
+    ['start_date', 'Choose a start date', 'Başlangıç tarihi seç'],
+    ['day_count', 'Choose the number of days', 'Gün sayısını seç'],
+    ['budget_try', 'Enter your total budget', 'Toplam bütçeni gir'],
+    ['budget_level', 'Choose a budget level', 'Bir bütçe düzeyi seç'],
+    ['pace', 'Choose a pace', 'Bir tempo seç'],
+  ] as const
+
+  afterEach(() => act(() => chooseLanguage('en')))
+
+  it('says at each field what to do, in both languages', async () => {
+    const user = userEvent.setup()
+    render(
+      <TripForm onSubmit={vi.fn().mockResolvedValue({ ok: false, fieldErrors: REQUIRED })} />,
+    )
+    await user.click(screen.getByRole('button', { name: 'Plan my trip' }))
+
+    for (const [field, english] of FIELDS)
+      expect(document.getElementById(`${field}-error`)).toHaveTextContent(english)
+    act(() => chooseLanguage('tr'))
+    for (const [field, , turkish] of FIELDS)
+      expect(document.getElementById(`${field}-error`)).toHaveTextContent(turkish)
+    expect(screen.queryByText(/Field required|Bu alan zorunlu/)).not.toBeInTheDocument()
+  })
+
+  it('puts the message of the budget right after the field, before the notes', async () => {
+    const user = userEvent.setup()
+    render(
+      <TripForm onSubmit={vi.fn().mockResolvedValue({ ok: false, fieldErrors: REQUIRED })} />,
+    )
+    await user.click(screen.getByRole('button', { name: 'Plan my trip' }))
+
+    const budget = screen.getByLabelText('Budget (TL)')
+    expect(budget.closest('.money')?.nextElementSibling).toHaveAttribute('id', 'budget_try-error')
+    expect(budget).toHaveAccessibleDescription(/Enter your total budget/)
+  })
+})
+
+describe('help with the budget and the stay (FR-18, NFR-17)', () => {
+  it('shows what meals and transport cost a day at the chosen level', async () => {
+    const user = userEvent.setup()
+    render(<TripForm onSubmit={vi.fn()} />)
+    const section = document.querySelector('[data-section="Budget"]')!
+
+    expect(section).toHaveTextContent('Your spending style sets meal and transport estimates.')
+    await user.click(screen.getByLabelText('Mid-range'))
+    expect(section).toHaveTextContent('About ₺2,500 a day for meals and transport at this level.')
+    // The same element as before the choice, so a screen reader hears the change.
+    expect(screen.getByText(/^About ₺2,500 a day/)).toHaveAttribute('aria-live', 'polite')
+    await user.click(screen.getByLabelText('Economy'))
+    expect(section).toHaveTextContent('About ₺1,050 a day')
+  })
+
+  it('gives an example budget that covers a short trip, marked as an example', () => {
+    render(<TripForm onSubmit={vi.fn()} />)
+
+    const example = screen.getByLabelText('Budget (TL)').getAttribute('placeholder')!
+    expect(example).toMatch(/^e\.g\. \d+$/)
+    expect(Number(example.match(/\d+/)![0])).toBeGreaterThanOrEqual(
+      3 * DAILY_ESTIMATE_TRY.mid_range,
+    )
+  })
+
+  it('has a heading for the accommodation like for the other parts of the form', () => {
+    render(<TripForm onSubmit={vi.fn()} />)
+
+    const heading = screen.getByRole('heading', { level: 2, name: 'Accommodation' })
+    const section = heading.closest('section')
+    expect(section).toContainElement(screen.getByRole('button', { name: 'Choose on map' }))
+    expect(section).toHaveTextContent('Optional')
+  })
+})
+
 describe('an error about the accommodation (#240, FR-20)', () => {
   const error = () => screen.queryByText('The accommodation must be in Istanbul')
 

@@ -1,0 +1,115 @@
+---
+config:
+  layout: elk
+  elk:
+    nodePlacementStrategy: SIMPLE
+    layeringStrategy: COFFMAN_GRAHAM
+    layeringLayerBound: 4
+  fontSize: 40
+  state:
+    useMaxWidth: false
+  class:
+    padding: 5
+    nodeSpacing: 8
+    rankSpacing: 24
+  themeVariables:
+    fontSize: 26px
+  themeCSS: ".members-group div, .methods-group div { white-space: pre !important; text-align: left !important; } .text div { line-height: 1.2 !important; } .text foreignObject { transform-box: fill-box; } .members-group foreignObject, .methods-group foreignObject { transform: translateY(calc(50% - 11.6px)); } .label-group foreignObject, .annotation-group foreignObject { transform: translateY(7px); } .members-group, .methods-group { transform-box: fill-box; } .annotation-group:first-child ~ .members-group, .annotation-group:first-child ~ .methods-group { translate: -50% 0; } .edgeTerminals, .edgeTerminals * { font-size: 26px !important; } .relation { stroke-width: 2px !important; } .edge-pattern-dashed { stroke-dasharray: 8 6 !important; }"
+---
+classDiagram
+    direction TB
+    class PlaceData["validate.PlaceData"] {
+        +hours: Mapping[int, PlaceHours]
+        +fees: Mapping[int, PlaceFees]
+        +visit_minutes: Mapping[int, int]
+        +travel: TravelTimes
+    }
+    class TripRules["validate.TripRules"] {
+        +start_date: date
+        +visitor_type: VisitorType
+        +budget_try: Decimal
+        +plan: DayPlanCosts
+        +eur_try_rate: Decimal
+        +load_limit: int
+        +times: DayPlanTimes
+        +max_walking_minutes: int?
+    }
+    class StraightLine["distance.StraightLine"] {
+        +detour: float
+        +walking_kmh: float
+        +driving_kmh: float
+    }
+    class TravelTimes["timeline.TravelTimes"] {
+        +walking: Mapping[tuple[int, int], TravelEstimate]
+        +driving: Mapping[tuple[int, int], TravelEstimate]
+        +walking_from_start: Mapping[int, TravelEstimate]
+        +driving_from_start: Mapping[int, TravelEstimate]
+    }
+    class TravelEstimate["distance.TravelEstimate"] {
+        +duration_seconds: int
+        +distance_meters: int
+        +source: Source
+        +«property»#10;    minutes: int
+        +«property»#10;    estimated: bool
+    }
+    class DayPlanTimes["timeline.DayPlanTimes"] {
+        +day_start: int
+        +day_end: int
+        +lunch: MealWindow
+        +dinner: MealWindow
+        +meal_minutes: int
+        +walking_limit: int
+        +car_ride_minutes: int
+    }
+    class Validation["validate.Validation"] {
+        +route: Route?
+        +warnings:#10;    list[RouteWarning]
+        +total_try: Decimal?
+        +complete: bool
+        +«property»#10;    violations: int
+    }
+    class Repair["repair.Repair"] {
+        +visits_by_day:#10;    list[list[int]]
+        +validation: Validation
+        +llm_calls: int
+    }
+    class Route["schemas.route.Route"] {
+        +days: list[RouteDay]
+        +total_cost_try: Money
+        +total_travel_minutes:#10;    StrictInt
+        +warnings:#10;    list[RouteWarning]
+    }
+    class RouteDay["schemas.route.RouteDay"] {
+        +day_number: StrictInt
+        +stops: list[RouteStop]
+    }
+    class RouteStop["schemas.route.RouteStop"] {
+        +position: StrictInt
+        +kind: visit | meal
+        +place_id: PlaceId?
+        +label: Label?
+        +arrival_minute: Minute
+        +departure_minute: Minute
+        +travel_minutes_from_previous: StrictInt?
+        +travel_mode: walking | driving?
+        +cost_try: Money?
+        +explanation: Explanation?
+        +suggestion: MealSuggestion?
+    }
+    class MealSuggestion["schemas.route.MealSuggestion"] {
+        +code: str
+        +name: str
+        +name_en: str
+    }
+    class RouteWarning["schemas.route.RouteWarning"] {
+        +code: WarningCode
+        +day: StrictInt?
+        +position: StrictInt?
+    }
+    PlaceData "1" *-- "1" TravelTimes
+    TravelTimes "1" o-- "0..*" TravelEstimate
+    TripRules "1" *-- "1" DayPlanTimes
+    Route "1" *-- "1..7" RouteDay
+    RouteDay "1" *-- "1..15" RouteStop
+    RouteStop "1" *-- "0..1" MealSuggestion
+    Route "1" *-- "0..*" RouteWarning

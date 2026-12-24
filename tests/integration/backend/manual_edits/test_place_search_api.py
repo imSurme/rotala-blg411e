@@ -173,13 +173,30 @@ def test_an_invalid_search_gets_422_on_the_query(
         assert [error["type"] for error in detail] == ["one_search"]
 
 
-@pytest.mark.parametrize("route_id", [None, "not-a-uuid"], ids=["missing", "not a UUID"])
-def test_the_route_id_is_required(
-    api_client: TestClient, places: dict[str, int], as_elena: dict[str, str], route_id: str | None
+def test_a_route_id_that_is_not_a_uuid_gets_422(
+    api_client: TestClient, places: dict[str, int], as_elena: dict[str, str]
 ) -> None:
-    params = {"q": "muze"} if route_id is None else {"q": "muze", "route_id": route_id}
-
-    response = search_places(api_client, as_elena, **params)
+    response = search_places(api_client, as_elena, route_id="not-a-uuid", q="muze")
 
     assert response.status_code == 422, response.text
     assert ["query", "route_id"] in [error["loc"] for error in response.json()["detail"]]
+
+
+def test_a_search_without_a_route_leaves_nothing_out(
+    api_client: TestClient, route: Route, places: dict[str, int], as_elena: dict[str, str]
+) -> None:
+    """The trip form searches before there is a route (CR-19, #274), so a place of a saved route
+    is found too, by name and by category; an inactive place still is not (FR-65)."""
+    by_name = names(search_places(api_client, as_elena, q="suleymaniye"))
+    museums = names(search_places(api_client, as_elena, category="museum"))
+
+    assert sorted(by_name) == ["Süleymaniye Camii", "Süleymaniye Hamamı"]
+    assert len(museums) == 4
+    assert names(search_places(api_client, as_elena, q="rahmi")) == []
+
+
+def test_a_search_without_a_route_needs_a_login_and_one_filter(
+    api_client: TestClient, places: dict[str, int], as_elena: dict[str, str]
+) -> None:
+    assert search_places(api_client, None, q="muze").status_code == 401
+    assert search_places(api_client, as_elena).status_code == 422

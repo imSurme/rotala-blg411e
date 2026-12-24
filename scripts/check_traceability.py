@@ -202,6 +202,7 @@ _Q01 = "test_SC01_required_places.py::"
 _V05 = "test_SC05_validation.py::"
 _A01 = "test_SC01_accounts.py::"
 _A04 = "test_SC04_accounts.py::"
+_P04 = "test_SC04_account_page.py::"
 _S04 = "test_SC04_saved_routes.py::"
 _P06 = "test_SC06_place_data.py::"
 _T05 = "test_SC05_trip_request.py::"
@@ -250,6 +251,33 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
     ),
     ("accounts.feature", "Deleting the account deletes the traveler's routes and access"): _one(
         _A04 + "test_SC04_deleting_the_account_deletes_the_travelers_routes_and_access"
+    ),
+    ("accounts.feature", "The account page shows each place of the saved routes once"): _one(
+        _P04 + "test_SC04_the_account_page_shows_each_place_of_the_saved_routes_once"
+    ),
+    ("accounts.feature", "The account page shows what is left of today's limits"): _one(
+        _P04 + "test_SC04_the_account_page_shows_what_is_left_of_todays_limits"
+    ),
+    ("accounts.feature", "The account page lists only the traveler's own reviews"): _one(
+        _P04 + "test_SC04_the_account_page_lists_only_the_travelers_own_reviews"
+    ),
+    ("accounts.feature", "A traveler downloads their own data"): _one(
+        _P04 + "test_SC04_a_traveler_downloads_their_own_data"
+    ),
+    ("accounts.feature", "Changing the password logs out the other devices"): _one(
+        _P04 + "test_SC04_changing_the_password_logs_out_the_other_devices"
+    ),
+    ("accounts.feature", "Trip preferences are kept for the next trip"): _one(
+        _P04 + "test_SC04_trip_preferences_are_kept_for_the_next_trip",
+        "the API's answer; the form is tested in accountPreferences.test.tsx (Vitest)",
+    ),
+    ("accounts.feature", "A favorite that is no longer active is marked"): _one(
+        _P04 + "test_SC04_a_favorite_that_is_no_longer_active_is_marked",
+        "the API's answer; the button is tested in accountFavorites.test.tsx (Vitest)",
+    ),
+    ("trip_request.feature", "A place found by name is part of the new trip"): _one(
+        "test_SC01_chosen_places.py::test_SC01_a_place_found_by_name_is_part_of_the_new_trip",
+        "the API's answers; the form is tested in tripPlaces.test.tsx (Vitest)",
     ),
     # administration.feature
     (
@@ -477,6 +505,14 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
     # and the whole of "The dish is shown in the chosen language" are frontend tests,
     # tests/unit/frontend/mealDishes.test.tsx, which this map does not read; that scenario stays
     # missing here.
+    (
+        "route_view.feature",
+        "A place marked as visited on the phone is marked on every device",
+    ): _one(
+        "test_SC04_visited_places.py"
+        "::test_SC04_a_place_marked_as_visited_on_the_phone_is_marked_on_every_device",
+        "the API's answers; the button and the pin are tested in visitedPlaces.test.tsx (Vitest)",
+    ),
     ("route_view.feature", "Every meal break suggests a local dish of the budget level"): _one(
         _R01 + "test_SC01_every_meal_break_suggests_a_local_dish_of_the_budget_level",
         "the API's dish for each break; the line on the page is a frontend test",

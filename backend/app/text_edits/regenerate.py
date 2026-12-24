@@ -218,7 +218,7 @@ def regenerate(
 
     visits: list[list[int]] | None = None
     if answer is not None:
-        visits = _with_left_out(
+        visits = with_left_out(
             db, [[s.place_id for s in d.stops] for d in answer.days], keep, data, rules
         )
         if visits is not None:
@@ -422,11 +422,11 @@ def on_named_days(
     return days
 
 
-def _with_left_out(
+def with_left_out(
     db: Session, visits: list[list[int]], keep: set[int], data: PlaceData, rules: TripRules
 ) -> list[list[int]] | None:
     """Q-83: each kept place the answer left out, added like a text addition (Q-84); None when
-    every day has 13 visits (the answer is not usable)."""
+    every day has 13 visits (the answer is not usable). Also for a new trip's places (CR-19)."""
     planned = {p for day in visits for p in day}
     for place_id in sorted(keep - planned):
         index = day_for(db, visits, place_id, data, rules)

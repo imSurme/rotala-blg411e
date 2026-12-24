@@ -4,7 +4,7 @@
 
 import pytest
 
-from app.core.text import fold
+from app.core.text import fold, joined
 
 
 @pytest.mark.parametrize(
@@ -86,3 +86,17 @@ def test_other_characters_before_an_apostrophe_are_not_dropped(text: str, folded
     """#84 review: only a closing bracket or quote goes with the apostrophe; other punctuation
     still separates words and a symbol stays."""
     assert fold(text) == folded
+
+
+@pytest.mark.parametrize(
+    ("folded", "word"),
+    [
+        ("kapali carsi", "kapalicarsi"),
+        ("kapalicarsi", "kapalicarsi"),
+        ("eyup sultan camii", "eyupsultancamii"),
+        ("", ""),
+    ],
+)
+def test_joined_writes_a_folded_name_as_one_word(folded: str, word: str) -> None:
+    """Q-99: two names that differ only in their spaces are equal as one word."""
+    assert joined(folded) == word

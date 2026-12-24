@@ -1,0 +1,113 @@
+---
+config:
+  layout: elk
+  elk:
+    nodePlacementStrategy: SIMPLE
+  state:
+    useMaxWidth: false
+  htmlLabels: false
+  class:
+    diagramPadding: 3
+    padding: 5
+    nodeSpacing: 5
+    rankSpacing: 14
+  themeCSS: ".members-group { letter-spacing: -0.3px; } .edgeTerminals, .edgeTerminals * { font-size: 18px !important; }"
+---
+classDiagram
+    direction LR
+    class TripRequest {
+        +StartDate start_date
+        +DayCount day_count
+        +BudgetTry budget_try
+        +BudgetLevel budget_level
+        +Pace pace
+        +VisitorType visitor_type
+        +Interests interests
+        +Language language
+    }
+    class Accommodation {
+        +Coordinate lat
+        +Coordinate lon
+        +AccommodationName? name
+    }
+    class TripPreferences["llm.prompts.TripPreferences"] {
+        +date start_date
+        +int day_count
+        +list[CategoryCode] interests
+        +Pace pace
+        +BudgetLevel budget_level
+        +int entry_budget_try
+        +int day_visit_minutes
+        +frozenset[PlaceId] required_ids
+        +Language language
+    }
+    class LLMRoute {
+        +list[LLMDay] days
+    }
+    class LLMDay {
+        +StrictInt day_number
+        +list[LLMStop] stops
+    }
+    class LLMStop {
+        +PlaceId place_id
+        +Explanation explanation
+    }
+    class LLMEditAnswer {
+        +Literal kind
+        +list[EditChange] changes
+        +str? question
+        +list[str] options
+    }
+    class EditChange {
+        <<union>>
+        +ChangeType type
+    }
+    class SetBudget {
+        +Decimal? amount_try
+        +Decimal? change_try
+    }
+    class SetCategoryWeight {
+        +CategoryCode category
+        +WeightLevel level
+    }
+    class SetMaxWalking {
+        +int minutes
+    }
+    class SetDayCount {
+        +int? days
+        +int? change
+    }
+    class AddPlace {
+        +str place_name
+        +str? district
+        +PlaceId? place_id
+        +int? day
+    }
+    class RemovePlace {
+        +str place_name
+        +str? district
+        +PlaceId? place_id
+    }
+    class RouteEdit["llm.edit_parser.RouteEdit"] {
+        +Decimal? budget_try
+        +int? day_count
+        +dict[CategoryCode, CategoryWeight] category_weights
+        +int? max_walking_minutes
+        +list[PlaceAddition] add_places
+        +list[PlaceId] remove_place_ids
+    }
+    class PlaceAddition["llm.edit_parser.PlaceAddition"] {
+        +PlaceId place_id
+        +int? day
+    }
+    Accommodation "0..1" --* "1" TripRequest : accommodation
+    LLMRoute "1" *-- "1..7" LLMDay
+    LLMDay "1" *-- "1..13" LLMStop
+    LLMEditAnswer "1" *-- "0..8" EditChange
+    EditChange <|-- SetBudget
+    EditChange <|-- SetCategoryWeight
+    EditChange <|-- SetMaxWalking
+    EditChange <|-- SetDayCount
+    EditChange <|-- AddPlace
+    EditChange <|-- RemovePlace
+    RouteEdit "1" *-- "0..*" PlaceAddition

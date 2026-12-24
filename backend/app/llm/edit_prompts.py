@@ -5,7 +5,7 @@ structured summary (days, stops, categories, areas, timings, opening hours on th
 warnings, pace, budget level and a boolean `has_accommodation` — never the accommodation's
 location or name!), compact DB candidate places for grounded recommendations, the route engine's
 museum card figures (FR-70) or a note that there are none, and optional
-Istanbul weather forecast from Open-Meteo (fixed city-center coordinates, never user data).
+Istanbul weather forecast (`app.weather`; fixed city-center coordinates, never user data).
 
 Questions, replies and their options are written in the language the traveler chose (CR-05, CR-16,
 FR-49). The language is never sent as data; it only chooses the wording of the prompt rule.
@@ -146,7 +146,7 @@ class CandidateHint(BaseModel):
 
 
 class WeatherDaySummary(BaseModel):
-    """One day's Istanbul forecast from Open-Meteo (fixed city-center coords, NFR-15)."""
+    """One day's Istanbul forecast (`app.weather`; fixed city-center coords, NFR-15)."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 

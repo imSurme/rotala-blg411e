@@ -1,0 +1,72 @@
+---
+config:
+  sequence:
+    mirrorActors: false
+    width: 72
+    height: 32
+    actorMargin: 2
+    boxMargin: 6
+    boxTextMargin: 6
+    messageMargin: 5
+    diagramMarginX: 8
+    diagramMarginY: 6
+    actorFontSize: 18
+    messageFontSize: 18
+    noteFontSize: 18
+  themeCSS: ".messageText { transform: translateY(-10px); } .sectionTitle { font-size: 18px !important; } .sectionTitle, .loopText { transform: translateY(10px); } .sectionTitle, .messageText, .loopText, .loopText tspan { paint-order: stroke; stroke: white !important; stroke-width: 4px !important; stroke-linejoin: round; } .labelText, .loopText, .loopText tspan { font-size: 18px !important; }"
+---
+sequenceDiagram
+    actor U as Traveler
+    participant W as Web app
+    participant A as API
+    participant C as CMP-03
+    participant E as CMP-05
+    participant G as CMP-04
+    participant S as CMP-06
+    participant L as LLM provider
+    U->>W: Edit sentence, language
+    W->>A: POST …/{route_id}/text-edits
+    A->>G: edit_route_by_text(db, user, route_id, body)
+    break E1 version or owner
+        G-->>A: 409, 404
+    end
+    break daily limit (FR-29)
+        G-->>A: 429
+    end
+    G->>G: parse_edit(request, route, …)
+    loop max 3 tries, until 15 s
+        G->>L: Edit prompt, text masked, language
+        L-->>G: LLMEditAnswer or error
+    end
+    break E2 no provider answered
+        G-->>A: 503
+    end
+    opt a place to add
+        G->>C: find_places_by_name
+    end
+    alt A1 unclear request
+        G-->>A: clarification, options
+    else A2 to A4, A6 not supported
+        G-->>A: rejected, reason
+    else supported changes
+        G->>G: merge_edit
+        alt category weight or more days
+            G->>G: regenerate
+            G->>C: select_candidates
+            G->>L: Route prompt, if tries, time left
+            G->>E: repair_route
+        else other supported changes
+            G->>G: apply_without_llm
+            opt a check fails
+                G->>E: repair_route
+            end
+        end
+        alt nothing changes
+            G-->>A: unchanged, notices
+        else next version (BR-10)
+            G->>S: replace_route_plan
+            G-->>A: applied, changes
+        end
+    end
+    A-->>W: 200 TextEditResult
+    W-->>U: Route, summary

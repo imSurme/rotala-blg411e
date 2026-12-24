@@ -12,9 +12,11 @@ import { STORED } from './storedRoute'
 // Public transport suggestions (FR-69) are tested in transit.test.tsx; here they never answer, so
 // the page asks the API for nothing else than these tests expect.
 vi.mock('@/api/transit', () => ({ getTransit: () => new Promise(() => {}) }))
+vi.mock('@/api/paths', () => ({ getPaths: () => new Promise(() => {}) })) // tested in streetPaths.test.tsx
 
 // The sections of the account page ask the API when it opens; they have their own tests.
 vi.mock('@/account/AccountSections', () => ({ AccountSections: () => null }))
+vi.mock('@/account/usePreferences', () => ({ usePreferences: () => [undefined, () => {}] }))
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -124,6 +126,9 @@ it('loads visit facts and filters unsafe URLs (FR-55)', async () => {
   await user.click(await screen.findByRole('button', { name: 'Details for Sultan Ahmed Mosque' }))
   const panel = within(await screen.findByRole('dialog'))
   expect(await panel.findByText('Example square')).toBeVisible()
+  // The day as a traveler says it, not as the API writes it (NFR-17).
+  expect(panel.getByText('Saturday 26 December 2026')).toBeVisible()
+  expect(screen.getByRole('dialog')).not.toHaveTextContent('2026-12-26')
   expect(panel.getByText(/09:00–18:00/)).toBeVisible()
   expect(panel.getByText(/₺150/)).toBeVisible()
   expect(panel.getByText(/synthetic/i)).toBeVisible()

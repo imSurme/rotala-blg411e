@@ -1,6 +1,7 @@
 import { GlassCard, GlassLens } from '@/components/ui/glass'
 import { submitAction } from '@/components/ui/formSubmit'
 import { Destination } from '@/components/layout/Destination'
+import { usePageTitle } from '@/components/layout/usePageTitle'
 import { Action } from '@/components/ui/Action'
 import { WarningCircleIcon } from '@phosphor-icons/react'
 import { useRef, useState, type ReactNode } from 'react'
@@ -47,6 +48,7 @@ export function AuthPage({ submit, onAuthenticated, notice }: AuthPageProps) {
   const passwordInput = useRef<HTMLInputElement>(null)
   const copy = t.auth[mode]
   const registering = mode === 'register'
+  usePageTitle(registering ? t.auth.registerTab : t.common.logIn)
   const { fieldErrors } = failure
 
   function switchTo(next: AuthMode) {
@@ -86,6 +88,7 @@ export function AuthPage({ submit, onAuthenticated, notice }: AuthPageProps) {
           <br />
           {t.auth.slogan[1]}
         </p>
+        <p className="promise">{t.auth.promise}</p>
         <GlassCard
           className="sample rounded-[23px]"
           tint={0.65}

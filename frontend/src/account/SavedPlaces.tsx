@@ -24,7 +24,7 @@ function byDistrict(places: MyPlace[], locale: string): [string, MyPlace[]][] {
 
 /**
  * All places of the traveler's saved routes on one map, with the number of districts and places,
- * and as a list for everyone who cannot use the map. Implements CR-19 and NFR-20.
+ * and as a list for everyone who cannot use the map. Implements FR-72 and NFR-20.
  */
 export function SavedPlaces() {
   const t = useTexts()

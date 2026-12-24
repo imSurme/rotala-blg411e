@@ -22,6 +22,10 @@ and in #71).
   assistant edit as the next version (CR-16); 409 when there is none or the route changed since.
 - GET /api/v1/routes/{route_id}/transit?version=  information-only public transport suggestions
   for the legs between visits from Google Routes (FR-69, R17 #177); the route never changes.
+- GET /api/v1/routes/{route_id}/paths?version=&day=  the way of a day's walks and drives along the
+  streets from OpenRouteService, for the map only (FR-80); the route never changes.
+- PUT and DELETE /api/v1/routes/{route_id}/visited/{place_id}  mark a visit as visited, or take the
+  mark back (FR-81); the plan and its version never change.
 
 One endpoint takes the trip request and generates the route (Q-55, answered by İbrahim on
 18 Nov), so a request is checked once and sent once. Another user's route gets the same 404 as
@@ -55,16 +59,33 @@ from app.generation.service import (
     get_route_completion,
     get_session_factory,
 )
+from app.route_engine.directions import DirectionsClient
 from app.route_engine.distance import Coordinate
+from app.route_paths.service import (
+    PathLookup,
+    get_directions_client,
+    get_path_lookup,
+    street_paths,
+)
 from app.saved_routes.service import (
     delete_route,
     list_routes,
+    mark_visited,
     set_title,
     stored_route,
+    unmark_visited,
     visit_details,
+    visited_place_ids,
 )
 from app.schemas.candidate import RouteConstraints
-from app.schemas.stored_route import MyRoutes, StoredRoute, TitleChange, VisitDetails
+from app.schemas.route_paths import DayPaths
+from app.schemas.stored_route import (
+    MyRoutes,
+    StoredRoute,
+    TitleChange,
+    VisitDetails,
+    VisitedPlaces,
+)
 from app.schemas.text_edit import TextEditRequest, TextEditResult, TextEditUndo
 from app.schemas.transit import RouteTransit
 from app.schemas.trip import TripRequest
@@ -93,6 +114,7 @@ router = APIRouter(
 
 PLACE_NOT_FOUND = "Place not found in this route"
 MAX_PLACE_ID = 2**63 - 1  # places.id is a bigint
+VisitedPlaceId = Annotated[int, Path(ge=1, le=MAX_PLACE_ID, description="The visited place's id")]
 
 _NOT_FOUND = {
     status.HTTP_404_NOT_FOUND: {
@@ -454,3 +476,107 @@ def transit_suggestions(
         day_start=default_day_start if custom_day_start is None else custom_day_start,
         allowed_modes=allowed_transit_modes,
     )
+
+
+@router.get(
+    "/{route_id}/paths",
+    summary="The way of a day's walks and drives along the streets",
+    responses={
+        **_NOT_FOUND,
+        **_CHANGED,
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
+            "`route_id` is not a UUID, or `version` or `day` is missing or not a positive integer"
+        ),
+    },
+)
+def day_paths(
+    route_id: uuid.UUID,
+    version: Annotated[int, Query(ge=1, description="The version of the route on the page")],
+    day: Annotated[int, Query(ge=1, description="The number of the day on the map")],
+    response: Response,
+    user: CurrentUser,
+    db: DbSession,
+    client: Annotated[DirectionsClient | None, Depends(get_directions_client)],
+    lookup: Annotated[PathLookup, Depends(get_path_lookup)],
+) -> DayPaths:
+    """The shape of the walking and driving legs of one day of one of the caller's routes, for the
+    map. Implements FR-80 (CR-20), NFR-04 and FR-15.
+
+    Information only: the route keeps its order, times and costs, and nothing is stored. The page
+    asks after the route is shown and draws straight lines until then. A leg that has no shape is
+    left out and stays a straight line: its time is an estimate, it is a public transport leg, no
+    key is set, a limit is reached, or OpenRouteService did not answer. That is still 200. Another
+    version than the stored one gets 409. No browser or proxy keeps the answer.
+    """
+    route = get_owned_route_or_404(db, route_id, user, lock_for_reading=True)
+    if route.version != version:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=ROUTE_CHANGED)
+    stored = stored_route(db, route)
+    # Ends the read lock: the service may take seconds, and a change must not wait (FR-63).
+    db.commit()
+    response.headers["Cache-Control"] = "private, no-store"
+    shown = next((d for d in stored.route.days if d.day_number == day), None)
+    stay = stored.trip.accommodation
+    legs = (
+        []
+        if shown is None
+        else street_paths(
+            shown,
+            {
+                place_id: Coordinate(lat=place.lat, lon=place.lon)
+                for place_id, place in stored.places.items()
+            },
+            client=client,
+            lookup=lookup,
+            accommodation=None if stay is None else Coordinate(lat=stay.lat, lon=stay.lon),
+            warnings=stored.route.warnings,
+            transit_trip=stored.trip.transport_mode == "transit",
+        )
+    )
+    return DayPaths(version=version, day_number=day, legs=legs)
+
+
+@router.put(
+    "/{route_id}/visited/{place_id}",
+    summary="Mark a visit as visited",
+    responses={
+        status.HTTP_404_NOT_FOUND: {
+            "description": f'`{{"detail": "{ROUTE_NOT_FOUND}"}}`: no route with this id is yours; '
+            f'`{{"detail": "{PLACE_NOT_FOUND}"}}`: the route has no visit of this place'
+        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response("An id is not valid"),
+    },
+)
+def mark_as_visited(
+    route_id: uuid.UUID, place_id: VisitedPlaceId, user: CurrentUser, db: DbSession
+) -> VisitedPlaces:
+    """Mark a visit of one of the caller's routes as visited. Implements FR-81 and FR-15.
+
+    No version is needed: the plan does not change, and marking twice is the same as once.
+    """
+    # FOR SHARE, so the route is not deleted or edited before the mark is stored.
+    route = get_owned_route_or_404(db, route_id, user, lock_for_reading=True)
+    if not mark_visited(db, route, place_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=PLACE_NOT_FOUND)
+    answer = VisitedPlaces(place_ids=visited_place_ids(db, route))
+    db.commit()
+    return answer
+
+
+@router.delete(
+    "/{route_id}/visited/{place_id}",
+    summary="Take the visited mark of a visit back",
+    responses={
+        **_NOT_FOUND,
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response("An id is not valid"),
+    },
+)
+def unmark_as_visited(
+    route_id: uuid.UUID, place_id: VisitedPlaceId, user: CurrentUser, db: DbSession
+) -> VisitedPlaces:
+    """Take a mark back; nothing changes when there is none. Implements FR-81 and FR-15."""
+    route = get_owned_route_or_404(db, route_id, user, lock_for_reading=True)
+    unmark_visited(db, route, place_id)
+    answer = VisitedPlaces(place_ids=visited_place_ids(db, route))
+    db.commit()
+    return answer

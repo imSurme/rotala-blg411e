@@ -1,0 +1,66 @@
+---
+config:
+  fontSize: 11
+  sequence:
+    useMaxWidth: false
+    mirrorActors: false
+    width: 124
+    height: 52
+    actorMargin: 136
+    boxMargin: 7
+    boxTextMargin: 4
+    labelBoxHeight: 18
+    activationWidth: 12
+    diagramMarginX: 8
+    diagramMarginY: 4
+  themeCSS: ".messageText, .loopText, .loopText tspan, .labelText, .sectionTitle, .sectionTitle tspan, text.actor, text.actor tspan { font-size: 18px !important; } .messageText { transform: translateY(-11.5px); } text.actor-box { transform: translateY(-5px); } text.actor-box + text.actor-box { transform: translateY(5px); } .loopText, .sectionTitle { transform: translateY(4px); } .messageText, .loopText, .loopText tspan, .sectionTitle, .sectionTitle tspan { paint-order: stroke; stroke: white !important; stroke-width: 5px !important; stroke-linejoin: round; }"
+---
+sequenceDiagram
+    actor U as Guest
+    participant W as CMP-01<br/>Web app
+    participant A as API<br/>entry point
+    participant S as CMP-02<br/>Accounts
+    participant D as CMP-08<br/>PostgreSQL
+    U->>W: Register
+    W-->>U: Password rules, privacy notice
+    U->>W: E-mail, password
+    W->>A: POST /api/v1/auth/register
+    activate A
+    break A2 or A3 invalid input
+        A-->>W: 422 field errors
+        W-->>U: Message beside the field
+    end
+    A->>S: register_user(db, email, password)
+    activate S
+    S->>D: Look up e-mail
+    D-->>S: Account or none
+    break A1 e-mail exists
+        S-->>A: EmailTakenError
+        A-->>W: 422 email_taken
+        W-->>U: Change e-mail or log in
+    end
+    S->>S: hash_password(password)
+    S->>D: Insert traveler, commit
+    alt A1 concurrent insert
+        D-->>S: Unique violation
+        S->>D: Roll back
+        S-->>A: EmailTakenError
+        A-->>W: 422 email_taken
+        W-->>U: Change e-mail or log in
+    else E1 database unavailable
+        D-->>S: Error
+        S-->>A: Error
+        A-->>W: 5xx or no reply
+        W-->>U: Try again later
+    else Committed
+        D-->>S: Account stored
+        S-->>A: User
+        deactivate S
+        A->>S: create_access_token(user.id, secret)
+        activate S
+        S-->>A: Signed token
+        deactivate S
+        A-->>W: 201 TokenResponse
+        deactivate A
+        W-->>U: Plan a trip
+    end

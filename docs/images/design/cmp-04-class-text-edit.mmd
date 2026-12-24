@@ -1,0 +1,71 @@
+---
+config:
+  layout: elk
+  elk:
+    nodePlacementStrategy: SIMPLE
+  state:
+    useMaxWidth: false
+  htmlLabels: false
+  class:
+    diagramPadding: 3
+    padding: 6
+    nodeSpacing: 4
+    rankSpacing: 26
+  themeCSS: ".members-group { letter-spacing: -0.3px; } .edgeTerminals, .edgeTerminals * { font-size: 18px !important; }"
+---
+classDiagram
+    direction LR
+    class TextEditRequest {
+        +StrictInt version
+        +RequestText text
+        +Clarification? clarification
+        +Language language
+    }
+    class TextEditResult {
+        <<union>>
+        +Literal status
+    }
+    class TextEditApplied {
+        +StoredRoute route
+        +list[TextEditChange] changes
+        +list[TextEditNotice] notices
+    }
+    class TextEditUnchanged {
+        +list[TextEditNotice] notices
+    }
+    class TextEditClarification {
+        +ClarificationReason reason
+        +str question
+        +list[str] options
+    }
+    class TextEditRejected {
+        +RejectionReason reason
+        +str? place_name
+        +list[ChangeType] supported_changes
+    }
+    class TextEditChange {
+        +ChangeType type
+        +Decimal? budget_try
+        +int? day_count
+        +CategoryCode? category
+        +CategoryWeight? weight
+        +int? minutes
+        +int? place_id
+        +str? place_name
+        +int? day
+    }
+    class TextEditNotice {
+        +NoticeCode code
+        +int? place_id
+        +str? place_name
+        +int? day
+        +CategoryCode? category
+        +int? minutes
+    }
+    TextEditResult <|-- TextEditApplied
+    TextEditResult <|-- TextEditUnchanged
+    TextEditResult <|-- TextEditClarification
+    TextEditResult <|-- TextEditRejected
+    TextEditApplied "1" *-- "0..*" TextEditChange : changes
+    TextEditApplied "1" *-- "0..*" TextEditNotice : notices
+    TextEditUnchanged "1" *-- "0..*" TextEditNotice : notices

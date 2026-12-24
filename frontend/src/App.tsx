@@ -4,6 +4,7 @@ import { PathIcon, MapTrifoldIcon, CompassIcon, UserCircleIcon } from '@phosphor
 import { lazy, Suspense, useCallback, useState, useEffect, useLayoutEffect, useRef } from 'react'
 
 import { AccountSections } from '@/account/AccountSections'
+import { usePreferences } from '@/account/usePreferences'
 import { deleteAccount } from '@/api/account'
 import { logIn, register } from '@/api/auth'
 import {
@@ -29,11 +30,14 @@ import {
   withSession,
 } from '@/auth/session'
 import { LanguageSwitch } from '@/components/layout/LanguageSwitch'
+import { usePageTitle } from '@/components/layout/usePageTitle'
+import { RouteSkeleton } from '@/components/ui/Skeleton'
 import { useTexts } from '@/i18n'
 import { en } from '@/i18n/en'
 import { MyRoutesPage } from '@/routes/MyRoutesPage'
 import { TripForm } from '@/trip/TripForm'
-import type { SubmitResult, TripRequest } from '@/trip/types'
+import type { SubmitResult, TripPlace, TripRequest } from '@/trip/types'
+import { usePageHistory } from '@/usePageHistory'
 
 const RouteView = lazy(() => import('@/routes/RouteView').then((m) => ({ default: m.RouteView })))
 /**
@@ -45,7 +49,8 @@ const scrollToTop = () => window.scrollTo(0, 0)
 export const SESSION_ENDED = en.messages.sessionEnded
 export const ACCOUNT_DELETED = en.messages.accountDeleted
 
-type View = 'trip' | 'routes' | 'account'
+const VIEWS = ['trip', 'routes', 'account'] as const
+type View = (typeof VIEWS)[number]
 
 const PAGES: {
   view: View
@@ -81,13 +86,16 @@ const saveRoute = async (route: StoredRoute, title: string) =>
  * in again; any other account gets a fresh form, so a traveler never sees another one's trip
  * (NFR-15). "My routes" and the account page are remounted for each account. A request is
  * answered for the session that sent it (`withSession`). A planned trip opens as the new draft in
- * the route view (UC-03 step 9). Implements FR-13, FR-14, FR-17 and UC-02 A3.
+ * the route view (UC-03 step 9). The browser's Back and Forward move between the pages
+ * (`usePageHistory`). Implements FR-13, FR-14, FR-17 and UC-02 A3.
  */
 export default function App() {
   const t = useTexts()
   const flight = useRef<Flight | null>(null)
   const session = useSession()
   const [view, setView] = useState<View>('trip')
+  const [preferences, setPreferences] = usePreferences(session?.userId ?? null)
+  const [tripPlaces, setTripPlaces] = useState<TripPlace[]>([])
   const [formOwner, setFormOwner] = useState<string | null>(session?.userId ?? null)
   const [accountDeleted, setAccountDeleted] = useState(false)
   // The route open in the route view, inside "My routes".
@@ -108,6 +116,7 @@ export default function App() {
   }, [formOwner])
   const forget = useCallback(() => {
     setFormOwner(null)
+    setTripPlaces([])
     setView('trip')
     setOpenId(null)
   }, [])
@@ -118,9 +127,16 @@ export default function App() {
   )
   if (session && session.userId !== formOwner) {
     setFormOwner(session.userId)
+    setTripPlaces([]) // another account's places are never shown (NFR-15)
     setOpenId(null)
   }
   if (session && accountDeleted) setAccountDeleted(false)
+  const move = useCallback((view: View, openId: string | null) => {
+    flight.current = null
+    setView(view)
+    setOpenId(openId)
+  }, [])
+  usePageHistory({ views: VIEWS, owner: session?.userId ?? null, view, openId, onMove: move })
 
   function handleAuthenticated(token: string, expiresIn: number, email: string, mode: AuthMode) {
     // Another tab logged in while this answer was on its way: its login stays, and the page,
@@ -147,11 +163,12 @@ export default function App() {
     if (!ownsSession()) return { ok: false, loginNeeded: true, fieldErrors: {} }
     const sender = currentSession()
     const { result, current } = await withSession((token) => submitTripRequest(request, token))
+    if (current && result.ok) setTripPlaces([]) // the new route has them
     if (current && result.ok && shown.current === 'trip') {
       return {
         ...result,
         open: () => {
-          if (currentSession() !== sender || shown.current !== 'trip') return
+          if (currentSession()?.userId !== sender?.userId || shown.current !== 'trip') return
           setOpenId(result.routeId)
           scrollToTop()
           setView('routes')
@@ -181,6 +198,12 @@ export default function App() {
     return result
   }
 
+  // The other pages, which are not kept while hidden, name themselves.
+  usePageTitle(
+    !session || view === 'routes'
+      ? undefined
+      : t.common[view === 'trip' ? 'planTrip' : 'account'],
+  )
   const notice = accountDeleted ? ACCOUNT_DELETED : formOwner ? SESSION_ENDED : undefined
 
   return (
@@ -231,9 +254,12 @@ export default function App() {
       {session && view === 'routes' && openId && (
         <Suspense
           fallback={
-            <p className="page" role="status">
-              {t.common.loadingRoute}
-            </p>
+            <main className="page route-page">
+              <p role="status" className="hint">
+                {t.common.loadingRoute}
+              </p>
+              <RouteSkeleton />
+            </main>
           }
         >
           <RouteView
@@ -265,17 +291,28 @@ export default function App() {
           onLogOut={logOut}
         >
           <AccountSections
+            owner={session.userId}
             onOpenRoute={(id) => {
               setOpenId(id)
               setView('routes')
             }}
             onPlanTrip={() => setView('trip')}
+            onPreferences={setPreferences}
+            tripPlaces={tripPlaces}
+            onTripPlaces={setTripPlaces}
           />
         </AccountPage>
       )}
       {formOwner && (
         <main className="page planner" hidden={!session || view !== 'trip'}>
-          <TripForm key={formOwner} onSubmit={planTrip} shown={!!session && view === 'trip'} />
+          <TripForm
+            key={formOwner}
+            defaults={preferences}
+            places={tripPlaces}
+            onPlaces={setTripPlaces}
+            onSubmit={planTrip}
+            shown={!!session && view === 'trip'}
+          />
         </main>
       )}
     </FlightContext.Provider>

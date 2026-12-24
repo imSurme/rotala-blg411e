@@ -94,6 +94,25 @@
   font-size: 11px;
   border-radius: 8px;
 }
+/* A visited pin has a tick on its corner as well as its colour (FR-81). */
+.map-pin.is-visited {
+  background: #17633a;
+}
+.map-pin.is-visited::after {
+  content: '✓' / '';
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 0 0 1px #17633a;
+  color: #17633a;
+  font-size: 11px;
+  line-height: 15px;
+  text-align: center;
+}
 .chosen .map-pin {
   transform: scale(1.2);
   background: #193cb0;
@@ -184,7 +203,8 @@
   }
   .floating-stop {
     padding: 10px 13px;
-    bottom: 25px;
+    /* Above a credit of two lines. */
+    bottom: 40px;
     border-radius: 16px;
     gap: 10px;
   }
@@ -215,6 +235,12 @@
 @media (prefers-reduced-motion: reduce) {
   .leaflet-gl-layer .maplibregl-canvas {
     transition: none;
+  }
+}
+/* Above a credit of three lines. */
+@media (max-width: 340px) {
+  .floating-stop {
+    bottom: 54px;
   }
 }
 /* On a phone the credit needs the whole width; the scale would lie under it. */

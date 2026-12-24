@@ -40,6 +40,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings, normalize_database_url
 from app.transit import client as transit_client
 from app.weather import client as weather_client
+from app.weather import met_norway
 
 ALEMBIC_INI = Path(__file__).resolve().parents[1] / "backend" / "alembic.ini"
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -84,7 +85,7 @@ def _no_google_api(host: Any, *args: Any, **kwargs: Any) -> Any:
     if normalized.endswith("googleapis.com"):
         _GOOGLE_API_LOOKUPS.append(name)
         raise RuntimeError(f"tests never call {name}")
-    if normalized.endswith("open-meteo.com"):
+    if normalized.endswith(("open-meteo.com", "met.no")):
         _WEATHER_API_LOOKUPS.append(name)
         raise RuntimeError(f"tests never call {name}")
     return _getaddrinfo(host, *args, **kwargs)
@@ -115,8 +116,11 @@ def google_api_lookups() -> Iterator[list[str]]:
 @pytest.fixture(autouse=True)
 def weather_api_lookups() -> Iterator[list[str]]:
     _WEATHER_API_LOOKUPS.clear()
+    met_norway.forget_answer()
     yield _WEATHER_API_LOOKUPS
-    assert not _WEATHER_API_LOOKUPS, f"a test tried to reach Open-Meteo: {_WEATHER_API_LOOKUPS}"
+    assert not _WEATHER_API_LOOKUPS, (
+        f"a test tried to reach a weather service: {_WEATHER_API_LOOKUPS}"
+    )
 
 
 # Generated for each run, never written in the code (no secrets in the repository, NFR-13).

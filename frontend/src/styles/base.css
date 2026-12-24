@@ -493,10 +493,13 @@ label.field > .input,
   .topnav {
     min-width: 0;
     flex-shrink: 1;
-    overflow-x: auto;
+    /* Sideways only: the glass over the names is taller than the header, and a finger on them must
+       not scroll them out of it. */
+    overflow: auto hidden;
+    scrollbar-width: none;
   }
   .link-button {
-    font-size: 11px;
+    font-size: 12px;
     padding: 0 6px;
     white-space: nowrap;
   }
@@ -505,9 +508,9 @@ label.field > .input,
     flex-shrink: 0;
   }
   .language-switch button {
-    min-width: 24px;
+    min-width: 32px;
     min-height: 36px;
     padding: 0 3px;
-    font-size: 11px;
+    font-size: 12px;
   }
 }

@@ -4,13 +4,13 @@ import { useEffect, useRef, useState } from 'react'
 
 import type { MyPlace } from '@/api/accountData'
 import { placeName, useLanguage, useTexts } from '@/i18n'
-import { TILE_URL } from '@/routes/mapPoints'
+import { MAP_LIMITS, TILE_URL, wheelWhileFocused } from '@/routes/mapPoints'
 import { tileLayer } from '@/routes/tileLayer'
 
 /**
  * Every place as a dot with its name on hover. The dots are not reachable by keyboard: the list
  * under the map names the same places (NFR-20). A map that cannot be set up, or gets no tiles,
- * says so and leaves the list. Implements CR-19 and NFR-29.
+ * says so and leaves the list. Implements FR-72 and NFR-29.
  */
 export default function PlacesMap({ places }: { places: MyPlace[] }) {
   const t = useTexts()
@@ -23,7 +23,8 @@ export default function PlacesMap({ places }: { places: MyPlace[] }) {
     let map: L.Map | undefined
     try {
       const tiles = tileLayer()
-      map = L.map(node.current, { scrollWheelZoom: false, attributionControl: false })
+      map = L.map(node.current, { ...MAP_LIMITS, attributionControl: false })
+      wheelWhileFocused(map)
       let loaded = false
       tiles
         .on('tileerror', () => {

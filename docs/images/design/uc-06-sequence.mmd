@@ -1,0 +1,64 @@
+---
+config:
+  sequence:
+    mirrorActors: false
+    width: 72
+    height: 32
+    actorMargin: 2
+    boxMargin: 6
+    boxTextMargin: 6
+    messageMargin: 5
+    diagramMarginX: 8
+    diagramMarginY: 6
+    actorFontSize: 18
+    messageFontSize: 18
+    noteFontSize: 18
+  themeCSS: ".messageText { transform: translateY(-10px); } .sectionTitle { font-size: 18px !important; } .sectionTitle, .loopText { transform: translateY(10px); } .sectionTitle, .messageText, .loopText, .loopText tspan { paint-order: stroke; stroke: white !important; stroke-width: 4px !important; stroke-linejoin: round; } .labelText, .loopText, .loopText tspan { font-size: 18px !important; }"
+---
+sequenceDiagram
+    actor U as Traveler
+    participant W as Web app
+    participant A as API
+    participant P as CMP-03
+    participant S as CMP-06
+    participant E as CMP-05
+    participant R as Routing service
+    U->>W: Remove, move or add a visit
+    opt Addition (step 2)
+        W->>A: GET …/search (q or category)
+        A->>P: find_places_by_name or _category
+        P-->>A: list[PlaceMatch]
+        A-->>W: 200 PlaceSearchResult
+        break A2 no match
+            W-->>U: No place matches
+        end
+        U->>W: Place and day
+    end
+    W->>A: DELETE, POST …/visits (step 3)
+    A->>A: Token, then lock_route_for_change
+    break E1 not own route, other version
+        A-->>W: 404 or 409, reload
+    end
+    A->>S: remove_, move_ or add_visit
+    break A3, A4 refused
+        S-->>A: EditRefusedError (422)
+    end
+    A->>S: recalculate(db, route, days, …)
+    S->>E: get_travel_matrix, _from_point
+    E->>R: Missing pairs
+    alt E2 routing service down
+        E-->>S: Straight-line estimates
+    else
+        R-->>E: Walking, driving times
+        E-->>S: Travel times
+    end
+    S->>E: build_timeline, same order
+    break E3 day ends after 48:00
+        S-->>A: DayDoesNotFitError (422)
+    end
+    S->>E: Cost, hours and load checks
+    E-->>S: Warnings, no repair (A1)
+    A->>S: replace_route_plan, then stored_route
+    A->>A: One commit, version + 1 (BR-10)
+    A-->>W: 200 StoredRoute
+    W-->>U: Updated day, map and warnings

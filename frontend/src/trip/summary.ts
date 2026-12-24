@@ -40,6 +40,10 @@ export const formatDay = (date: Date) =>
 export const formatLongDay = (date: Date) =>
   inLanguage(date, { weekday: 'long', day: 'numeric', month: 'long' })
 
+/** "Saturday 26 December 2026", "26 Aralık 2026 Cumartesi". */
+export const formatFullDay = (date: Date) =>
+  inLanguage(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+
 /** "Sat", "Cmt". */
 export const formatWeekday = (date: Date) => inLanguage(date, { weekday: 'short' })
 

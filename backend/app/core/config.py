@@ -63,7 +63,8 @@ class Settings(BaseSettings):
     # Edit/assistant chain (CR-16, BR-12): LiteLLM model names in fallback order, same format
     # as `LLM_ROUTE_MODELS`. Empty or not set: `EDIT_MODELS` in app/llm/client.py.
     llm_edit_models: Annotated[tuple[str, ...] | None, NoDecode] = None
-    # Live Istanbul daily weather forecasts via Open-Meteo for the route assistant (CR-16, no key).
+    # Live Istanbul daily weather forecasts for the route assistant, from Open-Meteo or, if it does
+    # not answer, MET Norway (CR-16, CR-22; no key).
     weather_enabled: bool = True
     # OpenRouteService (WBS-5.1). Without a key, travel times are straight-line estimates.
     ors_api_key: SecretStr | None = None
