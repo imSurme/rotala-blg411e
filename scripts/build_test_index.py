@@ -51,6 +51,7 @@ _UNIT_ID = re.compile(r"UNIT-(\d{2,})")
 PACKAGES = {
     "auth": "CMP-02",
     "admin": "CMP-02",
+    "account": "CMP-02",  # CR-19: the traveler's own data on the account page
     "candidates": "CMP-03",
     "places": "CMP-03",
     "geo": "CMP-03",
@@ -80,6 +81,7 @@ SCHEMAS = {
     "text_edit": "CMP-04",
     "auth": "CMP-02",
     "admin": "CMP-02",
+    "account": "CMP-02",
     "route": "CMP-05",
     "admission_pricing": "CMP-05",
     "manual_edit": "CMP-06",
@@ -123,7 +125,7 @@ SOURCE_OVERRIDES = {
 
 # Integration areas of Test Specification §2.2: (ID, title, path prefixes under tests/integration/).
 AREAS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
-    ("IT-01", "Accounts and access", ("backend/auth/",)),
+    ("IT-01", "Accounts and access", ("backend/auth/", "backend/test_account_")),  # second: CR-19
     (
         "IT-02",
         "Administration",

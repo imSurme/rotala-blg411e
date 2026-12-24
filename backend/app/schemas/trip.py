@@ -106,6 +106,8 @@ def _no_nul(name: str) -> str:
     return name
 
 
+MAX_REQUIRED_PLACES = 10  # CR-19: places the traveler puts into a new trip
+
 StartDate = Annotated[
     IsoDate,  # only YYYY-MM-DD
     AfterValidator(_not_in_past),
@@ -135,6 +137,11 @@ Interests = Annotated[
     list[CategoryCode],
     AfterValidator(_at_least_one),
     Field(description="At least one category", json_schema_extra={"minItems": 1}),
+]
+RequiredPlaces = Annotated[
+    list[Annotated[StrictInt, Field(ge=1, le=2**63 - 1)]],  # places.id is a bigint
+    Field(max_length=MAX_REQUIRED_PLACES),
+    AfterValidator(lambda ids: list(dict.fromkeys(ids))),
 ]
 Coordinate = Annotated[StrictFloat, Field(allow_inf_nan=False)]
 AccommodationName = Annotated[
@@ -188,6 +195,14 @@ class TripRequest(BaseModel):
             json_schema_extra=optional_in_typescript,
         ),
     ] = None
+    required_place_ids: Annotated[
+        RequiredPlaces,
+        Field(
+            description="Places the route must keep, e.g. favorites (CR-19); one that cannot be "
+            "planned is named in a warning (FR-41)",
+            json_schema_extra=optional_in_typescript,
+        ),
+    ] = []
     language: Annotated[
         Language,
         Field(

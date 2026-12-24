@@ -51,6 +51,9 @@ const apiMessages = {
   interestsEmpty: 'Choose at least one interest',
   stayOutsideIstanbul: 'The accommodation must be in Istanbul',
   nameNul: 'The name cannot contain a NUL character',
+  requiredPlaceGone: 'A place you added is no longer in Rotala. Remove it and plan again.',
+  requiredPlacesDoNotFit:
+    'The places you added do not fit into the trip. Remove some or add days.',
   tooFewPlaces:
     'Too few places match your interests for a {days}-day trip. Choose more interests or fewer days.',
   dailyRoutes: 'You have planned {routes} today. You can plan again after midnight, Istanbul time.',
@@ -173,7 +176,7 @@ export const en = {
     passwordRules: '8 to 128 characters. Common passwords are not accepted.',
     privacyTitle: 'Privacy notice',
     privacy: [
-      'The Rotala project team (BLG 411E course project, Istanbul Technical University) is the data controller. To give you an account and keep your routes, we store the e-mail address and the routes you enter, including where you stay, a hash of your password (never the password itself), your role, the time of your last login, and any star ratings or reviews you post.',
+      'The Rotala project team (BLG 411E course project, Istanbul Technical University) is the data controller. To give you an account and keep your routes, we store the e-mail address, the routes you enter, including where you stay, the trip preferences and favorite places you save, a hash of your password (never the password itself), your role, the time of your last login, and any star ratings or reviews you post.',
       'Your e-mail address, routes and accommodation are private to your account. Review ratings and review text are public under the neutral label "Traveler" (without your e-mail address or account ID) and are never sent to AI providers or written to application logs.',
       'The legal basis is KVKK Article 5(2)(c): we need this data to provide the account and the trip planning you ask for, so we do not ask for a separate consent.',
       'This data is stored on servers in Germany (Render and Neon). Your e-mail address, your account and your accommodation are never sent to the AI providers (Google Gemini, Groq); text you type as an edit or chat message (and recent turns of the open chat, which stay only in your browser memory and are never stored in the database) is sent with e-mail addresses and phone numbers masked. When you ask about weather, only the trip dates and fixed Istanbul city-center coordinates are sent to Open-Meteo.',
@@ -188,6 +191,97 @@ export const en = {
     deleteTitle: 'Delete account',
     deleteHint: 'Your account and all your routes are deleted. This cannot be undone.',
     deleteAction: 'Delete my account',
+    loading: 'Loading…',
+    trips: {
+      title: 'My trips',
+      when: (daysLeft: number) =>
+        daysLeft < 0
+          ? `Day ${1 - daysLeft}, today`
+          : daysLeft === 0
+            ? 'Starts today'
+            : `${count(daysLeft, 'day')} left`,
+      open: (title: string) => `Open ${title}`,
+      none: 'You have no saved trip ahead.',
+      saved: 'Saved routes',
+      drafts: 'Drafts',
+      days: 'Trip days',
+    },
+    usage: {
+      title: 'Left for today',
+      routes: 'Routes',
+      messages: 'Assistant messages',
+      left: (left: number, limit: number) => `${left} of ${limit}`,
+      hint: 'Both start again after midnight, Istanbul time. Editing a route by hand is not limited.',
+    },
+    reviews: {
+      title: 'My reviews',
+      none: 'You have not reviewed a place yet. Open a visit in a route to rate it.',
+      edit: 'Edit',
+      editOf: (place: string) => `Edit your review of ${place}`,
+      deleteOf: (place: string) => `Delete your review of ${place}`,
+      confirm: (place: string) => `Delete your review of ${place}? This cannot be undone.`,
+    },
+    preferences: {
+      title: 'My trip preferences',
+      hint: 'A new trip form starts with these. You can still change them for each trip.',
+      none: 'No preference',
+      saved: 'Your preferences have been saved.',
+    },
+    favorites: {
+      title: 'My favorite places',
+      hint: 'Add them to a new trip, up to 10 at a time.',
+      none: 'You have no favorites yet. Open a visit in a route and tap the heart.',
+      inactive: 'Currently not available',
+      add: 'Add to favorites',
+      remove: 'Remove from favorites',
+      addToTrip: 'Add to a new trip',
+      inTrip: 'In your new trip',
+      removeFromTrip: 'Take out of the trip',
+      addToTripOf: (place: string) => `Add to a new trip: ${place}`,
+      removeFromTripOf: (place: string) => `Take out of the trip: ${place}`,
+      removeOf: (place: string) => `Remove from favorites: ${place}`,
+      plan: (places: number) => `Plan a trip with ${count(places, 'place')}`,
+    },
+    password: {
+      title: 'Change password',
+      hint: 'Changing it logs you out on all your other devices.',
+      current: 'Current password',
+      next: 'New password',
+      action: 'Change my password',
+      changed: 'Your password has been changed. Your other devices are logged out.',
+    },
+    data: {
+      title: 'My data and privacy',
+      storedTitle: 'What we store',
+      stored: [
+        'Your e-mail address, and a hash of your password, never the password itself',
+        'Your routes and drafts, with where you stay if you entered it',
+        'Your ratings, reviews, favorite places and trip preferences',
+        'Your last login and what you used of the daily limits',
+      ],
+      notSentTitle: 'What never goes to the AI',
+      notSent: [
+        'Your e-mail address and your account',
+        'Where you stay',
+        'Your ratings and reviews',
+      ],
+      typed:
+        'What you type to the route assistant does go to the AI, with e-mail addresses and phone numbers masked.',
+      notice: 'Read the whole privacy notice',
+      download: 'Download my data',
+      downloading: 'Preparing…',
+      downloadHint: 'One JSON file with everything in this list except the password hash.',
+      ready: 'Your data has been downloaded.',
+    },
+    places: {
+      title: 'Places in my saved routes',
+      total: (districts: number, places: number) =>
+        `${count(districts, 'district')}, ${count(places, 'place')}`,
+      map: 'Map of the places in your saved routes',
+      offline: 'The map could not be loaded. Your places are in the list below.',
+      list: 'Show as a list',
+      none: 'The places of the routes you save appear here on a map.',
+    },
   },
 
   form: {
@@ -227,6 +321,11 @@ export const en = {
     transportMode: 'Getting around',
     transportHint: 'Short legs are walked; longer legs follow your choice here.',
     transportModes: { driving: 'Car or taxi', transit: 'Public transport' },
+    places: 'Places you want to see',
+    placesHint: 'Optional. The route keeps them unless one is closed on all your days.',
+    placesFull: (most: number) => `You can choose at most ${most} places.`,
+    noPlaceFound: 'No place found. Try another name.',
+    removePlace: (place: string) => `Remove ${place} from the trip`,
     interests: 'Interests',
     interestsHint: 'Choose one or more',
     changeStay: 'Change stay',

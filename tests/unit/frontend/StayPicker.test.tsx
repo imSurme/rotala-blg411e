@@ -58,6 +58,16 @@ it('keeps a partly loaded map usable when later tiles fail', () => {
   expect(screen.getByRole('button', { name: 'Use map center' })).toBeEnabled()
 })
 
+it('zooms no further out than the region and no closer than a building', () => {
+  const maps = vi.spyOn(L, 'map')
+  render(<StayPicker value={STAY} choose={vi.fn()} />)
+  const map = maps.mock.results[0].value as L.Map
+  act(() => void map.setZoom(0, { animate: false }))
+  expect(map.getZoom()).toBe(8)
+  act(() => void map.setZoom(40, { animate: false }))
+  expect(map.getZoom()).toBe(19)
+})
+
 it('zooms with the mouse wheel only while the map has the focus, so the form scrolls past it', () => {
   const maps = vi.spyOn(L, 'map')
   render(<StayPicker value={STAY} choose={vi.fn()} />)

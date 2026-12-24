@@ -80,3 +80,55 @@ Feature: Accounts and access control
     Then her account no longer exists
     And none of her routes exists
     And a request with the token issued at 10:00 is rejected as unauthenticated (HTTP 401)
+
+  @SC-04 @US-28 @FR-72
+  Scenario: The account page shows each place of the saved routes once
+    Given Elena's saved routes "Cultural Istanbul" and "Spring visit" both contain "Galata Tower"
+    And her draft contains "Pera Museum"
+    When she opens the account page
+    Then the map of her places shows "Galata Tower" once
+    And it does not show "Pera Museum"
+
+  @SC-04 @US-28 @FR-73 @FR-29
+  Scenario: The account page shows what is left of today's limits
+    Given Elena has generated 3 of 5 routes and sent 43 of 50 assistant messages today
+    When she opens the account page
+    Then it shows that 2 routes and 7 messages are left today
+
+  @SC-04 @US-28 @FR-74 @FR-67
+  Scenario: The account page lists only the traveler's own reviews
+    Given Elena reviewed "Galata Tower" with 4 stars
+    And Caner reviewed "Galata Tower" with 1 star
+    When Elena opens the account page
+    Then it lists her review with 4 stars and not Caner's
+    And after she deletes it there, the list is empty
+
+  @SC-04 @US-28 @FR-75 @NFR-15
+  Scenario: A traveler downloads their own data
+    Given Elena has the saved route "Cultural Istanbul" and a review of "Galata Tower"
+    And Caner has the saved route "Caner's weekend"
+    When Elena downloads her data
+    Then the file contains her e-mail address, her route and her review
+    And it contains neither her password hash nor anything of Caner's
+
+  @SC-04 @US-28 @FR-76 @FR-13
+  Scenario: Changing the password logs out the other devices
+    Given Elena is logged in on her phone and on a computer in the hotel
+    When she changes her password on her phone and enters the current one
+    Then she stays logged in on her phone
+    And a request from the computer is rejected as unauthenticated (HTTP 401)
+    And only the new password logs her in
+
+  @SC-04 @US-29 @FR-77
+  Scenario: Trip preferences are kept for the next trip
+    Given Elena saved the pace "relaxed" and the interest "museums" as her preferences
+    When she logs in on another device and opens the trip form
+    Then the form starts with the pace "relaxed" and the interest "museums"
+
+  @SC-04 @US-29 @FR-78
+  Scenario: A favorite that is no longer active is marked
+    Given "Galata Tower" and "Pera Museum" are favorites of Elena
+    And an administrator deactivated "Pera Museum"
+    When she opens the account page
+    Then both favorites are listed
+    And only "Galata Tower" can be put into a new trip

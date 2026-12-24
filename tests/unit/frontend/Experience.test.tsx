@@ -13,6 +13,10 @@ import { STORED } from './storedRoute'
 // the page asks the API for nothing else than these tests expect.
 vi.mock('@/api/transit', () => ({ getTransit: () => new Promise(() => {}) }))
 
+// The sections of the account page ask the API when it opens; they have their own tests.
+vi.mock('@/account/AccountSections', () => ({ AccountSections: () => null }))
+vi.mock('@/account/usePreferences', () => ({ usePreferences: () => [undefined, () => {}] }))
+
 afterEach(() => {
   vi.unstubAllGlobals()
   localStorage.clear()

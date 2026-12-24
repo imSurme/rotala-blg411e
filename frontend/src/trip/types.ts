@@ -44,6 +44,18 @@ export interface TripRequest {
   transport_mode: TransportMode
   interests: Interest[]
   accommodation?: Accommodation
+  /** Places the route must keep, e.g. favorites (CR-19). */
+  required_place_ids?: number[]
+}
+
+/** The API takes at most this many `required_place_ids`. */
+export const MAX_TRIP_PLACES = 10
+
+/** A place the traveler put into the new trip (CR-19). */
+export interface TripPlace {
+  place_id: number
+  name: string
+  name_en: string | null
 }
 
 /** Message per invalid field, keyed by the API's field name. */

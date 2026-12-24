@@ -26,3 +26,12 @@ Feature: Trip request
     When he submits the form
     Then the interests field shows an error
     And the budget field still shows 3000
+
+  @SC-01 @US-29 @FR-79 @FR-52 @FR-23
+  Scenario: A place found by name is part of the new trip
+    Given Caner has no route yet
+    And he chose museums as his only interest
+    When he searches for "kapalicarsi" in the trip form and adds "Kapalıçarşı"
+    And he submits the form
+    Then the new route visits "Kapalıçarşı"
+    And "Kapalıçarşı" is a required place of the route

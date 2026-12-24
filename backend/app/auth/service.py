@@ -78,6 +78,28 @@ def authenticate(db: Session, email: str, password: str) -> User | None:
     return user
 
 
+def change_password(db: Session, user: User, current: str, new: str) -> bool:
+    """Set a new password if `current` is right; False, and no change, if not. Implements FR-76.
+
+    The caller has checked the rules of the new password (the request schema does). Raising
+    `token_version` ends every token issued before (`get_current_user`). The row is locked while
+    the password is checked, so of two changes at once the second sees the first one's password.
+    """
+    locked = db.scalar(
+        select(User)
+        .where(User.id == user.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if locked is None or not verify_password(locked.password_hash, current):
+        db.rollback()
+        return False
+    locked.password_hash = hash_password(new)
+    locked.token_version += 1
+    db.commit()
+    return True
+
+
 def delete_account(db: Session, user: User) -> None:
     """Delete an account and, through the foreign keys, all its routes. Implements FR-17.
 
