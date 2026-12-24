@@ -10,10 +10,11 @@ import {
 import type { components } from '@/api/schema'
 import {
   currentSession,
+  endSessionOf,
   refreshSession,
+  renewSession,
   saveSession,
   userIdFromToken,
-  withSession,
 } from '@/auth/session'
 import type { SubmitResult } from '@/trip/types'
 
@@ -51,11 +52,17 @@ export async function changePassword(
     refreshSession()
     return { ok: false, fieldErrors: {}, loginNeeded: true }
   }
-  const { result, current } = await withSession((token) =>
-    send({ current_password, new_password }, token),
-  )
-  if (result.ok && current && result.token && result.expiresIn) {
-    saveSession(result.token, result.expiresIn, session.email)
-  }
-  return result
+  return renewSession(async () => {
+    const result = await send({ current_password, new_password }, session.token)
+    if (!result.ok && result.loginNeeded) endSessionOf(session)
+    if (
+      result.ok &&
+      result.token &&
+      result.expiresIn &&
+      currentSession()?.userId === session.userId
+    ) {
+      saveSession(result.token, result.expiresIn, session.email)
+    }
+    return result
+  })
 }
