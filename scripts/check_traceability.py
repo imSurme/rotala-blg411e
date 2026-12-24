@@ -202,6 +202,7 @@ _Q01 = "test_SC01_required_places.py::"
 _V05 = "test_SC05_validation.py::"
 _A01 = "test_SC01_accounts.py::"
 _A04 = "test_SC04_accounts.py::"
+_P04 = "test_SC04_account_page.py::"
 _S04 = "test_SC04_saved_routes.py::"
 _P06 = "test_SC06_place_data.py::"
 _T05 = "test_SC05_trip_request.py::"
@@ -250,6 +251,18 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
     ),
     ("accounts.feature", "Deleting the account deletes the traveler's routes and access"): _one(
         _A04 + "test_SC04_deleting_the_account_deletes_the_travelers_routes_and_access"
+    ),
+    ("accounts.feature", "The account page shows each place of the saved routes once"): _one(
+        _P04 + "test_SC04_the_account_page_shows_each_place_of_the_saved_routes_once"
+    ),
+    ("accounts.feature", "The account page shows what is left of today's limits"): _one(
+        _P04 + "test_SC04_the_account_page_shows_what_is_left_of_todays_limits"
+    ),
+    ("accounts.feature", "The account page lists only the traveler's own reviews"): _one(
+        _P04 + "test_SC04_the_account_page_lists_only_the_travelers_own_reviews"
+    ),
+    ("accounts.feature", "A traveler downloads their own data"): _one(
+        _P04 + "test_SC04_a_traveler_downloads_their_own_data"
     ),
     # administration.feature
     (

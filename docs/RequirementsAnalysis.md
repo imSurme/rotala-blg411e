@@ -11,7 +11,7 @@
 | **Group members** | Deniz İnan Doğan (150220115), İbrahim Mert Sürme (150220052), Celil Aslan (150210703), Mustafa Çağşak (150220060), Hikmet Gültekin (150220321) |
 | **Instructor** | Prof. Dr. Tolga Ovatman, Assoc. Prof. Dr. Ayşe Tosun |
 | **Submission date** | 2026-11-29 |
-| **Document version** | 1.9 |
+| **Document version** | 1.10 |
 
 ---
 
@@ -43,6 +43,7 @@
 | 1.7 | 2026-12-20 | İbrahim&nbsp;Mert&nbsp;Sürme | §2, §5.1–§5.2 | Updated | CR-16 (#229): smart assistant (FR-45, FR-29, BR-12, NFR-15), hybrid transit (FR-69), Open-Meteo (EI-10), `accommodation` stops |
 | 1.8 | 2026-12-23 | Celil Aslan | §2–§5 | Updated | CR-18 (#271): OpenFreeMap map, OSM tiles as fallback (EI-07, UT-09, FR-57) |
 | 1.9 | 2026-12-23 | İbrahim&nbsp;Mert&nbsp;Sürme | §2–§3 | Updated | CR-07 (#231): museum cards (FR-70); CR-08 (#166): extra minutes per car ride (BR-11) |
+| 1.10 | 2026-12-24 | Hikmet Gültekin | §2–§4 | Updated | CR-19 (#274): account page (FR-71–FR-75, US-28, UC-02 A5, UI-08) |
 
 ---
 
@@ -124,6 +125,11 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 | FR-62 | T-09 | D-02, D-05 | Rotala **should** let travelers delete saved routes or drafts after confirmation. | Should | `@SC-04` |
 | FR-63 | T-06, T-07, T-09 | D-02 | Stale-version edits **shall** return HTTP 409 without modifying data. | Must | `@SC-04` |
 | FR-64 | T-09 | D-02 | Generations **shall** delete drafts unchanged for 7 days (except active edits, BR-07); saved routes **shall never** auto-delete. | Must | `@SC-04` |
+| FR-71 | T-02 | D-05 | The account page **may** show the next saved trip with the days left and the route, draft and trip-day counts. | Could | Frontend tests |
+| FR-72 | T-02 | D-05 | The account page **may** map each place of the saved routes once, with a list; drafts **shall not** count. | Could | `@SC-04` |
+| FR-73 | T-02 | D-05 | The account page **may** show today's remaining generations and messages (FR-29). | Could | `@SC-04` |
+| FR-74 | T-02 | D-05 | Travelers **may** list, change and delete their own reviews on the account page. | Could | `@SC-04` |
+| FR-75 | T-02 | D-05 | Travelers **may** see what is stored and download their data as JSON, **never** with the password hash or others' data. | Could | `@SC-04` |
 | FR-65 | T-02, T-01 | D-02 | Rotala **should** let admins deactivate or reactivate places and list admin-deactivated ones (API-only); deactivated places **shall** stay out of candidates and search and stay inactive after data loads. | Should | `@SC-07` |
 | FR-66 | T-02, T-11 | D-02 | Admins **may** view daily LLM counts and token totals by provider and outcome. | Could | Integration test |
 
@@ -193,7 +199,7 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 | ID | Actor | Role / description | Typical actions | FRs |
 |---|---|---|---|---|
 | UT-01 | Guest | Unauthenticated visitor | Register, log in | FR-08–FR-12 |
-| UT-02 | Traveler | Logged-in user (P-01, P-02) | Plan, view, edit and save routes; delete account | FR-13–FR-15, FR-17–FR-64 |
+| UT-02 | Traveler | Logged-in user (P-01, P-02) | Plan, view, edit and save routes; use account page; delete account | FR-13–FR-15, FR-17–FR-64, FR-71–FR-75 |
 | UT-03 | Administrator | Team `admin` (P-03), also traveler | Deactivate places via API; LLM usage (Could) | FR-11–FR-13, FR-16, FR-65, FR-66 |
 | UT-04 | Data maintainer | Team member running pipeline (P-03) | Load and verify places; Google Places check | FR-01–FR-07 |
 | UT-05 | LLM provider | External: Gemini, Groq fallback (EI-01, EI-02) | Select, order and explain; parse edits; repair | FR-24–FR-26, FR-28, FR-39, FR-45, FR-46, FR-49 |
@@ -228,7 +234,7 @@ Caner types "Lower budget to 2600 TL, remove Galata Tower" on his 3,400 TL draft
 
 Elena moves Spice Bazaar above Archaeology Museums: Rotala keeps her order, recalculates arrivals and legs from her hotel, redraws the map and flags the museum's missed last entry. She adds Süleymaniye Camii via "suleymaniye" and removes a stop; later edits keep both changes.
 
-**SC-04: Elena saves her plan and uses it during the trip** (*P-01; FR-11–FR-15, FR-17, FR-59–FR-64*)
+**SC-04: Elena saves her plan and uses it during the trip** (*P-01; FR-11–FR-15, FR-17, FR-59–FR-64, FR-71–FR-75*)
 
 Elena saves "Cultural Istanbul"; after her session expires, she logs in on her phone and reopens it. A stale tab's edit is refused. Only she sees it, kept until she deletes it or her account.
 
@@ -260,6 +266,7 @@ Primary LLM rate-limits Elena; Rotala falls back and returns her route seconds l
 | US-05 | SC-01, SC-04 | WBS-2.2 | As a traveler, I want an account, so only I access my routes. | FR-08–FR-12, FR-14–FR-15, FR-17 |
 | US-06 | SC-07 | WBS-2.2 | As an administrator, I want place deactivation and daily LLM usage, so routes skip closures and quotas last. | FR-16, FR-65–FR-66 |
 | US-07 | SC-01, SC-04 | WBS-2.3 | As a mobile guest, I want quick login and register pages returning me where I was, so I start fast. | FR-08, FR-10–FR-11, FR-13 |
+| US-28 | SC-04 | WBS-2.3 | As a traveler, I want one page with my next trip, places, reviews, limits and data, so I can check, correct or download them. | FR-71–FR-75 |
 | US-08 | SC-05 | WBS-3.1 | As a traveler, I want each invalid trip field named, so I can fix it. | FR-18–FR-19 |
 | US-09 | SC-01, SC-05 | WBS-3.2 | As a traveler, I want dates, budget, pace, visitor type, interests and hotel in one form, so planning is quick. | FR-18, FR-20–FR-21 |
 | US-10 | SC-01, SC-02 | WBS-4.2 | As a traveler, I want active interest-matched places near my hotel, including required stops and excluding removed ones, so days stay compact. | FR-22–FR-23 |
@@ -332,7 +339,7 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
 | Project Plan task ID | Functional requirement ID(s) | Use case ID(s) | Scenario ID(s) |
 |---|---|---|---|
 | T-01 | FR-01–FR-07 | UC-09, UC-10 | SC-06 |
-| T-02 | FR-08–FR-17, FR-65, FR-66 | UC-01, UC-02, UC-11 | SC-01, SC-04, SC-07 |
+| T-02 | FR-08–FR-17, FR-65, FR-66, FR-71–FR-75 | UC-01, UC-02, UC-11 | SC-01, SC-04, SC-07 |
 | T-03 | FR-18–FR-21 | UC-03 | SC-01, SC-05 |
 | T-04 | FR-22–FR-29 | UC-03 | SC-01, SC-02, SC-05, SC-08 |
 | T-05 | FR-30–FR-43 | UC-08 | SC-01, SC-03, SC-05 |
@@ -363,7 +370,7 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
 
 #### 3.4.3 UC-02: Log in and log out
 
-- **Goal:** Manage user sessions. **Actors:** UT-01, UT-02, UT-03. **Tasks:** T-02. **FRs:** FR-11–FR-14, FR-17
+- **Goal:** Manage user sessions. **Actors:** UT-01, UT-02, UT-03. **Tasks:** T-02. **FRs:** FR-11–FR-14, FR-17, FR-71–FR-75
 - **Pre-condition:** Active account.
 - **Main:**
     1. Guest submits credentials.
@@ -374,6 +381,7 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
     - **A1 (2→1 or end):** Wrong credentials return generic error (→1); repeated failures lock the account–IP pair (→end; NFR-11).
     - **A2 (after 2→1):** Expired token re-login returns to page.
     - **A3 (3→4):** Password-confirmed account deletion (FR-17, BR-08).
+    - **A4 (3→3):** Account page: next trip, places, limits, own reviews, data download (FR-71–FR-75).
 - **Exception flows:**
     - **E1 (2→end):** Service unavailable prompts retry.
 - **Post-condition:** Own routes reachable; errors issue no token.
@@ -555,7 +563,7 @@ Mobile-first responsive web app (admin operations are API-only, FR-65, FR-66). E
 | UI-05 | Natural-language edit | US-16–US-18 | WBS-6.3 | FR-29, FR-44–FR-49, FR-63; UC-05 |
 | UI-06 | Manual edit and place search | US-19, US-20 | WBS-7.2 | FR-50–FR-53, FR-57, FR-63; UC-06 |
 | UI-07 | Save route and My routes | US-23, US-24 | WBS-9.1, WBS-9.2 | FR-59–FR-63; UC-07 |
-| UI-08 | Account | US-05 | WBS-2.3 | FR-13, FR-17; UC-02 |
+| UI-08 | Account | US-05, US-28 | WBS-2.3 | FR-13, FR-17, FR-71–FR-75; UC-02 |
 
 <div style="break-before: page"></div>
 
@@ -628,8 +636,8 @@ Mobile-first responsive web app (admin operations are API-only, FR-65, FR-66). E
 
 ![UI-08 Account](images/ui/ui-08-account.png)
 
-- **Purpose:** Single session and account card for logged-in user (UT-02, UT-03).
-- **Components:** E-mail, "Log out", password-confirmed "Delete account" (FR-17).
+- **Purpose:** Account, trips and own data of the logged-in user (UT-02, UT-03).
+- **Components:** Next trip and counts (FR-71), map of places (FR-72), today's limits (FR-73), own reviews (FR-74), stored data and download (FR-75), e-mail, "Log out", password-confirmed "Delete account" (FR-17). The figure shows the page before CR-19.
 - **Navigation:** "Account" in header: "Plan a trip" returns, or log out or delete → UI-01.
 - **States:** Wrong password deletes nothing; admin deletion gets API error (BR-08).
 
