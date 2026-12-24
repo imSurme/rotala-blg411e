@@ -676,7 +676,7 @@ shows this. Places in `required_place_ids` are added to the result.
 | Place data is open: anyone can edit OpenStreetMap | Links must be `http(s)://` (no `javascript:` links in the UI), text has length limits, and the UI shows place text as plain text, never as HTML. The LLM may only return place IDs from the candidate list (Pydantic model and foreign key), so text inside a description cannot add places or change prices |
 | Seeing another user's route | Every route query filters by `user_id`; UUIDs are only a second line of defense |
 | Becoming admin | `role` is never read from a request; registering always creates a `traveler`. The first admin is created by a command that reads the e-mail and password from environment variables (nothing in the repository) |
-| Personal data (KVKK) | Stored: e-mail, password hash, last login, the day's generation and text-edit counts, and trips (dates, accommodation). Drafts are deleted after 7 days (Q-08); "delete my account" deletes all routes; `llm_calls` holds no personal data. Logs never contain e-mails, passwords, tokens or the accommodation, and the accommodation is never sent to the LLM (NFR Security) |
+| Personal data (KVKK) | Stored: e-mail, password hash, last login, the day's generation and text-edit counts, trips (dates, accommodation), reviews, trip preferences and favorite places. Drafts are deleted after 7 days (Q-08); "delete my account" deletes all of it; `llm_calls` holds no personal data. Logs never contain e-mails, passwords, tokens or the accommodation, and the accommodation is never sent to the LLM (NFR Security) |
 | Free-tier limits of the LLM APIs (R-08) | A daily limit per traveler on generations and text edits (FR-29), counted in `users.usage_day`, `generations` and `text_edits` (§3.2) |
 
 ## 5. What this means for each stream
@@ -741,15 +741,11 @@ None. Hikmet's view on how draft routes appear in the UI (Q-08) goes into the UI
 
 **Later, if the scope grows:**
 
-- **Reviews (R4, T-12):** a `reviews` table (user, place, rating 1–5, text, date). The LLM may use
-  average ratings, never review texts.
 - **Museum card (R5, T-14):** a `museum_cards` table (name, price, valid days) and a link table to
   the museums it covers.
 - **More cities:** a `city_code` column on `places` and `routes`; the Istanbul coordinate checks
   become per-city checks.
 - **Edit history:** a `route_edits` table if we want undo or an audit of natural-language edits.
-- **With the auth work (WBS-2.2), if needed:** a `token_version` column on `users`, to cancel old
-  tokens after a password change.
 - **Place search for manual adds:** the API folds Turkish letters, so "suleymaniye" finds
   "Süleymaniye". With fewer than 2,000 places no search index is needed.
 

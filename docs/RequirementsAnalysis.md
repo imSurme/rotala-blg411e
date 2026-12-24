@@ -43,7 +43,7 @@
 | 1.7 | 2026-12-20 | İbrahim&nbsp;Mert&nbsp;Sürme | §2, §5.1–§5.2 | Updated | CR-16 (#229): smart assistant (FR-45, FR-29, BR-12, NFR-15), hybrid transit (FR-69), Open-Meteo (EI-10), `accommodation` stops |
 | 1.8 | 2026-12-23 | Celil Aslan | §2–§5 | Updated | CR-18 (#271): OpenFreeMap map, OSM tiles as fallback (EI-07, UT-09, FR-57) |
 | 1.9 | 2026-12-23 | İbrahim&nbsp;Mert&nbsp;Sürme | §2–§3 | Updated | CR-07 (#231): museum cards (FR-70); CR-08 (#166): extra minutes per car ride (BR-11) |
-| 1.10 | 2026-12-24 | Hikmet Gültekin | §2–§4 | Updated | CR-19 (#274): account page (FR-71–FR-75, US-28, UC-02 A5, UI-08) |
+| 1.10 | 2026-12-24 | Hikmet Gültekin | §2–§4 | Updated | CR-19 (#274): account page (FR-71–FR-75, US-28, UC-02 A4, UI-08) |
 | 1.11 | 2026-12-24 | Hikmet Gültekin | §2–§4 | Updated | CR-19 (#274): password change, preferences, favorites, chosen places (FR-76–FR-79, US-29) |
 
 ---
