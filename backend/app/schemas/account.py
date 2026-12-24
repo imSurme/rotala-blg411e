@@ -19,3 +19,17 @@ class MyPlaces(BaseModel):
 
     places: list[MyPlace]
     district_count: int
+
+
+class DailyAllowance(BaseModel):
+    """What is left of one daily limit (FR-29)."""
+
+    left: int
+    limit: int
+
+
+class DailyUsage(BaseModel):
+    """What the traveler can still do today, Istanbul time (FR-29)."""
+
+    routes: DailyAllowance
+    messages: DailyAllowance

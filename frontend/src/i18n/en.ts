@@ -203,6 +203,13 @@ export const en = {
       drafts: 'Drafts',
       days: 'Trip days',
     },
+    usage: {
+      title: 'Left for today',
+      routes: 'Routes',
+      messages: 'Assistant messages',
+      left: (left: number, limit: number) => `${left} of ${limit}`,
+      hint: 'Both start again after midnight, Istanbul time. Editing a route by hand is not limited.',
+    },
     places: {
       title: 'Places in my saved routes',
       total: (districts: number, places: number) =>

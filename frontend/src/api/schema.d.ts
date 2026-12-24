@@ -126,6 +126,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/account/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read what is left of my daily limits
+         * @description Routes and assistant messages left until midnight in Istanbul. Implements CR-19, FR-29.
+         */
+        get: operations["my_usage_api_v1_account_usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routes": {
         parameters: {
             query?: never;
@@ -720,6 +740,24 @@ export interface components {
             source_url: string | null;
             /** Checked At */
             checked_at: string | null;
+        };
+        /**
+         * DailyAllowance
+         * @description What is left of one daily limit (FR-29).
+         */
+        DailyAllowance: {
+            /** Left */
+            left: number;
+            /** Limit */
+            limit: number;
+        };
+        /**
+         * DailyUsage
+         * @description What the traveler can still do today, Istanbul time (FR-29).
+         */
+        DailyUsage: {
+            routes: components["schemas"]["DailyAllowance"];
+            messages: components["schemas"]["DailyAllowance"];
         };
         /** DayAdmissionPricing */
         DayAdmissionPricing: {
@@ -2165,6 +2203,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MyPlaces"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    my_usage_api_v1_account_usage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailyUsage"];
                 };
             };
             /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */

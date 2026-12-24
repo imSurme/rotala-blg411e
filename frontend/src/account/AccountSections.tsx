@@ -1,3 +1,4 @@
+import { DailyUsage } from './DailyUsage'
 import { SavedPlaces } from './SavedPlaces'
 import { TripSummary } from './TripSummary'
 
@@ -11,6 +12,7 @@ export function AccountSections({ onOpenRoute, onPlanTrip }: AccountSectionsProp
   return (
     <>
       <TripSummary onOpen={onOpenRoute} onPlanTrip={onPlanTrip} />
+      <DailyUsage />
       <SavedPlaces />
     </>
   )
