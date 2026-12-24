@@ -55,6 +55,15 @@ export default defineConfig({
     include: ['**/*.test.{ts,tsx}'],
     environment: 'jsdom',
     setupFiles: ['./vitest.setup.ts'],
+    // Report only, with `npm run coverage` (Test Specification §4.1): no threshold, and never added
+    // to the backend's coverage (NFR-22).
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.{ts,tsx}'],
+      exclude: ['src/**/*.d.ts'],
+      reporter: ['text-summary', 'json-summary', 'html'],
+      reportsDirectory: './coverage',
+    },
     // Tests expect API paths on the page's own origin and OpenStreetMap's tiles, whatever a local
     // .env or the shell sets; http.test.ts sets an API address where it needs one.
     // UTC, as in CI: a page that shows a time must name Istanbul's zone itself (NFR-31).
