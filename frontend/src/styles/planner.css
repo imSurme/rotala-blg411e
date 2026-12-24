@@ -382,9 +382,9 @@
   border-color: #6a8ee9;
   color: var(--blue);
 }
-/* Room for the summary that sticks to the bottom of a small screen. */
+/* Room for the summary that sticks to the bottom of a small screen, also with an error message. */
 .stay-map {
-  scroll-margin-bottom: 120px;
+  scroll-margin-bottom: 160px;
 }
 .stay-map,
 .stay-selected {
