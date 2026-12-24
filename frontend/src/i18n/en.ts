@@ -188,6 +188,21 @@ export const en = {
     deleteTitle: 'Delete account',
     deleteHint: 'Your account and all your routes are deleted. This cannot be undone.',
     deleteAction: 'Delete my account',
+    loading: 'Loading…',
+    trips: {
+      title: 'My trips',
+      when: (daysLeft: number) =>
+        daysLeft < 0
+          ? `Day ${1 - daysLeft}, today`
+          : daysLeft === 0
+            ? 'Starts today'
+            : `${count(daysLeft, 'day')} left`,
+      open: (title: string) => `Open ${title}`,
+      none: 'You have no saved trip ahead.',
+      saved: 'Saved routes',
+      drafts: 'Drafts',
+      days: 'Trip days',
+    },
   },
 
   form: {

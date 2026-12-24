@@ -3,6 +3,7 @@ import { GlassLens } from '@/components/ui/glass'
 import { PathIcon, MapTrifoldIcon, CompassIcon, UserCircleIcon } from '@phosphor-icons/react'
 import { lazy, Suspense, useCallback, useState, useEffect, useLayoutEffect, useRef } from 'react'
 
+import { AccountSections } from '@/account/AccountSections'
 import { deleteAccount } from '@/api/account'
 import { logIn, register } from '@/api/auth'
 import {
@@ -262,7 +263,15 @@ export default function App() {
           email={session.email}
           submitDeletion={deleteMyAccount}
           onLogOut={logOut}
-        />
+        >
+          <AccountSections
+            onOpenRoute={(id) => {
+              setOpenId(id)
+              setView('routes')
+            }}
+            onPlanTrip={() => setView('trip')}
+          />
+        </AccountPage>
       )}
       {formOwner && (
         <main className="page planner" hidden={!session || view !== 'trip'}>
