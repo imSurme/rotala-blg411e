@@ -80,7 +80,7 @@ test('plans, edits, saves and reopens a trip with the real API', async ({
   await expect(panel.getByText(/You can change: the budget/)).toBeVisible()
   await ask(page, 'Add Atlantis Museum of Nowhere')
   await panel.getByRole('button', { name: 'Search for a place' }).click()
-  await expect(page.getByLabel('Place name')).toHaveValue('Atlantis Museum of Nowhere')
+  await expect(page.getByLabel('Place name or area')).toHaveValue('Atlantis Museum of Nowhere')
   await page.keyboard.press('Escape')
   expect((await stored()).version).toBe(3)
 

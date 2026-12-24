@@ -11,7 +11,7 @@
 | **Group members** | Deniz İnan Doğan (150220115), İbrahim Mert Sürme (150220052), Celil Aslan (150210703), Mustafa Çağşak (150220060), Hikmet Gültekin (150220321) |
 | **Instructor** | Prof. Dr. Tolga Ovatman, Assoc. Prof. Dr. Ayşe Tosun |
 | **Submission date** | 2026-11-29 |
-| **Document version** | 1.14 |
+| **Document version** | 1.15 |
 
 ---
 
@@ -48,6 +48,7 @@
 | 1.12 | 2026-12-24 | Celil Aslan | §2–§5 | Updated | CR-20 (#293): walks and drives follow the streets on the map (FR-80, EI-03, UT-06, UC-04) |
 | 1.13 | 2026-12-24 | Celil Aslan | §2, §5 | Updated | CR-22 (#229): MET Norway as the second weather source (EI-10) |
 | 1.14 | 2026-12-24 | Hikmet Gültekin | §2–§4 | Updated | CR-21 (#299): visits marked as visited (FR-81, US-30, UC-04 A5) |
+| 1.15 | 2026-12-24 | Celil Aslan | §2 | Updated | CR-24: places found by district or neighborhood (FR-52, FR-79) |
 
 ---
 
@@ -116,7 +117,7 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 | FR-49 | T-06 | D-03 | Text edit requests **should** work in Turkish and English; questions follow the traveler's language. | Should | `@SC-02` |
 | FR-50 | T-07 | D-02, D-05 | Rotala **shall** let travelers remove any visit except a day's last remaining visit. | Must | `@SC-03` |
 | FR-51 | T-07 | D-02, D-05 | Rotala **shall** let travelers move visits up or down one position within a day (meals re-placed, FR-37). | Must | `@SC-03` |
-| FR-52 | T-07 | D-02, D-05 | Rotala **shall** let travelers add active places not in the route via name (case- and Turkish-insensitive) or category search. | Must | `@SC-03` |
+| FR-52 | T-07 | D-02, D-05 | Rotala **shall** let travelers add active places not in the route via name (case- and Turkish-insensitive), district or neighborhood, or category search. | Must | `@SC-03` |
 | FR-53 | T-07 | D-02, D-04 | Manual edits **shall** keep chosen visits and order, warning only; regenerations **shall** keep additions and exclude removals. | Must | `@SC-03` |
 | FR-54 | T-08 | D-05 | Days **shall** list stops (name, category, times, leg time and mode, cost, explanation, warnings) and day and route totals (cost, transport, travel, remaining budget). | Must | E2E; component |
 | FR-55 | T-08 | D-05 | Selecting a visit **shall** show address, website, date hours and status, planned cost and current visitor-type fee with source or `synthetic`. | Must | Component; E2E |
@@ -139,7 +140,7 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 | FR-76 | T-02 | D-02, D-05 | Users **may** change their password with the current one; earlier tokens **shall** be rejected, this browser stays logged in. | Could | `@SC-04` |
 | FR-77 | T-02, T-03 | D-02, D-05 | Rotala **may** store usual pace, level, transport and interests; new forms start with them, **never** replacing a choice made there. | Could | `@SC-04` |
 | FR-78 | T-02, T-08 | D-02, D-05 | Travelers **may** mark active places as favorites and put them into a new trip. | Could | `@SC-04` |
-| FR-79 | T-03, T-04 | D-02, D-05 | The trip form **may** take up to 10 places found by name or from favorites; they become required places (FR-23, FR-41). | Could | `@SC-01` |
+| FR-79 | T-03, T-04 | D-02, D-05 | The trip form **may** take up to 10 places found by name or area, or from favorites; they become required places (FR-23, FR-41). | Could | `@SC-01` |
 | FR-65 | T-02, T-01 | D-02 | Rotala **should** let admins deactivate or reactivate places and list admin-deactivated ones (API-only); deactivated places **shall** stay out of candidates and search and stay inactive after data loads. | Should | `@SC-07` |
 | FR-66 | T-02, T-11 | D-02 | Admins **may** view daily LLM counts and token totals by provider and outcome. | Could | Integration test |
 

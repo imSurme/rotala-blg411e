@@ -251,7 +251,7 @@ test('seven dates, keyboard markers, mobile list and place search (FR-52, FR-56â
   await expect(page.getByRole('button', { name: 'Remove Galata Tower' })).toBeDisabled()
   await page.getByRole('button', { name: 'Add a place' }).click()
   const dialog = page.getByRole('dialog')
-  await dialog.getByLabel('Place name').fill('suleymaniye')
+  await dialog.getByLabel('Place name or area').fill('suleymaniye')
   await dialog.getByRole('button', { name: 'Search' }).click()
   await expect(dialog.getByRole('button', { name: 'Add SÃ¼leymaniye Camii' })).toBeVisible()
   await expect(dialog.getByRole('link', { name: /OpenStreetMap/ })).toBeVisible()

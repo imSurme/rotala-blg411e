@@ -24,7 +24,8 @@ from app.api.deps import (
 )
 from app.api.errors import field_error, field_error_response
 from app.models import RouteStop
-from app.places import find_places_by_category, find_places_by_name
+from app.places import find_places_by_category
+from app.places import search_places as search_by_name_or_area
 from app.schemas.place import PlaceMatch
 from app.schemas.trip import CategoryCode
 
@@ -71,19 +72,25 @@ def search_places(
         Query(description="The route the place would be added to; left out for a new trip"),
     ] = None,
     q: Annotated[
-        str | None, Query(description="Name; case, Turkish letters and punctuation ignored")
+        str | None,
+        Query(
+            description="Name of a place or an area; case, Turkish letters and punctuation ignored"
+        ),
     ] = None,
     category: Annotated[CategoryCode | None, Query(description="Main category")] = None,
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
 ) -> PlaceSearchResult:
-    """Active places by name or by main category, without the route's places. Implements FR-52
-    and FR-79.
+    """Active places by name or area, or by main category, without the route's places. Implements
+    FR-52 and FR-79.
 
-    A name search ignores case, Turkish letters and punctuation (`find_places_by_name`, as the
-    text-edit parser, Q-71); a category search orders by popularity, then id. The places already
-    in the route are left out before the limit, so they never take a result's place; a removed
-    place is not in the route and can be found again (BR-06). Inactive places are never found
-    (FR-65).
+    A name search ignores case, Turkish letters and punctuation, as the text-edit parser does
+    (Q-71). When the text is the name of a district or a neighbourhood ("Kadıköy", "Karaköy"), the
+    most popular places of that district follow the places with that name (CR-24). A category
+    search orders by popularity, then id.
+
+    The places already in the route are left out before the limit, so they never take a result's
+    place; a removed place is not in the route and can be found again (BR-06). Inactive places are
+    never found (FR-65).
     """
     route = None if route_id is None else get_owned_route_or_404(db, route_id, user)
     if (q is None) == (category is None):
@@ -93,7 +100,7 @@ def search_places(
         stops = db.scalars(select(RouteStop.place_id).where(RouteStop.route_id == route.id))
         in_route = {place_id for place_id in stops if place_id is not None}
     if category is None:
-        places = find_places_by_name(db, q or "", limit=limit, exclude_ids=in_route)
+        places = search_by_name_or_area(db, q or "", limit=limit, exclude_ids=in_route)
     else:
         places = find_places_by_category(db, category, limit=limit, exclude_ids=in_route)
     return PlaceSearchResult(places=places)

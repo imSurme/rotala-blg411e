@@ -1,6 +1,6 @@
-"""Place search by name (FR-52, WBS-7.1; interface agreed with İbrahim on #56).
+"""Place search by name (FR-52, WBS-7.1; interface agreed with İbrahim on #56) and by area.
 
-One search serves the place search of a manual edit (WBS-7.1) and the edit parser (WBS-6.1,
+One name search serves the place search of a manual edit (WBS-7.1) and the edit parser (WBS-6.1,
 bound as `partial(find_places_by_name, session)` in WBS-6.2), so both agree on which places a
 name means:
 
@@ -21,6 +21,13 @@ as for candidates (WBS-4.2), so a clarification names districts the way the LLM 
 The place search of a manual edit (WBS-7.1, #73) also leaves out the places already in the route
 (`exclude_ids`) before the limit, so they never take a result's place, and can search by main
 category (`find_places_by_category`). The parser's calls are unchanged.
+
+The search of the interface (`search_places`, CR-24) also understands the name of a district or a
+neighbourhood: after the places with that name come the other places of the district, those whose
+address names the neighbourhood first, then by popularity. Only a third of the places have an
+address, so a neighbourhood cannot be told apart from its district for the rest; the interface
+shows the district of each place. The parser does not use it: in a sentence, "add Beyoğlu" names
+no place.
 """
 
 from collections.abc import Collection, Iterable
@@ -29,7 +36,7 @@ from dataclasses import dataclass
 from sqlalchemy import text as sql_text
 from sqlalchemy.orm import Session
 
-from app.candidates import resolve_district
+from app.candidates import district_of_area, resolve_district
 from app.core.text import fold, joined
 from app.schemas.place import PlaceMatch
 
@@ -95,6 +102,27 @@ def rank_places(rows: Iterable[PlaceRow], text: str, *, limit: int) -> list[Plac
     return [row for group in groups for row in sorted(group, key=_order)][:limit]
 
 
+def rank_places_of_area(rows: Iterable[PlaceRow], text: str) -> list[PlaceRow]:
+    """The places of the district that `text` names, or whose neighbourhood it names, best first.
+    Implements FR-52 (CR-24).
+
+    Places whose address names the neighbourhood come first; within both groups, more popular
+    places first and then the lower id. Nothing when `text` names no area of Istanbul.
+    """
+    district = district_of_area(text)
+    if district is None:
+        return []
+    one_word = joined(fold(text))
+    here = [row for row in rows if resolve_district(row.address, row.lat, row.lon) == district]
+    # "Eyüp" is Eyüpsultan; an address that names the district says nothing more.
+    if joined(fold(district)).startswith(one_word):
+        return sorted(here, key=_order)
+    return sorted(
+        here,
+        key=lambda row: (not _from_a_word(one_word, fold(row.address or "")), *_order(row)),
+    )
+
+
 def _from_a_word(typed: str, name: str) -> bool:
     """Whether `name`, read from the start of one of its words without the spaces, begins with
     `typed`, which has none."""
@@ -119,13 +147,37 @@ def find_places_by_name(
     _check_limit(limit)
     if not fold(text):
         return []
+    rows = _active_places(session, exclude_ids)
+    return [_match(row) for row in rank_places(rows, text, limit=limit)]
+
+
+def search_places(
+    session: Session, text: str, *, limit: int = DEFAULT_LIMIT, exclude_ids: Collection[int] = ()
+) -> list[PlaceMatch]:
+    """The search of the interface: places by name, as `find_places_by_name`, and after them, when
+    `text` is the name of a district or a neighbourhood, the other places there.
+
+    Implements FR-52 (CR-24), FR-79 and FR-65. Each place comes once, and at most `limit` places
+    are returned.
+    """
+    _check_limit(limit)
+    if not fold(text):
+        return []
+    rows = _active_places(session, exclude_ids)
+    found = rank_places(rows, text, limit=limit)
+    if len(found) < limit:
+        named = {row.id for row in found}
+        found += [row for row in rank_places_of_area(rows, text) if row.id not in named]
+    return [_match(row) for row in found[:limit]]
+
+
+def _active_places(session: Session, exclude_ids: Collection[int]) -> list[PlaceRow]:
     excluded = set(exclude_ids)
-    rows = [
+    return [
         PlaceRow(**row._mapping)
         for row in session.execute(ACTIVE_PLACES_SQL)
         if row.id not in excluded
     ]
-    return [_match(row) for row in rank_places(rows, text, limit=limit)]
 
 
 def find_places_by_category(
