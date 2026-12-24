@@ -18,6 +18,11 @@ export default defineConfig({
           if (id.includes('/vendor/liquid-glass/') || id.includes('/node_modules/@ui-sdk/'))
             return 'liquid-glass'
         },
+        // MapLibre's worker is an .mjs file, which not every web server sends as JavaScript.
+        assetFileNames: ({ names }) =>
+          names.some((name) => name.endsWith('.mjs'))
+            ? 'assets/[name]-[hash].js'
+            : 'assets/[name]-[hash][extname]',
         banner: (chunk) =>
           chunk.name === 'liquid-glass'
             ? '/*!\n' +
