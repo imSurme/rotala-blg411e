@@ -126,7 +126,7 @@ def change_my_password(
     throttle: Throttle,
     ip: ClientIp,
 ) -> TokenResponse:
-    """Change the caller's password and return a new token. Implements CR-19, NFR-08 and NFR-09.
+    """Change the caller's password and return a new token. Implements FR-76, NFR-08 and NFR-09.
 
     Every token issued before is rejected from then on, so only this device stays logged in. A
     wrong current password is a 422 on its field and counts for the login's attempt limit, as in
@@ -143,13 +143,13 @@ def change_my_password(
 
 @router.get("/places", summary="List the places of my saved routes", responses=AUTH_REQUIRED)
 def my_places(user: CurrentUser, db: DbSession) -> MyPlaces:
-    """Each place of the caller's saved routes once, with its district. Implements CR-19."""
+    """Each place of the caller's saved routes once, with its district. Implements FR-72."""
     return saved_places(db, user)
 
 
 @router.get("/usage", summary="Read what is left of my daily limits", responses=AUTH_REQUIRED)
 def my_usage(user: CurrentUser, settings: AppSettings) -> DailyUsage:
-    """Routes and assistant messages left until midnight in Istanbul. Implements CR-19, FR-29."""
+    """Routes and assistant messages left until midnight in Istanbul. Implements FR-73, FR-29."""
     return usage_today(
         user,
         today_in_istanbul(),
@@ -161,13 +161,13 @@ def my_usage(user: CurrentUser, settings: AppSettings) -> DailyUsage:
 @router.get("/reviews", summary="List my reviews", responses=AUTH_REQUIRED)
 def list_my_reviews(user: CurrentUser, db: DbSession) -> MyReviews:
     """The caller's reviews, last changed first; they are changed and deleted through
-    `/api/v1/places/{place_id}/reviews/me`. Implements CR-19 and FR-67."""
+    `/api/v1/places/{place_id}/reviews/me`. Implements FR-74 and FR-67."""
     return my_reviews(db, user)
 
 
 @router.get("/preferences", summary="Read my trip preferences", responses=AUTH_REQUIRED)
 def my_preferences(user: CurrentUser) -> Preferences:
-    """The caller's usual choices for a new trip, empty until saved. Implements CR-19."""
+    """The caller's usual choices for a new trip, empty until saved. Implements FR-77."""
     return preferences_of(user)
 
 
@@ -183,13 +183,13 @@ def my_preferences(user: CurrentUser) -> Preferences:
 )
 def replace_my_preferences(body: Preferences, user: CurrentUser, db: DbSession) -> Preferences:
     """Replace the caller's preferences; what is left out becomes no preference.
-    Implements CR-19 and NFR-12."""
+    Implements FR-77 and NFR-12."""
     return save_preferences(db, user, body)
 
 
 @router.get("/favorites", summary="List my favorite places", responses=AUTH_REQUIRED)
 def my_favorites(user: CurrentUser, db: DbSession) -> Favorites:
-    """The caller's favorite places, last added first. Implements CR-19."""
+    """The caller's favorite places, last added first. Implements FR-78."""
     return favorites_of(db, user)
 
 
@@ -203,7 +203,7 @@ def my_favorites(user: CurrentUser, db: DbSession) -> Favorites:
     },
 )
 def add_my_favorite(place_id: FavoritePlaceId, user: CurrentUser, db: DbSession) -> Favorites:
-    """Mark an active place as a favorite of the caller. Implements CR-19."""
+    """Mark an active place as a favorite of the caller. Implements FR-78."""
     if not add_favorite(db, user, place_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=PLACE_NOT_FOUND)
     return favorites_of(db, user)
@@ -219,7 +219,7 @@ def add_my_favorite(place_id: FavoritePlaceId, user: CurrentUser, db: DbSession)
 )
 def remove_my_favorite(place_id: FavoritePlaceId, user: CurrentUser, db: DbSession) -> Favorites:
     """Take a place out of the caller's favorites; nothing changes when it was not there.
-    Implements CR-19."""
+    Implements FR-78."""
     remove_favorite(db, user, place_id)
     return favorites_of(db, user)
 
@@ -227,6 +227,6 @@ def remove_my_favorite(place_id: FavoritePlaceId, user: CurrentUser, db: DbSessi
 @router.get("/export", summary="Download my account, routes and reviews", responses=AUTH_REQUIRED)
 def export_my_data(user: CurrentUser, db: DbSession, response: Response) -> AccountExport:
     """The caller's account, routes and reviews as JSON; never the password hash.
-    Implements CR-19 (KVKK Art. 11)."""
+    Implements FR-75 (KVKK Art. 11)."""
     response.headers["Cache-Control"] = "no-store"
     return export_account(db, user)

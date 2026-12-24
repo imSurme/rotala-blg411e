@@ -10,7 +10,7 @@ import { changePassword } from './changePassword'
 
 /**
  * Changing the password with the current one. The new password's rules are checked by the API,
- * which names each problem next to its field. Implements CR-19, NFR-08 (paste allowed) and NFR-20.
+ * which names each problem next to its field. Implements FR-76, NFR-08 (paste allowed) and NFR-20.
  */
 export function PasswordForm({ owner }: { owner: string }) {
   const t = useTexts()

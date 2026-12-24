@@ -14,7 +14,7 @@ const STARS = [1, 2, 3, 4, 5] as const
 
 /**
  * The traveler's own ratings and reviews, to change or delete here; the answer replaces only the
- * row it is about. Implements CR-19, FR-67 and FR-17.
+ * row it is about. Implements FR-74, FR-67 and FR-17.
  */
 export function MyReviews() {
   const t = useTexts()

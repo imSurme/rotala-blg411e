@@ -77,7 +77,7 @@ def search_places(
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = DEFAULT_LIMIT,
 ) -> PlaceSearchResult:
     """Active places by name or by main category, without the route's places. Implements FR-52
-    and CR-19.
+    and FR-79.
 
     A name search ignores case, Turkish letters and punctuation (`find_places_by_name`, as the
     text-edit parser, Q-71); a category search orders by popularity, then id. The places already

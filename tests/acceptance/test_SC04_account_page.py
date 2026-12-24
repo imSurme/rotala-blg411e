@@ -1,6 +1,6 @@
-"""Acceptance tests: the account page scenarios (@US-28) of accounts.feature.
+"""Acceptance tests: the account page scenarios (@US-28, @US-29) of accounts.feature.
 
-Covered here: FR-72 to FR-75 (WBS-2.3, CR-19, #274) through the endpoints the page reads. How the
+Covered here: FR-72 to FR-78 (WBS-2.3, CR-19, #274) through the endpoints the page reads. How the
 page shows them, and FR-71, are tested in tests/unit/frontend/account*.test.tsx.
 """
 
@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from tests.integration.backend.saved_routes.route_data import add_place, store_route, visit
 
-from app.models import PlaceReview
+from app.models import Place, PlaceReview
 
 pytestmark = pytest.mark.integration
 
@@ -126,3 +126,77 @@ def test_SC04_a_traveler_downloads_their_own_data(
     # And it contains neither her password hash nor anything of Caner's
     assert elena.password_hash not in response.text
     assert "caner" not in response.text.lower()
+
+
+def test_SC04_changing_the_password_logs_out_the_other_devices(
+    api_client: TestClient, make_user: Callable[..., Any]
+) -> None:
+    make_user("elena@example.com", "correct horse battery")
+
+    def log_in(password: str) -> Any:
+        body = {"email": "elena@example.com", "password": password}
+        return api_client.post("/api/v1/auth/login", json=body)
+
+    def status(token: str) -> int:
+        headers = {"Authorization": f"Bearer {token}"}
+        return api_client.get(f"{ACCOUNT}/usage", headers=headers).status_code
+
+    # Given Elena is logged in on her phone and on a computer in the hotel
+    phone, computer = (log_in("correct horse battery").json()["access_token"] for _ in range(2))
+
+    # When she changes her password on her phone and enters the current one
+    changed = api_client.post(
+        f"{ACCOUNT}/password",
+        json={"current_password": "correct horse battery", "new_password": "staple tram ferry 9"},
+        headers={"Authorization": f"Bearer {phone}"},
+    )
+
+    # Then she stays logged in on her phone
+    assert changed.status_code == 200, changed.text
+    assert status(changed.json()["access_token"]) == 200
+    # And a request from the computer is rejected as unauthenticated (HTTP 401)
+    assert status(computer) == 401
+    # And only the new password logs her in
+    assert log_in("correct horse battery").status_code == 401
+    assert log_in("staple tram ferry 9").status_code == 200
+
+
+def test_SC04_trip_preferences_are_kept_for_the_next_trip(
+    api_client: TestClient, elena: Any, as_elena: dict[str, str], issue_token: Callable[..., str]
+) -> None:
+    # Given Elena saved the pace "relaxed" and the interest "museums" as her preferences
+    mine = {"pace": "relaxed", "interests": ["museum"]}
+    saved = api_client.put(f"{ACCOUNT}/preferences", json=mine, headers=as_elena)
+    assert saved.status_code == 200, saved.text
+
+    # When she logs in on another device and opens the trip form
+    other = {"Authorization": f"Bearer {issue_token(elena.id)}"}
+    preferences = api_client.get(f"{ACCOUNT}/preferences", headers=other).json()
+
+    # Then the form starts with the pace "relaxed" and the interest "museums"
+    assert preferences == {**mine, "budget_level": None, "transport_mode": None}
+
+
+def test_SC04_a_favorite_that_is_no_longer_active_is_marked(
+    api_client: TestClient, db_session: Session, as_elena: dict[str, str]
+) -> None:
+    # Given "Galata Tower" and "Pera Museum" are favorites of Elena
+    tower = add_place(db_session, "Galata Kulesi", name_en="Galata Tower")
+    museum = add_place(db_session, "Pera Müzesi", name_en="Pera Museum")
+    for place in (tower, museum):
+        assert api_client.put(f"{ACCOUNT}/favorites/{place}", headers=as_elena).is_success
+    # And an administrator deactivated "Pera Museum"
+    stored = db_session.get(Place, museum)
+    assert stored is not None
+    stored.is_active = False
+    db_session.flush()
+
+    # When she opens the account page
+    favorites = api_client.get(f"{ACCOUNT}/favorites", headers=as_elena).json()["favorites"]
+
+    # Then both favorites are listed
+    # And only "Galata Tower" can be put into a new trip
+    assert {favorite["name_en"]: favorite["is_active"] for favorite in favorites} == {
+        "Galata Tower": True,
+        "Pera Museum": False,
+    }

@@ -15,7 +15,7 @@ interface FavoritesProps {
   onPlanTrip: () => void
 }
 
-/** The favorite places, each put into the new trip with one click. Implements CR-19 (#173). */
+/** The favorite places, each put into the new trip with one click. Implements FR-78 (#173). */
 export function Favorites({ chosen, onChoose, onPlanTrip }: FavoritesProps) {
   const t = useTexts()
   const texts = t.account.favorites

@@ -79,7 +79,7 @@ def authenticate(db: Session, email: str, password: str) -> User | None:
 
 
 def change_password(db: Session, user: User, current: str, new: str) -> bool:
-    """Set a new password if `current` is right; False, and no change, if not. Implements CR-19.
+    """Set a new password if `current` is right; False, and no change, if not. Implements FR-76.
 
     The caller has checked the rules of the new password (the request schema does). Raising
     `token_version` ends every token issued before (`get_current_user`). The row is locked while

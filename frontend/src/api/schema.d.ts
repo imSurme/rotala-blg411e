@@ -117,7 +117,7 @@ export interface paths {
         put?: never;
         /**
          * Change my password and log out my other devices
-         * @description Change the caller's password and return a new token. Implements CR-19, NFR-08 and NFR-09.
+         * @description Change the caller's password and return a new token. Implements FR-76, NFR-08 and NFR-09.
          *
          *     Every token issued before is rejected from then on, so only this device stays logged in. A
          *     wrong current password is a 422 on its field and counts for the login's attempt limit, as in
@@ -139,7 +139,7 @@ export interface paths {
         };
         /**
          * List the places of my saved routes
-         * @description Each place of the caller's saved routes once, with its district. Implements CR-19.
+         * @description Each place of the caller's saved routes once, with its district. Implements FR-72.
          */
         get: operations["my_places_api_v1_account_places_get"];
         put?: never;
@@ -159,7 +159,7 @@ export interface paths {
         };
         /**
          * Read what is left of my daily limits
-         * @description Routes and assistant messages left until midnight in Istanbul. Implements CR-19, FR-29.
+         * @description Routes and assistant messages left until midnight in Istanbul. Implements FR-73, FR-29.
          */
         get: operations["my_usage_api_v1_account_usage_get"];
         put?: never;
@@ -180,7 +180,7 @@ export interface paths {
         /**
          * List my reviews
          * @description The caller's reviews, last changed first; they are changed and deleted through
-         *     `/api/v1/places/{place_id}/reviews/me`. Implements CR-19 and FR-67.
+         *     `/api/v1/places/{place_id}/reviews/me`. Implements FR-74 and FR-67.
          */
         get: operations["list_my_reviews_api_v1_account_reviews_get"];
         put?: never;
@@ -200,13 +200,13 @@ export interface paths {
         };
         /**
          * Read my trip preferences
-         * @description The caller's usual choices for a new trip, empty until saved. Implements CR-19.
+         * @description The caller's usual choices for a new trip, empty until saved. Implements FR-77.
          */
         get: operations["my_preferences_api_v1_account_preferences_get"];
         /**
          * Save my trip preferences
          * @description Replace the caller's preferences; what is left out becomes no preference.
-         *     Implements CR-19 and NFR-12.
+         *     Implements FR-77 and NFR-12.
          */
         put: operations["replace_my_preferences_api_v1_account_preferences_put"];
         post?: never;
@@ -225,7 +225,7 @@ export interface paths {
         };
         /**
          * List my favorite places
-         * @description The caller's favorite places, last added first. Implements CR-19.
+         * @description The caller's favorite places, last added first. Implements FR-78.
          */
         get: operations["my_favorites_api_v1_account_favorites_get"];
         put?: never;
@@ -246,14 +246,14 @@ export interface paths {
         get?: never;
         /**
          * Add a favorite place
-         * @description Mark an active place as a favorite of the caller. Implements CR-19.
+         * @description Mark an active place as a favorite of the caller. Implements FR-78.
          */
         put: operations["add_my_favorite_api_v1_account_favorites__place_id__put"];
         post?: never;
         /**
          * Remove a favorite place
          * @description Take a place out of the caller's favorites; nothing changes when it was not there.
-         *     Implements CR-19.
+         *     Implements FR-78.
          */
         delete: operations["remove_my_favorite_api_v1_account_favorites__place_id__delete"];
         options?: never;
@@ -271,7 +271,7 @@ export interface paths {
         /**
          * Download my account, routes and reviews
          * @description The caller's account, routes and reviews as JSON; never the password hash.
-         *     Implements CR-19 (KVKK Art. 11).
+         *     Implements FR-75 (KVKK Art. 11).
          */
         get: operations["export_my_data_api_v1_account_export_get"];
         put?: never;
@@ -537,7 +537,7 @@ export interface paths {
         /**
          * Search for a place to add to a route or a new trip
          * @description Active places by name or by main category, without the route's places. Implements FR-52
-         *     and CR-19.
+         *     and FR-79.
          *
          *     A name search ignores case, Turkish letters and punctuation (`find_places_by_name`, as the
          *     text-edit parser, Q-71); a category search orders by popularity, then id. The places already

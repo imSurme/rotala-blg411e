@@ -11,7 +11,7 @@ import { useAccountData } from './useAccountData'
 
 type OnSaved = (preferences: Preferences) => void
 
-/** The usual pace, spending style, transport and interests of a trip. Implements CR-19. */
+/** The usual pace, spending style, transport and interests of a trip. Implements FR-77. */
 export function PreferencesForm({ onSaved }: { onSaved: OnSaved }) {
   const t = useTexts()
   const { state, reload } = useAccountData(getPreferences)
