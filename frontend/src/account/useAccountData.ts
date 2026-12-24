@@ -38,6 +38,13 @@ export function useAccountData<T>(load: () => Promise<LoadResult<T>>) {
     setState({ status: 'loading' })
     setGeneration((value) => value + 1)
   }, [])
-  const update = useCallback((data: T) => setState({ status: 'ready', data }), [])
-  return { state, reload, update }
+  /** Changes the loaded data after the API accepted a change, without asking for it again. */
+  const change = useCallback(
+    (next: (data: T) => T) =>
+      setState((now) =>
+        now.status === 'ready' ? { status: 'ready', data: next(now.data) } : now,
+      ),
+    [],
+  )
+  return { state, reload, change }
 }

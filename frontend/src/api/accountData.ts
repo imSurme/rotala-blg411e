@@ -23,3 +23,10 @@ export const getUsage = () =>
     '/api/v1/account/usage',
     (v) => typeof v.routes?.left === 'number' && typeof v.messages?.left === 'number',
   )
+
+export type OwnReview = Models['MyReview']
+export type OwnReviews = Models['MyReviews']
+
+/** The traveler's own reviews, last changed first (FR-67). */
+export const getMyReviews = () =>
+  sendAuth<OwnReviews>('GET', '/api/v1/account/reviews', (v) => Array.isArray(v.reviews))

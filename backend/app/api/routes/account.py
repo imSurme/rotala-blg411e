@@ -4,19 +4,20 @@
   429 after 10 wrong passwords or failed logins for the account from one IP address (Q-52)
 - GET  /api/v1/account/places  200: the places of the traveler's saved routes (CR-19)
 - GET  /api/v1/account/usage   200: what is left of today's limits (CR-19, FR-29)
+- GET  /api/v1/account/reviews 200: the traveler's own reviews (CR-19, FR-67)
 
 The password goes in the body, never in the URL, so the operation is a POST.
 """
 
 from fastapi import APIRouter, HTTPException, Response, status
 
-from app.account.service import saved_places, usage_today
+from app.account.service import my_reviews, saved_places, usage_today
 from app.api.deps import NOT_AUTHENTICATED, AppSettings, ClientIp, CurrentUser, DbSession, Throttle
 from app.api.errors import field_error, field_error_response, too_many_attempts
 from app.auth.passwords import verify_password
 from app.auth.service import ROLE_ADMIN, delete_account
 from app.core.clock import today_in_istanbul
-from app.schemas.account import DailyUsage, MyPlaces
+from app.schemas.account import DailyUsage, MyPlaces, MyReviews
 from app.schemas.auth import AccountDeletionRequest
 
 router = APIRouter(prefix="/account", tags=["account"])
@@ -88,3 +89,10 @@ def my_usage(user: CurrentUser, settings: AppSettings) -> DailyUsage:
         routes=settings.route_generations_per_day,
         messages=settings.text_edits_per_day,
     )
+
+
+@router.get("/reviews", summary="List my reviews", responses=AUTH_REQUIRED)
+def list_my_reviews(user: CurrentUser, db: DbSession) -> MyReviews:
+    """The caller's reviews, last changed first; they are changed and deleted through
+    `/api/v1/places/{place_id}/reviews/me`. Implements CR-19 and FR-67."""
+    return my_reviews(db, user)
