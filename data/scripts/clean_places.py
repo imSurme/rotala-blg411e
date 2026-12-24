@@ -482,9 +482,129 @@ _DEACTIVATED_OVERRIDES: frozenset[tuple[str, int]] = frozenset(
         ("node", 6715538421),  # "Camlica Hill" (unlinked duplicate of relation/9948513)
         # Closed for restoration on millisaraylar.gov.tr/Lokasyon/16 (#176, 2026-12-22)
         ("node", 12248507560),  # Dolmabahçe Saat Müzesi (closed for restoration)
+        # Çatalca audit: WWII concrete pillboxes, duplicate aqueducts, village busts (#193)
+        ("way", 916323320),  # Korugan (Çakmak Line concrete bunker)
+        ("way", 1108090946),  # Korugan (unlinked concrete bunker)
+        ("way", 1108090947),  # Korugan (unlinked concrete bunker)
+        ("way", 1108090949),  # Korugan (unlinked concrete bunker)
+        ("way", 1108090950),  # Korugan (unlinked concrete bunker)
+        ("way", 1108090951),  # Korugan (unlinked concrete bunker)
+        ("way", 1389560157),  # Korugan (unlinked concrete bunker)
+        ("way", 1389560158),  # Korugan (unlinked concrete bunker)
+        ("way", 1389560159),  # Korugan (unlinked concrete bunker)
+        ("way", 1389560160),  # Korugan (unlinked concrete bunker)
+        ("way", 1389560161),  # Korugan (unlinked concrete bunker)
+        ("way", 1389560162),  # Korugan (unlinked concrete bunker)
+        ("way", 1389560163),  # Korugan (unlinked concrete bunker)
+        ("way", 1389560164),  # Korugan (unlinked concrete bunker)
+        ("way", 1389560165),  # Korugan (unlinked concrete bunker)
+        ("way", 1389560166),  # Korugan (unlinked concrete bunker)
+        ("way", 1389560167),  # Korugan (unlinked concrete bunker)
+        ("way", 1389560168),  # Korugan (unlinked concrete bunker)
+        ("way", 1389560169),  # Korugan (unlinked concrete bunker)
+        ("way", 1389560170),  # Korugan (unlinked concrete bunker)
+        ("way", 1389560171),  # Korugan (unlinked concrete bunker)
+        ("way", 1389560172),  # Korugan (unlinked concrete bunker)
+        ("way", 1389560173),  # Korugan (unlinked concrete bunker)
+        ("way", 1389560174),  # Korugan (unlinked concrete bunker)
+        ("way", 1389560175),  # Korugan (unlinked concrete bunker)
+        ("way", 1389560176),  # Korugan (unlinked concrete bunker)
+        ("way", 1389560177),  # Korugan (unlinked concrete bunker)
+        ("way", 1389560178),  # Korugan (unlinked concrete bunker)
+        ("way", 1389560179),  # Korugan (unlinked concrete bunker)
+        ("way", 1389564307),  # Korugan (unlinked concrete bunker)
+        ("node", 10139098103),  # Ballıgerme Su kemer (duplicate of way/487484995)
+        ("way", 1108097141),  # Kurşunlugerme Su Kemeri (duplicate of way/240067842)
+        ("node", 7107675458),  # Atatürk Anıtı (Binkılıç rural village monument)
+        ("node", 6502392074),  # Atatürk Anıtı (Akören rural village monument)
     }
 )
 
+# Curated Istanbul landmarks missing from the raw Overpass tourism query (Issue #193, FR-01, FR-02).
+# Coordinates and OSM element IDs verified via OpenStreetMap Nominatim on 2026-12-24.
+_CURATED_PLACES: tuple[dict[str, Any], ...] = (
+    {
+        "osm_type": "way",
+        "osm_id": 473151877,
+        "name": "Haydarpaşa Garı",
+        "name_en": "Haydarpaşa Railway Station",
+        "lat": 40.9962166,
+        "lon": 29.0192616,
+        "category_code": "historic",
+        "extra_categories": ["attraction"],
+        "wikidata_id": "Q800973",
+        "wikidata_sitelinks": 38,
+        "osm_tag_completeness": 0.7143,
+        "description": (
+            "Historic Ottoman-era railway terminal on the Bosphorus waterfront in Kadıköy, Istanbul"
+        ),
+        "address": "Rasimpaşa, Kadıköy, İstanbul",
+        "opening_hours_raw": "24/7",
+        "fee_raw": "no",
+    },
+    {
+        "osm_type": "way",
+        "osm_id": 66320564,
+        "name": "Moda Sahili",
+        "name_en": "Moda Coast",
+        "lat": 40.9801974,
+        "lon": 29.0292162,
+        "category_code": "park",
+        "extra_categories": ["viewpoint", "attraction"],
+        "wikidata_id": "Q2700998",
+        "wikidata_sitelinks": 12,
+        "osm_tag_completeness": 0.7143,
+        "description": (
+            "Waterfront coastal park and promenade along the Sea of Marmara"
+            " in Moda, Kadıköy, Istanbul"
+        ),
+        "address": "Caferağa, Moda, Kadıköy, İstanbul",
+        "opening_hours_raw": "24/7",
+        "fee_raw": "no",
+    },
+    {
+        "osm_type": "way",
+        "osm_id": 236502542,
+        "name": "Kadıköy Çarşısı",
+        "name_en": "Kadıköy Market",
+        "lat": 40.9901007,
+        "lon": 29.0233545,
+        "category_code": "market",
+        "extra_categories": ["attraction"],
+        "wikidata_id": None,
+        "wikidata_sitelinks": None,
+        "osm_tag_completeness": 0.7143,
+        "description": (
+            "Historic pedestrian market quarter with food stalls, bakeries, and shops"
+            " in central Kadıköy, Istanbul"
+        ),
+        "address": "Caferağa, Kadıköy, İstanbul",
+        "opening_hours_raw": "Mo-Su 09:00-22:00",
+        "fee_raw": "no",
+    },
+    {
+        "osm_type": "way",
+        "osm_id": 549560880,
+        "name": "Bağdat Caddesi",
+        "name_en": "Bağdat Avenue",
+        "lat": 40.9612496,
+        "lon": 29.0786459,
+        "category_code": "attraction",
+        "extra_categories": [],
+        "wikidata_id": "Q2873544",
+        "wikidata_sitelinks": 18,
+        "osm_tag_completeness": 0.7143,
+        "description": (
+            "Tree-lined shopping and promenade boulevard stretching along"
+            " Istanbul's Anatolian coast in Kadıköy"
+        ),
+        "address": "Caddebostan, Kadıköy, İstanbul",
+        "opening_hours_raw": "24/7",
+        "fee_raw": "no",
+    },
+)
+
+DEFAULT_RAW_PLACES_PATH = Path(__file__).resolve().parents[1] / "raw" / "collected_places.json"
 DEFAULT_VERIFIED_PLACES_PATH = (
     Path(__file__).resolve().parents[1] / "manual" / "verified_places.json"
 )
@@ -872,14 +992,28 @@ def resolve_duplicate_wikidata_places(places: list[dict[str, Any]]) -> list[dict
     return places
 
 
-def clean_places_dataset(raw_places: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def clean_places_dataset(
+    raw_places: list[dict[str, Any]],
+    *,
+    include_curated: bool = False,
+) -> list[dict[str, Any]]:
     """Clean, filter, deduplicate, normalize, and enrich the raw places collection.
 
     Implements T-01 (WBS-1.2, D-01).
     """
+    source_places = list(raw_places)
+    if include_curated:
+        existing_keys = {
+            (str(r.get("osm_type", "")), int(r.get("osm_id", 0))) for r in source_places
+        }
+        for curated in _CURATED_PLACES:
+            curated_key = (str(curated["osm_type"]), int(curated["osm_id"]))
+            if curated_key not in existing_keys:
+                source_places.append(dict(curated))
+
     # Deep-copy dicts so caller input is not mutated in-place unexpectedly
     filtered: list[dict[str, Any]] = []
-    for raw in raw_places:
+    for raw in source_places:
         if not should_keep_place(raw):
             continue
         rec = dict(raw)
@@ -1169,6 +1303,7 @@ def run_clean_pipeline(
     output_path: Path = Path("data/processed/cleaned_places.json"),
     *,
     verified_path: Path | None = DEFAULT_VERIFIED_PLACES_PATH,
+    include_curated: bool | None = None,
 ) -> list[dict[str, Any]]:
     """Read raw places JSON, clean, apply verified Top-100 & museum fees, and write output."""
     if not input_path.exists():
@@ -1177,8 +1312,23 @@ def run_clean_pipeline(
     with open(input_path, encoding="utf-8") as f:
         raw_data = json.load(f)
 
+    use_curated = (
+        input_path.resolve() == DEFAULT_RAW_PLACES_PATH.resolve()
+        if include_curated is None
+        else include_curated
+    )
+    existing_keys = {(str(r.get("osm_type", "")), int(r.get("osm_id", 0))) for r in raw_data}
+    added_curated = (
+        sum(
+            1
+            for curated in _CURATED_PLACES
+            if (str(curated["osm_type"]), int(curated["osm_id"])) not in existing_keys
+        )
+        if use_curated
+        else 0
+    )
     logger.info("Cleaning %d raw places from %s", len(raw_data), input_path)
-    cleaned = clean_places_dataset(raw_data)
+    cleaned = clean_places_dataset(raw_data, include_curated=use_curated)
 
     if verified_path is not None and verified_path.is_file():
         verified_payload = json.loads(verified_path.read_text(encoding="utf-8"))
@@ -1197,7 +1347,7 @@ def run_clean_pipeline(
         "Successfully wrote %d cleaned places to %s (dropped %d noisy places)",
         len(cleaned),
         output_path,
-        len(raw_data) - len(cleaned),
+        len(raw_data) + added_curated - len(cleaned),
     )
     return cleaned
 
