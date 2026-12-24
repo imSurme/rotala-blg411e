@@ -57,6 +57,7 @@ CATEGORY_CODES: tuple[str, ...] = get_args(CategoryCode)
 Pace = Literal["relaxed", "normal", "intensive"]
 BudgetLevel = Literal["economy", "mid_range", "high"]
 VisitorType = Literal["foreign", "citizen"]
+TransportMode = Literal["driving", "transit"]
 # The languages a traveler can choose (NFR-31, CR-05 #202); the text-edit request uses it too.
 Language = Literal["en", "tr"]
 LANGUAGES: tuple[str, ...] = get_args(Language)
@@ -105,6 +106,8 @@ def _no_nul(name: str) -> str:
     return name
 
 
+MAX_REQUIRED_PLACES = 10  # CR-19: places the traveler puts into a new trip
+
 StartDate = Annotated[
     IsoDate,  # only YYYY-MM-DD
     AfterValidator(_not_in_past),
@@ -134,6 +137,11 @@ Interests = Annotated[
     list[CategoryCode],
     AfterValidator(_at_least_one),
     Field(description="At least one category", json_schema_extra={"minItems": 1}),
+]
+RequiredPlaces = Annotated[
+    list[Annotated[StrictInt, Field(ge=1, le=2**63 - 1)]],  # places.id is a bigint
+    Field(max_length=MAX_REQUIRED_PLACES),
+    AfterValidator(lambda ids: list(dict.fromkeys(ids))),
 ]
 Coordinate = Annotated[StrictFloat, Field(allow_inf_nan=False)]
 AccommodationName = Annotated[
@@ -177,6 +185,24 @@ class TripRequest(BaseModel):
     visitor_type: VisitorType = "foreign"
     interests: Interests
     accommodation: Accommodation | None = None
+    transport_mode: Annotated[
+        TransportMode | None,
+        Field(
+            description=(
+                "Preferred way of getting around for longer legs: 'driving' (taxi/car, default) "
+                "or 'transit' (public transport + walking, CR-16)"
+            ),
+            json_schema_extra=optional_in_typescript,
+        ),
+    ] = None
+    required_place_ids: Annotated[
+        RequiredPlaces,
+        Field(
+            description="Places the route must keep, e.g. favorites (CR-19); one that cannot be "
+            "planned is named in a warning (FR-41)",
+            json_schema_extra=optional_in_typescript,
+        ),
+    ] = []
     language: Annotated[
         Language,
         Field(

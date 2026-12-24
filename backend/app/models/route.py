@@ -32,6 +32,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
 from app.models.rules import inside_istanbul, max_length
+from app.schemas.admission_pricing import AdmissionPricingV1
 
 
 class Route(Base):
@@ -55,15 +56,24 @@ class Route(Base):
     )
     constraints: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     total_cost_try: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    admission_pricing: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     total_travel_minutes: Mapped[int | None] = mapped_column(Integer)
     warnings: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, server_default=text("'[]'::jsonb")
     )
+    # The plan of before the last assistant edit (`app.text_edits.undo`, CR-16); null = no undo.
+    undo_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     version: Mapped[int] = mapped_column(Integer, server_default=text("1"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), server_onupdate=FetchedValue()
     )
+
+    def pricing_snapshot(self) -> AdmissionPricingV1 | None:
+        """Read the exact stored FR-43/FR-54 admission plan, including its version."""
+        if self.admission_pricing is None:
+            return None
+        return AdmissionPricingV1.model_validate(self.admission_pricing)
 
     # Every change increases `version`; an edit sent with an old version fails (409 in the API).
     __mapper_args__ = {"version_id_col": version}  # noqa: RUF012
@@ -86,6 +96,10 @@ class Route(Base):
         CheckConstraint("total_cost_try >= 0", name="total_cost_not_negative"),
         CheckConstraint("total_travel_minutes >= 0", name="total_travel_not_negative"),
         CheckConstraint("jsonb_typeof(warnings) = 'array'", name="warnings_array"),
+        CheckConstraint(
+            "jsonb_typeof(admission_pricing) = 'object'", name="admission_pricing_object"
+        ),
+        CheckConstraint("jsonb_typeof(undo_snapshot) = 'object'", name="undo_snapshot_object"),
         CheckConstraint("version >= 1", name="version_positive"),
         CheckConstraint("status <> 'saved' OR title IS NOT NULL", name="saved_has_title"),
         CheckConstraint(
@@ -126,7 +140,7 @@ class RouteStop(Base):
     __table_args__ = (
         CheckConstraint("day_number BETWEEN 1 AND 7", name="day_number"),
         CheckConstraint("position >= 1", name="position"),
-        CheckConstraint("kind IN ('visit', 'meal')", name="kind"),
+        CheckConstraint("kind IN ('visit', 'meal', 'accommodation')", name="kind"),
         CheckConstraint("char_length(label) BETWEEN 1 AND 200", name="label_length"),
         CheckConstraint("arrival_minute BETWEEN 0 AND 2880", name="arrival_range"),
         CheckConstraint("departure_minute BETWEEN 0 AND 2880", name="departure_range"),

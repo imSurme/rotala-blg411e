@@ -23,6 +23,7 @@ from decimal import Decimal
 
 from sqlalchemy.orm import Session
 
+from app.route_engine.admission_catalog import AdmissionCatalog
 from app.route_engine.costs import (
     DayPlanCosts,
     PlaceFees,
@@ -36,11 +37,13 @@ from app.route_engine.distance import (
     StraightLine,
     get_travel_from_point,
     get_travel_matrix,
+    get_travel_to_point,
 )
 from app.route_engine.hours import PlaceHours, check_opening_hours, load_place_hours
 from app.route_engine.load import check_day_load
 from app.route_engine.timeline import (
     BR_11_TIMES,
+    DayAccommodationPlan,
     DayCache,
     DayPlanTimes,
     TravelTimes,
@@ -54,6 +57,7 @@ from app.route_engine.warning_codes import (
     DAY_WINDOW_EXCEEDED,
     PLACE_CLOSED,
 )
+from app.schemas.admission_pricing import CardPurchase
 from app.schemas.route import Route, RouteWarning
 
 # The failed checks of FR-34 to FR-36 (FR-39, FR-40).
@@ -83,7 +87,11 @@ class TripRules:
     eur_try_rate: Decimal
     load_limit: int  # `daily_load_limit(settings, pace)`
     times: DayPlanTimes = BR_11_TIMES  # `day_plan_times(settings)`
+    day_times: Mapping[int, DayPlanTimes] | None = None  # per-day overrides (CR-16)
     max_walking_minutes: int | None = None  # the traveler's lower limit (FR-33)
+    admission_catalog: AdmissionCatalog | None = None
+    previous_purchase: CardPurchase | None = None
+    accommodation_days: Mapping[int, DayAccommodationPlan] | None = None  # CR-16
 
 
 @dataclass(frozen=True)
@@ -131,7 +139,9 @@ def validate_route(
         plan=rules.plan,
         max_walking_minutes=rules.max_walking_minutes,
         times=rules.times,
+        day_times=rules.day_times,
         cache=cache,
+        accommodation_days=rules.accommodation_days,
     )
     if route is None:
         return Validation(None, sorted(timeline_warnings, key=_route_order), None, False)
@@ -143,12 +153,16 @@ def validate_route(
         budget_try=rules.budget_try,
         plan=rules.plan,
         eur_try_rate=rules.eur_try_rate,
+        start_date=rules.start_date,
+        catalog=rules.admission_catalog,
+        previous_purchase=rules.previous_purchase,
     )
+    day_ends = {d: t.day_end for d, t in rules.day_times.items()} if rules.day_times else None
     warnings = sorted(
         timeline_warnings
         + check_opening_hours(route, rules.start_date, data.hours)
         + costs.warnings
-        + check_day_load(route, rules.load_limit, rules.times.day_end),
+        + check_day_load(route, rules.load_limit, rules.times.day_end, day_ends=day_ends),
         key=_route_order,
     )
     checked = costs.route.model_copy(update={"warnings": warnings})
@@ -180,16 +194,19 @@ def load_place_data(
     ors: OrsClient | None,
     straight_line: StraightLine,
     accommodation: Coordinate | None = None,
+    include_accommodation_return: bool = False,
 ) -> PlaceData:
     """Hours, fees, visit times and travel times of the given places. Implements FR-31, FR-34,
     FR-35 (the data the checks need).
 
     Travel times come from the cache or ORS, with the configured straight-line values as the
     fallback (FR-32, BR-11). New rows are written in the session's transaction, so the caller
-    commits. Legs from the accommodation are asked for when one is given and never cached.
+    commits. Legs from the accommodation are asked for when one is given and never cached; legs
+    back to the accommodation are requested only when `include_accommodation_return` is True.
     Raises LookupError for an unknown place id.
     """
     ids = list(dict.fromkeys(place_ids))
+    need_return = accommodation is not None and include_accommodation_return
     travel = TravelTimes(
         walking=get_travel_matrix(session, ids, "walking", ors, straight_line=straight_line),
         driving=get_travel_matrix(session, ids, "driving", ors, straight_line=straight_line),
@@ -207,10 +224,36 @@ def load_place_data(
                 session, accommodation, ids, "driving", ors, straight_line=straight_line
             )
         ),
+        walking_to_start=(
+            {}
+            if not need_return
+            else get_travel_to_point(
+                session, ids, accommodation, "walking", ors, straight_line=straight_line
+            )
+        ),
+        driving_to_start=(
+            {}
+            if not need_return
+            else get_travel_to_point(
+                session, ids, accommodation, "driving", ors, straight_line=straight_line
+            )
+        ),
     )
     return PlaceData(
         hours=load_place_hours(session, ids),
         fees=load_place_fees(session, ids),
         visit_minutes=load_visit_minutes(session, ids),
         travel=travel,
+    )
+
+
+def with_visit_duration_overrides(data: PlaceData, overrides: Mapping[int, int]) -> PlaceData:
+    """Return `data` with per-route visit duration overrides applied (CR-16)."""
+    if not overrides:
+        return data
+    return PlaceData(
+        hours=data.hours,
+        fees=data.fees,
+        visit_minutes={**data.visit_minutes, **overrides},
+        travel=data.travel,
     )

@@ -198,9 +198,11 @@ def main(
 # covered yet, as the test or its module says. Update it with every new or renamed test.
 
 _V01 = "test_SC01_validation.py::"
+_Q01 = "test_SC01_required_places.py::"
 _V05 = "test_SC05_validation.py::"
 _A01 = "test_SC01_accounts.py::"
 _A04 = "test_SC04_accounts.py::"
+_P04 = "test_SC04_account_page.py::"
 _S04 = "test_SC04_saved_routes.py::"
 _P06 = "test_SC06_place_data.py::"
 _T05 = "test_SC05_trip_request.py::"
@@ -209,6 +211,9 @@ _G01 = "test_SC01_route_generation.py::"
 _G08 = "test_SC08_route_generation.py::"
 _M03 = "test_SC03_manual_editing.py::"
 _N02 = "test_SC02_natural_language_editing.py::"
+_X09 = "test_SC09_museum_card.py::"
+_X09_PAGE = "the stored calculation; the page's texts are tested in cardLine.test.tsx (Vitest)"
+_X10 = "test_SC10_place_reviews.py::"
 _X11 = "test_SC11_public_transport.py::"
 _X11_PAGE = "the API's answer; the page's texts and map are tested in transit.test.tsx (Vitest)"
 _R01 = "test_SC01_meal_dishes.py::"
@@ -247,19 +252,96 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
     ("accounts.feature", "Deleting the account deletes the traveler's routes and access"): _one(
         _A04 + "test_SC04_deleting_the_account_deletes_the_travelers_routes_and_access"
     ),
+    ("accounts.feature", "The account page shows each place of the saved routes once"): _one(
+        _P04 + "test_SC04_the_account_page_shows_each_place_of_the_saved_routes_once"
+    ),
+    ("accounts.feature", "The account page shows what is left of today's limits"): _one(
+        _P04 + "test_SC04_the_account_page_shows_what_is_left_of_todays_limits"
+    ),
+    ("accounts.feature", "The account page lists only the traveler's own reviews"): _one(
+        _P04 + "test_SC04_the_account_page_lists_only_the_travelers_own_reviews"
+    ),
+    ("accounts.feature", "A traveler downloads their own data"): _one(
+        _P04 + "test_SC04_a_traveler_downloads_their_own_data"
+    ),
+    ("accounts.feature", "Changing the password logs out the other devices"): _one(
+        _P04 + "test_SC04_changing_the_password_logs_out_the_other_devices"
+    ),
+    ("accounts.feature", "Trip preferences are kept for the next trip"): _one(
+        _P04 + "test_SC04_trip_preferences_are_kept_for_the_next_trip",
+        "the API's answer; the form is tested in accountPreferences.test.tsx (Vitest)",
+    ),
+    ("accounts.feature", "A favorite that is no longer active is marked"): _one(
+        _P04 + "test_SC04_a_favorite_that_is_no_longer_active_is_marked",
+        "the API's answer; the button is tested in accountFavorites.test.tsx (Vitest)",
+    ),
+    ("trip_request.feature", "A place found by name is part of the new trip"): _one(
+        "test_SC01_chosen_places.py::test_SC01_a_place_found_by_name_is_part_of_the_new_trip",
+        "the API's answers; the form is tested in tripPlaces.test.tsx (Vitest)",
+    ),
     # administration.feature
     (
         "administration.feature",
         "A deactivated place is no longer planned and is flagged in saved routes",
     ): _one(
         _D07 + "test_SC07_a_deactivated_place_is_no_longer_planned",
-        "the API steps; the page's text for PLACE_INACTIVE comes later (WBS-8.1)",
+        "the API steps; the page's text is tested in RouteView.test.tsx (Vitest)",
     ),
     ("administration.feature", "A traveler cannot use administrator operations"): _one(
         _D07 + "test_SC07_a_traveler_cannot_use_administrator_operations"
     ),
     ("administration.feature", "A later data load keeps a deactivated place inactive"): _one(
         _D07 + "test_SC07_a_later_data_load_keeps_a_deactivated_place_inactive"
+    ),
+    # optional_extensions.feature (WBS-14.1; CR-07, R16 #176)
+    ("optional_extensions.feature", "A museum card is chosen when it is cheaper"): _one(
+        _X09 + "test_SC09_a_museum_card_is_chosen_when_it_is_cheaper", _X09_PAGE
+    ),
+    ("optional_extensions.feature", "Single tickets are kept when the card is not cheaper"): _one(
+        _X09 + "test_SC09_single_tickets_are_kept_when_the_card_is_not_cheaper", _X09_PAGE
+    ),
+    (
+        "optional_extensions.feature",
+        "A card for one covered museum is used only when it is cheaper",
+    ): _one(
+        _X09 + "test_SC09_a_card_for_one_covered_museum_is_used_only_when_it_is_cheaper", _X09_PAGE
+    ),
+    (
+        "optional_extensions.feature",
+        "A museum that opens only with the MüzeKart adds one card",
+    ): _one(_X09 + "test_SC09_a_museum_that_opens_only_with_the_muzekart_adds_one_card", _X09_PAGE),
+    (
+        "optional_extensions.feature",
+        "A palace ticket pays for its second museum before the card is compared",
+    ): _one(
+        _X09 + "test_SC09_a_palace_ticket_pays_for_its_second_museum_before_the_card_is_compared",
+        _X09_PAGE,
+    ),
+    (
+        "optional_extensions.feature",
+        "The ticket of Topkapı Palace pays for Hagia Irene on the same day only",
+    ): _one(
+        _X09 + "test_SC09_the_ticket_of_topkapi_palace_pays_for_hagia_irene_on_the_same_day_only"
+    ),
+    (
+        "optional_extensions.feature",
+        "A card-only visit without a price makes the total a lower bound",
+    ): _one(
+        _X09 + "test_SC09_a_card_only_visit_without_a_price_makes_the_total_a_lower_bound",
+        _X09_PAGE,
+    ),
+    (
+        "optional_extensions.feature",
+        "A late card-only visit does not hide the comparison of the other museums",
+    ): _one(
+        _X09 + "test_SC09_a_late_card_only_visit_does_not_hide_the_comparison_of_the_other_museums",
+        _X09_PAGE,
+    ),
+    (
+        "optional_extensions.feature",
+        "The MuseumPass starts on its best day on a seven-day trip",
+    ): _one(
+        _X09 + "test_SC09_the_museumpass_starts_on_its_best_day_on_a_seven_day_trip", _X09_PAGE
     ),
     # manual_editing.feature
     ("manual_editing.feature", "Moving a visit up keeps the traveler's order"): _one(
@@ -308,7 +390,43 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
         "natural_language_editing.feature",
         "An e-mail address in an edit request does not reach an LLM provider",
     ): _one(_N02 + "test_SC02_an_email_address_in_an_edit_request_does_not_reach_an_llm_provider"),
-    # optional_extensions.feature (CR-11, R17 #177)
+    ("natural_language_editing.feature", "Caner moves a place to another day"): _one(
+        _N02 + "test_SC02_caner_moves_a_place_to_another_day",
+        "the API's answer with the changes; the summary's text is a page step (WBS-6.3)",
+    ),
+    (
+        "natural_language_editing.feature",
+        "A change that meets a closed place is applied only when Caner confirms it",
+    ): _one(
+        _N02
+        + "test_SC02_a_change_that_meets_a_closed_place_is_applied_only_when_caner_confirms_it",
+        "the API's answer; showing the question and its options is a page step (WBS-6.3)",
+    ),
+    ("natural_language_editing.feature", "Caner undoes the last assistant edit"): _one(
+        _N02 + "test_SC02_caner_undoes_the_last_assistant_edit"
+    ),
+    (
+        "natural_language_editing.feature",
+        "A question is answered with the opening hours of the database",
+    ): _one(
+        _N02 + "test_SC02_a_question_is_answered_with_the_opening_hours_of_the_database",
+        "the hours the LLM is sent and the API's answer; the LLM is scripted, so whether a real"
+        " model repeats the hours is not checked",
+    ),
+    (
+        "natural_language_editing.feature",
+        "Caner switches from the car to public transport",
+    ): _one(
+        _N02 + "test_SC02_caner_switches_from_the_car_to_public_transport",
+        "the API's answer with the changes; the summary's text is a page step (WBS-6.3)",
+    ),
+    # optional_extensions.feature (WBS-12.1, #173; CR-11, R17 #177)
+    ("optional_extensions.feature", "Anyone can read reviews"): _one(
+        _X10 + "test_SC10_anyone_can_read_reviews"
+    ),
+    ("optional_extensions.feature", "Writing a review needs a login"): _one(
+        _X10 + "test_SC10_writing_a_review_needs_a_login"
+    ),
     (
         "optional_extensions.feature",
         "A leg gets a public transport suggestion where one exists",
@@ -446,6 +564,22 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
     ("validation.feature", "Unknown opening hours give a warning, not a closed visit"): _one(
         _V01 + "test_SC01_unknown_opening_hours_give_a_warning_not_a_closed_visit"
     ),
+    ("validation.feature", "No place is planned on a day it is closed"): _one(
+        _V01 + "test_SC01_no_place_is_planned_on_a_day_it_is_closed"
+    ),
+    ("validation.feature", "No day is planned beyond the daily load of the pace"): _one(
+        _V01 + "test_SC01_no_day_is_planned_beyond_the_daily_load_of_the_pace"
+    ),
+    ("validation.feature", "Reordering a day does not increase its travel time"): _one(
+        _V01 + "test_SC01_reordering_a_day_does_not_increase_its_travel_time"
+    ),
+    ("validation.feature", "A route over budget is repaired with free places"): _one(
+        _V05 + "test_SC05_a_route_over_budget_is_repaired_with_free_places"
+    ),
+    ("validation.feature", "A budget that cannot be met gives a warning"): _one(
+        _V05 + "test_SC05_a_budget_that_cannot_be_met_gives_a_warning",
+        "the warning's code; its text is tested in warnings.test.ts (Vitest)",
+    ),
     ("validation.feature", "The fee for the traveler's visitor type is used"): _one(
         _V05 + "test_SC05_the_fee_for_the_travelers_visitor_type_is_used"
     ),
@@ -461,6 +595,26 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
         _V01 + "test_SC01_every_day_has_a_lunch_and_a_dinner_break"
         "_with_the_estimates_of_the_budget_level",
         "the timeline is built directly; generating the route is not tested",
+    ),
+    (
+        "validation.feature",
+        "A full day gives a visit to a day with room so that lunch is in its window",
+    ): _one(
+        _V01
+        + "test_SC01_a_full_day_gives_a_visit_to_a_day_with_room_so_that_lunch_is_in_its_window"
+    ),
+    ("validation.feature", "A required place that is closed on every trip day is reported"): _one(
+        _Q01 + "test_SC01_a_required_place_that_is_closed_on_every_trip_day_is_reported",
+        "the warning and the place's name; its text is tested in requiredPlaceWarnings.test.tsx"
+        " (Vitest)",
+    ),
+    (
+        "validation.feature",
+        "A required place that is no longer active is reported, not planned",
+    ): _one(
+        _Q01 + "test_SC01_a_required_place_that_is_no_longer_active_is_reported_not_planned",
+        "the warning and the place's name; its text is tested in requiredPlaceWarnings.test.tsx"
+        " (Vitest)",
     ),
     ("validation.feature", "A car ride counts the extra minutes"): _one(
         _V01 + "test_SC01_a_car_ride_counts_the_extra_minutes"

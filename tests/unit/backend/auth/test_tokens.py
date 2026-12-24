@@ -11,6 +11,7 @@ import pytest
 
 from app.auth.tokens import (
     ACCESS_TOKEN_LIFETIME,
+    AccessToken,
     InvalidAccessTokenError,
     create_access_token,
     decode_access_token,
@@ -52,11 +53,26 @@ def test_header_alg_is_hs256() -> None:
 def test_token_valid_59_minutes_after_issue() -> None:
     token = create_access_token(USER_ID, SECRET, now=now() - timedelta(minutes=59))
 
-    assert decode_access_token(token, SECRET) == USER_ID
+    assert decode_access_token(token, SECRET) == AccessToken(USER_ID, version=0)
 
 
-def test_token_rejected_61_minutes_after_issue() -> None:
-    token = create_access_token(USER_ID, SECRET, now=now() - timedelta(minutes=61))
+def test_the_version_is_in_the_token_after_a_password_change() -> None:
+    token = create_access_token(USER_ID, SECRET, version=3)
+
+    assert decode_access_token(token, SECRET) == AccessToken(USER_ID, version=3)
+
+
+@pytest.mark.parametrize("version", ["1", 1.5, True, None])
+def test_a_version_that_is_no_whole_number_is_rejected(version: object) -> None:
+    claims = {**claims_for(str(USER_ID), now()), "ver": version}
+
+    with pytest.raises(InvalidAccessTokenError):
+        decode_access_token(jwt.encode(claims, SECRET, algorithm="HS256"), SECRET)
+
+
+@pytest.mark.parametrize("minutes", [60, 61])
+def test_token_rejected_from_60_minutes_after_issue(minutes: int) -> None:
+    token = create_access_token(USER_ID, SECRET, now=now() - timedelta(minutes=minutes))
 
     with pytest.raises(InvalidAccessTokenError):
         decode_access_token(token, SECRET)

@@ -5,13 +5,13 @@ the way the validator builds it: visits, hours and fees from the database, trave
 `get_travel_matrix` without an ORS client (straight-line estimates) or from stored travel times,
 then the checks, the reordering and the repair. The generation and edit endpoints do not exist
 yet (WBS-4.4, WBS-7.1), so the visits are given directly where a scenario says "the LLM plans" or
-"after a manual edit". Completed later: the two scenarios tagged FR-41 need a place reference in
-warnings (Q-37, WBS-5.3d), and "Travel times are estimated when the routing service is down"
-(FR-32) belongs to WBS-5.1.
+"after a manual edit". The two scenarios tagged FR-41 are in test_SC01_required_places.py (CR-17);
+"Travel times are estimated when the routing service is down" (FR-32) belongs to WBS-5.1.
 """
 
 import time
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from itertools import product
@@ -21,6 +21,12 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
+from app.route_engine.admission_catalog import (
+    AdmissionCatalog,
+    CardPolicy,
+    Coverage,
+    ValidityPolicy,
+)
 from app.route_engine.costs import check_costs, day_plan_costs, load_place_fees
 from app.route_engine.distance import BR_11_STRAIGHT_LINE, get_travel_matrix
 from app.route_engine.hours import check_opening_hours, classify_visit, load_place_hours
@@ -40,8 +46,10 @@ from app.route_engine.warning_codes import (
     BUDGET_INCOMPLETE,
     DAY_OVERLOADED,
     HOURS_UNKNOWN,
+    MEAL_OUTSIDE_WINDOW,
     PLACE_CLOSED,
 )
+from app.schemas.admission_pricing import SourceEvidence
 from app.schemas.route import Route, RouteWarning
 
 pytestmark = pytest.mark.integration
@@ -416,6 +424,69 @@ def _deadline() -> float:
 
 
 # --- CR-08 (#166): extra minutes for every car ride ------------------------------------------
+
+
+@pytest.mark.parametrize("pricing_enabled", [False, True])
+def test_SC01_a_full_day_gives_a_visit_to_a_day_with_room_so_that_lunch_is_in_its_window(
+    db_session: Session, make_place: Callable[..., int], mid_range: Settings, pricing_enabled: bool
+) -> None:
+    """CR-12 (#185): the repair moves a visit for a meal break, even without a violation."""
+    open_all_day = [(weekday, 0, 1440, None) for weekday in range(7)]
+    stroll = make_place("Park", "park", hours_status="osm", hours=open_all_day, visit_minutes=60)
+    walk = make_place("Garden", "park", hours_status="osm", hours=open_all_day, visit_minutes=150)
+    # Wednesday only, 09:00-14:40: after the garden it ends at about 14:30, and lunch before it
+    # would close it
+    museum = make_place(
+        "Museum", "museum", hours_status="osm", hours=[(2, 540, 880, None)], visit_minutes=180
+    )
+    # Given day 2 has visits until after 14:00, so lunch can only start after its window
+    planned = [[stroll], [walk, museum]]
+    data = load_place_data(
+        db_session, [stroll, walk, museum], ors=None, straight_line=BR_11_STRAIGHT_LINE
+    )
+    rules = elenas_rules(mid_range)
+    if pricing_enabled:
+        identity = data.fees[museum].identity
+        assert identity is not None
+        source = SourceEvidence(source_url="https://example.test/card", checked_at=TUESDAY)
+        card = CardPolicy(
+            "fixture",
+            Decimal("300"),
+            "TRY",
+            source,
+            ValidityPolicy("calendar_days", 5),
+            {identity: Coverage("mandatory", source=source)},
+        )
+        rules = replace(rules, admission_catalog=AdmissionCatalog(cards={"foreign": card}))
+    before = validate_route(planned, data, rules)
+    assert before.violations == 0
+    assert (MEAL_OUTSIDE_WINDOW, 2) in {(w.code, w.day) for w in before.warnings}
+    # And day 1 has room and one of day 2's places is open on day 1 (the garden)
+
+    # When the route is repaired
+    result = repair_route(planned, data, rules, required=set(), candidates=[], deadline=_deadline())
+
+    # Then that place is planned on day 1
+    assert walk in result.visits_by_day[0]
+    # And lunch on day 2 starts inside its window
+    route = result.validation.route
+    assert route is not None
+    assert result.validation.violations == 0
+    if pricing_enabled:
+        snapshot = route.admission_pricing
+        assert snapshot is not None
+        assert snapshot.purchase is not None
+        assert snapshot.purchase.covered_place_ids == (museum,)
+        assert snapshot.purchase.charge_day == 2
+    else:
+        assert route.admission_pricing is None
+    lunch = next(s for s in route.days[1].stops if s.label == "Lunch")
+    assert (
+        rules.times.lunch.earliest_start <= lunch.arrival_minute <= rules.times.lunch.latest_start
+    )
+    assert MEAL_OUTSIDE_WINDOW not in {w.code for w in result.validation.warnings}
+    # And no visit is removed
+    assert sorted(p for day in result.visits_by_day for p in day) == sorted([stroll, walk, museum])
 
 
 def test_SC01_a_car_ride_counts_the_extra_minutes(

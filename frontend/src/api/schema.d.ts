@@ -106,6 +106,182 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/account/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change my password and log out my other devices
+         * @description Change the caller's password and return a new token. Implements FR-76, NFR-08 and NFR-09.
+         *
+         *     Every token issued before is rejected from then on, so only this device stays logged in. A
+         *     wrong current password is a 422 on its field and counts for the login's attempt limit, as in
+         *     the deletion (Q-42, Q-52, NFR-11).
+         */
+        post: operations["change_my_password_api_v1_account_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account/places": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the places of my saved routes
+         * @description Each place of the caller's saved routes once, with its district. Implements FR-72.
+         */
+        get: operations["my_places_api_v1_account_places_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read what is left of my daily limits
+         * @description Routes and assistant messages left until midnight in Istanbul. Implements FR-73, FR-29.
+         */
+        get: operations["my_usage_api_v1_account_usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List my reviews
+         * @description The caller's reviews, last changed first; they are changed and deleted through
+         *     `/api/v1/places/{place_id}/reviews/me`. Implements FR-74 and FR-67.
+         */
+        get: operations["list_my_reviews_api_v1_account_reviews_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read my trip preferences
+         * @description The caller's usual choices for a new trip, empty until saved. Implements FR-77.
+         */
+        get: operations["my_preferences_api_v1_account_preferences_get"];
+        /**
+         * Save my trip preferences
+         * @description Replace the caller's preferences; what is left out becomes no preference.
+         *     Implements FR-77 and NFR-12.
+         */
+        put: operations["replace_my_preferences_api_v1_account_preferences_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account/favorites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List my favorite places
+         * @description The caller's favorite places, last added first. Implements FR-78.
+         */
+        get: operations["my_favorites_api_v1_account_favorites_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account/favorites/{place_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Add a favorite place
+         * @description Mark an active place as a favorite of the caller. Implements FR-78.
+         */
+        put: operations["add_my_favorite_api_v1_account_favorites__place_id__put"];
+        post?: never;
+        /**
+         * Remove a favorite place
+         * @description Take a place out of the caller's favorites; nothing changes when it was not there.
+         *     Implements FR-78.
+         */
+        delete: operations["remove_my_favorite_api_v1_account_favorites__place_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download my account, routes and reviews
+         * @description The caller's account, routes and reviews as JSON; never the password hash.
+         *     Implements FR-75 (KVKK Art. 11).
+         */
+        get: operations["export_my_data_api_v1_account_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routes": {
         parameters: {
             query?: never;
@@ -214,13 +390,36 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Edit a route with a sentence
+         * Chat with Rotala AI or edit a route in natural language
          * @description Apply an edit request typed as a sentence. Implements FR-23, FR-44 to FR-48, FR-63, BR-10,
          *     BR-13 (UC-05, Q-82 to Q-90).
          *
          *     The steps are in `app.text_edits.service.edit_route_by_text`.
          */
         post: operations["edit_by_text_api_v1_routes__route_id__text_edits_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/{route_id}/text-edits/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo the last assistant edit
+         * @description Take back the last assistant edit, one step only (CR-16, BR-10, FR-63).
+         *
+         *     The costs are the ones planned then (BR-01). It uses no LLM call and no text edit of the
+         *     day (FR-29).
+         */
+        post: operations["undo_text_edit_api_v1_routes__route_id__text_edits_undo_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -336,8 +535,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Search for a place to add to a route
-         * @description Active places by name or by main category, without the route's places. Implements FR-52.
+         * Search for a place to add to a route or a new trip
+         * @description Active places by name or by main category, without the route's places. Implements FR-52
+         *     and FR-79.
          *
          *     A name search ignores case, Turkish letters and punctuation (`find_places_by_name`, as the
          *     text-edit parser, Q-71); a category search orders by popularity, then id. The places already
@@ -349,6 +549,54 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/places/{place_id}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read public ratings and reviews for a place
+         * @description Return total count, overall average rating and newest reviews for an active place.
+         */
+        get: operations["read_place_reviews_api_v1_places__place_id__reviews_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/places/{place_id}/reviews/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the signed-in traveler's review for a place
+         * @description Return the signed-in traveler's own review for this place, or null if none exists.
+         */
+        get: operations["read_my_review_api_v1_places__place_id__reviews_me_get"];
+        /**
+         * Create or update the signed-in traveler's review for a place
+         * @description Create or update the signed-in traveler's review; owner always comes from the session.
+         */
+        put: operations["save_my_review_api_v1_places__place_id__reviews_me_put"];
+        post?: never;
+        /**
+         * Delete the signed-in traveler's review for a place
+         * @description Delete the signed-in traveler's review (allowed even if the place was deactivated; Q-98).
+         */
+        delete: operations["remove_my_review_api_v1_places__place_id__reviews_me_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -447,6 +695,58 @@ export interface components {
             password: string;
         };
         /**
+         * AccountExport
+         * @description One traveler's data, for the download (KVKK Art. 11). A route is as its page shows it, so its
+         *     internal edit settings (`routes.constraints`) are not part of it.
+         */
+        AccountExport: {
+            account: components["schemas"]["AccountRecord"];
+            preferences: components["schemas"]["Preferences"];
+            /** Favorites */
+            favorites: components["schemas"]["Favorite"][];
+            /** Routes */
+            routes: components["schemas"]["StoredRoute"][];
+            /** Reviews */
+            reviews: components["schemas"]["MyReview"][];
+        };
+        /**
+         * AccountRecord
+         * @description The account itself, without the password hash (NFR-07).
+         */
+        AccountRecord: {
+            /** Email */
+            email: string;
+            /** Role */
+            role: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Last Login At */
+            last_login_at: string | null;
+            /** Usage Day */
+            usage_day: string | null;
+            /** Generations */
+            generations: number;
+            /** Text Edits */
+            text_edits: number;
+        };
+        /**
+         * AdditionalCharge
+         * @description A payable extra such as a ferry. Its quote is independent of the admission ticket.
+         */
+        AdditionalCharge: {
+            /** Code */
+            code: string;
+            quote: components["schemas"]["FeeQuote"];
+            /**
+             * Included In Original Fee
+             * @default false
+             */
+            included_in_original_fee: boolean;
+        };
+        /**
          * AdminPlace
          * @description A place after an administrator's change. Implements FR-65 (Q-34).
          */
@@ -459,6 +759,123 @@ export interface components {
             is_active: boolean;
             /** Deactivated By Admin At */
             deactivated_by_admin_at: string | null;
+        };
+        /**
+         * AdmissionPricingV1
+         * @description The complete financial snapshot for a route with admission pricing enabled.
+         */
+        AdmissionPricingV1: {
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version: 1;
+            /**
+             * Visitor Type
+             * @enum {string}
+             */
+            visitor_type: "foreign" | "citizen";
+            /**
+             * Selected Option
+             * @enum {string}
+             */
+            selected_option: "single_tickets" | "card";
+            /** Mandatory */
+            mandatory: boolean;
+            /** Visits */
+            visits: components["schemas"]["VisitAdmissionPricing"][];
+            comparison: components["schemas"]["CardComparison"] | null;
+            purchase: components["schemas"]["CardPurchase"] | null;
+            /** Days */
+            days: components["schemas"]["DayAdmissionPricing"][];
+            total: components["schemas"]["PricingTotal"];
+            explanation: components["schemas"]["PricingExplanation"] | null;
+        };
+        /** CardComparison */
+        CardComparison: {
+            card_quote: components["schemas"]["CardQuote"];
+            window: components["schemas"]["CardWindow"];
+            /** Verified Single Tickets Try */
+            verified_single_tickets_try: string;
+            /** Verified Card Option Try */
+            verified_card_option_try: string;
+            /** Verified Saving Try */
+            verified_saving_try?: string | null;
+        };
+        /** CardPurchase */
+        CardPurchase: {
+            /**
+             * Valid From
+             * Format: date-time
+             */
+            valid_from: string;
+            /**
+             * Valid Until
+             * Format: date-time
+             */
+            valid_until: string;
+            /** Inclusive End */
+            inclusive_end: boolean;
+            /** Charge Day */
+            charge_day: number;
+            /** Covered Place Ids */
+            covered_place_ids: number[];
+            quote: components["schemas"]["CardQuote"];
+        };
+        /** CardQuote */
+        CardQuote: {
+            /** Code */
+            code: string;
+            /**
+             * Visitor Type
+             * @enum {string}
+             */
+            visitor_type: "foreign" | "citizen";
+            /** Amount */
+            amount: string;
+            /**
+             * Currency
+             * @enum {string}
+             */
+            currency: "TRY" | "EUR";
+            /** Price Try */
+            price_try: string;
+            /** Eur Try Rate */
+            eur_try_rate: string;
+            source: components["schemas"]["SourceEvidence"];
+        };
+        /** CardWindow */
+        CardWindow: {
+            /**
+             * Valid From
+             * Format: date-time
+             */
+            valid_from: string;
+            /**
+             * Valid Until
+             * Format: date-time
+             */
+            valid_until: string;
+            /** Inclusive End */
+            inclusive_end: boolean;
+            /** Charge Day */
+            charge_day: number;
+            /** Covered Place Ids */
+            covered_place_ids: number[];
+        };
+        /**
+         * ChatTurn
+         * @description One recent message from the current route chat session (CR-16, masked before LLM calls).
+         */
+        ChatTurn: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /** Text */
+            text: string;
         };
         /**
          * Clarification
@@ -500,6 +917,46 @@ export interface components {
             checked_at: string | null;
         };
         /**
+         * DailyAllowance
+         * @description What is left of one daily limit (FR-29).
+         */
+        DailyAllowance: {
+            /** Left */
+            left: number;
+            /** Limit */
+            limit: number;
+        };
+        /**
+         * DailyUsage
+         * @description What the traveler can still do today, Istanbul time (FR-29).
+         */
+        DailyUsage: {
+            routes: components["schemas"]["DailyAllowance"];
+            messages: components["schemas"]["DailyAllowance"];
+        };
+        /** DayAdmissionPricing */
+        DayAdmissionPricing: {
+            /** Day Number */
+            day_number: number;
+            /** Transport Try */
+            transport_try: string;
+            /** Meal Try */
+            meal_try: string;
+            /** Card Charge Try */
+            card_charge_try: string;
+            total: components["schemas"]["PricingTotal"];
+        };
+        /**
+         * DayHoursOverride
+         * @description Per-day touring window override stored in `routes.constraints` (CR-16).
+         */
+        DayHoursOverride: {
+            /** Start Minute */
+            start_minute?: number | null;
+            /** End Minute */
+            end_minute?: number | null;
+        };
+        /**
          * DayTotal
          * @description One day's transport estimate and cost (FR-54).
          */
@@ -533,6 +990,55 @@ export interface components {
              * Format: date-time
              */
             deactivated_by_admin_at: string;
+        };
+        /**
+         * Favorite
+         * @description A favorite place; one that is no longer active cannot be put into a new trip.
+         */
+        Favorite: {
+            /** Place Id */
+            place_id: number;
+            /** Name */
+            name: string;
+            /** Name En */
+            name_en: string | null;
+            /**
+             * Category Code
+             * @enum {string}
+             */
+            category_code: "museum" | "palace" | "historic" | "place_of_worship" | "viewpoint" | "park" | "market" | "attraction";
+            /** Is Active */
+            is_active: boolean;
+        };
+        /**
+         * Favorites
+         * @description The traveler's favorite places, last added first.
+         */
+        Favorites: {
+            /** Favorites */
+            favorites: components["schemas"]["Favorite"][];
+        };
+        /**
+         * FeeQuote
+         * @description The original BR-01 fee, including the actual row selected for this visitor.
+         */
+        FeeQuote: {
+            /** Amount Try */
+            amount_try: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "verified" | "synthetic" | "unverified" | "assumed_free" | "unknown";
+            /** Visitor Type */
+            visitor_type?: ("standard" | "foreign" | "citizen") | null;
+            /** Amount */
+            amount?: string | null;
+            /** Currency */
+            currency?: ("TRY" | "EUR") | null;
+            /** Eur Try Rate */
+            eur_try_rate?: string | null;
+            source?: components["schemas"]["SourceEvidence"] | null;
         };
         /**
          * FieldError
@@ -676,6 +1182,86 @@ export interface components {
             name_en: string;
         };
         /**
+         * MealTimesOverride
+         * @description Per-day meal window / duration override stored in `routes.constraints` (CR-16).
+         */
+        MealTimesOverride: {
+            /** Lunch Minute */
+            lunch_minute?: number | null;
+            /** Dinner Minute */
+            dinner_minute?: number | null;
+            /** Meal Minutes */
+            meal_minutes?: number | null;
+        };
+        /**
+         * MyPlace
+         * @description A place of the traveler's saved routes, for the map of the account page.
+         */
+        MyPlace: {
+            /** Place Id */
+            place_id: number;
+            /** Name */
+            name: string;
+            /** Name En */
+            name_en: string | null;
+            /** District */
+            district: string;
+            /** Lat */
+            lat: number;
+            /** Lon */
+            lon: number;
+        };
+        /**
+         * MyPlaces
+         * @description The places of the traveler's saved routes, each once, and in how many districts they are.
+         */
+        MyPlaces: {
+            /** Places */
+            places: components["schemas"]["MyPlace"][];
+            /** District Count */
+            district_count: number;
+        };
+        /**
+         * MyReview
+         * @description One review of the traveler with the place it is about (FR-67).
+         */
+        MyReview: {
+            /** Place Id */
+            place_id: number;
+            /** Name */
+            name: string;
+            /** Name En */
+            name_en: string | null;
+            /** Is Active */
+            is_active: boolean;
+            /** Rating */
+            rating: number;
+            /** Comment */
+            comment: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * MyReviewResponse
+         * @description The signed-in traveler's own review for one place, if any.
+         */
+        MyReviewResponse: {
+            /** Place Id */
+            place_id: number;
+            review?: components["schemas"]["PublicReviewItem"] | null;
+        };
+        /**
+         * MyReviews
+         * @description The traveler's reviews, last changed first.
+         */
+        MyReviews: {
+            /** Reviews */
+            reviews: components["schemas"]["MyReview"][];
+        };
+        /**
          * MyRoutes
          * @description The traveler's saved routes and drafts, each most recently changed first (FR-60).
          */
@@ -684,6 +1270,20 @@ export interface components {
             saved: components["schemas"]["RouteSummary"][];
             /** Drafts */
             drafts: components["schemas"]["RouteSummary"][];
+        };
+        /**
+         * PasswordChangeRequest
+         * @description The current password and the new one, which follows the registration rules (CR-19).
+         */
+        PasswordChangeRequest: {
+            /** Current Password */
+            current_password: string;
+            /**
+             * New Password
+             * @description 8 to 128 characters, no composition rules, not a common password
+             * @example correct horse battery
+             */
+            new_password: string;
         };
         /**
          * PlaceActiveChange
@@ -718,12 +1318,122 @@ export interface components {
             category_code: "museum" | "palace" | "historic" | "place_of_worship" | "viewpoint" | "park" | "market" | "attraction";
         };
         /**
+         * PlaceReviewMutationResponse
+         * @description Returned after creating or updating the signed-in traveler's review.
+         */
+        PlaceReviewMutationResponse: {
+            /** Place Id */
+            place_id: number;
+            /** Review Count */
+            review_count: number;
+            /** Average Rating */
+            average_rating?: number | null;
+            review: components["schemas"]["PublicReviewItem"];
+        };
+        /**
+         * PlaceReviewSummary
+         * @description Aggregate count and overall average rating across all reviews of one place.
+         */
+        PlaceReviewSummary: {
+            /** Place Id */
+            place_id: number;
+            /** Review Count */
+            review_count: number;
+            /** Average Rating */
+            average_rating?: number | null;
+        };
+        /**
+         * PlaceReviewsResponse
+         * @description Public review list for a place, ordered newest creation first.
+         */
+        PlaceReviewsResponse: {
+            /** Place Id */
+            place_id: number;
+            /** Review Count */
+            review_count: number;
+            /** Average Rating */
+            average_rating?: number | null;
+            /** Place Name */
+            place_name: string;
+            /** Place Name En */
+            place_name_en?: string | null;
+            /** Reviews */
+            reviews: components["schemas"]["PublicReviewItem"][];
+        };
+        /**
          * PlaceSearchResult
          * @description The places found; empty when nothing matches (UC-06 A2).
          */
         PlaceSearchResult: {
             /** Places */
             places: components["schemas"]["PlaceMatch"][];
+        };
+        /**
+         * Preferences
+         * @description The traveler's usual choices; a new trip form starts with them (CR-19). None or an empty
+         *     list is no preference.
+         */
+        Preferences: {
+            /** Pace */
+            pace?: ("relaxed" | "normal" | "intensive") | null;
+            /** Budget Level */
+            budget_level?: ("economy" | "mid_range" | "high") | null;
+            /** Transport Mode */
+            transport_mode?: ("driving" | "transit") | null;
+            /** Interests */
+            interests?: ("museum" | "palace" | "historic" | "place_of_worship" | "viewpoint" | "park" | "market" | "attraction")[];
+        };
+        /** PricingExplanation */
+        PricingExplanation: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "card_cheaper" | "single_tickets" | "mandatory_card" | "mandatory_card_unpriced";
+            /** Card Code */
+            card_code: string;
+            /** Card Price Try */
+            card_price_try?: string | null;
+            /** Verified Single Tickets Try */
+            verified_single_tickets_try?: string | null;
+            /** Verified Card Option Try */
+            verified_card_option_try?: string | null;
+            /** Verified Saving Try */
+            verified_saving_try?: string | null;
+        };
+        /** PricingTotal */
+        PricingTotal: {
+            /** Known Try */
+            known_try: string;
+            /** Complete */
+            complete: boolean;
+        };
+        /**
+         * PublicReviewItem
+         * @description One public review; exposes a neutral author label and never an email or user ID.
+         */
+        PublicReviewItem: {
+            /** Id */
+            id: number;
+            /**
+             * Author Label
+             * @default Traveler
+             */
+            author_label: string;
+            /** Rating */
+            rating: number;
+            /** Comment */
+            comment?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /** RegisterRequest */
         RegisterRequest: {
@@ -741,6 +1451,22 @@ export interface components {
              */
             password: string;
         };
+        /**
+         * ReviewUpsertRequest
+         * @description Create or update the signed-in traveler's review for a place (FR-67).
+         */
+        ReviewUpsertRequest: {
+            /**
+             * Rating
+             * @description Integer star rating from 1 to 5.
+             */
+            rating: number;
+            /**
+             * Comment
+             * @description Optional review text, at most 1,000 characters.
+             */
+            comment?: string | null;
+        };
         /** Route */
         Route: {
             /** Days */
@@ -751,6 +1477,7 @@ export interface components {
             total_travel_minutes: number;
             /** Warnings */
             warnings?: components["schemas"]["RouteWarning"][];
+            admission_pricing?: components["schemas"]["AdmissionPricingV1"] | null;
         };
         /** RouteDay */
         RouteDay: {
@@ -767,7 +1494,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "visit" | "meal";
+            kind: "visit" | "meal" | "accommodation";
             /** Place Id */
             place_id?: number | null;
             /** Label */
@@ -813,6 +1540,8 @@ export interface components {
             updated_at: string;
             /** Version */
             version: number;
+            /** Cover Places */
+            cover_places?: string[];
         };
         /** RouteTransit */
         RouteTransit: {
@@ -832,6 +1561,10 @@ export interface components {
         /**
          * RouteWarning
          * @description A validation finding, e.g. {"code": "HOURS_UNKNOWN", "day": 1, "position": 3}.
+         *
+         *     `place_id` names a place that is not a stop, e.g. a required place left out of the timeline
+         *     (FR-41; Q-37, PO 5 Dec): only a warning without a position has one, since a stop already
+         *     names its place.
          */
         RouteWarning: {
             /** Code */
@@ -840,6 +1573,15 @@ export interface components {
             day?: number | null;
             /** Position */
             position?: number | null;
+            /** Place Id */
+            place_id?: number | null;
+        };
+        /** SourceEvidence */
+        SourceEvidence: {
+            /** Source Url */
+            source_url: string;
+            /** Checked At */
+            checked_at?: string | null;
         };
         /**
          * StoredAccommodation
@@ -875,6 +1617,38 @@ export interface components {
             is_active: boolean;
         };
         /**
+         * StoredPreferences
+         * @description Traveler-chosen active schedule/transport preferences shown on the route page (CR-16).
+         */
+        StoredPreferences: {
+            /** Max Walking Minutes */
+            max_walking_minutes?: number | null;
+            /** Category Weights */
+            category_weights?: {
+                [key: string]: number;
+            };
+            /** Transit Modes */
+            transit_modes?: ("SUBWAY" | "LIGHT_RAIL" | "TRAIN" | "RAIL" | "BUS" | "FERRY")[];
+            /** Day Start Minute */
+            day_start_minute?: number | null;
+            /** Day End Minute */
+            day_end_minute?: number | null;
+            /** Day Hours Overrides */
+            day_hours_overrides?: {
+                [key: string]: components["schemas"]["DayHoursOverride"];
+            };
+            /** Lunch Minute */
+            lunch_minute?: number | null;
+            /** Dinner Minute */
+            dinner_minute?: number | null;
+            /** Meal Minutes */
+            meal_minutes?: number | null;
+            /** Meal Times Overrides */
+            meal_times_overrides?: {
+                [key: string]: components["schemas"]["MealTimesOverride"];
+            };
+        };
+        /**
          * StoredRoute
          * @description A route as stored, plus a warning for each visit of a place that is no longer active.
          */
@@ -904,17 +1678,18 @@ export interface components {
              */
             updated_at: string;
             trip: components["schemas"]["StoredTrip"];
+            preferences?: components["schemas"]["StoredPreferences"];
             route: components["schemas"]["Route"];
             /**
              * Places
-             * @description The visited places by `place_id`
+             * @description The visited places, and the places a warning names (FR-41), by `place_id`
              */
             places: {
                 [key: string]: components["schemas"]["StoredPlace"];
             };
             /**
              * Transport Try
-             * @description The route's transport estimate: `total_cost_try` minus the stops' known costs (FR-35)
+             * @description The route's transport estimate, also itemized in admission pricing (FR-54)
              */
             transport_try: string;
             /**
@@ -955,6 +1730,27 @@ export interface components {
             /** Interests */
             interests: ("museum" | "palace" | "historic" | "place_of_worship" | "viewpoint" | "park" | "market" | "attraction")[];
             accommodation: components["schemas"]["StoredAccommodation"] | null;
+            /** Transport Mode */
+            transport_mode?: ("driving" | "transit") | null;
+        };
+        /**
+         * SuggestedPlace
+         * @description A verified place from our database suggested during conversation (NFR-27, CR-16).
+         */
+        SuggestedPlace: {
+            /** Place Id */
+            place_id: number;
+            /** Name */
+            name: string;
+            /** Name En */
+            name_en?: string | null;
+            /**
+             * Category Code
+             * @enum {string}
+             */
+            category_code: "museum" | "palace" | "historic" | "place_of_worship" | "viewpoint" | "park" | "market" | "attraction";
+            /** District */
+            district: string;
         };
         /** TextEditApplied */
         TextEditApplied: {
@@ -968,24 +1764,19 @@ export interface components {
             changes: components["schemas"]["TextEditChange"][];
             /** Notices */
             notices: components["schemas"]["TextEditNotice"][];
+            /** Reply */
+            reply?: string | null;
         };
         /**
          * TextEditChange
-         * @description One change the edit made (FR-48). Only the fields of its `type` are set:
-         *
-         *     - `set_budget`: `budget_try`;
-         *     - `set_day_count`: `day_count`;
-         *     - `set_category_weight`: `category` and `weight` (0 none, 1 default, 2 more);
-         *     - `set_max_walking`: `minutes`;
-         *     - `add_place`: `place_id`, `place_name` and the `day` it is planned on;
-         *     - `remove_place`: `place_id` and `place_name`.
+         * @description One change the edit made (FR-48, CR-16). Only the fields of its `type` are set.
          */
         TextEditChange: {
             /**
              * Type
              * @enum {string}
              */
-            type: "set_budget" | "set_category_weight" | "set_max_walking" | "set_day_count" | "add_place" | "remove_place";
+            type: "set_budget" | "set_category_weight" | "set_max_walking" | "set_day_count" | "add_place" | "remove_place" | "move_place" | "swap_days" | "replace_place" | "set_pace" | "set_budget_level" | "set_accommodation_stop" | "set_day_hours" | "set_visit_duration" | "set_visitor_type" | "set_start_date" | "set_transit_modes" | "set_meal_times";
             /** Budget Try */
             budget_try?: string | null;
             /** Day Count */
@@ -1002,6 +1793,36 @@ export interface components {
             place_name?: string | null;
             /** Day */
             day?: number | null;
+            /** Other Day */
+            other_day?: number | null;
+            /** Replaced Place Id */
+            replaced_place_id?: number | null;
+            /** Replaced Place Name */
+            replaced_place_name?: string | null;
+            /** Pace */
+            pace?: ("relaxed" | "normal" | "intensive") | null;
+            /** Budget Level */
+            budget_level?: ("economy" | "mid_range" | "high") | null;
+            /** Accommodation When */
+            accommodation_when?: ("midday" | "end") | null;
+            /** Accommodation Enabled */
+            accommodation_enabled?: boolean | null;
+            /** Start Time */
+            start_time?: string | null;
+            /** End Time */
+            end_time?: string | null;
+            /** Visitor Type */
+            visitor_type?: ("foreign" | "citizen") | null;
+            /** Start Date */
+            start_date?: string | null;
+            /** Transport Mode */
+            transport_mode?: ("driving" | "transit") | null;
+            /** Transit Modes */
+            transit_modes?: ("SUBWAY" | "LIGHT_RAIL" | "TRAIN" | "RAIL" | "BUS" | "FERRY")[] | null;
+            /** Lunch Time */
+            lunch_time?: string | null;
+            /** Dinner Time */
+            dinner_time?: string | null;
         };
         /**
          * TextEditClarification
@@ -1018,7 +1839,7 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "llm" | "ambiguous_place" | "contradiction" | "all_interests_excluded" | "category_level" | "day_out_of_range" | "budget_not_positive" | "budget_too_high";
+            reason: "llm" | "ambiguous_place" | "contradiction" | "all_interests_excluded" | "category_level" | "day_out_of_range" | "budget_not_positive" | "budget_too_high" | "schedule_conflict";
             /** Question */
             question: string;
             /** Options */
@@ -1026,15 +1847,14 @@ export interface components {
         };
         /**
          * TextEditNotice
-         * @description A part of the request that changed nothing, or a word about the result (BR-13, Q-82 to
-         *     Q-92). `minutes` only for `walking_limit_ignored`.
+         * @description A part of the request that changed nothing, or a word about the result (BR-13, CR-16).
          */
         TextEditNotice: {
             /**
              * Code
              * @enum {string}
              */
-            code: "walking_limit_ignored" | "place_already_in_route" | "place_not_in_route" | "category_not_an_interest" | "last_visit_of_day" | "day_full" | "route_full" | "required_place_unavailable" | "day_does_not_fit" | "gaps_not_filled" | "too_few_places" | "required_places_do_not_fit" | "place_moved_to_another_day";
+            code: "walking_limit_ignored" | "place_already_in_route" | "place_not_in_route" | "place_already_on_day" | "same_day_swap_ignored" | "no_accommodation" | "no_replacement_found" | "day_hours_out_of_range" | "visit_duration_out_of_range" | "start_date_in_past" | "meal_times_out_of_range" | "category_not_an_interest" | "last_visit_of_day" | "day_full" | "route_full" | "required_place_unavailable" | "day_does_not_fit" | "gaps_not_filled" | "too_few_places" | "required_places_do_not_fit" | "place_moved_to_another_day" | "budget_exceeded" | "day_overloaded" | "day_window_exceeded" | "place_closed";
             /** Place Id */
             place_id?: number | null;
             /** Place Name */
@@ -1045,6 +1865,16 @@ export interface components {
             category?: ("museum" | "palace" | "historic" | "place_of_worship" | "viewpoint" | "park" | "market" | "attraction") | null;
             /** Minutes */
             minutes?: number | null;
+            /**
+             * Amount Try
+             * @description `budget_exceeded`: the planned costs above the budget
+             */
+            amount_try?: string | null;
+            /**
+             * At Least
+             * @description `amount_try` is a lower bound: a fee is unknown (FR-35)
+             */
+            at_least?: boolean | null;
         };
         /**
          * TextEditRejected
@@ -1064,12 +1894,29 @@ export interface components {
             /** Place Name */
             place_name?: string | null;
             /** Supported Changes */
-            supported_changes: ("set_budget" | "set_category_weight" | "set_max_walking" | "set_day_count" | "add_place" | "remove_place")[];
+            supported_changes: ("set_budget" | "set_category_weight" | "set_max_walking" | "set_day_count" | "add_place" | "remove_place" | "move_place" | "swap_days" | "replace_place" | "set_pace" | "set_budget_level" | "set_accommodation_stop" | "set_day_hours" | "set_visit_duration" | "set_visitor_type" | "set_start_date" | "set_transit_modes" | "set_meal_times")[];
+        };
+        /**
+         * TextEditReply
+         * @description A grounded conversational reply that leaves the route unchanged (CR-16, NFR-27).
+         */
+        TextEditReply: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "reply";
+            /** Reply */
+            reply: string;
+            /** Suggested Places */
+            suggested_places?: components["schemas"]["SuggestedPlace"][];
+            /** Options */
+            options?: string[];
         };
         /**
          * TextEditRequest
-         * @description A traveler's edit request for one of their routes. Implements FR-44, FR-49 (CR-05),
-         *     FR-63, NFR-12.
+         * @description A traveler's chat/edit request for one of their routes. Implements FR-44, FR-49, FR-63,
+         *     NFR-12, CR-16.
          */
         TextEditRequest: {
             /**
@@ -1081,8 +1928,18 @@ export interface components {
             text: string;
             clarification?: components["schemas"]["Clarification"] | null;
             /**
+             * History
+             * @description Recent chat turns from the current route session (at most 8, never stored)
+             */
+            history?: components["schemas"]["ChatTurn"][];
+            /**
+             * Active Day
+             * @description Day tab currently viewed by the traveler (1..day_count), so 'today' / 'bugün' refers to this day
+             */
+            active_day?: number | null;
+            /**
              * Language
-             * @description The language of the questions and of new explanations (CR-05); English if left out
+             * @description The language of replies, questions and new explanations (CR-05, CR-16); English if left out
              * @enum {string}
              */
             language?: "en" | "tr";
@@ -1096,6 +1953,19 @@ export interface components {
             status: "unchanged";
             /** Notices */
             notices: components["schemas"]["TextEditNotice"][];
+            /** Reply */
+            reply?: string | null;
+        };
+        /**
+         * TextEditUndo
+         * @description Take back the last assistant edit (CR-16).
+         */
+        TextEditUndo: {
+            /**
+             * Version
+             * @description The version the edit made
+             */
+            version: number;
         };
         /**
          * TitleChange
@@ -1139,8 +2009,11 @@ export interface components {
              * @description The visit the leg leaves; null for a day's first leg from the accommodation
              */
             from_place_id: number | null;
-            /** To Place Id */
-            to_place_id: number;
+            /**
+             * To Place Id
+             * @description The visit the leg arrives at; null for a return leg to the accommodation
+             */
+            to_place_id: number | null;
             /**
              * To Position
              * @description The `position` of the visit the leg arrives at
@@ -1277,6 +2150,16 @@ export interface components {
             interests: ("museum" | "palace" | "historic" | "place_of_worship" | "viewpoint" | "park" | "market" | "attraction")[];
             accommodation?: components["schemas"]["Accommodation"] | null;
             /**
+             * Transport Mode
+             * @description Preferred way of getting around for longer legs: 'driving' (taxi/car, default) or 'transit' (public transport + walking, CR-16)
+             */
+            transport_mode?: ("driving" | "transit") | null;
+            /**
+             * Required Place Ids
+             * @description Places the route must keep, e.g. favorites (CR-19); one that cannot be planned is named in a warning (FR-41)
+             */
+            required_place_ids?: number[];
+            /**
              * Language
              * @description The language of the route's explanations (CR-05); English if left out
              * @enum {string}
@@ -1300,6 +2183,42 @@ export interface components {
              * @description A day of the route, 1 to its number of days
              */
             day: number;
+        };
+        /** VisitAdmissionPricing */
+        VisitAdmissionPricing: {
+            /** Place Id */
+            place_id: number;
+            /** Day Number */
+            day_number: number;
+            /** Position */
+            position: number;
+            original_fee: components["schemas"]["FeeQuote"];
+            /**
+             * Admission
+             * @enum {string}
+             */
+            admission: "single_ticket" | "shared_ticket" | "card" | "partial_card" | "unknown";
+            /** Effective Admission Try */
+            effective_admission_try: string | null;
+            /** Shared Ticket Parent Place Id */
+            shared_ticket_parent_place_id?: number | null;
+            coverage_source?: components["schemas"]["SourceEvidence"] | null;
+            remaining_admission_quote?: components["schemas"]["FeeQuote"] | null;
+            /**
+             * Additional Charges
+             * @default []
+             */
+            additional_charges: components["schemas"]["AdditionalCharge"][];
+            /**
+             * Legacy Fee
+             * @default false
+             */
+            legacy_fee: boolean;
+            /**
+             * Requires Card
+             * @default false
+             */
+            requires_card: boolean;
         };
         /**
          * VisitDetails
@@ -1528,6 +2447,338 @@ export interface operations {
             };
             /** @description 10 wrong passwords or failed logins for this account from this IP within 15 minutes; `Retry-After` gives the seconds to wait */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    change_my_password_api_v1_account_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenResponse"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The current password is wrong (`password_incorrect`), or the new one is too short, too long or too common (`password_too_common`) */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+            /** @description 10 wrong passwords or failed logins for this account from this IP within 15 minutes; `Retry-After` gives the seconds to wait */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    my_places_api_v1_account_places_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyPlaces"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    my_usage_api_v1_account_usage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailyUsage"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_my_reviews_api_v1_account_reviews_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyReviews"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    my_preferences_api_v1_account_preferences_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preferences"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    replace_my_preferences_api_v1_account_preferences_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Preferences"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preferences"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An unknown value or an unexpected field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+        };
+    };
+    my_favorites_api_v1_account_favorites_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Favorites"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    add_my_favorite_api_v1_account_favorites__place_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                place_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Favorites"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Place not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The place id is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+        };
+    };
+    remove_my_favorite_api_v1_account_favorites__place_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                place_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Favorites"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The place id is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+        };
+    };
+    export_my_data_api_v1_account_export_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountExport"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1833,13 +3084,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description What the sentence did: `applied` with the next version of the route, the changes (FR-48) and notices; `unchanged` with the notices that say why; `clarification` with a question and `options` to pick; `rejected` with the supported changes (FR-46). Notices, reasons and changes are codes, never texts */
+            /** @description What the message did: `applied` with the next version of the route, the changes (FR-48), notices and optional `reply`; `unchanged` with the notices that say why; `reply` with a grounded conversational reply, verified `suggested_places` from our database and quick follow-up `options` (CR-16); `clarification` with a question and `options` to pick (FR-46); `rejected` with the supported changes (FR-46). */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TextEditApplied"] | components["schemas"]["TextEditUnchanged"] | components["schemas"]["TextEditClarification"] | components["schemas"]["TextEditRejected"];
+                    "application/json": components["schemas"]["TextEditApplied"] | components["schemas"]["TextEditUnchanged"] | components["schemas"]["TextEditReply"] | components["schemas"]["TextEditClarification"] | components["schemas"]["TextEditRejected"];
                 };
             };
             /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
@@ -1872,7 +3123,7 @@ export interface operations {
                     "application/json": components["schemas"]["FieldErrorResponse"];
                 };
             };
-            /** @description The daily limit of text edits is reached (FR-29). The limit is the setting `TEXT_EDITS_PER_DAY`; with its default of 20: `{"detail": "You have used your 20 text edits today. You can edit by text again after midnight, Istanbul time. Manual editing is still available."}` */
+            /** @description The daily limit of text edits is reached (FR-29). The limit is the setting `TEXT_EDITS_PER_DAY`; with its default of 50: `{"detail": "You have used your 50 text edits today. You can edit by text again after midnight, Istanbul time. Manual editing is still available."}` */
             429: {
                 headers: {
                     /** @description Seconds until midnight in Istanbul, when the count starts again */
@@ -1887,6 +3138,62 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    undo_text_edit_api_v1_routes__route_id__text_edits_undo_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                route_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TextEditUndo"];
+            };
+        };
+        responses: {
+            /** @description The route with the plan of before the edit, as its next version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredRoute"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Route not found"}`: no route with this id is yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "This route was changed elsewhere. Reload to see the latest version."}`: `version` is not the stored version; `{"detail": "There is no assistant edit to undo"}`: the last change of the route was not an assistant edit, or it was undone already; nothing is changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `route_id` is not a UUID, `version` is missing or not a positive integer, or the body has another field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
             };
         };
     };
@@ -2118,9 +3425,9 @@ export interface operations {
     };
     search_places_api_v1_places_search_get: {
         parameters: {
-            query: {
-                /** @description The route the place would be added to */
-                route_id: string;
+            query?: {
+                /** @description The route the place would be added to; left out for a new trip */
+                route_id?: string | null;
                 /** @description Name; case, Turkish letters and punctuation ignored */
                 q?: string | null;
                 /** @description Main category */
@@ -2156,7 +3463,191 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Both or neither of `q` and `category` (`one_search` on `q`), an unknown category, a limit outside 1-20, or `route_id` missing or not a UUID */
+            /** @description Both or neither of `q` and `category` (`one_search` on `q`), an unknown category, a limit outside 1-20, or a `route_id` that is not a UUID */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+        };
+    };
+    read_place_reviews_api_v1_places__place_id__reviews_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Place identifier */
+                place_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceReviewsResponse"];
+                };
+            };
+            /** @description `{"detail": "Place not found"}`: place does not exist or is inactive */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid `place_id`, `limit` outside 1-50, or negative `offset` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+        };
+    };
+    read_my_review_api_v1_places__place_id__reviews_me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Place identifier */
+                place_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyReviewResponse"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Place not found"}`: place does not exist or is inactive */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid `place_id` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+        };
+    };
+    save_my_review_api_v1_places__place_id__reviews_me_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Place identifier */
+                place_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewUpsertRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceReviewMutationResponse"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Place not found"}`: place does not exist or is inactive */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rating outside integer 1-5, comment over 1,000 characters, or unexpected field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+        };
+    };
+    remove_my_review_api_v1_places__place_id__reviews_me_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Place identifier */
+                place_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceReviewSummary"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Review not found"}`: no review by this user for the place */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid `place_id` */
             422: {
                 headers: {
                     [name: string]: unknown;

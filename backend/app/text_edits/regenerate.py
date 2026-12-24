@@ -42,7 +42,7 @@ here: the caller stores an `Applied` with `store_edit` and commits once (NFR-05)
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import replace
-from datetime import timedelta
+from datetime import date, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -73,7 +73,14 @@ from app.route_engine.distance import (
     StraightLine,
     straight_line_from_settings,
 )
-from app.route_engine.validate import PlaceData, TripRules, load_place_data, visits_of
+from app.route_engine.required import with_required_warnings
+from app.route_engine.validate import (
+    PlaceData,
+    TripRules,
+    load_place_data,
+    visits_of,
+    with_visit_duration_overrides,
+)
 from app.route_engine.warning_codes import EXPLANATIONS_UNAVAILABLE
 from app.schemas import route as route_format
 from app.schemas.candidate import WEEKDAY_NAMES, CandidatePlace, CandidateQueryParams
@@ -86,6 +93,7 @@ from app.text_edits.apply import (
     MergedEdit,
     Notice,
     Unchanged,
+    accommodation_days_for,
     accommodation_of,
     apply_to_stored,
     day_for,
@@ -158,7 +166,9 @@ def regenerate(
     )
 
     candidates = _candidates(db, route, merged, required | kept, settings)
-    closed = _closed_on_every_day(candidates, route, merged.day_count)
+    effective_start = merged.start_date or route.start_date
+    effective_visitor_type = merged.visitor_type or route.visitor_type
+    closed = _closed_on_every_day(candidates, effective_start, merged.day_count)
     candidate_ids = [c.id for c in candidates if c.id not in closed]
     if len(candidate_ids) < merged.day_count:  # FR-22, before any place data or LLM call
         return Unchanged(notices=[*notices, Notice(code="too_few_places")])
@@ -166,18 +176,23 @@ def regenerate(
     notices += [Notice(code="required_place_unavailable", place_id=p) for p in unavailable]
     keep = (required | kept) & set(candidate_ids)
 
-    data = with_planned_fees(
-        _place_data(
-            db,
-            sessions,
-            candidate_ids,
-            ors,
-            accommodation_of(db, route),
-            straight_line=straight_line_from_settings(settings),
-        ),
-        list(stored_visits.values()),
+    merged_constraints = Constraints.model_validate(merged.constraints)
+    acc_days = accommodation_days_for(merged)
+    has_acc_return = any(plan.active for plan in acc_days.values())
+    loaded = _place_data(
+        db,
+        sessions,
+        candidate_ids,
+        ors,
+        accommodation_of(db, route),
+        straight_line=straight_line_from_settings(settings),
+        include_accommodation_return=has_acc_return,
     )
+    if effective_visitor_type == route.visitor_type:
+        loaded = with_planned_fees(loaded, list(stored_visits.values()))
+    data = with_visit_duration_overrides(loaded, merged_constraints.visit_minutes_overrides)
     named = {a.place_id: a.day for a in edit.add_places if a.day is not None}
+    named |= {m.place_id: m.target_day for m in edit.move_places}
     rules = rules_for(route, merged, settings)
 
     answer: LLMRoute | None = None
@@ -188,8 +203,8 @@ def regenerate(
             trip_preferences(
                 day_count=merged.day_count,
                 interests=[i for i in merged.interests if new_weights.get(i, DEFAULT_WEIGHT) > 0],
-                pace=route.pace,
-                budget_level=route.budget_level,
+                pace=merged.pace,
+                budget_level=merged.budget_level,
                 rules=rules,  # the edit's budget and days (#189)
                 required_ids=frozenset(keep),
                 language=language,
@@ -203,7 +218,7 @@ def regenerate(
 
     visits: list[list[int]] | None = None
     if answer is not None:
-        visits = _with_left_out(
+        visits = with_left_out(
             db, [[s.place_id for s in d.stops] for d in answer.days], keep, data, rules
         )
         if visits is not None:
@@ -258,7 +273,9 @@ def regenerate(
     if isinstance(checked, RequiredPlacesDoNotFit):
         return Unchanged(notices=[*notices, Notice(code="required_places_do_not_fit")])
     notices += moved_from_named_day(edit, visits_of(checked.route))
-    return _recalculated(db, route, merged, checked, answer, stored_visits, settings, ors, notices)
+    return _recalculated(
+        db, route, merged, checked, answer, stored_visits, settings, ors, notices, data
+    )
 
 
 # --- Steps ----------------------------------------------------------------------------------------
@@ -324,7 +341,7 @@ def _candidates(
         db,
         CandidateQueryParams(
             interests=merged.interests,
-            visitor_type=route.visitor_type,
+            visitor_type=merged.visitor_type or route.visitor_type,
             accommodation_lon=None if accommodation is None else accommodation.lon,
             accommodation_lat=None if accommodation is None else accommodation.lat,
             constraints=Constraints.model_validate(constraints),
@@ -334,12 +351,10 @@ def _candidates(
 
 
 def _closed_on_every_day(
-    candidates: Sequence[CandidatePlace], route: Route, day_count: int
+    candidates: Sequence[CandidatePlace], start_date: date, day_count: int
 ) -> set[int]:
     """Candidates closed on every weekday of the trip by their real hours (Q-90, issue #26)."""
-    weekdays = {
-        WEEKDAY_NAMES[(route.start_date + timedelta(days=n)).weekday()] for n in range(day_count)
-    }
+    weekdays = {WEEKDAY_NAMES[(start_date + timedelta(days=n)).weekday()] for n in range(day_count)}
     return {c.id for c in candidates if weekdays <= set(c.closed_weekdays)}
 
 
@@ -351,16 +366,27 @@ def _place_data(
     accommodation: Coordinate | None,
     *,
     straight_line: StraightLine,
+    include_accommodation_return: bool = False,
 ) -> PlaceData:
     """`load_place_data` in a session of its own, committed at once (FR-31), so the travel-time
     cache rows are not held during the LLM calls (as generation does; Celil, #164)."""
     if sessions is None:
         return load_place_data(
-            db, place_ids, ors=ors, straight_line=straight_line, accommodation=accommodation
+            db,
+            place_ids,
+            ors=ors,
+            straight_line=straight_line,
+            accommodation=accommodation,
+            include_accommodation_return=include_accommodation_return,
         )
     with sessions() as session:
         data = load_place_data(
-            session, place_ids, ors=ors, straight_line=straight_line, accommodation=accommodation
+            session,
+            place_ids,
+            ors=ors,
+            straight_line=straight_line,
+            accommodation=accommodation,
+            include_accommodation_return=include_accommodation_return,
         )
         session.commit()
     return data
@@ -396,11 +422,11 @@ def on_named_days(
     return days
 
 
-def _with_left_out(
+def with_left_out(
     db: Session, visits: list[list[int]], keep: set[int], data: PlaceData, rules: TripRules
 ) -> list[list[int]] | None:
     """Q-83: each kept place the answer left out, added like a text addition (Q-84); None when
-    every day has 13 visits (the answer is not usable)."""
+    every day has 13 visits (the answer is not usable). Also for a new trip's places (CR-19)."""
     planned = {p for day in visits for p in day}
     for place_id in sorted(keep - planned):
         index = day_for(db, visits, place_id, data, rules)
@@ -420,6 +446,7 @@ def _recalculated(
     settings: Settings,
     ors: OrsClient | None,
     notices: list[Notice],
+    data: PlaceData,
 ) -> Applied | Unchanged:
     """The checked route priced and explained as an edit (FR-43; Q-82, Q-89)."""
     written = (
@@ -434,6 +461,9 @@ def _recalculated(
             return replace(stored, explanation=stored.explanation or written.get(place_id))
         return PlannedVisit(place_id=place_id, added=True, explanation=written.get(place_id))
 
+    merged_constraints = Constraints.model_validate(merged.constraints)
+    effective_start = merged.start_date or route.start_date
+    effective_visitor_type = merged.visitor_type or route.visitor_type
     days = [[planned(p) for p in day] for day in visits_of(checked.route)]
     try:
         plan = recalculate(
@@ -443,7 +473,24 @@ def _recalculated(
             settings=settings,
             client=ors,
             budget_try=merged.budget_try,
-            max_walking_minutes=merged.constraints["max_walking_minutes"],
+            max_walking_minutes=merged_constraints.max_walking_minutes,
+            pace=merged.pace,
+            budget_level=merged.budget_level,
+            accommodation_days=accommodation_days_for(merged),
+            day_start_minute=merged_constraints.day_start_minute,
+            day_end_minute=merged_constraints.day_end_minute,
+            lunch_minute=merged_constraints.lunch_minute,
+            dinner_minute=merged_constraints.dinner_minute,
+            meal_minutes=merged_constraints.meal_minutes,
+            day_hours_overrides=merged_constraints.day_hours_overrides,
+            meal_times_overrides=merged_constraints.meal_times_overrides,
+            visit_minutes_overrides=merged_constraints.visit_minutes_overrides,
+            transport_mode=merged_constraints.transport_mode,
+            transit_modes=merged_constraints.transit_modes,
+            start_date=effective_start,
+            visitor_type=effective_visitor_type,
+            place_data=data,
+            reprice_visits=effective_visitor_type != route.visitor_type,
         )
     except DayDoesNotFitError as too_long:
         day = too_long.days[0] if too_long.days else None
@@ -452,6 +499,11 @@ def _recalculated(
     explained = any(v.explanation for day in days for v in day)
     if checked.own_ordering and not explained:
         warnings.append(route_format.RouteWarning(code=EXPLANATIONS_UNAVAILABLE))
-    return Applied(
-        plan=plan.model_copy(update={"warnings": warnings}), merged=merged, notices=notices
+    plan = with_required_warnings(  # FR-41: a required place left out is named
+        db,
+        plan.model_copy(update={"warnings": warnings}),
+        merged.constraints["required_place_ids"],
+        effective_start,
+        merged.day_count,
     )
+    return Applied(plan=plan, merged=merged, notices=notices)

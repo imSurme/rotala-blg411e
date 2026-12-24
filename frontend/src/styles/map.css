@@ -2,8 +2,8 @@
   grid-column: 2;
   grid-row: 1/3;
   position: sticky;
-  top: calc(var(--bar) + 16px);
-  height: calc(100svh - var(--bar) - 76px);
+  top: calc(var(--bar) + 56px);
+  height: calc(100svh - var(--bar) - 80px);
   min-height: 400px;
 }
 .route-map,
@@ -12,7 +12,7 @@
   border-radius: var(--panel);
   overflow: hidden;
   border: 1px solid #dce2eb;
-  background: #eef1ed;
+  background: #f6f1e6;
 }
 .picker-frame {
   position: relative;
@@ -23,7 +23,7 @@
 .picker-frame .picker {
   position: absolute;
   inset: 0;
-  background: #eef1ed;
+  background: #f6f1e6;
   font-family: inherit;
   z-index: 0;
 }
@@ -204,8 +204,29 @@
   }
 }
 
-/* The standard OpenStreetMap tiles, a little calmer under the route's line and pins. */
-.route-map .leaflet-tile-pane,
-.picker .leaflet-tile-pane {
-  filter: saturate(0.72) brightness(1.03);
+/* The drawn map fades in instead of appearing at once. */
+.leaflet-gl-layer .maplibregl-canvas {
+  opacity: 0;
+  transition: opacity 0.45s ease-out;
+}
+.leaflet-gl-layer.map-drawn .maplibregl-canvas {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .leaflet-gl-layer .maplibregl-canvas {
+    transition: none;
+  }
+}
+/* On a phone the credit needs the whole width; the scale would lie under it. */
+@media (max-width: 600px) {
+  .route-map .leaflet-control-scale {
+    display: none;
+  }
+}
+
+/* OpenStreetMap's tiles, the fallback, calmer than the lines and pins on top of them. The default
+   map has its own calm colours (mapStyle.ts). */
+.route-map .leaflet-tile-pane .leaflet-layer,
+.picker .leaflet-tile-pane .leaflet-layer {
+  filter: saturate(0.5) contrast(0.92) brightness(1.06);
 }

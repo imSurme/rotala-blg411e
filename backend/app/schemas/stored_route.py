@@ -3,8 +3,9 @@
 A stored route is built from its rows, not checked against the trip request, because a saved
 trip may start in the past. `route` is the agreed route format of app.schemas.route (WBS-4.1),
 unchanged. `places` names every visited place, active or not, so the route view and the map work
-on any device (UC-07 step 6). The trip's `constraints` stay internal. `transport_try` and
-`day_totals` follow from the stored stops and total (FR-54), so the page adds no amounts itself.
+on any device (UC-07 step 6), and the places a warning names without a stop (FR-41). The trip's
+`constraints` stay internal. `transport_try` and `day_totals` follow from the stored stops and
+total (FR-54), so the page adds no amounts itself.
 A title needs a visible character: one of only zero-width or other invisible characters would
 show as an empty title in "My routes" (BR-09, #72 review).
 """
@@ -17,8 +18,16 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictInt, StringConstraints
 from pydantic_core import PydanticCustomError
 
+from app.schemas.candidate import DayHoursOverride, MealTimesOverride, TransitMode
 from app.schemas.route import Money, Route
-from app.schemas.trip import BudgetLevel, CategoryCode, Pace, VisitorType
+from app.schemas.trip import (
+    BudgetLevel,
+    CategoryCode,
+    Pace,
+    TransportMode,
+    VisitorType,
+    optional_in_typescript,
+)
 
 HoursStatus = Literal["verified", "osm", "default", "unknown"]  # places.hours_status
 
@@ -114,6 +123,7 @@ class RouteSummary(BaseModel):
     day_count: int
     updated_at: datetime
     version: int
+    cover_places: list[str] = Field(default_factory=list)
 
 
 class MyRoutes(BaseModel):
@@ -142,6 +152,7 @@ class StoredTrip(BaseModel):
     visitor_type: VisitorType
     interests: list[CategoryCode]
     accommodation: StoredAccommodation | None
+    transport_mode: TransportMode | None = None
 
 
 class StoredPlace(BaseModel):
@@ -166,6 +177,21 @@ class DayTotal(BaseModel):
     )
 
 
+class StoredPreferences(BaseModel):
+    """Traveler-chosen active schedule/transport preferences shown on the route page (CR-16)."""
+
+    max_walking_minutes: int | None = None
+    category_weights: dict[CategoryCode, int] = Field(default_factory=dict)
+    transit_modes: list[TransitMode] = Field(default_factory=list)
+    day_start_minute: int | None = None
+    day_end_minute: int | None = None
+    day_hours_overrides: dict[int, DayHoursOverride] = Field(default_factory=dict)
+    lunch_minute: int | None = None
+    dinner_minute: int | None = None
+    meal_minutes: int | None = None
+    meal_times_overrides: dict[int, MealTimesOverride] = Field(default_factory=dict)
+
+
 class StoredRoute(BaseModel):
     """A route as stored, plus a warning for each visit of a place that is no longer active."""
 
@@ -176,11 +202,16 @@ class StoredRoute(BaseModel):
     created_at: datetime
     updated_at: datetime
     trip: StoredTrip
+    preferences: StoredPreferences = Field(
+        default_factory=StoredPreferences,
+        json_schema_extra=optional_in_typescript,
+    )
     route: Route
-    places: dict[int, StoredPlace] = Field(description="The visited places by `place_id`")
+    places: dict[int, StoredPlace] = Field(
+        description="The visited places, and the places a warning names (FR-41), by `place_id`"
+    )
     transport_try: Money = Field(
-        description="The route's transport estimate: `total_cost_try` minus the stops' known "
-        "costs (FR-35)"
+        description="The route's transport estimate, also itemized in admission pricing (FR-54)"
     )
     day_totals: list[DayTotal] = Field(
         description="Per day, in day order: transport estimate and cost; the costs add up to "

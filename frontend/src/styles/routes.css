@@ -107,6 +107,63 @@
 .back-link {
   margin-bottom: 12px;
 }
+.route-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  position: sticky;
+  top: var(--bar);
+  z-index: 20;
+  padding: 10px 0 12px;
+  margin-top: -10px;
+  margin-bottom: 4px;
+  background: #fffffff2;
+  backdrop-filter: blur(8px);
+}
+.route-top .back-link {
+  margin-bottom: 0;
+  flex: none;
+}
+.trip-prefs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.trip-prefs li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--mist);
+  border: 1px solid var(--line);
+  color: #36455c;
+  font-size: 12.5px;
+  font-weight: 560;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.trip-prefs li svg {
+  flex: none;
+  color: var(--muted);
+}
+.trip-prefs li[data-custom='true'] {
+  background: var(--wash);
+  border-color: #c6d9ff;
+  color: var(--blue-dark);
+}
+.trip-prefs li[data-custom='true'] svg {
+  color: var(--blue);
+}
 .route-layout {
   display: grid;
   grid-template-columns: minmax(445px, 37fr) minmax(0, 63fr);
@@ -171,6 +228,36 @@
 .stat-label {
   color: var(--muted);
   font-size: 13px;
+}
+/* The museum card: a calm note under the totals, and its charge on the day it is bought (FR-70). */
+.card-line,
+.card-charge {
+  display: flex;
+  gap: 10px;
+  border-radius: var(--radius);
+  background: var(--mist);
+  font-size: 14px;
+}
+.card-line {
+  padding: 12px 14px;
+  line-height: 1.45;
+}
+.card-line svg,
+.card-charge svg {
+  flex: none;
+  color: var(--blue);
+}
+.card-charge {
+  align-items: center;
+  padding: 10px 14px;
+  margin-bottom: 10px;
+}
+.card-line > div {
+  min-width: 0;
+}
+.card-charge strong {
+  margin-left: auto;
+  white-space: nowrap;
 }
 .warnings {
   display: grid;
@@ -280,6 +367,10 @@
 .stop-number.meal {
   color: #535f76;
   background: var(--mist);
+}
+.stop-number.accommodation {
+  color: #0f5132;
+  background: #e6f4ea;
 }
 .stop[data-active='true'] {
   z-index: 2;
@@ -598,10 +689,18 @@ dialog > section {
   background: white;
   padding-block: 17px 9px;
 }
+.detail-photo-wrap {
+  margin: 0;
+}
 .detail-photo {
+  display: block;
   width: 100%;
   height: 190px;
   border-radius: 16px;
+}
+.photo-credit {
+  margin: 6px 0 0;
+  font-size: 0.78rem;
 }
 .facts {
   display: grid;
@@ -676,6 +775,24 @@ dialog > section {
   }
   .back-link {
     margin: 0 0 5px;
+  }
+  .route-top {
+    position: static;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 0;
+    margin: 0 0 10px;
+    background: transparent;
+    backdrop-filter: none;
+  }
+  .trip-prefs {
+    justify-content: flex-start;
+  }
+  .trip-prefs li {
+    font-size: 12px;
+    padding: 3px 9px;
   }
   .day-intro {
     margin-top: 12px;
@@ -817,4 +934,175 @@ dialog > section {
   .list-credit {
     display: none;
   }
+}
+
+/* Place ratings & reviews (WBS-12.1, #173) */
+.place-community {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border, #e2e8f0);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.review-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.review-section-head h3 {
+  margin: 0;
+}
+.review-score-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: #fef9c3;
+  border: 1px solid #fde047;
+  color: #713f12;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.review-empty-box {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+}
+.review-form-panel {
+  padding: 14px;
+  border-radius: 14px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+.review-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.star-picker {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.star-picker legend {
+  font-size: 0.88rem;
+  font-weight: 650;
+  margin-bottom: 6px;
+}
+.star-buttons {
+  display: inline-flex;
+  gap: 6px;
+}
+.star-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: 8px;
+  padding: 5px;
+  cursor: pointer;
+  color: #94a3b8;
+  transition: transform 0.12s ease, color 0.12s ease, background-color 0.12s ease;
+}
+.star-btn:hover:not(:disabled),
+.star-btn:focus-visible {
+  transform: scale(1.1);
+  background: #fef9c3;
+  color: #ca8a04;
+}
+.star-btn.active,
+.star-filled {
+  color: #eab308;
+}
+.star-empty {
+  color: #cbd5e1;
+}
+.review-comment-field {
+  margin: 0;
+}
+.review-comment-label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+}
+.review-textarea {
+  resize: vertical;
+  min-height: 76px;
+  background: #ffffff;
+}
+.review-notice {
+  margin: 0;
+  color: #15803d;
+  font-weight: 600;
+}
+.review-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.review-list-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.review-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.review-card {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+.review-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.review-meta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.review-author {
+  font-weight: 650;
+  font-size: 0.9rem;
+}
+.review-date {
+  font-size: 0.8rem;
+}
+.review-stars {
+  display: inline-flex;
+  gap: 2px;
+}
+.review-body {
+  margin: 8px 0 0;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.show-more-reviews {
+  align-self: flex-start;
+  font-weight: 600;
+}
+.danger-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #dc2626;
 }

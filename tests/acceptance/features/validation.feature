@@ -105,19 +105,28 @@ Feature: Validation, optimization and repair
   @SC-01 @US-15 @FR-41
   Scenario: A required place that is closed on every trip day is reported
     Given Elena added Topkapı Palace by hand to her 1-day trip on Tuesday 2026-12-29
-    When she sends the edit request "Lower the budget to 5000 TL"
+    When she sends the edit request "More museums"
     Then Topkapı Palace is not in the timeline
     And it is still one of her required places
-    And she sees "Topkapı Palace is closed on Tuesday, 29 December"
+    And she sees "Topkapı Palace is closed on every day of your trip"
 
   @SC-01 @US-10 @US-15 @FR-23 @FR-41
   Scenario: A required place that is no longer active is reported, not planned
     Given Elena added "Museum B" to her route by hand
     And "Museum B" has been deactivated since then
-    When she sends the edit request "Lower the budget to 12000 TL"
+    When she sends the edit request "More museums"
     Then "Museum B" is not in the timeline
     And it is still one of her required places
     And she is told that "Museum B" is currently not available
+
+  @SC-01 @US-15 @FR-39 @FR-40
+  Scenario: A full day gives a visit to a day with room so that lunch is in its window
+    Given day 2 has visits until after 14:00, so lunch can only start after its window
+    And day 1 has room and one of day 2's places is open on day 1
+    When the route is repaired
+    Then that place is planned on day 1
+    And lunch on day 2 starts inside its window
+    And no visit is removed
 
   @SC-01 @US-13 @FR-33 @FR-36
   Scenario: A car ride counts the extra minutes

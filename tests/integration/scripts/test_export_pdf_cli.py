@@ -222,6 +222,25 @@ def test_a_narrow_table_cell_keeps_ids_and_dates_whole(token: str, pages: list[s
 
 
 @needs_edge
+def test_a_long_test_name_in_a_table_wraps_inside_the_page(tmp_path: Path) -> None:
+    # The black-box cases name tests of more than 100 characters (#237). Without a wrap the
+    # table grew past the margin, and the end of the name was cut off the page.
+    name = "test_register.py::" + "a_rather_long_part_of_a_name_" * 5 + "END"
+    document = tmp_path / "Cases.md"
+    document.write_text(
+        f"| ID | Expected result | Test |\n|---|---|---|\n| BB-80 | 422 | `{name}` |\n",
+        encoding="utf-8",
+    )
+
+    result = run_export(document, tmp_path / "export")
+
+    assert result.returncode == 0, result.stderr
+    printed = (tmp_path / "export" / "Cases.txt").read_text(encoding="utf-8")
+    assert name not in printed
+    assert name in "".join(printed.split())
+
+
+@needs_edge
 def test_a_list_label_moves_to_the_page_of_its_first_item(pages: list[str]) -> None:
     next_page = page_with("Space A", pages) + 1
 

@@ -47,6 +47,8 @@ function requestBody(request: TripRequest): TripRequestBody {
     visitor_type: request.visitor_type,
     interests: request.interests,
     accommodation: request.accommodation,
+    transport_mode: request.transport_mode,
+    required_place_ids: request.required_place_ids?.length ? request.required_place_ids : undefined,
     language: language(),
   }
   // Leaving out the empty fields keeps the body a TripRequestBody.

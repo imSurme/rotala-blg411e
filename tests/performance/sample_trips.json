@@ -1,0 +1,302 @@
+[
+  {
+    "start_in_days": 14,
+    "day_count": 3,
+    "budget_try": "6000",
+    "budget_level": "economy",
+    "pace": "relaxed",
+    "visitor_type": "foreign",
+    "interests": [
+      "museum",
+      "palace"
+    ],
+    "accommodation": {
+      "lat": 41.0086,
+      "lon": 28.9802,
+      "name": "Sultanahmet"
+    }
+  },
+  {
+    "start_in_days": 15,
+    "day_count": 3,
+    "budget_try": "6000",
+    "budget_level": "economy",
+    "pace": "normal",
+    "visitor_type": "citizen",
+    "interests": [
+      "historic",
+      "place_of_worship"
+    ],
+    "transport_mode": "transit"
+  },
+  {
+    "start_in_days": 16,
+    "day_count": 3,
+    "budget_try": "6000",
+    "budget_level": "economy",
+    "pace": "intensive",
+    "visitor_type": "foreign",
+    "interests": [
+      "viewpoint",
+      "park"
+    ],
+    "accommodation": {
+      "lat": 41.0369,
+      "lon": 28.985,
+      "name": "Taksim"
+    }
+  },
+  {
+    "start_in_days": 17,
+    "day_count": 3,
+    "budget_try": "15000",
+    "budget_level": "mid_range",
+    "pace": "relaxed",
+    "visitor_type": "citizen",
+    "interests": [
+      "market",
+      "attraction"
+    ],
+    "accommodation": {
+      "lat": 41.0255,
+      "lon": 28.9744,
+      "name": "Karaköy"
+    },
+    "transport_mode": "transit"
+  },
+  {
+    "start_in_days": 18,
+    "day_count": 3,
+    "budget_try": "15000",
+    "budget_level": "mid_range",
+    "pace": "normal",
+    "visitor_type": "foreign",
+    "interests": [
+      "museum",
+      "historic",
+      "viewpoint"
+    ],
+    "transport_mode": "transit"
+  },
+  {
+    "start_in_days": 14,
+    "day_count": 3,
+    "budget_try": "15000",
+    "budget_level": "mid_range",
+    "pace": "intensive",
+    "visitor_type": "citizen",
+    "interests": [
+      "palace",
+      "park",
+      "market"
+    ],
+    "accommodation": {
+      "lat": 40.9906,
+      "lon": 29.029,
+      "name": "Kadıköy"
+    }
+  },
+  {
+    "start_in_days": 15,
+    "day_count": 3,
+    "budget_try": "40000",
+    "budget_level": "high",
+    "pace": "relaxed",
+    "visitor_type": "foreign",
+    "interests": [
+      "place_of_worship",
+      "museum"
+    ],
+    "accommodation": {
+      "lat": 41.0422,
+      "lon": 29.0067,
+      "name": "Beşiktaş"
+    },
+    "transport_mode": "transit"
+  },
+  {
+    "start_in_days": 16,
+    "day_count": 3,
+    "budget_try": "40000",
+    "budget_level": "high",
+    "pace": "normal",
+    "visitor_type": "citizen",
+    "interests": [
+      "attraction",
+      "viewpoint",
+      "historic"
+    ]
+  },
+  {
+    "start_in_days": 17,
+    "day_count": 3,
+    "budget_try": "40000",
+    "budget_level": "high",
+    "pace": "intensive",
+    "visitor_type": "foreign",
+    "interests": [
+      "museum",
+      "palace"
+    ]
+  },
+  {
+    "start_in_days": 18,
+    "day_count": 3,
+    "budget_try": "6000",
+    "budget_level": "economy",
+    "pace": "relaxed",
+    "visitor_type": "citizen",
+    "interests": [
+      "historic",
+      "place_of_worship"
+    ],
+    "accommodation": {
+      "lat": 41.0086,
+      "lon": 28.9802,
+      "name": "Sultanahmet"
+    }
+  },
+  {
+    "start_in_days": 14,
+    "day_count": 3,
+    "budget_try": "6000",
+    "budget_level": "economy",
+    "pace": "normal",
+    "visitor_type": "foreign",
+    "interests": [
+      "viewpoint",
+      "park"
+    ],
+    "accommodation": {
+      "lat": 41.0369,
+      "lon": 28.985,
+      "name": "Taksim"
+    }
+  },
+  {
+    "start_in_days": 15,
+    "day_count": 3,
+    "budget_try": "6000",
+    "budget_level": "economy",
+    "pace": "intensive",
+    "visitor_type": "citizen",
+    "interests": [
+      "market",
+      "attraction"
+    ]
+  },
+  {
+    "start_in_days": 16,
+    "day_count": 3,
+    "budget_try": "15000",
+    "budget_level": "mid_range",
+    "pace": "relaxed",
+    "visitor_type": "foreign",
+    "interests": [
+      "museum",
+      "historic",
+      "viewpoint"
+    ],
+    "accommodation": {
+      "lat": 40.9906,
+      "lon": 29.029,
+      "name": "Kadıköy"
+    }
+  },
+  {
+    "start_in_days": 17,
+    "day_count": 3,
+    "budget_try": "15000",
+    "budget_level": "mid_range",
+    "pace": "normal",
+    "visitor_type": "citizen",
+    "interests": [
+      "palace",
+      "park",
+      "market"
+    ],
+    "accommodation": {
+      "lat": 41.0422,
+      "lon": 29.0067,
+      "name": "Beşiktaş"
+    }
+  },
+  {
+    "start_in_days": 18,
+    "day_count": 3,
+    "budget_try": "15000",
+    "budget_level": "mid_range",
+    "pace": "intensive",
+    "visitor_type": "foreign",
+    "interests": [
+      "place_of_worship",
+      "museum"
+    ]
+  },
+  {
+    "start_in_days": 14,
+    "day_count": 3,
+    "budget_try": "40000",
+    "budget_level": "high",
+    "pace": "relaxed",
+    "visitor_type": "citizen",
+    "interests": [
+      "attraction",
+      "viewpoint",
+      "historic"
+    ]
+  },
+  {
+    "start_in_days": 15,
+    "day_count": 3,
+    "budget_try": "40000",
+    "budget_level": "high",
+    "pace": "normal",
+    "visitor_type": "foreign",
+    "interests": [
+      "museum",
+      "palace"
+    ]
+  },
+  {
+    "start_in_days": 16,
+    "day_count": 3,
+    "budget_try": "40000",
+    "budget_level": "high",
+    "pace": "intensive",
+    "visitor_type": "citizen",
+    "interests": [
+      "historic",
+      "place_of_worship"
+    ],
+    "accommodation": {
+      "lat": 41.0369,
+      "lon": 28.985,
+      "name": "Taksim"
+    }
+  },
+  {
+    "start_in_days": 17,
+    "day_count": 3,
+    "budget_try": "6000",
+    "budget_level": "economy",
+    "pace": "relaxed",
+    "visitor_type": "foreign",
+    "interests": [
+      "viewpoint",
+      "park"
+    ]
+  },
+  {
+    "start_in_days": 18,
+    "day_count": 3,
+    "budget_try": "6000",
+    "budget_level": "economy",
+    "pace": "normal",
+    "visitor_type": "citizen",
+    "interests": [
+      "market",
+      "attraction"
+    ]
+  }
+]

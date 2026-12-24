@@ -34,7 +34,7 @@ Nothing here calls an LLM. The caller locks the route (`lock_route_for_change`) 
 """
 
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from decimal import Decimal
@@ -44,7 +44,7 @@ from geoalchemy2 import Geometry
 from sqlalchemy import cast, func, select
 from sqlalchemy.orm import Session
 
-from app.candidates.selection import resolve_closed_weekdays, select_candidates
+from app.candidates.selection import select_candidates
 from app.core.config import Settings
 from app.llm.edit_parser import RouteEdit
 from app.manual_edits.service import (
@@ -58,7 +58,8 @@ from app.manual_edits.service import (
     with_place_removed,
     with_place_required,
 )
-from app.models import Place, PlaceOpeningHours, Route, RouteInterest
+from app.models import Place, Route, RouteInterest
+from app.route_engine.admission_catalog import admission_catalog
 from app.route_engine.costs import day_plan_costs
 from app.route_engine.distance import (
     Coordinate,
@@ -69,12 +70,28 @@ from app.route_engine.distance import (
 from app.route_engine.load import daily_load_limit
 from app.route_engine.reorder import reorder_day
 from app.route_engine.repair import repair_route
-from app.route_engine.timeline import day_plan_times
-from app.route_engine.validate import PlaceData, TripRules, load_place_data, validate_route
-from app.route_engine.warning_codes import DAY_DOES_NOT_FIT, DAY_OVERLOADED
+from app.route_engine.required import required_place_reasons, with_required_warnings
+from app.route_engine.timeline import (
+    DayAccommodationPlan,
+    accommodation_days_from_constraints,
+    day_plan_times_by_day,
+    with_transit_travel_times,
+)
+from app.route_engine.validate import (
+    PlaceData,
+    TripRules,
+    load_place_data,
+    validate_route,
+    with_visit_duration_overrides,
+)
+from app.route_engine.warning_codes import (
+    DAY_DOES_NOT_FIT,
+    DAY_OVERLOADED,
+    REQUIRED_PLACE_NOT_SCHEDULED,
+)
 from app.saved_routes.service import replace_route_plan
 from app.schemas import route as route_format
-from app.schemas.candidate import WEEKDAY_NAMES, CandidateQueryParams, RouteConstraints
+from app.schemas.candidate import AccommodationStop, CandidateQueryParams, RouteConstraints
 
 DEFAULT_WEIGHT = 1  # a category without a stored weight (FR-22)
 
@@ -118,6 +135,10 @@ class MergedEdit:
     changed: bool  # False: nothing to store
     regenerate: bool  # Q-82: a category weight or more days need the route LLM
     notices: list[Notice] = field(default_factory=list)
+    pace: str = "normal"
+    budget_level: str = "mid_range"
+    start_date: date | None = None
+    visitor_type: str | None = None
 
 
 @dataclass(frozen=True)
@@ -132,15 +153,57 @@ class Unchanged:
     notices: list[Notice]
 
 
+def _merge_accommodation_stops(
+    existing: Sequence[AccommodationStop],
+    edits: Sequence[Any],
+    day_count: int,
+) -> list[dict[str, Any]]:
+    """Apply `AccommodationEdit` items onto the stored list and drop days beyond `day_count`."""
+    by_key: dict[tuple[int, str], int] = {
+        (s.day, s.when): (s.minutes or 0) for s in existing if s.day <= day_count
+    }
+    for change in edits:
+        days = range(1, day_count + 1) if change.day is None else (change.day,)
+        for day in days:
+            if not 1 <= day <= day_count:
+                continue
+            key = (day, change.when)
+            if change.enabled:
+                by_key[key] = change.minutes
+            else:
+                by_key.pop(key, None)
+    ordered = sorted(by_key.items(), key=lambda item: (item[0][0], item[0][1] == "end"))
+    return [
+        AccommodationStop(day=day, when=when, minutes=minutes).model_dump()  # type: ignore[arg-type]
+        for (day, when), minutes in ordered
+    ]
+
+
 def merge_edit(route: Any, interests: Sequence[str], edit: RouteEdit) -> MergedEdit:
-    """The route's budget, days, interests and constraints after `edit`. Implements FR-47 (BR-06,
-    Q-82, Q-85).
+    """The route's budget, days, pace, budget level, interests and constraints after `edit`.
+    Implements FR-47 (BR-06, Q-82, Q-85, CR-16).
 
     `route` needs `budget_try`, `day_count` and `constraints` (a stored `Route`); nothing of it
     is changed. A weight equal to the stored one changes nothing.
     """
     stored = RouteConstraints.model_validate(route.constraints)
-    constraints: dict[str, Any] = stored.model_dump()
+    stored_raw = stored.model_dump()
+    for opt_key, is_empty in (
+        ("accommodation_stops", not stored.accommodation_stops),
+        ("day_start_minute", stored.day_start_minute is None),
+        ("day_end_minute", stored.day_end_minute is None),
+        ("lunch_minute", stored.lunch_minute is None),
+        ("dinner_minute", stored.dinner_minute is None),
+        ("meal_minutes", stored.meal_minutes is None),
+        ("day_hours_overrides", not stored.day_hours_overrides),
+        ("meal_times_overrides", not stored.meal_times_overrides),
+        ("visit_minutes_overrides", not stored.visit_minutes_overrides),
+        ("transport_mode", stored.transport_mode is None),
+        ("transit_modes", not stored.transit_modes),
+    ):
+        if is_empty and opt_key not in route.constraints:
+            stored_raw.pop(opt_key, None)
+    constraints: dict[str, Any] = dict(stored_raw)
     new_interests = list(interests)
     notices: list[Notice] = []
     weights_changed = False
@@ -160,19 +223,147 @@ def merge_edit(route: Any, interests: Sequence[str], edit: RouteEdit) -> MergedE
         constraints = with_place_removed(constraints, place_id)
     for addition in edit.add_places:
         constraints = with_place_required(constraints, addition.place_id)
+    for rep in edit.replace_places:
+        constraints = with_place_removed(constraints, rep.remove_place_id)
+        constraints = with_place_required(constraints, rep.add_place_id)
 
-    # As stored (Numeric(10, 2)), so the answer shows "2600.00" before the route is read again.
     budget_try = route.budget_try if edit.budget_try is None else edit.budget_try.quantize(CENTS)
     day_count = route.day_count if edit.day_count is None else edit.day_count
+    old_pace = getattr(route, "pace", "normal")
+    old_level = getattr(route, "budget_level", "mid_range")
+    old_start_date = getattr(route, "start_date", None)
+    old_visitor_type = getattr(route, "visitor_type", None)
+    pace = old_pace if edit.pace is None else edit.pace
+    budget_level = old_level if edit.budget_level is None else edit.budget_level
+    start_date = old_start_date if edit.start_date is None else edit.start_date
+    visitor_type = old_visitor_type if edit.visitor_type is None else edit.visitor_type
+
+    if edit.accommodation_edits or any(s.day > day_count for s in stored.accommodation_stops):
+        merged_acc = _merge_accommodation_stops(
+            stored.accommodation_stops, edit.accommodation_edits, day_count
+        )
+        if merged_acc or "accommodation_stops" in route.constraints:
+            constraints["accommodation_stops"] = merged_acc
+        else:
+            constraints.pop("accommodation_stops", None)
+    elif not stored.accommodation_stops and "accommodation_stops" not in route.constraints:
+        constraints.pop("accommodation_stops", None)
+
+    if edit.day_start_minute is not None:
+        constraints["day_start_minute"] = edit.day_start_minute
+    if edit.day_end_minute is not None:
+        constraints["day_end_minute"] = edit.day_end_minute
+    if edit.lunch_minute is not None:
+        constraints["lunch_minute"] = edit.lunch_minute
+    if edit.dinner_minute is not None:
+        constraints["dinner_minute"] = edit.dinner_minute
+    if edit.meal_minutes is not None:
+        constraints["meal_minutes"] = edit.meal_minutes
+
+    merged_day_hours: dict[int, dict[str, int | None]] = {
+        day: ov.model_dump() for day, ov in stored.day_hours_overrides.items() if day <= day_count
+    }
+    if edit.day_start_minute is not None:
+        for ov in merged_day_hours.values():
+            ov["start_minute"] = None
+    if edit.day_end_minute is not None:
+        for ov in merged_day_hours.values():
+            ov["end_minute"] = None
+    for day, ov in edit.day_hours_overrides.items():
+        if day <= day_count:
+            cur = dict(merged_day_hours.get(day, {"start_minute": None, "end_minute": None}))
+            if ov.start_minute is not None:
+                cur["start_minute"] = ov.start_minute
+            if ov.end_minute is not None:
+                cur["end_minute"] = ov.end_minute
+            merged_day_hours[day] = cur
+    merged_day_hours = {
+        day: ov
+        for day, ov in merged_day_hours.items()
+        if ov.get("start_minute") is not None or ov.get("end_minute") is not None
+    }
+    if merged_day_hours or "day_hours_overrides" in route.constraints:
+        constraints["day_hours_overrides"] = merged_day_hours
+    else:
+        constraints.pop("day_hours_overrides", None)
+
+    merged_meal_days: dict[int, dict[str, int | None]] = {
+        day: ov.model_dump() for day, ov in stored.meal_times_overrides.items() if day <= day_count
+    }
+    if edit.lunch_minute is not None:
+        for ov in merged_meal_days.values():
+            ov["lunch_minute"] = None
+    if edit.dinner_minute is not None:
+        for ov in merged_meal_days.values():
+            ov["dinner_minute"] = None
+    if edit.meal_minutes is not None:
+        for ov in merged_meal_days.values():
+            ov["meal_minutes"] = None
+    for day, ov in edit.meal_times_overrides.items():
+        if day <= day_count:
+            cur = dict(
+                merged_meal_days.get(
+                    day, {"lunch_minute": None, "dinner_minute": None, "meal_minutes": None}
+                )
+            )
+            if ov.lunch_minute is not None:
+                cur["lunch_minute"] = ov.lunch_minute
+            if ov.dinner_minute is not None:
+                cur["dinner_minute"] = ov.dinner_minute
+            if ov.meal_minutes is not None:
+                cur["meal_minutes"] = ov.meal_minutes
+            merged_meal_days[day] = cur
+    merged_meal_days = {
+        day: ov
+        for day, ov in merged_meal_days.items()
+        if ov.get("lunch_minute") is not None
+        or ov.get("dinner_minute") is not None
+        or ov.get("meal_minutes") is not None
+    }
+    if merged_meal_days or "meal_times_overrides" in route.constraints:
+        constraints["meal_times_overrides"] = merged_meal_days
+    else:
+        constraints.pop("meal_times_overrides", None)
+
+    overrides = dict(stored.visit_minutes_overrides)
+    for duration_edit in edit.visit_durations:
+        overrides[duration_edit.place_id] = duration_edit.minutes
+    for place_id in edit.remove_place_ids:
+        overrides.pop(place_id, None)
+    for rep in edit.replace_places:
+        overrides.pop(rep.remove_place_id, None)
+    if overrides or "visit_minutes_overrides" in route.constraints:
+        constraints["visit_minutes_overrides"] = overrides
+    else:
+        constraints.pop("visit_minutes_overrides", None)
+
+    if edit.transport_mode is not None:
+        constraints["transport_mode"] = edit.transport_mode
+    elif stored.transport_mode is None and "transport_mode" not in route.constraints:
+        constraints.pop("transport_mode", None)
+
+    if edit.transit_modes is not None:
+        if edit.transit_modes or "transit_modes" in route.constraints:
+            constraints["transit_modes"] = list(edit.transit_modes)
+        else:
+            constraints.pop("transit_modes", None)
+    elif not stored.transit_modes and "transit_modes" not in route.constraints:
+        constraints.pop("transit_modes", None)
+
     changed = (
         weights_changed
         or budget_try != route.budget_try
         or day_count != route.day_count
-        or constraints != stored.model_dump()
-        # A required place that is not planned stays at the tail of `required_place_ids` when it
-        # is added again, but the addition still plans it (Deniz, #164).
+        or pace != old_pace
+        or budget_level != old_level
+        or start_date != old_start_date
+        or visitor_type != old_visitor_type
+        or constraints != stored_raw
         or bool(edit.add_places)
         or bool(edit.remove_place_ids)
+        or bool(edit.move_places)
+        or bool(edit.swap_days)
+        or bool(edit.replace_places)
     )
     return MergedEdit(
         budget_try=budget_try,
@@ -182,6 +373,10 @@ def merge_edit(route: Any, interests: Sequence[str], edit: RouteEdit) -> MergedE
         changed=changed,
         regenerate=weights_changed or day_count > route.day_count,
         notices=notices,
+        pace=pace,
+        budget_level=budget_level,
+        start_date=start_date,
+        visitor_type=visitor_type,
     )
 
 
@@ -232,13 +427,63 @@ def apply_to_stored(
     notices = list(merged.notices)
     days = planned_visits(db, route)
     required = set(merged.constraints["required_place_ids"])
-    touched: set[int] = set()  # day indexes with an addition or a removal
+    touched: set[int] = set()  # day indexes with an addition, removal, replacement or move
+    explicit_order_days: set[int] = set()  # days where user picked explicit start/end order
+
+    # Swap whole days first (CR-16)
+    for swap in edit.swap_days:
+        a, b = swap.day_a - 1, swap.day_b - 1
+        if 0 <= a < len(days) and 0 <= b < len(days) and a != b:
+            days[a], days[b] = days[b], days[a]
+
+    # In-place replacements (CR-16)
+    for rep in edit.replace_places:
+        for index, day in enumerate(days):
+            for pos, visit in enumerate(day):
+                if visit.place_id == rep.remove_place_id:
+                    day[pos] = PlannedVisit(place_id=rep.add_place_id, added=True)
+                    touched.add(index)
+                    break
 
     removed = set(edit.remove_place_ids) | dropped
     removals = {(index, v.place_id) for index, day in enumerate(days) for v in day}
     removals = {(index, place_id) for index, place_id in removals if place_id in removed}
     days = [[v for v in day if v.place_id not in removed] for day in days]
     touched |= {index for index, _ in removals}
+
+    # Moves between days or to start/end of a day (CR-16)
+    moved_out_of: dict[int, int] = {}
+    for move in edit.move_places:
+        found_visit: PlannedVisit | None = None
+        source_index: int | None = None
+        for index, day in enumerate(days):
+            for pos, visit in enumerate(day):
+                if visit.place_id == move.place_id:
+                    found_visit = day.pop(pos)
+                    source_index = index
+                    break
+            if found_visit is not None:
+                break
+        if found_visit is None or source_index is None:
+            continue
+        target = move.target_day - 1
+        if target >= len(days):
+            continue
+        if len(days[target]) >= MAX_VISITS_PER_DAY:
+            full = Notice(code="day_full", place_id=move.place_id, day=move.target_day)
+            return Unchanged(notices=[*notices, full])
+        if move.position == "start":
+            days[target].insert(0, found_visit)
+            explicit_order_days.add(target)
+        elif move.position == "end":
+            days[target].append(found_visit)
+            explicit_order_days.add(target)
+        else:
+            days[target].append(found_visit)
+            touched.add(target)
+        if source_index != target:
+            moved_out_of.setdefault(source_index, move.place_id)
+            touched.add(source_index)
 
     added_ids = [a.place_id for a in edit.add_places]
     moved: list[PlannedVisit] = []
@@ -250,19 +495,32 @@ def apply_to_stored(
         moved = [v for v in left.values() if v.place_id in required and v.place_id not in added_ids]
         days = days[: merged.day_count]
         touched = {index for index in touched if index < merged.day_count}
+        explicit_order_days = {index for index in explicit_order_days if index < merged.day_count}
 
+    merged_constraints = RouteConstraints.model_validate(merged.constraints)
+    effective_start = merged.start_date or route.start_date
+    effective_visitor_type = merged.visitor_type or route.visitor_type
+    reprice_visits = effective_visitor_type != route.visitor_type
+    acc_days = accommodation_days_from_constraints(merged_constraints.accommodation_stops)
+    has_acc_return = any(plan.active for plan in acc_days.values())
     all_ids = [v.place_id for day in days for v in day] + [v.place_id for v in moved] + added_ids
     straight_line = straight_line_from_settings(settings)
-    data = with_planned_fees(
-        load_place_data(
-            db,
-            all_ids,
-            ors=client,
-            straight_line=straight_line,
-            accommodation=accommodation_of(db, route),
-        ),
-        [*(v for day in days for v in day), *left.values()],
+    loaded_data = load_place_data(
+        db,
+        all_ids,
+        ors=client,
+        straight_line=straight_line,
+        accommodation=accommodation_of(db, route),
+        include_accommodation_return=has_acc_return,
     )
+    if not reprice_visits:
+        loaded_data = with_planned_fees(
+            loaded_data,
+            [*(v for day in days for v in day), *left.values()],
+        )
+    data = with_visit_duration_overrides(loaded_data, merged_constraints.visit_minutes_overrides)
+    if merged_constraints.transport_mode == "transit":
+        data = replace(data, travel=with_transit_travel_times(data.travel))
     rules = rules_for(route, merged, settings)
 
     for visit in moved:  # as an added place (Q-84, PO 14 Dec)
@@ -293,12 +551,35 @@ def apply_to_stored(
 
     for index, day in enumerate(days):  # Q-86, after all changes of the sentence
         if not day:
-            place_id = next(p for i, p in sorted(removals) if i == index)
+            place_id = next((p for i, p in sorted(removals) if i == index), moved_out_of.get(index))
             last = Notice(code="last_visit_of_day", place_id=place_id, day=index + 1)
             return Unchanged(notices=[*notices, last])
 
-    days = _reordered(days, touched, route, data, rules, deadline=deadline, clock=clock)
-    if validate_route(_ids(days), data, rules).violations:
+    days = _reordered(
+        days,
+        touched - explicit_order_days,
+        effective_start,
+        data,
+        rules,
+        deadline=deadline,
+        clock=clock,
+    )
+    # Pure structural, accommodation, replacement and schedule-timing edits (move_place,
+    # swap_days, replace_place, set_accommodation_stop, set_day_hours, set_visit_duration)
+    # behave like manual edits: preserve the traveler's chosen places and explicit order instead
+    # of running repair_route (which could drop a visit and insert an unrequested replacement).
+    needs_repair = bool(
+        edit.budget_try is not None
+        or edit.day_count is not None
+        or edit.category_weights
+        or edit.max_walking_minutes is not None
+        or edit.pace is not None
+        or edit.budget_level is not None
+        or edit.add_places
+        or edit.remove_place_ids
+        or dropped
+    )
+    if needs_repair and validate_route(_ids(days), data, rules).violations:
         repaired = _repaired(
             db,
             route,
@@ -313,14 +594,14 @@ def apply_to_stored(
         )
         if isinstance(repaired, Notice):
             return Unchanged(notices=[*notices, repaired])
-        days = repaired
+        days, data = repaired
 
     notices += [
         Notice(code="required_place_unavailable", place_id=place_id)
         for place_id in unavailable_places(
             db,
             [v.place_id for day in days for v in day if v.place_id in required],
-            route.start_date,
+            effective_start,
             merged.day_count,
         )
     ]
@@ -333,16 +614,38 @@ def apply_to_stored(
             settings=settings,
             client=client,
             budget_try=merged.budget_try,
-            max_walking_minutes=merged.constraints["max_walking_minutes"],
+            max_walking_minutes=merged_constraints.max_walking_minutes,
+            pace=merged.pace,
+            budget_level=merged.budget_level,
+            accommodation_days=acc_days,
+            day_start_minute=merged_constraints.day_start_minute,
+            day_end_minute=merged_constraints.day_end_minute,
+            lunch_minute=merged_constraints.lunch_minute,
+            dinner_minute=merged_constraints.dinner_minute,
+            meal_minutes=merged_constraints.meal_minutes,
+            day_hours_overrides=merged_constraints.day_hours_overrides,
+            meal_times_overrides=merged_constraints.meal_times_overrides,
+            visit_minutes_overrides=merged_constraints.visit_minutes_overrides,
+            transport_mode=merged_constraints.transport_mode,
+            transit_modes=merged_constraints.transit_modes,
+            start_date=effective_start,
+            visitor_type=effective_visitor_type,
+            reprice_visits=reprice_visits,
+            place_data=data,
         )
     except DayDoesNotFitError as too_long:
         day = too_long.days[0] if too_long.days else None
         return Unchanged(notices=[*notices, Notice(code="day_does_not_fit", day=day)])
+    plan = with_required_warnings(db, plan, required, effective_start, merged.day_count)  # FR-41
     return Applied(plan=plan, merged=merged, notices=notices)
 
 
-def store_edit(db: Session, route: Route, applied: Applied) -> None:
-    """Store the edited route as the next version (BR-10, NFR-05); flushed, not committed."""
+def store_edit(
+    db: Session, route: Route, applied: Applied, *, undo_snapshot: Mapping[str, Any] | None = None
+) -> None:
+    """Store the edited route as the next version (BR-10, NFR-05); flushed, not committed.
+
+    `undo_snapshot` keeps the plan of before the edit for one undo (CR-16)."""
     replace_route_plan(
         db,
         route,
@@ -351,6 +654,11 @@ def store_edit(db: Session, route: Route, applied: Applied) -> None:
         budget_try=applied.merged.budget_try,
         day_count=applied.merged.day_count,
         route_interests=applied.merged.interests,
+        pace=applied.merged.pace,
+        budget_level=applied.merged.budget_level,
+        start_date=applied.merged.start_date,
+        visitor_type=applied.merged.visitor_type,
+        undo_snapshot=undo_snapshot,
     )
 
 
@@ -411,26 +719,9 @@ def unavailable_places(
     db: Session, place_ids: Sequence[int], start_date: date, day_count: int
 ) -> list[int]:
     """Of the given places, those no longer active or closed on every weekday of the trip by
-    their real hours (Q-90, issue #26), in the given order."""
-    if not place_ids:
-        return []
-    rows = db.execute(
-        select(
-            Place.id,
-            Place.is_active,
-            Place.hours_status,
-            select(func.array_agg(PlaceOpeningHours.weekday.distinct()))
-            .where(PlaceOpeningHours.place_id == Place.id)
-            .scalar_subquery(),
-        ).where(Place.id.in_(place_ids))
-    ).all()
-    weekdays = {WEEKDAY_NAMES[(start_date + timedelta(days=n)).weekday()] for n in range(day_count)}
-    gone = {
-        place_id
-        for place_id, active, hours_status, open_weekdays in rows
-        if not active or weekdays <= set(resolve_closed_weekdays(hours_status, open_weekdays))
-    }
-    return [p for p in dict.fromkeys(place_ids) if p in gone]
+    their real hours (Q-90, issue #26), in the given order (FR-41's reasons)."""
+    reasons = required_place_reasons(db, place_ids, start_date, day_count)
+    return [p for p, code in reasons.items() if code != REQUIRED_PLACE_NOT_SCHEDULED]
 
 
 def moved_from_named_day(edit: RouteEdit, days: Sequence[Sequence[int]]) -> list[Notice]:
@@ -457,7 +748,7 @@ def _distances(db: Session, place_id: int, others: Sequence[int]) -> dict[int, f
 def _reordered(
     days: Days,
     touched: set[int],
-    route: Route,
+    start_date: date,
     data: PlaceData,
     rules: TripRules,
     *,
@@ -473,7 +764,7 @@ def _reordered(
         by_place = {visit.place_id: visit for visit in day}
         order = reorder_day(
             [visit.place_id for visit in day],
-            route.start_date + timedelta(days=index),
+            start_date + timedelta(days=index),
             data,
             rules,
             deadline=deadline,
@@ -495,17 +786,18 @@ def _repaired(
     straight_line: StraightLine,
     deadline: float,
     clock: Callable[[], float],
-) -> Days | Notice:
+) -> tuple[Days, PlaceData] | Notice:
     """FR-39 with the candidates of the new constraints; a `day_does_not_fit` notice naming the
     first such day when a day still ends after 48:00 (like Q-69)."""
     accommodation = accommodation_of(db, route)
+    effective_visitor_type = merged.visitor_type or route.visitor_type
     candidates = [
         candidate.id
         for candidate in select_candidates(
             db,
             CandidateQueryParams(
                 interests=merged.interests,
-                visitor_type=route.visitor_type,
+                visitor_type=effective_visitor_type,
                 accommodation_lon=None if accommodation is None else accommodation.lon,
                 accommodation_lat=None if accommodation is None else accommodation.lat,
                 constraints=RouteConstraints.model_validate(merged.constraints),
@@ -514,16 +806,21 @@ def _repaired(
         )
     ]
     kept = [visit for day in days for visit in day]
-    data = with_planned_fees(
-        load_place_data(
-            db,
-            [*(visit.place_id for visit in kept), *candidates],
-            ors=client,
-            straight_line=straight_line,
-            accommodation=accommodation,
-        ),
-        kept,
+    merged_constraints = RouteConstraints.model_validate(merged.constraints)
+    acc_days = accommodation_days_from_constraints(merged_constraints.accommodation_stops)
+    loaded = load_place_data(
+        db,
+        [*(visit.place_id for visit in kept), *candidates],
+        ors=client,
+        straight_line=straight_line,
+        accommodation=accommodation,
+        include_accommodation_return=any(plan.active for plan in acc_days.values()),
     )
+    if effective_visitor_type == route.visitor_type:
+        loaded = with_planned_fees(loaded, kept)
+    data = with_visit_duration_overrides(loaded, merged_constraints.visit_minutes_overrides)
+    if merged_constraints.transport_mode == "transit":
+        data = replace(data, travel=with_transit_travel_times(data.travel))
     repair = repair_route(
         _ids(days),
         data,
@@ -540,7 +837,7 @@ def _repaired(
         ]
         return Notice(code="day_does_not_fit", day=min(days_too_long, default=None))
     by_place = {visit.place_id: visit for visit in kept}
-    return [
+    days = [
         [
             by_place.get(stop.place_id, PlannedVisit(place_id=stop.place_id, added=True))
             for stop in day.stops
@@ -548,24 +845,51 @@ def _repaired(
         ]
         for day in repair.validation.route.days
     ]
+    return days, data
 
 
 def with_planned_fees(data: PlaceData, kept: Sequence[PlannedVisit]) -> PlaceData:
     """`data` whose fees give the kept visits their planned costs (FR-43, BR-01)."""
-    planned = {visit.place_id: planned_fee(visit) for visit in kept if not visit.added}
+    planned = {
+        visit.place_id: planned_fee(visit, data.fees.get(visit.place_id))
+        for visit in kept
+        if not visit.added
+    }
     return replace(data, fees={**data.fees, **planned})
 
 
+def accommodation_days_for(merged: MergedEdit) -> dict[int, DayAccommodationPlan]:
+    """Per-day accommodation stop plan parsed from `merged.constraints` (CR-16)."""
+    stops = RouteConstraints.model_validate(merged.constraints).accommodation_stops
+    return accommodation_days_from_constraints(stops)
+
+
 def rules_for(route: Route, merged: MergedEdit, settings: Settings) -> TripRules:
+    snapshot = route.pricing_snapshot()
+    parsed = RouteConstraints.model_validate(merged.constraints)
+    base_times, day_times = day_plan_times_by_day(
+        settings,
+        day_start_minute=parsed.day_start_minute,
+        day_end_minute=parsed.day_end_minute,
+        lunch_minute=parsed.lunch_minute,
+        dinner_minute=parsed.dinner_minute,
+        meal_minutes=parsed.meal_minutes,
+        day_hours_overrides=parsed.day_hours_overrides,
+        meal_times_overrides=parsed.meal_times_overrides,
+    )
     return TripRules(
-        start_date=route.start_date,
-        visitor_type=route.visitor_type,
+        start_date=merged.start_date or route.start_date,
+        visitor_type=merged.visitor_type or route.visitor_type,
         budget_try=merged.budget_try,
-        plan=day_plan_costs(settings, route.budget_level),
+        plan=day_plan_costs(settings, merged.budget_level),
         eur_try_rate=settings.eur_try_rate,
-        load_limit=daily_load_limit(settings, route.pace),
-        times=day_plan_times(settings),
-        max_walking_minutes=merged.constraints["max_walking_minutes"],
+        load_limit=daily_load_limit(settings, merged.pace),
+        times=base_times,
+        day_times=day_times or None,
+        max_walking_minutes=parsed.max_walking_minutes,
+        accommodation_days=accommodation_days_from_constraints(parsed.accommodation_stops),
+        admission_catalog=admission_catalog(settings, has_snapshot=snapshot is not None),
+        previous_purchase=snapshot.purchase if snapshot else None,
     )
 
 

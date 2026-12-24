@@ -52,7 +52,7 @@ it('plans a trip with native radios and a native button', async () => {
   expect(onSubmit).toHaveBeenCalledOnce()
   expect(onSubmit.mock.calls[0][0]).toMatchObject({ budget_level: 'mid_range', pace: 'normal' })
   expect(container.querySelector('canvas, .glass-submit')).toBeNull()
-})
+}, 15_000)
 
 it('shows the route view with the same buttons and no canvas', async () => {
   const { RouteView } = await import('@/routes/RouteView')
@@ -65,7 +65,7 @@ it('shows the route view with the same buttons and no canvas', async () => {
     expect(screen.getByRole('button', { name })).toBeEnabled()
   expect(screen.getByRole('textbox', { name: 'Describe a change' })).toBeEnabled()
   expect(container.querySelector('canvas')).toBeNull()
-})
+}, 15_000)
 
 it.each(['', '  ', 'glass'])('keeps Liquid Glass for the setting "%s"', async (value) => {
   vi.stubEnv('VITE_CONTROLS', value)

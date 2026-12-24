@@ -18,8 +18,10 @@ import { SOMETHING_WENT_WRONG } from '@/api/trips'
 
 import { messageText, useTexts } from '@/i18n'
 
-import { BUDGET_FORMAT_MESSAGE, normalizeBudget } from './budget'
+import { BUDGET_FORMAT_MESSAGE, DAILY_ESTIMATE_TRY, normalizeBudget } from './budget'
 import { InterestIcon } from './icons'
+import { PlacePicker } from './PlacePicker'
+import { PlanningPhotos } from './PlanningPhotos'
 import {
   dateRange,
   formatLira,
@@ -31,12 +33,19 @@ import {
   BUDGET_LEVELS,
   INTERESTS,
   PACES,
+  TRANSPORT_MODES,
   VISITOR_TYPES,
+  type Accommodation,
+  type BudgetLevel,
   type FieldErrors,
   type Interest,
+  type Pace,
   type SubmitResult,
+  type TransportMode,
+  type TripPlace,
   type TripRequest,
 } from './types'
+import { usePlanningShow } from './usePlanningShow'
 
 const StayPicker = lazy(() => import('./StayPicker'))
 const MIN_DAYS = 1
@@ -49,28 +58,81 @@ const EMPTY_REQUEST: TripRequest = {
   budget_level: '',
   pace: '',
   visitor_type: 'foreign',
+  transport_mode: 'driving',
   interests: [],
 }
 
+/** The traveler's usual choices (CR-19); null or an empty list is no preference. */
+export interface TripDefaults {
+  budget_level: BudgetLevel | null
+  pace: Pace | null
+  transport_mode: TransportMode | null
+  interests: Interest[]
+}
+
+/** `request` with the defaults in every field the traveler has not changed. */
+function withDefaults(
+  request: TripRequest,
+  defaults: TripDefaults | undefined,
+  touched: ReadonlySet<string>,
+): TripRequest {
+  const own = <K extends keyof TripDefaults>(field: K, value: TripRequest[K]) =>
+    touched.has(field) ? request[field] : value
+  return {
+    ...request,
+    budget_level: own('budget_level', defaults?.budget_level ?? EMPTY_REQUEST.budget_level),
+    pace: own('pace', defaults?.pace ?? EMPTY_REQUEST.pace),
+    transport_mode: own('transport_mode', defaults?.transport_mode ?? EMPTY_REQUEST.transport_mode),
+    interests: own(
+      'interests',
+      INTERESTS.filter((interest) => defaults?.interests.includes(interest)),
+    ),
+  }
+}
+
 interface TripFormProps {
+  /** The form starts with these; they may arrive, or change, after it is shown. */
+  defaults?: TripDefaults
+  /** The places the traveler chose for this trip (CR-19). */
+  places?: TripPlace[]
+  onPlaces?: (places: TripPlace[]) => void
   onSubmit: (request: TripRequest) => Promise<SubmitResult & { open?: () => void }>
+  /** Whether the page with the form is the open one. */
+  shown?: boolean
 }
 
 /**
  * One form for the whole trip request, with a live summary of the trip next to the button. The
  * API checks the values (FR-19); the calendar only leaves out past dates (#179), and the form shows each message next to its field and keeps what
  * the traveler entered.
+ * It starts with the traveler's saved preferences, which never replace a choice made here (CR-19).
  * Implements FR-18, FR-20 and FR-21.
  */
-export function TripForm({ onSubmit }: TripFormProps) {
+export function TripForm({
+  defaults,
+  places = [],
+  onPlaces = () => {},
+  onSubmit,
+  shown = true,
+}: TripFormProps) {
   const t = useTexts()
-  const [request, setRequest] = useState<TripRequest>(EMPTY_REQUEST)
+  const [request, setRequest] = useState<TripRequest>(() =>
+    withDefaults(EMPTY_REQUEST, defaults, new Set()),
+  )
+  const [touched, setTouched] = useState<ReadonlySet<string>>(new Set())
+  const [applied, setApplied] = useState(defaults)
+  if (defaults !== applied) {
+    setApplied(defaults)
+    setRequest(withDefaults(request, defaults, touched))
+  }
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [message, setMessage] = useState<string>()
   const [submitting, setSubmitting] = useState(false)
+  const [planned, setPlanned] = useState(false)
   const [picking, setPicking] = useState(false)
   const [today, setToday] = useState(todayInIstanbul)
   const root = useRef<HTMLFormElement>(null)
+  const show = usePlanningShow(!shown ? 'off' : submitting ? 'on' : planned ? 'held' : 'off', root)
   // A page left open, or a field left focused, past midnight offers no longer yesterday (FR-19).
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>
@@ -81,6 +143,7 @@ export function TripForm({ onSubmit }: TripFormProps) {
     timer = setTimeout(atMidnight, untilIstanbulMidnight() + 1000)
     return () => clearTimeout(timer)
   }, [])
+  // Only after an answer: an error removed while the traveler types must not move the focus (#240).
   useEffect(() => {
     if (submitting || !root.current || root.current.closest('[hidden]')) return
     const invalid = root.current.querySelector<HTMLElement>(
@@ -90,13 +153,27 @@ export function TripForm({ onSubmit }: TripFormProps) {
       invalid.scrollIntoView?.({ block: 'center' })
       invalid.focus({ preventScroll: true })
     }
-  }, [fieldErrors, submitting])
+  }, [submitting])
 
   // State updates are not visible to a second click in the same tick; the ref is (FR-21).
   const inFlight = useRef(false)
 
   function update<K extends keyof TripRequest>(field: K, value: TripRequest[K]) {
     setRequest((current) => ({ ...current, [field]: value }))
+    setTouched((current) => new Set(current).add(field))
+    clearError(field)
+  }
+
+  /** A changed field loses its old message; the messages of the other fields stay (#240). */
+  function clearError(field: keyof TripRequest) {
+    setFieldErrors((current) => ({ ...current, [field]: undefined }))
+  }
+
+  /** The API's message is about the point, so a new name does not remove it (#240). */
+  function changeStay(stay: Accommodation | undefined) {
+    const old = request.accommodation
+    setRequest((current) => ({ ...current, accommodation: stay }))
+    if (stay?.lat !== old?.lat || stay?.lon !== old?.lon) clearError('accommodation')
   }
 
   function stepDays(delta: number) {
@@ -104,6 +181,7 @@ export function TripForm({ onSubmit }: TripFormProps) {
       const days = current.day_count ?? (delta > 0 ? MIN_DAYS - 1 : MIN_DAYS + 1)
       return { ...current, day_count: Math.min(MAX_DAYS, Math.max(MIN_DAYS, days + delta)) }
     })
+    clearError('day_count')
   }
 
   function toggleInterest(interest: Interest, checked: boolean) {
@@ -113,6 +191,8 @@ export function TripForm({ onSubmit }: TripFormProps) {
         ? INTERESTS.filter((i) => i === interest || current.interests.includes(i))
         : current.interests.filter((i) => i !== interest),
     }))
+    setTouched((current) => new Set(current).add('interests'))
+    clearError('interests')
   }
 
   async function handleSubmit() {
@@ -129,13 +209,16 @@ export function TripForm({ onSubmit }: TripFormProps) {
     }
     inFlight.current = true
     setSubmitting(true)
+    setPlanned(false)
     try {
       const stay = request.accommodation
       const payload = { ...request }
+      if (places.length > 0) payload.required_place_ids = places.map((place) => place.place_id)
       if (stay) payload.accommodation = { ...stay, name: stay.name?.trim() || null }
       const result = await onSubmit(payload)
       // After a 401 the app shows the login page; the form keeps its values and messages.
       if (!result.ok && result.loginNeeded) return false
+      setPlanned(result.ok)
       setFieldErrors(result.ok ? {} : result.fieldErrors)
       if (!result.ok) setMessage(formMessage(result))
       return result.ok ? (result.open ?? true) : false
@@ -155,11 +238,28 @@ export function TripForm({ onSubmit }: TripFormProps) {
   const dates = dateRange(request.start_date, request.day_count)
   const budget = parseBudget(request.budget_try)
   const days = request.day_count
+  const level = request.budget_level
+  const validDays = days !== null && Number.isInteger(days) && days >= MIN_DAYS && days <= MAX_DAYS
+  const estimate = level && validDays ? DAILY_ESTIMATE_TRY[level] * days : null
+  const budgetTooLow = budget !== null && estimate !== null && budget < estimate
+  // A lower level is worth suggesting only if the lowest one fits the budget.
+  const lowerLevelHelps =
+    budgetTooLow && level !== 'economy' && budget >= DAILY_ESTIMATE_TRY.economy * days!
 
   return (
     <form ref={root} className="trip" onSubmit={submitAction} noValidate>
-      <Destination>
+      <Destination photos={<PlanningPhotos photo={show?.photo} active={!!show} />}>
         <p className="city-title">{t.app.city}</p>
+        {/* The status line next to the button is the one screen readers get. */}
+        <div className="planning-line" aria-hidden="true">
+          <div>
+            {t.form.planningLines.map((text, i) => (
+              <p key={i} data-on={show?.line === i || undefined}>
+                {text}
+              </p>
+            ))}
+          </div>
+        </div>
         <GlassCard
           role="complementary"
           className="summary rounded-[23px]"
@@ -273,9 +373,17 @@ export function TripForm({ onSubmit }: TripFormProps) {
                 onChange={(e) => update('budget_try', e.target.value)}
               />
             </div>
-            <p id="budget-note" className="hint">
+            <div id="budget-note" className="hint">
               {t.form.budgetNote}
-            </p>
+              {/* Always on the page, so the hint is announced while the focus is on another field. */}
+              <div aria-live="polite">
+                {budgetTooLow && (
+                  <p className="warn">
+                    {t.form.budgetTooLow(formatLira(estimate), lowerLevelHelps)}
+                  </p>
+                )}
+              </div>
+            </div>
             <FieldError field="budget_try" errors={fieldErrors} />
           </div>
 
@@ -317,6 +425,19 @@ export function TripForm({ onSubmit }: TripFormProps) {
           />
         </Section>
 
+        <Section id="Transport" title={t.form.transportMode} hint={t.form.transportHint}>
+          <Choices
+            legend={t.form.transportMode}
+            name="transport_mode"
+            options={TRANSPORT_MODES}
+            labels={t.form.transportModes}
+            hideLegend
+            value={request.transport_mode}
+            errors={fieldErrors}
+            onChange={(value) => update('transport_mode', value)}
+          />
+        </Section>
+
         <Section id="Interests" title={t.form.interests} hint={t.form.interestsHint}>
           <fieldset className="field" aria-describedby={errorId('interests')}>
             <legend className="visually-hidden">{t.form.interests}</legend>
@@ -340,6 +461,9 @@ export function TripForm({ onSubmit }: TripFormProps) {
             <FieldError field="interests" errors={fieldErrors} />
           </fieldset>
         </Section>
+        <Section id="Places" title={t.form.places} hint={t.form.placesHint}>
+          <PlacePicker places={places} onPlaces={onPlaces} disabled={submitting} />
+        </Section>
         <section className="stay">
           <button
             type="button"
@@ -358,9 +482,8 @@ export function TripForm({ onSubmit }: TripFormProps) {
               <StayPicker
                 value={request.accommodation}
                 choose={(point) => {
-                  update('accommodation', point)
+                  changeStay(point)
                   setPicking(false)
-                  setFieldErrors((e) => ({ ...e, accommodation: undefined }))
                 }}
               />
             </Suspense>
@@ -374,7 +497,7 @@ export function TripForm({ onSubmit }: TripFormProps) {
                   maxLength={200}
                   value={request.accommodation.name ?? ''}
                   onChange={(e) =>
-                    update('accommodation', { ...request.accommodation!, name: e.target.value })
+                    changeStay({ ...request.accommodation!, name: e.target.value })
                   }
                 />
               </label>
@@ -382,9 +505,8 @@ export function TripForm({ onSubmit }: TripFormProps) {
                 type="button"
                 className="inline-link"
                 onClick={() => {
-                  update('accommodation', undefined)
+                  changeStay(undefined)
                   setPicking(false)
-                  setFieldErrors((e) => ({ ...e, accommodation: undefined }))
                 }}
               >
                 {t.form.removeStay}

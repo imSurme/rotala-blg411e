@@ -3,6 +3,8 @@ import { GlassLens } from '@/components/ui/glass'
 import { PathIcon, MapTrifoldIcon, CompassIcon, UserCircleIcon } from '@phosphor-icons/react'
 import { lazy, Suspense, useCallback, useState, useEffect, useLayoutEffect, useRef } from 'react'
 
+import { AccountSections } from '@/account/AccountSections'
+import { usePreferences } from '@/account/usePreferences'
 import { deleteAccount } from '@/api/account'
 import { logIn, register } from '@/api/auth'
 import {
@@ -32,7 +34,7 @@ import { useTexts } from '@/i18n'
 import { en } from '@/i18n/en'
 import { MyRoutesPage } from '@/routes/MyRoutesPage'
 import { TripForm } from '@/trip/TripForm'
-import type { SubmitResult, TripRequest } from '@/trip/types'
+import type { SubmitResult, TripPlace, TripRequest } from '@/trip/types'
 
 const RouteView = lazy(() => import('@/routes/RouteView').then((m) => ({ default: m.RouteView })))
 /**
@@ -87,6 +89,8 @@ export default function App() {
   const flight = useRef<Flight | null>(null)
   const session = useSession()
   const [view, setView] = useState<View>('trip')
+  const [preferences, setPreferences] = usePreferences(session?.userId ?? null)
+  const [tripPlaces, setTripPlaces] = useState<TripPlace[]>([])
   const [formOwner, setFormOwner] = useState<string | null>(session?.userId ?? null)
   const [accountDeleted, setAccountDeleted] = useState(false)
   // The route open in the route view, inside "My routes".
@@ -107,6 +111,7 @@ export default function App() {
   }, [formOwner])
   const forget = useCallback(() => {
     setFormOwner(null)
+    setTripPlaces([])
     setView('trip')
     setOpenId(null)
   }, [])
@@ -117,6 +122,7 @@ export default function App() {
   )
   if (session && session.userId !== formOwner) {
     setFormOwner(session.userId)
+    setTripPlaces([]) // another account's places are never shown (NFR-15)
     setOpenId(null)
   }
   if (session && accountDeleted) setAccountDeleted(false)
@@ -146,11 +152,12 @@ export default function App() {
     if (!ownsSession()) return { ok: false, loginNeeded: true, fieldErrors: {} }
     const sender = currentSession()
     const { result, current } = await withSession((token) => submitTripRequest(request, token))
+    if (current && result.ok) setTripPlaces([]) // the new route has them
     if (current && result.ok && shown.current === 'trip') {
       return {
         ...result,
         open: () => {
-          if (currentSession() !== sender || shown.current !== 'trip') return
+          if (currentSession()?.userId !== sender?.userId || shown.current !== 'trip') return
           setOpenId(result.routeId)
           scrollToTop()
           setView('routes')
@@ -262,11 +269,30 @@ export default function App() {
           email={session.email}
           submitDeletion={deleteMyAccount}
           onLogOut={logOut}
-        />
+        >
+          <AccountSections
+            owner={session.userId}
+            onOpenRoute={(id) => {
+              setOpenId(id)
+              setView('routes')
+            }}
+            onPlanTrip={() => setView('trip')}
+            onPreferences={setPreferences}
+            tripPlaces={tripPlaces}
+            onTripPlaces={setTripPlaces}
+          />
+        </AccountPage>
       )}
       {formOwner && (
         <main className="page planner" hidden={!session || view !== 'trip'}>
-          <TripForm key={formOwner} onSubmit={planTrip} />
+          <TripForm
+            key={formOwner}
+            defaults={preferences}
+            places={tripPlaces}
+            onPlaces={setTripPlaces}
+            onSubmit={planTrip}
+            shown={!!session && view === 'trip'}
+          />
         </main>
       )}
     </FlightContext.Provider>

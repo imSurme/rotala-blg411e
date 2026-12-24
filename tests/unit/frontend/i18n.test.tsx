@@ -350,7 +350,8 @@ describe('every page in Turkish', () => {
       />,
     )
     const map = await screen.findByRole('region', { name: 'Map of day 1' })
-    expect(within(map).getAllByLabelText(/^1\. Select /)).toHaveLength(1)
+    // Leaflet draws the pins in a passive effect, after the region has mounted.
+    expect(await within(map).findAllByLabelText(/^1\. Select /)).toHaveLength(1)
 
     act(() => chooseLanguage('tr'))
 

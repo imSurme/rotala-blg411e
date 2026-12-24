@@ -5,26 +5,28 @@ import type { components } from './schema'
 import { routeUrl, send, type Result } from './visits'
 
 type Models = components['schemas']
+export type ChatTurn = Models['ChatTurn']
+export type SuggestedPlace = Models['SuggestedPlace']
 export type TextEditChange = Models['TextEditChange']
 export type TextEditNotice = Models['TextEditNotice']
+export type TextEditReply = Models['TextEditReply']
 export type TextEditRejected = Models['TextEditRejected']
 export type TextEditResult =
   | Models['TextEditApplied']
   | Models['TextEditUnchanged']
+  | TextEditReply
   | Models['TextEditClarification']
   | TextEditRejected
-/** The sentence, or the answer to a question with the sentence and the question it belongs to. */
+/** The message, optional chat history, or the answer to a clarification question. */
 export type TextEditSentence = Omit<Models['TextEditRequest'], 'version' | 'language'>
 
 /** The longest sentence the API accepts (NFR-12). */
 export const MAX_SENTENCE = 1000
 
 /**
- * Edits a route with a sentence (contract in #149). The answer is one of four results; only
- * `applied` carries a route, which must be the next version of this one. Every other answer, such
- * as 409, 429 or 503, is a problem with the API's own message. The interface's language goes
- * with it: the API asks its questions and writes new explanations in it (FR-49, NFR-31, CR-05).
- * Implements FR-44 to FR-46, FR-63 and NFR-04.
+ * Chats with Rotala AI or edits a route in natural language (CR-16, FR-44 to FR-49).
+ * Only `applied` carries a new route version; `reply` carries a grounded conversational response
+ * with DB-verified suggested places and follow-up chips.
  */
 export function editByText(
   route: StoredRoute,
@@ -43,6 +45,16 @@ export function editByText(
   )
 }
 
+/** Takes back the last assistant edit; the answer is the route's next version (CR-16, FR-63). */
+export function undoTextEdit(route: StoredRoute): Promise<Result<StoredRoute>> {
+  return send<StoredRoute>(
+    'POST',
+    routeUrl(route) + '/text-edits/undo',
+    (v) => hasItinerary(v) && v.id === route.id && v.version > route.version,
+    { version: route.version } satisfies Models['TextEditUndo'],
+  )
+}
+
 function isResult(value: TextEditResult, before: StoredRoute): boolean {
   switch (value.status) {
     case 'applied':
@@ -55,6 +67,12 @@ function isResult(value: TextEditResult, before: StoredRoute): boolean {
       )
     case 'unchanged':
       return Array.isArray(value.notices)
+    case 'reply':
+      return (
+        typeof value.reply === 'string' &&
+        Array.isArray(value.suggested_places) &&
+        Array.isArray(value.options)
+      )
     case 'clarification':
       return typeof value.question === 'string' && Array.isArray(value.options)
     case 'rejected':

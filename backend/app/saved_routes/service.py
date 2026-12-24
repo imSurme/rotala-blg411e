@@ -13,7 +13,7 @@ adds a warning when the route is opened; it is never stored, so opening a route 
 
 import typing
 from collections.abc import Mapping, Sequence
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from itertools import groupby
 from operator import attrgetter
@@ -30,6 +30,7 @@ from app.route_engine.costs import load_place_fees, lookup_fee, split_total
 from app.route_engine.hours import classify_visit, load_place_hours
 from app.route_engine.warning_codes import PLACE_INACTIVE
 from app.schemas import route as route_format
+from app.schemas.candidate import RouteConstraints
 from app.schemas.stored_route import (
     CurrentFee,
     DayTotal,
@@ -39,6 +40,7 @@ from app.schemas.stored_route import (
     RouteSummary,
     StoredAccommodation,
     StoredPlace,
+    StoredPreferences,
     StoredRoute,
     StoredTrip,
     VisitDetails,
@@ -67,6 +69,8 @@ def list_routes(db: Session, user: User) -> MyRoutes:
     """The user's saved routes and drafts, each most recently changed first. Implements FR-60.
 
     Routes changed at the same moment are ordered by id, so the order never changes on reload.
+    Each summary carries ordered visit place names (`cover_places`) so the UI can pick a matching
+    verified landmark cover photo for both saved routes and drafts (#169, FR-55).
     """
     rows = db.execute(
         select(
@@ -80,7 +84,20 @@ def list_routes(db: Session, user: User) -> MyRoutes:
         )
         .where(Route.user_id == user.id)
         .order_by(Route.updated_at.desc(), Route.id)
-    )
+    ).all()
+    cover_places: dict[Any, list[str]] = {row.id: [] for row in rows}
+    if cover_places:
+        stop_rows = db.execute(
+            select(RouteStop.route_id, Place.name, Place.name_en)
+            .join(Place, RouteStop.place_id == Place.id)
+            .where(RouteStop.route_id.in_(cover_places))
+            .order_by(RouteStop.day_number, RouteStop.position)
+        )
+        for route_id, name, name_en in stop_rows:
+            names = cover_places[route_id]
+            for candidate in (name, name_en):
+                if candidate and candidate not in names:
+                    names.append(candidate)
     lists: dict[str, list[RouteSummary]] = {"saved": [], "draft": []}
     for row in rows:
         lists[row.status].append(
@@ -91,23 +108,17 @@ def list_routes(db: Session, user: User) -> MyRoutes:
                 day_count=row.day_count,
                 updated_at=row.updated_at,
                 version=row.version,
+                cover_places=cover_places[row.id],
             )
         )
     return MyRoutes(saved=lists["saved"], drafts=lists["draft"])
 
 
-def stored_route(db: Session, route: Route) -> StoredRoute:
-    """The route with its trip, stops, warnings and visited places. Implements FR-59 and FR-60.
-
-    Costs are the planned ones stored with the stops, never the current fees (BR-01). Each visit
-    of a place that is no longer active adds a `PLACE_INACTIVE` warning after the stored ones
-    (FR-60, FR-65). The route is read in several queries, so the caller holds a lock on its row
-    (`get_owned_route_or_404(..., lock_for_reading=True)` or `lock_route_for_change`).
+def stored_days(db: Session, route: Route) -> list[route_format.RouteDay]:
+    """The route's stops as stored, day by day in order.
 
     Every day from 1 to `day_count` has a visit (FR-50), so a stored route that does not is an
-    error (500), never a route with a day left out. The transport estimate and the day totals come
-    from the stored stops and total (`split_total`, FR-54); a total that FR-35 did not build is an
-    error too.
+    error (500), never a route with a day left out.
     """
     stops = db.scalars(
         select(RouteStop)
@@ -123,8 +134,30 @@ def stored_route(db: Session, route: Route) -> StoredRoute:
         raise ValueError(
             f"route {route.id} has stops on days {day_numbers}, not on each of 1-{route.day_count}"
         )
-    places = _places(db, [stop.place_id for stop in stops if stop.place_id is not None])
+    return days
+
+
+def stored_route(db: Session, route: Route) -> StoredRoute:
+    """The route with its trip, stops, warnings and visited places. Implements FR-59 and FR-60.
+
+    Costs are the planned ones stored with the stops, never the current fees (BR-01). Each visit
+    of a place that is no longer active adds a `PLACE_INACTIVE` warning after the stored ones
+    (FR-60, FR-65). A place a warning names with its `place_id` (a required place left out of
+    the timeline, FR-41) is in `places` too, so the route view can name it. The route is read in
+    several queries, so the caller holds a lock on its row
+    (`get_owned_route_or_404(..., lock_for_reading=True)` or `lock_route_for_change`).
+
+    A stored route without a visit on each day is an error (`stored_days`). The transport estimate
+    and the day totals come from the stored stops and total (`split_total`, FR-54); a total that
+    FR-35 did not build is an error too.
+    """
+    days = stored_days(db, route)
     warnings = [route_format.RouteWarning.model_validate(warning) for warning in route.warnings]
+    places = _places(
+        db,
+        [stop.place_id for day in days for stop in day.stops if stop.place_id is not None]
+        + [w.place_id for w in warnings if w.place_id is not None],  # FR-41: named, not visited
+    )
     warnings += [
         warning for warning in inactive_place_warnings(days, places) if warning not in warnings
     ]
@@ -139,8 +172,11 @@ def stored_route(db: Session, route: Route) -> StoredRoute:
         total_cost_try=route.total_cost_try,
         total_travel_minutes=route.total_travel_minutes,
         warnings=warnings,
+        admission_pricing=route.pricing_snapshot(),
     )
+    plan.check_admission_pricing(route.visitor_type)
     totals = split_total(plan)
+    parsed_constraints = RouteConstraints.model_validate(route.constraints)
     return StoredRoute(
         id=route.id,
         status=route.status,
@@ -157,6 +193,19 @@ def stored_route(db: Session, route: Route) -> StoredRoute:
             visitor_type=route.visitor_type,
             interests=_interests(db, route),
             accommodation=_accommodation(db, route),
+            transport_mode=parsed_constraints.transport_mode,
+        ),
+        preferences=StoredPreferences(
+            max_walking_minutes=parsed_constraints.max_walking_minutes,
+            category_weights=dict(parsed_constraints.category_weights),
+            transit_modes=list(parsed_constraints.transit_modes),
+            day_start_minute=parsed_constraints.day_start_minute,
+            day_end_minute=parsed_constraints.day_end_minute,
+            day_hours_overrides=dict(parsed_constraints.day_hours_overrides),
+            lunch_minute=parsed_constraints.lunch_minute,
+            dinner_minute=parsed_constraints.dinner_minute,
+            meal_minutes=parsed_constraints.meal_minutes,
+            meal_times_overrides=dict(parsed_constraints.meal_times_overrides),
         ),
         route=plan,
         places=places,
@@ -273,6 +322,12 @@ def replace_route_plan(
     budget_try: Decimal | None = None,
     day_count: int | None = None,
     route_interests: Sequence[str] | None = None,
+    pace: str | None = None,
+    budget_level: str | None = None,
+    start_date: date | None = None,
+    visitor_type: str | None = None,
+    undo_snapshot: Mapping[str, Any] | None = None,
+    restoring: bool = False,
 ) -> None:
     """Store a recalculated plan of a locked route: stops, totals, warnings, constraints.
 
@@ -288,12 +343,20 @@ def replace_route_plan(
     stops, a code given twice is kept once). They are set here, with everything else, so
     `version` still increases by exactly one; the caller never sets them on `route` itself
     (BR-10).
+
+    `undo_snapshot` is the plan of before an assistant edit (`app.text_edits.undo`, CR-16); every
+    other change drops the kept one, so it can no longer be undone. Only the undo is `restoring`:
+    a plan from before admission pricing then comes back without a snapshot.
     """
     days = route.day_count if day_count is None else day_count  # Deniz, #164
     if days != len(plan.days):
         raise ValueError(f"the plan has {len(plan.days)} days, the route {days}")
     if route_interests is not None and not route_interests:
         raise ValueError("a route needs at least one interest")
+    pricing = plan.admission_pricing
+    if route.admission_pricing is not None and pricing is None and not restoring:
+        raise ValueError("an itinerary with admission pricing needs a recalculated snapshot")
+    plan.check_admission_pricing(visitor_type or route.visitor_type)
     db.execute(delete(RouteStop).where(RouteStop.route_id == route.id))
     if route_interests is not None:
         db.execute(delete(RouteInterest).where(RouteInterest.route_id == route.id))
@@ -305,6 +368,14 @@ def replace_route_plan(
         route.budget_try = budget_try
     if day_count is not None:
         route.day_count = day_count
+    if pace is not None:
+        route.pace = pace
+    if budget_level is not None:
+        route.budget_level = budget_level
+    if start_date is not None:
+        route.start_date = start_date
+    if visitor_type is not None:
+        route.visitor_type = visitor_type
     db.add_all(
         RouteStop(
             route_id=route.id, day_number=day.day_number, **stop.model_dump(exclude={"suggestion"})
@@ -313,10 +384,12 @@ def replace_route_plan(
         for stop in day.stops
     )
     route.total_cost_try = plan.total_cost_try
+    route.admission_pricing = None if pricing is None else pricing.model_dump(mode="json")
     route.total_travel_minutes = plan.total_travel_minutes
     route.warnings = [warning.model_dump(exclude_none=True) for warning in plan.warnings]
     if constraints is not None:
         route.constraints = dict(constraints)
+    route.undo_snapshot = None if undo_snapshot is None else dict(undo_snapshot)
     flag_modified(route, "warnings")  # an UPDATE even if nothing on the row changed
     db.flush()
 
@@ -359,6 +432,8 @@ def create_draft(
         if not any(stop.kind == "visit" for stop in day.stops):
             raise ValueError(f"day {day.day_number} of the route has no visit")
     delete_expired_drafts(db, now)
+    plan.check_admission_pricing(trip.visitor_type)
+    pricing = plan.admission_pricing
     route = Route(
         user_id=user.id,
         status="draft",
@@ -369,9 +444,17 @@ def create_draft(
         pace=trip.pace,
         visitor_type=trip.visitor_type,
         total_cost_try=plan.total_cost_try,
+        admission_pricing=None if pricing is None else pricing.model_dump(mode="json"),
         total_travel_minutes=plan.total_travel_minutes,
         warnings=[warning.model_dump(exclude_none=True) for warning in plan.warnings],
     )
+    constraints: dict[str, Any] = {}
+    if trip.transport_mode is not None:
+        constraints["transport_mode"] = trip.transport_mode
+    if trip.required_place_ids:  # a later text edit keeps them too (BR-06, CR-19)
+        constraints["required_place_ids"] = trip.required_place_ids
+    if constraints:
+        route.constraints = constraints
     if trip.accommodation is not None:
         route.accommodation_name = trip.accommodation.name
         route.accommodation_location = (

@@ -16,7 +16,7 @@ is a straight-line estimate (FR-32), which is information, not a violation.
 
 import time
 from collections.abc import Callable, Sequence
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -25,6 +25,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 from tests.integration.backend.manual_edits.edit_data import (
     PLACES,
+    PlaceSpec,
     add_filler,
     add_spec,
 )
@@ -35,6 +36,7 @@ from app.manual_edits.service import DayDoesNotFitError
 from app.models import Route
 from app.route_engine.repair import Repair
 from app.route_engine.validate import Validation
+from app.route_engine.warning_codes import MEAL_OUTSIDE_WINDOW
 from app.schemas import route as route_format
 from app.text_edits import apply as apply_module
 from app.text_edits.apply import Applied, Notice, Unchanged, apply_without_llm, store_edit
@@ -436,6 +438,9 @@ def test_a_required_place_that_finds_no_day_with_room_is_named_and_stays_require
         Notice(code="required_place_unavailable", place_id=places["archaeology"])
     ]
     assert result.merged.constraints["required_place_ids"] == [places["archaeology"]]
+    assert ("REQUIRED_PLACE_NOT_SCHEDULED", None, None, places["archaeology"]) in {
+        (w.code, w.day, w.position, w.place_id) for w in result.plan.warnings
+    }
 
 
 def test_a_day_that_still_does_not_fit_after_the_repair_changes_nothing(
@@ -751,3 +756,88 @@ def test_a_required_visit_that_is_no_longer_available_stays_and_is_named(
     assert isinstance(result, Applied)
     assert places["galata"] in visit_ids(result.plan)[1]
     assert result.notices == [Notice(code="required_place_unavailable", place_id=places["galata"])]
+    assert not [w for w in result.plan.warnings if w.place_id is not None]  # it is a stop
+
+
+def test_a_direct_edit_without_a_violation_keeps_a_meal_outside_its_window(
+    db_session: Session, caner: Any, api_settings: Any
+) -> None:
+    """Q-82 (PO, 20 Dec; CR-12, #185): a direct text edit without a violation does not run the
+    repair, so the traveler's order and visits stay untouched even with a late lunch."""
+    park = add_spec(
+        db_session,
+        PlaceSpec(
+            "Late Lunch Park",
+            "Late Lunch Park",
+            "park",
+            41.0082,
+            28.9784,
+            visit_minutes=60,
+            hours=(0, 1440, None),
+            fees=(("standard", "0.00", "TRY", False),),
+        ),
+    )
+    garden = add_spec(
+        db_session,
+        PlaceSpec(
+            "Late Lunch Garden",
+            "Late Lunch Garden",
+            "park",
+            41.0083,
+            28.9785,
+            visit_minutes=150,
+            hours=(0, 1440, None),
+            fees=(("standard", "0.00", "TRY", False),),
+        ),
+    )
+    museum = add_spec(
+        db_session,
+        PlaceSpec(
+            "Short Window Museum",
+            "Short Window Museum",
+            "museum",
+            41.0084,
+            28.9786,
+            visit_minutes=180,
+            hours=(540, 880, None),  # 09:00-14:40 on every day, forcing lunch past 14:00 after walk
+            fees=(("standard", "0.00", "TRY", False),),
+        ),
+    )
+    route = stored(
+        db_session,
+        caner,
+        [[visit(park, "0.00")], [visit(garden, "0.00"), visit(museum, "0.00")]],
+        interests=("park", "museum"),
+        pace="normal",
+    )
+
+    result = apply(db_session, route, RouteEdit(budget_try=Decimal("9000.00")), api_settings)
+
+    assert isinstance(result, Applied)
+    assert visit_ids(result.plan) == [[park], [garden, museum]]
+    assert (MEAL_OUTSIDE_WINDOW, 2) in {(w.code, w.day) for w in result.plan.warnings}
+
+
+def test_a_moved_trip_gives_the_reason_of_a_left_out_required_place_for_its_new_days(
+    db_session: Session, caner: Any, places: dict[str, int], api_settings: Any
+) -> None:
+    """FR-41 with CR-16's start date: Pera Museum is open on the old days (Saturday, Sunday) and
+    closed on the new ones (Tuesday, Wednesday)."""
+    db_session.execute(
+        text("DELETE FROM place_opening_hours WHERE place_id = :id AND weekday IN (1, 2)"),
+        {"id": places["pera"]},
+    )
+    route = stored(
+        db_session,
+        caner,
+        [[visit(places["hagia_sophia"], "0.00")], [visit(places["galata"], "0.00")]],
+        interests=("place_of_worship", "viewpoint", "museum"),
+        constraints={"required_place_ids": [places["pera"]]},
+    )
+
+    result = apply(db_session, route, RouteEdit(start_date=date(2026, 12, 29)), api_settings)
+
+    assert isinstance(result, Applied)
+    assert [(w.code, w.place_id) for w in result.plan.warnings if w.place_id] == [
+        ("REQUIRED_PLACE_CLOSED", places["pera"])
+    ]
