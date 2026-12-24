@@ -89,6 +89,7 @@ it('ends at the region and at a building, and zooms with the wheel only while it
 
   expect([map.getMinZoom(), map.getMaxZoom()]).toEqual([MAP_LIMITS.minZoom, MAP_LIMITS.maxZoom])
   expect(map.options.maxBounds).toEqual(L.latLngBounds(MAP_LIMITS.maxBounds as L.LatLngTuple[]))
+  expect(map.options.maxBoundsViscosity).toBe(1)
   // Before a click on the map, the page scrolls past it.
   expect(map.scrollWheelZoom.enabled()).toBe(false)
   act(() => map.getContainer().focus())
