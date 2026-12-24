@@ -37,6 +37,9 @@ WeatherCondition = Literal[
     "unknown",
 ]
 
+# Who asks, with a link: MET Norway's terms want it, and it helps Open-Meteo to tell us apart.
+USER_AGENT = "Rotala (https://rotala-web.onrender.com)"
+
 GetBytes = Callable[[str, float], bytes]
 
 
@@ -84,16 +87,19 @@ def wmo_condition(code: int) -> WeatherCondition:
 
 
 def _default_get(url: str, timeout: float) -> bytes:
-    request = urllib.request.Request(url, headers={"Accept": "application/json"})  # noqa: S310
+    headers = {"Accept": "application/json", "User-Agent": USER_AGENT}
+    request = urllib.request.Request(url, headers=headers)  # noqa: S310
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
             return bytes(response.read())
+    except urllib.error.HTTPError as error:  # 429: too many requests from this IP address
+        raise WeatherUnavailableError(f"HTTP {error.code}") from None
     # HTTPException: e.g. IncompleteRead, a body cut off mid-read (NFR-04).
     except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException) as error:
         raise WeatherUnavailableError(type(error).__name__) from None
 
 
-# Replaced in tests/conftest.py so tests can never open an outbound Open-Meteo connection.
+# Replaced in tests/conftest.py so tests can never open an outbound connection.
 TRANSPORT: GetBytes = _default_get
 
 
