@@ -143,7 +143,22 @@ describe('RouteMap', () => {
     ])
   })
 
-  it('loads tiles from the configured address, OpenStreetMap by default (NFR-29)', () => {
+  it('zooms with the mouse wheel (FR-56)', () => {
+    const maps = vi.spyOn(L, 'map')
+    render(<RouteMap points={dayPoints(STORED, 1)} label="Map of day 1" />)
+
+    expect((maps.mock.results[0].value as L.Map).scrollWheelZoom.enabled()).toBe(true)
+  })
+
+  it('credits OpenMapTiles too, whose licence asks for it (FR-57, NFR-29)', () => {
+    render(<RouteMap points={dayPoints(STORED, 1)} label="Map of day 1" />)
+    expect(screen.getByRole('link', { name: 'OpenMapTiles' })).toHaveAttribute(
+      'href',
+      'https://openmaptiles.org/',
+    )
+  })
+
+  it('loads tiles from the configured address, OpenStreetMap without WebGL (NFR-29)', () => {
     const tiles = vi.spyOn(L, 'tileLayer')
 
     render(<RouteMap points={dayPoints(STORED, 1)} label="Map of day 1" />)
@@ -163,8 +178,8 @@ describe('RouteMap', () => {
 
   it('takes the tile address from the setting, ignoring an empty or blank value', () => {
     expect(OSM_TILES).toBe('https://tile.openstreetmap.org/{z}/{x}/{y}.png')
-    expect(tileUrlFrom(undefined)).toBe(OSM_TILES)
-    expect(tileUrlFrom('   ')).toBe(OSM_TILES)
+    expect(tileUrlFrom(undefined)).toBeUndefined()
+    expect(tileUrlFrom('   ')).toBeUndefined()
     expect(tileUrlFrom(' https://tiles.example/{z}/{x}/{y}.png ')).toBe(
       'https://tiles.example/{z}/{x}/{y}.png',
     )
