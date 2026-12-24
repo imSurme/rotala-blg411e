@@ -2,10 +2,12 @@
 
 The prompt carries the masked request (and optional multi-turn chat history, NFR-15), the route's
 structured summary (days, stops, categories, areas, timings, opening hours on the visit day,
-warnings, pace, budget level and a boolean `has_accommodation` — never the accommodation's
-location or name!), compact DB candidate places for grounded recommendations, the route engine's
-museum card figures (FR-70) or a note that there are none, and optional
-Istanbul weather forecast (`app.weather`; fixed city-center coordinates, never user data).
+the visits marked as visited (FR-81), the places the traveler chose (FR-79), their interests,
+category weights and walking limit (CR-23), warnings, pace, budget level and a boolean
+`has_accommodation` — never the accommodation's location or name!), compact DB candidate places
+for grounded recommendations, the route engine's museum card figures (FR-70) or a note that there
+are none, and optional Istanbul weather forecast with the trip days it does not reach
+(`app.weather`; fixed city-center coordinates, never user data).
 
 Questions, replies and their options are written in the language the traveler chose (CR-05, CR-16,
 FR-49). The language is never sent as data; it only chooses the wording of the prompt rule.
@@ -55,6 +57,63 @@ RequestText = Annotated[
     AfterValidator(_no_nul),
 ]
 _CATEGORIES = ", ".join(get_args(CategoryCode))
+Topic = Literal["reasons", "meals", "ratings", "favorites"]
+# The stored weights in the words of `set_category_weight`; 1 is the default and not sent (FR-22).
+_WEIGHT_WORDS = {0: "none", 2: "more"}
+
+# CR-23: these rules are orders to the LLM, but sent as data and only when they apply, like the
+# museum card rule: the measured system prompt stays as it is, and so does every other route's data.
+VISITED_RULE = (  # FR-81
+    "a visit with visited true is done: the traveler was there and marked it by hand; do not move,"
+    " replace or remove it unless the traveler names that place; if a request needs that without"
+    " naming it (such as swapping two days), ask first with clarify and do it after a yes; what is"
+    " left or next are the visits without the mark; you cannot set or take back a mark: say that"
+    " the Visited button (Gezildi in Turkish) at the visit on the route page does it"
+)
+MUST_SEE_RULE = (  # FR-79, BR-06
+    "must_see true: the traveler chose this place in the trip form or added it later; when a"
+    " request leaves it to you which place goes, take one without must_see"
+)
+EXPLANATION_RULE = (  # FR-24, NFR-27
+    "explanation: the reason Rotala gave for the visit, sent for active_day only; when the traveler"
+    " asks why a place is in the route, answer from it; for a visit without one do not make up a"
+    " reason: say that you have none for it here"
+)
+DISH_RULE = (  # FR-37, CR-06
+    "dish: the local dish the route page suggests at this meal break; a dish, never a restaurant,"
+    " and it has no price here: name no restaurant and give no price for it; you cannot change it"
+)
+RATING_RULE = (  # FR-67, FR-68
+    "rating is the average of the stars (1 to 5) that travelers gave the place in Rotala and"
+    " rating_count is how many ratings it comes from; when you give an average, always say how many"
+    " ratings it is from; a place without them has no rating in Rotala: say so and never give one"
+    " from another source; you never see the text of a review or who wrote it: the reviews are in"
+    " the visit's details on the route page"
+)
+FAVORITE_RULE = (  # FR-78
+    "favorite true: the traveler marked this place as a favorite in Rotala; when they ask to add"
+    " one of their favorites without naming it, choose one yourself from the candidates with"
+    " favorite true, without asking which, and give its place_name and place_id in add_place; when"
+    " no candidate has it, say that no favorite is left to add to this route and do not add another"
+    " place in its stead; some favorites may be missing here, all of them are on the account page;"
+    " you cannot set or take back a favorite: the heart in the visit's details does it"
+)
+TRANSIT_RULE = (  # FR-69, EI-09, NFR-15
+    "Google's public transport suggestions for the legs between two visits on these trip days, as"
+    " under each leg on the route page: use exactly these lines, stops and minutes, never a line, a"
+    ' stop or a time you know from elsewhere, and end with "via Google" (in Turkish "Kaynak:'
+    ' Google"); estimated true: the times are for the same weekday and hour soon, not for the trip'
+    " date; for a leg that is not listed name no line and say that its lines are shown under the"
+    " leg on the route page when that day is open; a leg from or to the accommodation is never"
+    " listed, to keep its place private: name no line for it either and say that the route page"
+    " shows its lines too"
+)
+NO_FORECAST_RULE = (  # NFR-27: a forecast can end during the trip
+    "there is no forecast for these trip days: if the traveler asks about the weather on one of"
+    " them or on the whole trip, say so for these days; never give a temperature, rain or a"
+    " condition for them, do not carry over another day's values and do not count them as dry or"
+    " rainy; you may say what is usual in trip_month"
+)
 
 
 class Clarification(BaseModel):
@@ -111,6 +170,14 @@ class RoutePlace(BaseModel):
     closed_weekdays: list[str] = Field(default_factory=list)
     # The open weekdays whose published hours differ from the visit day's.
     other_hours: dict[str, str] = Field(default_factory=dict)
+    visited: bool = False  # marked by hand during the trip (FR-81)
+    must_see: bool = False  # chosen in the trip form or added later (FR-79, BR-06)
+    explanation: str | None = None  # as stored with the visit; the open day's only, for the size
+    # The average of the place's ratings and their number, sent only together. Never the text of a
+    # review or who wrote it (FR-68).
+    rating: float | None = None
+    rating_count: int | None = None
+    favorite: bool = False  # the traveler's own mark on the place (FR-78)
 
 
 class RouteMeal(BaseModel):
@@ -122,6 +189,9 @@ class RouteMeal(BaseModel):
     label: str = Field(min_length=1)
     arrival: str
     departure: str
+    # The dish the route page shows at the break (FR-37, CR-06), in Turkish and English.
+    dish: str | None = None
+    dish_en: str | None = None
 
 
 class CandidateHint(BaseModel):
@@ -143,6 +213,47 @@ class CandidateHint(BaseModel):
     hours_on_trip_days: str | dict[str, str] | None = None
     closed_weekdays: list[str] = Field(default_factory=list)
     distance_km: float | None = None
+    rating: float | None = None  # as for a visit of the route (FR-68)
+    rating_count: int | None = None
+    favorite: bool = False
+
+
+class TransitRide(BaseModel):
+    """One ride of a public transport suggestion (FR-69), without its path and color."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    line: str | None = None
+    vehicle: str | None = None
+    from_stop: str | None = None
+    to_stop: str | None = None
+    stops: int | None = None
+    minutes: int
+
+
+class TransitLegHint(BaseModel):
+    """The suggestion for one leg, or a note on why there is none. Both ends are visits: a leg of
+    the accommodation has no place in it (NFR-15)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    day: int = Field(ge=1, le=MAX_DAYS)
+    from_place: str = Field(min_length=1)
+    to_place: str = Field(min_length=1)
+    minutes: int | None = None
+    walking_minutes: int | None = None
+    rides: list[TransitRide] = Field(default_factory=list)
+    note: str | None = None
+    estimated: bool = False
+
+
+class TransitAnswers(BaseModel):
+    """What the route page shows under the legs of `days`, as far as the server has it (CR-23)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    days: list[int]
+    legs: list[TransitLegHint]
 
 
 class WeatherDaySummary(BaseModel):
@@ -231,6 +342,13 @@ class EditRouteContext(BaseModel):
     candidates: list[CandidateHint] = Field(default_factory=list)
     weather_status: str = "disabled"
     weather: list[WeatherDaySummary] = Field(default_factory=list)
+    # The trip days that the forecast in `weather` leaves out (CR-23).
+    days_without_forecast: list[int] = Field(default_factory=list)
+    # What the request is about: only then the facts of a topic and its rule are sent, for the size
+    # of the prompt; the rule even without facts, so that none is made up (CR-23).
+    asks_about: frozenset[Topic] = frozenset()
+    # Set for a question about public transport only (FR-69, CR-23).
+    transit: TransitAnswers | None = None
     # The engine's museum card figures, or a note on what to say while there are none (NFR-27).
     museum_card: MuseumCardFigures | str | None = None
 
@@ -410,6 +528,18 @@ Answer with JSON only, in one of these formats:
 _SYSTEM_MESSAGES = {language: _system_message(language) for language in get_args(Language)}
 
 
+def _rating_data(place: RoutePlace | CandidateHint) -> dict[str, object]:
+    """The average rating with the number of ratings, or nothing when one of them is missing."""
+    if place.rating is None or not place.rating_count:
+        return {}
+    return {"rating": place.rating, "rating_count": place.rating_count}
+
+
+def _marks_data(place: RoutePlace | CandidateHint) -> dict[str, object]:
+    """What travelers said about a place: its average rating (FR-68) and the own favorite mark."""
+    return _rating_data(place) | ({"favorite": True} if place.favorite else {})
+
+
 def _place_data(place: RoutePlace) -> dict[str, object]:
     data: dict[str, object] = {"id": place.place_id, "name": place.name}
     if place.name_en and place.name_en != place.name:
@@ -434,6 +564,24 @@ def _place_data(place: RoutePlace) -> dict[str, object]:
         data["closed_weekdays"] = place.closed_weekdays
     if place.other_hours:
         data["other_hours"] = place.other_hours
+    if place.visited:
+        data["visited"] = True
+    if place.must_see:
+        data["must_see"] = True
+    if place.explanation is not None:
+        data["explanation"] = place.explanation
+    return data | _marks_data(place)
+
+
+def _meal_data(meal: RouteMeal, language: Language) -> dict[str, object]:
+    data: dict[str, object] = {
+        "day": meal.day,
+        "label": meal.label,
+        "time": f"{meal.arrival}-{meal.departure}",
+    }
+    dish = meal.dish if language == "tr" else meal.dish_en or meal.dish
+    if dish is not None:
+        data["dish"] = dish
     return data
 
 
@@ -457,7 +605,36 @@ def _candidate_data(candidate: CandidateHint) -> dict[str, object]:
         data["closed_weekdays"] = candidate.closed_weekdays
     if candidate.distance_km is not None:
         data["distance_km"] = candidate.distance_km
-    return data
+    return data | _marks_data(candidate)
+
+
+def _transit_data(transit: TransitAnswers) -> dict[str, object]:
+    legs: list[dict[str, object]] = []
+    for leg in transit.legs:
+        data: dict[str, object] = {"day": leg.day, "from": leg.from_place, "to": leg.to_place}
+        if leg.note is not None:
+            legs.append(data | {"note": leg.note})
+            continue
+        data |= {"minutes": leg.minutes, "walking_minutes": leg.walking_minutes}
+        data["lines"] = [
+            {
+                name: value
+                for name, value in (
+                    ("line", ride.line),
+                    ("vehicle", ride.vehicle),
+                    ("from", ride.from_stop),
+                    ("to", ride.to_stop),
+                    ("stops", ride.stops),
+                    ("minutes", ride.minutes),
+                )
+                if value is not None
+            }
+            for ride in leg.rides
+        ]
+        if leg.estimated:
+            data["estimated"] = True
+        legs.append(data)
+    return {"rule": TRANSIT_RULE, "days": transit.days, "legs": legs}
 
 
 def _weather_data(day: WeatherDaySummary) -> dict[str, object]:
@@ -475,14 +652,23 @@ def _weather_data(day: WeatherDaySummary) -> dict[str, object]:
     return data
 
 
+def _day_data(route: EditRouteContext, day: int) -> dict[str, object]:
+    data: dict[str, object] = {"day": day}
+    if day <= len(route.day_weekdays):
+        data["weekday"] = route.day_weekdays[day - 1]
+    return data
+
+
 def build_edit_messages(
     request: EditRequest, route: EditRouteContext, *, language: Language = "en"
 ) -> list[dict[str, str]]:
     """Chat messages that ask the LLM for an `LLMEditAnswer`.
 
-    Implements FR-45, FR-46, FR-49 (CR-05, CR-16), NFR-14 (request and history only as JSON data
-    in the user message), NFR-15 (never sends accommodation coordinates/name or user PII; caller
-    masks text and history first) and NFR-27 (grounded DB candidates and weather only).
+    Implements FR-45, FR-46, FR-49 (CR-05, CR-16), FR-68 (only the average of a place's ratings
+    and their number, never a review), FR-69 (the lines of the legs between two visits), FR-81
+    (the marks and their rule), NFR-14 (request and history only as JSON data in the user message),
+    NFR-15 (never sends accommodation coordinates/name or user PII; caller masks text and history
+    first) and NFR-27 (grounded DB candidates and weather only).
     """
     route_data: dict[str, object] = {
         "day_count": route.day_count,
@@ -491,6 +677,22 @@ def build_edit_messages(
         "has_accommodation": route.has_accommodation,
         "places": [_place_data(p) for p in route.places],
     }
+    route_data["interests"] = list(route.interests)
+    weights = {
+        category: _WEIGHT_WORDS[weight]
+        for category, weight in route.constraints.category_weights.items()
+        if weight in _WEIGHT_WORDS
+    }
+    if weights:
+        route_data["category_weights"] = weights
+    if route.constraints.max_walking_minutes is not None:
+        route_data["max_walking_minutes_per_leg"] = route.constraints.max_walking_minutes
+    if any(place.visited for place in route.places):
+        route_data["visited_rule"] = VISITED_RULE
+    if any(place.must_see for place in route.places):
+        route_data["must_see_rule"] = MUST_SEE_RULE
+    if "reasons" in route.asks_about:
+        route_data["explanation_rule"] = EXPLANATION_RULE
     if route.active_day is not None:
         route_data["active_day"] = route.active_day
     if route.visitor_type is not None:
@@ -508,10 +710,9 @@ def build_edit_messages(
     if route.meal_minutes is not None:
         route_data["meal_minutes"] = route.meal_minutes
     if route.meals:
-        route_data["meals"] = [
-            {"day": m.day, "label": m.label, "time": f"{m.arrival}-{m.departure}"}
-            for m in route.meals
-        ]
+        route_data["meals"] = [_meal_data(m, language) for m in route.meals]
+    if "meals" in route.asks_about:
+        route_data["dish_rule"] = DISH_RULE
     if route.transport_mode is not None:
         route_data["transport_mode"] = route.transport_mode
     if route.transit_modes:
@@ -538,10 +739,21 @@ def build_edit_messages(
         data["focus_area"] = route.focus_area
     if route.candidates:
         data["candidates"] = [_candidate_data(c) for c in route.candidates]
+    if "ratings" in route.asks_about:
+        data["rating_rule"] = RATING_RULE
+    if "favorites" in route.asks_about:
+        data["favorite_rule"] = FAVORITE_RULE
     if route.weather:
         data["weather"] = [_weather_data(w) for w in route.weather]
     elif route.weather_status not in ("disabled", "not_requested"):
         data["weather_status"] = route.weather_status
+    if route.days_without_forecast:
+        data["days_without_forecast"] = {
+            "rule": NO_FORECAST_RULE,
+            "days": [_day_data(route, day) for day in route.days_without_forecast],
+        }
+    if route.transit is not None:
+        data["transit"] = _transit_data(route.transit)
     if isinstance(route.museum_card, MuseumCardFigures):
         data["museum_card"] = route.museum_card.model_dump(exclude_none=True)
     elif route.museum_card is not None:

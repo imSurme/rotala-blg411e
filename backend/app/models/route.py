@@ -195,3 +195,29 @@ class VisitedPlace(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (Index("ix_visited_places_place", "place_id"),)
+
+
+class ExplanationTranslation(Base):
+    """An explanation of a route in the other language (CR-26, FR-24).
+
+    Not a column of `route_stops`: a translation is no change of the route, so `routes.version` and
+    `updated_at` stay, and an edit that writes the stops again keeps it. The key is the original
+    text, not the place: a new explanation of the same place never gets the old one's translation,
+    and an explanation that an undo brings back still has its own.
+    """
+
+    __tablename__ = "explanation_translations"
+
+    route_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("routes.id", ondelete="CASCADE"), primary_key=True
+    )
+    language: Mapped[str] = mapped_column(Text, primary_key=True)  # of `text`
+    source_hash: Mapped[str] = mapped_column(Text, primary_key=True)  # SHA-256 of the original
+    text: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        CheckConstraint("language IN ('en', 'tr')", name="language"),
+        CheckConstraint("char_length(source_hash) = 64", name="source_hash_length"),
+        CheckConstraint("char_length(text) BETWEEN 1 AND 1000", name="text_length"),
+    )

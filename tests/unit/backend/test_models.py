@@ -20,6 +20,7 @@ TABLES = {
     "route_interests",
     "route_stops",
     "visited_places",
+    "explanation_translations",
     "travel_times",
     "llm_calls",
 }

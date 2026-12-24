@@ -278,6 +278,108 @@ describe('MyRoutesPage', () => {
     expect(changed.getByRole('button', { name: 'Rename' })).toHaveFocus()
   })
 
+  it('keeps the typed title after a reload, so saving again is one click (FR-61, FR-63, #212)', async () => {
+    const latest = { ...CULTURAL, title: 'Renamed in another tab', version: 5 }
+    const load = vi
+      .fn<Load>()
+      .mockResolvedValueOnce({ ok: true, routes: { saved: [CULTURAL, OLD_PLAN], drafts: [] } })
+      .mockResolvedValueOnce({
+        ok: false,
+        fieldErrors: {},
+        message: 'Something went wrong. Please try again.',
+      })
+      .mockResolvedValueOnce({ ok: true, routes: { saved: [latest, OLD_PLAN], drafts: [] } })
+      .mockResolvedValue({
+        ok: true,
+        routes: { saved: [{ ...latest, title: 'My winter trip', version: 6 }], drafts: [] },
+      })
+    const rename = vi
+      .fn<Change>()
+      .mockResolvedValueOnce(CONFLICT)
+      .mockResolvedValueOnce({ ok: true })
+    const { user } = setup({ load, rename })
+    await user.click(
+      (await card('Cultural Istanbul')).getByRole('button', { name: 'Route actions' }),
+    )
+    await user.click((await card('Cultural Istanbul')).getByRole('button', { name: 'Rename' }))
+    await user.clear(screen.getByRole('textbox', { name: 'Title' }))
+    await user.type(screen.getByRole('textbox', { name: 'Title' }), 'My winter trip')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await user.click(await screen.findByRole('button', { name: 'Reload' }))
+    // A reload that fails first does not lose the title either.
+    await user.click(await screen.findByRole('button', { name: 'Try again' }))
+
+    const changed = await card('Renamed in another tab')
+    const input = changed.getByRole('textbox', { name: 'Title' })
+    expect(input).toHaveValue('My winter trip')
+    expect(input).toHaveFocus()
+    expect(screen.getAllByRole('textbox')).toHaveLength(1)
+    await user.click(changed.getByRole('button', { name: 'Save' }))
+
+    expect(rename).toHaveBeenLastCalledWith(latest, 'My winter trip')
+    expect(await screen.findByRole('listitem', { name: 'My winter trip' })).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+  })
+
+  it('goes back to the latest title when the kept one is cancelled (#212)', async () => {
+    const load = vi
+      .fn<Load>()
+      .mockResolvedValueOnce({ ok: true, routes: { saved: [CULTURAL], drafts: [] } })
+      .mockResolvedValue({
+        ok: true,
+        routes: { saved: [{ ...CULTURAL, title: 'Renamed in another tab', version: 5 }], drafts: [] },
+      })
+    const { user } = setup({ load, rename: vi.fn<Change>().mockResolvedValue(CONFLICT) })
+    await user.click(
+      (await card('Cultural Istanbul')).getByRole('button', { name: 'Route actions' }),
+    )
+    await user.click((await card('Cultural Istanbul')).getByRole('button', { name: 'Rename' }))
+    await user.type(screen.getByRole('textbox', { name: 'Title' }), ', winter')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await user.click(await screen.findByRole('button', { name: 'Reload' }))
+
+    const changed = await card('Renamed in another tab')
+    await user.click(changed.getByRole('button', { name: 'Cancel' }))
+    await user.click(changed.getByRole('button', { name: 'Rename' }))
+    expect(changed.getByRole('textbox', { name: 'Title' })).toHaveValue('Renamed in another tab')
+  })
+
+  it('does not bring a cancelled title back when the list loads again (#212)', async () => {
+    const answer = (title: string, version: number): RoutesResult => ({
+      ok: true,
+      routes: { saved: [{ ...CULTURAL, title, version }], drafts: [] },
+    })
+    const page = (load: Load) => (
+      <MyRoutesPage
+        load={load}
+        rename={() => Promise.resolve(CONFLICT)}
+        remove={() => Promise.resolve({ ok: true })}
+        onPlanTrip={() => {}}
+        onOpen={() => {}}
+      />
+    )
+    const load = vi
+      .fn<Load>()
+      .mockResolvedValueOnce(answer('Cultural Istanbul', 4))
+      .mockResolvedValue(answer('Renamed in another tab', 5))
+    const user = userEvent.setup()
+    const { rerender } = render(page(load))
+    await user.click(
+      (await card('Cultural Istanbul')).getByRole('button', { name: 'Route actions' }),
+    )
+    await user.click((await card('Cultural Istanbul')).getByRole('button', { name: 'Rename' }))
+    await user.type(screen.getByRole('textbox', { name: 'Title' }), ', winter')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await user.click(await screen.findByRole('button', { name: 'Reload' }))
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }))
+
+    // Another `load`, as after a change of the language, finds the route changed once more.
+    rerender(page(() => Promise.resolve(answer('Renamed again', 6))))
+
+    expect(await screen.findByRole('listitem', { name: 'Renamed again' })).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+  })
+
   it('offers Reload for a route deleted elsewhere, which takes it off the list (FR-60, UC-07)', async () => {
     const load = vi
       .fn<Load>()

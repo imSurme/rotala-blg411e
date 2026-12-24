@@ -42,7 +42,7 @@ by git. Adding the run to CI is a separate step (Celil, `.github/workflows/`).
 
 `real_api.spec.ts` plans a trip, moves a visit, edits with sentences (a question and its answer, a
 request that changes nothing, an unsupported one, an unknown place, a stale version with Reload, an undo),
-saves, reloads the page and reopens the route (FR-27, FR-44 to FR-48, FR-51, FR-59, FR-60, FR-63).
+saves, reloads the page, reopens the route and reads its explanations in Turkish (FR-24, FR-27, FR-44 to FR-48, FR-51, FR-59, FR-60, FR-63).
 The API, the database and the places are the real ones; `api_with_scripted_llm.py` replaces only
 the LLM's answers and leaves out the routing service, so the run is free and repeatable. It drops,
 creates and loads its own database, `rotala_e2e_test`, and needs port 8000, so stop the `api`

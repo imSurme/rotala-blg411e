@@ -36,9 +36,12 @@ repaired (FR-53); the caller does not call this module for them.
   day with a meal break outside its window is moved to another day, where it adds the least
   travel, and the days are reordered (FR-38). A move is taken only when it gives fewer such meals,
   no violation that the route does not have already and no fewer scheduled required places; the
-  best by FR-40 first, repeated while it helps. It never removes or replaces a visit, so the
-  traveler never loses a place for a meal, and the steps for the travel alone (FR-40's last goal)
-  never trade a meal for it.
+  best by FR-40 first, repeated while it helps. When no move helps, for example because the other
+  days are full, a visit of that day and one of another day change places under the same
+  conditions; the exchange that adds the least travel is tried first and the first one that
+  helps is taken. A place of `fixed` (a visit marked as visited, FR-81) stays on its day in both.
+  The meal step never removes or replaces a visit, so the traveler never loses a place for a meal,
+  and the steps for the travel alone (FR-40's last goal) never trade a meal for it.
 - **BR-04:** a day keeps at least one visit and gets at most 13; a place appears once.
 - **LLM corrections (BR-12):** when violations remain, `correct` may be asked, at most twice, for
   new visits per day; it gets the seconds left. An answer that comes back after the deadline, or
@@ -61,11 +64,12 @@ Required places that cannot be scheduled at all (FR-41) are named after an edit 
 """
 
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence, Set
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from datetime import time as clock_time
 from decimal import Decimal
+from itertools import islice
 from typing import Literal
 
 from app.core.clock import ISTANBUL
@@ -124,6 +128,7 @@ def repair_route(
     *,
     required: set[int],
     candidates: Sequence[int],
+    fixed: Set[int] = frozenset(),
     correct: Correct | None = None,
     deadline: float,
     clock: Callable[[], float] = time.monotonic,
@@ -131,13 +136,15 @@ def repair_route(
     """Reorder and repair a route; keep the best one found. Implements FR-38 to FR-40 (BR-12).
 
     `required` are the traveler's required places; `candidates` are the places that may replace a
-    visit, best first (FR-22). `data` must cover the visits and the candidates. `deadline` is
+    visit, best first (FR-22). The meal step leaves the places of `fixed` on their days: the
+    caller puts them back there (FR-81), and a place exchanged for one would stay too (review of
+    #310). `data` must cover the visits and the candidates. `deadline` is
     the caller's (a `clock()` value): the LLM calls and the whole repair end then (BR-12, Q-77).
     The given route is always checked; after the deadline no other check starts. The best route
     by FR-40 is returned among those taken and those checked by a move or a replacement, also step
     by step; a route with a visit removed counts only when it ends a violation (reviews of #95).
     """
-    search = _Search(data, rules, required, candidates, deadline, clock)
+    search = _Search(data, rules, required, candidates, deadline, clock, fixed)
     best = search.repair(search.evaluate(visits_by_day))
     calls = 0
     allowed = {p for day in visits_by_day for p in day} | set(candidates)
@@ -187,8 +194,10 @@ class _Search:
         candidates: Sequence[int],
         deadline: float,
         clock: Callable[[], float],
+        fixed: Set[int] = frozenset(),
     ) -> None:
         self.data = data
+        self.fixed = fixed
         self.rules = rules
         self.required = required
         self.candidates = list(dict.fromkeys(candidates))
@@ -368,10 +377,11 @@ class _Search:
     def _meals(self, state: _State) -> _State:
         """Move visits to bring meal breaks into their windows (FR-39, FR-40; CR-12, #185).
 
-        Only moves to other days: a visit is never removed or replaced for a meal. A move counts
-        when it has fewer meals outside their windows, no violation that the route does not have
-        already, no fewer scheduled required places and no newly unknown fee. Check violations
-        and fees again after reordering (FR-38). Repeat while it helps and time is left (BR-12).
+        Only moves to other days, or, when none helps, exchanges with a visit of another day: a
+        visit is never removed or replaced for a meal. A move or an exchange counts when it has
+        fewer meals outside their windows, no violation that the route does not have already, no
+        fewer scheduled required places and no newly unknown fee. Check violations and fees again
+        after reordering (FR-38). Repeat while it helps and time is left (BR-12).
         """
         while state.key[3] > 0 and self.time_left():
             route = state.validation.route
@@ -384,17 +394,17 @@ class _Search:
                 (MEAL_OUTSIDE_WINDOW, moved)
                 for day in days
                 for place in state.visits[day - 1]
+                if place not in self.fixed
                 for moved in self._move_to_other_days(state, place)
             )
             violations = _violations(state)
-            better = [
-                n
-                for n in self._states(moves, state)
-                if n.validation.route is not None
-                and n.key[1] <= state.key[1]
-                and n.key[3] < state.key[3]
-                and _violations(n) <= violations
-            ]
+            better = list(self._better_meals(moves, state))
+            if not better:
+                exchanges = (
+                    (MEAL_OUTSIDE_WINDOW, exchanged)
+                    for exchanged in self._exchange_with_other_days(state, days)
+                )
+                better = list(islice(self._better_meals(exchanges, state), 1))
             if not better:
                 break
             plain = min(better, key=lambda n: self._rank(state, n))
@@ -407,6 +417,19 @@ class _Search:
                 break
             state = moved
         return state
+
+    def _better_meals(self, steps: Iterator[tuple[str, Days]], state: _State) -> Iterator[_State]:
+        """The routes with fewer meals outside their windows, no violation that `state` does not
+        have and no fewer scheduled required places (FR-39)."""
+        violations = _violations(state)
+        for n in self._states(steps, state):
+            if (
+                n.validation.route is not None
+                and n.key[1] <= state.key[1]
+                and n.key[3] < state.key[3]
+                and _violations(n) <= violations
+            ):
+                yield n
 
     def _keep(self, checked: Sequence[_State]) -> None:
         """Keep the shortest move or replacement per FR-40 bucket for later reordering (BR-12).
@@ -732,6 +755,39 @@ class _Search:
             options = [[*day[:index], place, *day[index:]] for index in range(len(day) + 1)]
             best = min(options, key=lambda o: day_travel_minutes(o, self.data.travel, self.rules))
             yield [best if i == target else d for i, d in enumerate(days)]
+
+    def _exchange_with_other_days(self, state: _State, late: Sequence[int]) -> Iterator[Days]:
+        """Each visit of the days `late` (from 1) with each visit of every other day, the least
+        travel first. The visit that comes is tried at every position of the late day, because
+        its place decides when lunch can start; the one that goes only where it adds the least
+        travel."""
+
+        def travel(day: Sequence[int]) -> int:
+            return day_travel_minutes(day, self.data.travel, self.rules)
+
+        def insertions(day: Sequence[int], place: int) -> Days:
+            return [[*day[:i], place, *day[i:]] for i in range(len(day) + 1)]
+
+        before = [travel(day) for day in state.visits]
+        found: list[tuple[int, int, list[int], int, list[int]]] = []
+        for origin in (number - 1 for number in late):
+            for target, other in enumerate(state.visits):
+                if target == origin:
+                    continue
+                for goes in (p for p in state.visits[origin] if p not in self.fixed):
+                    stays = [p for p in state.visits[origin] if p != goes]
+                    for comes in (p for p in other if p not in self.fixed):
+                        new_other = min(
+                            insertions([p for p in other if p != comes], goes), key=travel
+                        )
+                        added = travel(new_other) - before[origin] - before[target]
+                        found.extend(
+                            (added + travel(day), origin, day, target, new_other)
+                            for day in insertions(stays, comes)
+                        )
+        for _, origin, day, target, new_other in sorted(found, key=lambda option: option[0]):
+            changed = {origin: day, target: new_other}
+            yield [changed.get(i, d) for i, d in enumerate(state.visits)]
 
     def _replace(self, state: _State, place: int, candidates: list[int]) -> Iterator[Days]:
         if place in self.required:

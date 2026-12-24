@@ -20,7 +20,8 @@ Q-92).
   3. The route is checked with the visits' planned costs (FR-43, BR-01). Without a failed check of
      FR-34 to FR-36 nothing else changes and a gap is not filled.
   4. With one, it is repaired (FR-39) with the candidates of the new constraints: never a
-     required place, and the visits that stay keep their planned costs.
+     required place or a visit marked as visited (FR-81, CR-23), which also stays on its day,
+     and the visits that stay keep their planned costs.
   5. The result is recalculated as a manual edit is (`recalculate`, FR-43): kept visits keep
      their costs and explanations, new ones get the current fee and no explanation (Q-68). A
      required visit that is no longer active or is closed on every trip day stays (the traveler
@@ -89,7 +90,7 @@ from app.route_engine.warning_codes import (
     DAY_OVERLOADED,
     REQUIRED_PLACE_NOT_SCHEDULED,
 )
-from app.saved_routes.service import replace_route_plan
+from app.saved_routes.service import replace_route_plan, visited_place_ids
 from app.schemas import route as route_format
 from app.schemas.candidate import AccommodationStop, CandidateQueryParams, RouteConstraints
 
@@ -580,6 +581,10 @@ def apply_to_stored(
         or dropped
     )
     if needs_repair and validate_route(_ids(days), data, rules).violations:
+        marked = marked_visits(db, route, edit)
+        # Their days after the traveler's own moves; not stored as required places (BR-06).
+        visited = {p: n for n, day in enumerate(_ids(days), start=1) for p in day if p in marked}
+        keep = required | set(visited)
         repaired = _repaired(
             db,
             route,
@@ -587,14 +592,22 @@ def apply_to_stored(
             days,
             rules,
             client,
-            required,
+            keep,
+            fixed=set(visited),
             straight_line=straight_line,
             deadline=deadline,
             clock=clock,
         )
         if isinstance(repaired, Notice):
             return Unchanged(notices=[*notices, repaired])
-        days, data = repaired
+        days, data, spares = repaired
+        by_place = {visit.place_id: visit for day in days for visit in day}
+        in_order = back_on_their_days(
+            _ids(days), visited, keep, data, rules, spares=spares, deadline=deadline, clock=clock
+        )
+        days = [
+            [by_place.get(p, PlannedVisit(place_id=p, added=True)) for p in day] for day in in_order
+        ]
 
     notices += [
         Notice(code="required_place_unavailable", place_id=place_id)
@@ -724,6 +737,83 @@ def unavailable_places(
     return [p for p, code in reasons.items() if code != REQUIRED_PLACE_NOT_SCHEDULED]
 
 
+def marked_visits(db: Session, route: Route, edit: RouteEdit) -> set[int]:
+    """The visits marked as visited (FR-81) that the request does not name for removal: Rotala's
+    own planning neither drops nor moves them (CR-23)."""
+    named = {*edit.remove_place_ids, *(r.remove_place_id for r in edit.replace_places)}
+    return set(visited_place_ids(db, route)) - named
+
+
+def on_named_days(
+    visits: Sequence[Sequence[int]],
+    named: Mapping[int, int],
+    keep: set[int],
+    spares: Sequence[int] = (),
+) -> list[list[int]]:
+    """Q-91 (PO, 15 Dec; Celil, #164): each addition with a named day moved to that day as its
+    last visit, unless the day has 13 visits (BR-04). A day it leaves empty takes the named day's
+    last visit that is not named for that day and not kept (else not named for it), so two
+    additions on each other's named days swap (Deniz, #164, #205). Without one it takes the first
+    place of `spares` that is not planned, and without that the place stays."""
+    days = [list(day) for day in visits]
+    for place_id, number in named.items():
+        target = number - 1
+        current = next((i for i, day in enumerate(days) if place_id in day), None)
+        if current is None or current == target or not 0 <= target < len(days):
+            continue
+        if len(days[target]) >= MAX_VISITS_PER_DAY:
+            continue
+        days[current].remove(place_id)
+        days[target].append(place_id)
+        if days[current]:
+            continue
+        others = [p for p in reversed(days[target]) if named.get(p) != number]
+        spare = next((p for p in others if p not in keep), next(iter(others), None))
+        if spare is None:  # only places named for that day
+            planned = {p for day in days for p in day}
+            unused = next((p for p in spares if p not in planned), None)
+            if unused is not None:
+                days[current].append(unused)
+                continue
+            days[target].remove(place_id)  # leave this one where it was
+            days[current].append(place_id)
+            continue
+        days[target].remove(spare)
+        days[current].append(spare)
+    return days
+
+
+def back_on_their_days(
+    visits: Sequence[Sequence[int]],
+    day_of: Mapping[int, int],
+    keep: set[int],
+    data: PlaceData,
+    rules: TripRules,
+    *,
+    spares: Sequence[int],
+    deadline: float,
+    clock: Callable[[], float],
+) -> list[list[int]]:
+    """The repaired visits with the places of `day_of` on their days again, and the days this
+    changes reordered (FR-38). The repair never drops a place it must keep, but may move it to
+    another day (FR-39); a visit marked as visited took place on its day (FR-81, CR-23). `spares`
+    are the candidates, best first, for a day this leaves empty; `data` covers them."""
+    days = on_named_days(visits, day_of, keep, spares)
+    return [
+        day
+        if day == list(before)
+        else reorder_day(
+            day,
+            rules.start_date + timedelta(days=index),
+            data,
+            rules,
+            deadline=deadline,
+            clock=clock,
+        )
+        for index, (before, day) in enumerate(zip(visits, days, strict=True))
+    ]
+
+
 def moved_from_named_day(edit: RouteEdit, days: Sequence[Sequence[int]]) -> list[Notice]:
     """Q-91: an addition with a named day that is planned on another day (the repair moved it)."""
     day_of = {p: number for number, day in enumerate(days, start=1) for p in day}
@@ -783,12 +873,14 @@ def _repaired(
     client: OrsClient | None,
     required: set[int],
     *,
+    fixed: set[int],
     straight_line: StraightLine,
     deadline: float,
     clock: Callable[[], float],
-) -> tuple[Days, PlaceData] | Notice:
-    """FR-39 with the candidates of the new constraints; a `day_does_not_fit` notice naming the
-    first such day when a day still ends after 48:00 (like Q-69)."""
+) -> tuple[Days, PlaceData, list[int]] | Notice:
+    """FR-39 with the candidates of the new constraints, which are returned too; a
+    `day_does_not_fit` notice naming the first such day when a day still ends after 48:00 (like
+    Q-69)."""
     accommodation = accommodation_of(db, route)
     effective_visitor_type = merged.visitor_type or route.visitor_type
     candidates = [
@@ -827,6 +919,7 @@ def _repaired(
         rules,
         required=required,
         candidates=candidates,
+        fixed=fixed,
         correct=None,
         deadline=deadline,
         clock=clock,
@@ -845,7 +938,7 @@ def _repaired(
         ]
         for day in repair.validation.route.days
     ]
-    return days, data
+    return days, data, candidates
 
 
 def with_planned_fees(data: PlaceData, kept: Sequence[PlannedVisit]) -> PlaceData:

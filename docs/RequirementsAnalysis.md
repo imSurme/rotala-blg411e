@@ -11,7 +11,7 @@
 | **Group members** | Deniz İnan Doğan (150220115), İbrahim Mert Sürme (150220052), Celil Aslan (150210703), Mustafa Çağşak (150220060), Hikmet Gültekin (150220321) |
 | **Instructor** | Prof. Dr. Tolga Ovatman, Assoc. Prof. Dr. Ayşe Tosun |
 | **Submission date** | 2026-11-29 |
-| **Document version** | 1.14 |
+| **Document version** | 1.17 |
 
 ---
 
@@ -48,6 +48,9 @@
 | 1.12 | 2026-12-24 | Celil Aslan | §2–§5 | Updated | CR-20 (#293): walks and drives follow the streets on the map (FR-80, EI-03, UT-06, UC-04) |
 | 1.13 | 2026-12-24 | Celil Aslan | §2, §5 | Updated | CR-22 (#229): MET Norway as the second weather source (EI-10) |
 | 1.14 | 2026-12-24 | Hikmet Gültekin | §2–§4 | Updated | CR-21 (#299): visits marked as visited (FR-81, US-30, UC-04 A5) |
+| 1.15 | 2026-12-24 | Celil Aslan | §2 | Updated | CR-24: places found by district or neighborhood (FR-52, FR-79) |
+| 1.16 | 2026-12-24 | Celil Aslan | §2 | Updated | CR-25: visits of two days exchanged for a late meal (FR-39) |
+| 1.17 | 2026-12-24 | İbrahim&nbsp;Mert&nbsp;Sürme | §2–§3, §5.1 | Updated | CR-26: explanations translated into the page's language (FR-24, FR-29, UC-04 A6) |
 
 ---
 
@@ -88,12 +91,12 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 | FR-21 | T-03, T-04 | D-05 | During generation, Rotala **should** show progress and block duplicate submissions. | Should | Delayed-mock E2E |
 | FR-22 | T-04 | D-01, D-03 | Candidates **shall** be 30–60 active interest-matched places (by popularity and proximity; all if fewer qualify), excluding Adalar on mainland stays unless required (FR-23); fewer qualifying places than days gives no route and suggests more interests or fewer days. | Must | `@SC-01` |
 | FR-23 | T-04, T-06, T-07 | D-03 | Candidates **shall** include all active required places (even outside interests or beyond 60), exclude removed ones and omit inactive ones (FR-41). | Must | `@SC-01`, `@SC-02` |
-| FR-24 | T-04 | D-03 | LLM **shall** only choose and order candidates into trip days (1–13 visits a day, BR-04), explaining each in at most 200 characters, in the traveler's language. | Must | `@SC-01` |
+| FR-24 | T-04 | D-03 | LLM **shall** only choose and order candidates into trip days (1–13 visits a day, BR-04), explaining each in at most 200 characters, in the traveler's language; explanations missing in the page's language are translated once and stored (CR-26). | Must | `@SC-01` |
 | FR-25 | T-04 | D-03 | LLM answers **shall** match route format using distinct candidates only (1–13 visits a day); else re-asked at most twice (BR-12). | Must | `@SC-01`, `@SC-08` |
 | FR-26 | T-04 | D-03 | On provider error, timeout or rate limit, fallback **shall** run; without usable output, Rotala orders candidates unexplained and says so. | Must | `@SC-08` |
 | FR-27 | T-04, T-09 | D-02 | Generated routes **shall** be stored immediately as drafts and shown. | Must | `@SC-01` |
 | FR-28 | T-04, T-11 | D-03 | LLM calls **shall** log purpose, provider, model, tokens, duration and outcome, never prompt or answer. | Must | Unit test |
-| FR-29 | T-04 | D-02 | Travelers **should** get at most 5 generations and 50 text edits/assistant messages per Istanbul day (configurable, BR-11, CR-16) and be told when the limit resets. | Should | `@SC-05` |
+| FR-29 | T-04 | D-02 | Travelers **should** get at most 5 generations and 50 text edits/assistant messages (and 30 translations, CR-26) per Istanbul day (configurable, BR-11, CR-16) and be told when the limit resets. | Should | `@SC-05` |
 | FR-30 | T-05 | D-04 | Days **shall** start at day window (BR-11) from accommodation if given; visits follow legs, may wait and last their visit time. | Must | Unit test |
 | FR-31 | T-05 | D-04 | Walk/drive times **shall** come from routing service, cached per pair, direction and mode; estimates re-fetched, accommodation legs uncached. | Must | Integration test |
 | FR-32 | T-05 | D-04 | On routing failure or unroutable pair, Rotala **shall** use marked straight-line estimates (BR-11). | Must | `@SC-01` |
@@ -103,7 +106,7 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 | FR-36 | T-05 | D-04 | Days **shall** check pace load (visit and travel minutes, BR-11) and day window; meals and waiting excluded. | Must | `@SC-01` |
 | FR-37 | T-05 | D-04 | Days **shall** place lunch and dinner in windows at level estimate (BR-11); revalidation replaces them and warns on late meals. | Must | `@SC-01` |
 | FR-38 | T-05 | D-04 | For generated or text-edited routes, Rotala **shall** reorder daily visits to cut travel without increasing it or closing visits. | Must | `@SC-01` |
-| FR-39 | T-05 | D-04 | Failed FR-34–FR-36 checks on generated or text-edited routes **shall** try repair: reordering visits, replacing or removing non-required ones, or at most two LLM fixes (BR-12). | Must | `@SC-01`, `@SC-05` |
+| FR-39 | T-05 | D-04 | Failed FR-34–FR-36 checks on generated or text-edited routes **shall** try repair: reordering visits, exchanging visits of two days for a late meal, replacing or removing non-required ones, or at most two LLM fixes (BR-12). | Must | `@SC-01`, `@SC-05` |
 | FR-40 | T-05 | D-04 | Unrepairable violations **shall** keep best route (most required, then fewest violations, then shortest travel), warned at stop, day or route. | Must | `@SC-05` |
 | FR-41 | T-05 | D-04 | Unschedulable required places (closed all days or inactive) **shall** stay required, off timeline, warned by name with reason. | Must | `@SC-01` |
 | FR-42 | T-05 | D-04 | Warnings **shall** flag uncertain hours or fees (Q-53), prayer times, estimates, closures, overruns, late meals, unavailable places and missing explanations. | Must | `@SC-01` |
@@ -116,7 +119,7 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 | FR-49 | T-06 | D-03 | Text edit requests **should** work in Turkish and English; questions follow the traveler's language. | Should | `@SC-02` |
 | FR-50 | T-07 | D-02, D-05 | Rotala **shall** let travelers remove any visit except a day's last remaining visit. | Must | `@SC-03` |
 | FR-51 | T-07 | D-02, D-05 | Rotala **shall** let travelers move visits up or down one position within a day (meals re-placed, FR-37). | Must | `@SC-03` |
-| FR-52 | T-07 | D-02, D-05 | Rotala **shall** let travelers add active places not in the route via name (case- and Turkish-insensitive) or category search. | Must | `@SC-03` |
+| FR-52 | T-07 | D-02, D-05 | Rotala **shall** let travelers add active places not in the route via name (case- and Turkish-insensitive), district or neighborhood, or category search. | Must | `@SC-03` |
 | FR-53 | T-07 | D-02, D-04 | Manual edits **shall** keep chosen visits and order, warning only; regenerations **shall** keep additions and exclude removals. | Must | `@SC-03` |
 | FR-54 | T-08 | D-05 | Days **shall** list stops (name, category, times, leg time and mode, cost, explanation, warnings) and day and route totals (cost, transport, travel, remaining budget). | Must | E2E; component |
 | FR-55 | T-08 | D-05 | Selecting a visit **shall** show address, website, date hours and status, planned cost and current visitor-type fee with source or `synthetic`. | Must | Component; E2E |
@@ -139,7 +142,7 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 | FR-76 | T-02 | D-02, D-05 | Users **may** change their password with the current one; earlier tokens **shall** be rejected, this browser stays logged in. | Could | `@SC-04` |
 | FR-77 | T-02, T-03 | D-02, D-05 | Rotala **may** store usual pace, level, transport and interests; new forms start with them, **never** replacing a choice made there. | Could | `@SC-04` |
 | FR-78 | T-02, T-08 | D-02, D-05 | Travelers **may** mark active places as favorites and put them into a new trip. | Could | `@SC-04` |
-| FR-79 | T-03, T-04 | D-02, D-05 | The trip form **may** take up to 10 places found by name or from favorites; they become required places (FR-23, FR-41). | Could | `@SC-01` |
+| FR-79 | T-03, T-04 | D-02, D-05 | The trip form **may** take up to 10 places found by name or area, or from favorites; they become required places (FR-23, FR-41). | Could | `@SC-01` |
 | FR-65 | T-02, T-01 | D-02 | Rotala **should** let admins deactivate or reactivate places and list admin-deactivated ones (API-only); deactivated places **shall** stay out of candidates and search and stay inactive after data loads. | Should | `@SC-07` |
 | FR-66 | T-02, T-11 | D-02 | Admins **may** view daily LLM counts and token totals by provider and outcome. | Could | Integration test |
 
@@ -420,7 +423,7 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
 
 #### 3.4.5 UC-04: View route and map
 
-- **Goal:** Inspect daily stops, costs and map. **Actors:** UT-02; UT-09; UT-06 (optional, not drawn in §3.3). **Tasks:** T-08. **FRs:** FR-54–FR-58, FR-60, FR-80, FR-81
+- **Goal:** Inspect daily stops, costs and map. **Actors:** UT-02; UT-09; UT-06 and UT-05 (optional, not drawn in §3.3). **Tasks:** T-08. **FRs:** FR-24, FR-54–FR-58, FR-60, FR-80, FR-81
 - **Pre-condition:** Traveler opens own route.
 - **Main:**
     1. System shows day 1 totals, budget and stops with text warnings.
@@ -432,10 +435,11 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
     - **A2 (2→3):** Missing tiles keep list usable.
     - **A3 (1→2):** Phone stacks views (NFR-19).
     - **A5 (2→2):** Traveler marks a visit as visited, or takes it back (FR-81).
+    - **A6 (2→2):** Explanations in the other language are translated once; without an answer they stay as written (FR-24).
 - **Exception flows:**
     - **E1 (1→end):** Missing or unowned shows "Route not found".
     - **E2 (1→1):** Logged out opens UC-02.
-- **Post-condition:** Viewed; no changes except the marks of A5.
+- **Post-condition:** Viewed; no changes except the marks of A5 and translations of A6.
 
 #### 3.4.6 UC-05: Edit route in natural language
 
@@ -671,7 +675,7 @@ The diagram uses **Bachman notation**. Primary keys are `id`, except `categories
 | `place_extra_categories` | Extra place categories | `place_id`, `category_code` (FK) |
 | `place_opening_hours` | Weekly opening intervals | `place_id` (FK), `weekday`, `opens_minute`, `closes_minute`, `last_entry_minute`, `valid_from`, `valid_to` |
 | `place_fees` | Visitor-type fees | `place_id` (FK), `visitor_type`, `amount`, `currency`, `is_synthetic`, `source_url` |
-| `users` | Accounts | `email` (unique), `password_hash`, `role`, `usage_day`, `generations`, `text_edits` (FR-29) |
+| `users` | Accounts | `email` (unique), `password_hash`, `role`, `usage_day`, `generations`, `text_edits`, `translations` (FR-29) |
 | `routes` | Draft and saved routes | `user_id` (FK), `status`, `start_date`, `day_count`, `budget_try`, `constraints`, `warnings`, `version` |
 | `route_interests` | Chosen route interests | `route_id`, `category_code` (FK) |
 | `route_stops` | Daily visits, meals and accommodation stops (CR-16) | `route_id` (FK), `place_id` (FK), `day_number`, `position`, `kind`, `arrival_minute`, `cost_try` |

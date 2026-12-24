@@ -29,7 +29,10 @@ take about a minute. It is a test deployment: register with a made-up e-mail add
 - **Plans that are checked.** Every visit has an arrival time, a fee and a short reason. If opening
   hours or a fee are not verified, the route says so next to the stop.
 - **Changes in your own words.** Write "move the Galata Tower to day 1" or "remove the Pera Museum"
-  in English or Turkish, ask about the weather, and undo a change. You can also add, move and remove stops by hand.
+  in English or Turkish, and undo a change. Ask about the weather, the tram to take or the ratings
+  of a place. You can also add, move and remove stops by hand.
+- **The places you want.** Search by name or by neighbourhood, such as Karaköy, and the route keeps
+  the places you choose.
 - **A detailed map.** Walks and drives follow the streets, with public transport suggestions.
 - **The real cost.** Entry fees for foreign visitors or citizens, meals and transport add up against
   your budget, and the route tells you whether a museum card is cheaper than single tickets.
@@ -37,7 +40,7 @@ take about a minute. It is a test deployment: register with a made-up e-mail add
   reviews, and "Visited" marks on the stops.
 - **Your account.** Saved routes, favorite places, trip preferences, a download of your stored data,
   and deletion of the account with all its routes.
-- **English and Turkish**, on a computer and on a phone.
+- **English and Turkish**, also for the reason of each visit, on a computer and on a phone.
 
 ## How it works
 
@@ -175,7 +178,8 @@ Rotala is the term project of BLG 411E Software Engineering at Istanbul Technica
   from OpenStreetMap.
 - **Travel times and paths:** © [openrouteservice](https://openrouteservice.org) by HeiGIT. Public
   transport suggestions come from Google Routes.
-- **Weather:** [Open-Meteo](https://open-meteo.com) and [MET Norway](https://www.met.no/en) (CC BY 4.0).
+- **Weather:** [Open-Meteo](https://open-meteo.com) and [MET Norway](https://www.met.no/en)
+  ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
 - **Photos:** Unsplash and Wikimedia Commons; the author, license and source of each photo are in
   [photos.md](frontend/src/assets/photos.md).
 
@@ -250,7 +254,8 @@ Rehearse all steps on that laptop while online. The first build downloads images
    - `WEATHER_ENABLED` for the assistant's weather answers.
    - `LLM_ROUTE_MODELS` for the ordered generation and repair model chain, and `LLM_EDIT_MODELS`
      for the text-edit and assistant chain.
-   - `ROUTE_GENERATIONS_PER_DAY` and `TEXT_EDITS_PER_DAY` for the per-traveler limits.
+   - `ROUTE_GENERATIONS_PER_DAY`, `TEXT_EDITS_PER_DAY` and `TRANSLATIONS_PER_DAY` for the
+     per-traveler limits.
    - BR-11 day and meal windows (`DAY_WINDOW_*`, `LUNCH_*_START`, `DINNER_*_START`),
      `MEAL_MINUTES`, `WALKING_LIMIT_MINUTES`, the extra minutes per car ride
      (`CAR_RIDE_EXTRA_MINUTES`, 10 on staging), and pace limits (`DAILY_LOAD_MINUTES_*`).

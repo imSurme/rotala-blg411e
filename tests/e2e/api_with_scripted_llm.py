@@ -92,11 +92,24 @@ def _edit(data: dict[str, Any]) -> dict[str, Any]:
     return {"kind": "unsupported"}
 
 
+TURKISH_REASON = "İlgi alanlarına göre seçildi."
+
+
+def _translate(data: dict[str, Any]) -> dict[str, Any]:
+    """Every explanation in Turkish: `_route` gives all of them the same text (CR-26)."""
+    return {
+        "translations": [
+            {"id": item["id"], "text": TURKISH_REASON} for item in data["explanations"]
+        ]
+    }
+
+
 def completion(**request: Any) -> SimpleNamespace:
     """Stands in for `litellm.completion`."""
     data = json.loads(request["messages"][1]["content"])
     # An edit prompt has the stored route; since CR-16 it may carry candidates too.
-    content = json.dumps(_edit(data) if "route" in data else _route(data))
+    answer = _translate if "explanations" in data else _edit if "route" in data else _route
+    content = json.dumps(answer(data))
     return SimpleNamespace(
         choices=[SimpleNamespace(message=SimpleNamespace(content=content))],
         usage=SimpleNamespace(prompt_tokens=1, completion_tokens=1),

@@ -165,7 +165,7 @@ export const tr: Texts = {
     privacyTitle: 'Aydınlatma metni',
     privacy: [
       'Veri sorumlusu Rotala proje ekibidir (İstanbul Teknik Üniversitesi, BLG 411E ders projesi). Sana bir hesap açmak ve rotalarını saklamak için e-posta adresini, konakladığın yer ve gezildi olarak işaretlediğin ziyaretler dâhil girdiğin rotaları, kaydettiğin gezi tercihlerini ve favori yerleri, şifrenin özetini (hiçbir zaman şifrenin kendisini değil), rolünü, son giriş zamanını ve yazdığın yıldızlı değerlendirme ile yorumları saklarız.',
-      'E-posta adresin, rotaların ve konaklaman yalnızca sana görünür. Yıldızlı değerlendirmeler ve yorum metinleri "Gezgin" etiketiyle (e-posta adresin veya hesap kimliğin olmadan) herkese açıktır; yapay zekâ sağlayıcılarına gönderilmez ve uygulama günlüklerine yazılmaz.',
+      'E-posta adresin, rotaların ve konaklaman yalnızca sana görünür. Yıldızlı değerlendirmeler ve yorum metinleri "Gezgin" etiketiyle (e-posta adresin veya hesap kimliğin olmadan) herkese açıktır. Yorum metinleri yapay zekâ sağlayıcılarına hiçbir zaman gönderilmez; yalnızca bir yerin ortalama puanı ve puan sayısı gönderilebilir. Hiçbiri uygulama günlüklerine yazılmaz.',
       'Hukuki sebep KVKK’nın 5. maddesinin 2. fıkrasının (c) bendidir: bu verilere, istediğin hesabı ve gezi planlamasını sunmak için ihtiyacımız var; bu yüzden ayrıca açık rıza istemiyoruz.',
       'Bu veriler Almanya’daki sunucularda (Render ve Neon) saklanır. E-posta adresin, hesabın ve konaklama yerin yapay zekâ sağlayıcılarına (Google Gemini, Groq) hiçbir zaman gönderilmez; düzenleme veya sohbet mesajı olarak yazdığın metin (ve yalnızca tarayıcı belleğinde tutulup veritabanına hiç yazılmayan son sohbet mesajları) e-posta adresleri ve telefon numaraları maskelenerek gönderilir. Hava durumunu sorduğunda Open-Meteo’ya yalnızca gezi tarihleri ve sabit İstanbul merkez koordinatı gönderilir; oradan cevap gelmezse MET Norway’e yalnızca bu koordinat gönderilir. Hava durumu verisi: Open-Meteo.com ve MET Norway (CC BY 4.0).',
       'Bir rota planlanırken veya değiştirilirken, yol sürelerini hesaplamak için mekânların ve konakladığın yerin konumu OpenRouteService’e gönderilir. Bir rotayı açtığında, yollarının konumları (konakladığın yer dâhil) sokakları izleyen çizgiyi çizmek için yeniden OpenRouteService’e gönderilir. Toplu taşımalı bir gezi planlanırken ve toplu taşıma gösteren bir rotayı açtığında, yollarının konumları (konakladığın yer dâhil) ve planlanan çıkış saatleri Google Routes’a gönderilir. Bu çizgiler (her yolun iki ucunun konumuyla birlikte) ve Google’ın yanıtları, rota yeniden açıldığında tekrar sorulmasın diye sunucunun belleğinde en fazla bir gün tutulur; veritabanına hiç yazılmaz. “Google Haritalar’da aç” bağlantısı, bir yolun iki ucunu (konakladığın yer olabilir) google.com’da açar.',
@@ -248,7 +248,11 @@ export const tr: Texts = {
         'Son giriş zamanın ve günlük haklarından ne kadarını kullandığın',
       ],
       notSentTitle: 'Yapay zekâya hiç gitmeyenler',
-      notSent: ['E-posta adresin ve hesabın', 'Konakladığın yer', 'Puanların ve yorumların'],
+      notSent: [
+        'E-posta adresin ve hesabın',
+        'Konakladığın yer',
+        'Yorumlarının metni ve hangi puanı senin verdiğin',
+      ],
       typed:
         'Rota asistanına yazdıkların yapay zekâya gider; içindeki e-posta adresleri ve telefon numaraları maskelenir.',
       notice: 'Aydınlatma metninin tamamını oku',
@@ -316,7 +320,7 @@ export const tr: Texts = {
     places: 'Görmek istediğin yerler',
     placesHint: 'İsteğe bağlı. Gezi günlerinin hepsinde kapalı olmayan her yer rotada kalır.',
     placesFull: (most) => `En fazla ${most} yer seçebilirsin.`,
-    noPlaceFound: 'Yer bulunamadı. Başka bir ad dene.',
+    noPlaceFound: 'Yer bulunamadı. Başka bir ad veya semt dene, örneğin Karaköy.',
     removePlace: (place) => `${place}: geziden çıkar`,
     interests: 'İlgi alanları',
     interestsHint: 'Bir veya daha fazla seç',
@@ -568,13 +572,13 @@ export const tr: Texts = {
   },
 
   search: {
-    name: 'Yer adı',
+    name: 'Yer veya semt adı',
     orCategory: 'Veya bir kategori seç',
     chooseCategory: 'Kategori seç',
     addToDay: 'Eklenecek gün',
     search: 'Ara',
     searching: 'Aranıyor…',
-    nothing: 'Yeni bir yer bulunamadı. Başka bir ad veya kategori dene.',
+    nothing: 'Yeni bir yer bulunamadı. Başka bir ad, semt veya kategori dene.',
     add: 'Ekle',
     addNamed: (name) => `${name}: ekle`,
   },

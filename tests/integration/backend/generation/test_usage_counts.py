@@ -9,14 +9,15 @@ import time
 import uuid
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, timedelta
+from typing import Any
 
 import pytest
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.generation.usage import count_generation, count_text_edit
+from app.generation.usage import count_generation, count_text_edit, count_translation
 from app.models import User
 
 pytestmark = pytest.mark.integration
@@ -214,3 +215,38 @@ def test_a_count_waits_at_most_a_moment_for_a_locked_user_row(
     finally:
         holder.join()
     assert counts(engine, user_id) == (None, 0, 0)
+
+
+# --- Translations of a route's explanations (CR-26) ----------------------------------------------
+
+
+def translations(engine: Engine, user_id: uuid.UUID) -> int:
+    with Session(engine) as session:
+        return session.execute(
+            text("SELECT translations FROM users WHERE id = :id"), {"id": user_id}
+        ).scalar_one()
+
+
+def test_translations_have_their_own_limit_and_keep_the_other_counts(
+    engine: Engine, sessions: sessionmaker[Session], user_id: uuid.UUID
+) -> None:
+    set_counts(engine, user_id, TODAY, 5, 50)
+
+    counted = [count_translation(sessions, user_id, today=TODAY, limit=2) for _ in range(3)]
+
+    assert counted == [True, True, False]
+    assert translations(engine, user_id) == 2
+    assert counts(engine, user_id) == (TODAY, 5, 50)
+
+
+@pytest.mark.parametrize("count", [count_generation, count_text_edit])
+def test_the_other_counts_keep_the_translations_of_the_day_and_a_new_day_starts_them_again(
+    engine: Engine, sessions: sessionmaker[Session], user_id: uuid.UUID, count: Any
+) -> None:
+    assert count_translation(sessions, user_id, today=TODAY, limit=30)
+
+    assert count(sessions, user_id, today=TODAY, limit=5)
+    assert translations(engine, user_id) == 1
+
+    assert count(sessions, user_id, today=TODAY + timedelta(days=1), limit=5)
+    assert translations(engine, user_id) == 0

@@ -6,7 +6,7 @@ query itself is tested in tests/integration/backend/places/test_place_search.py.
 
 import pytest
 
-from app.places.search import PlaceRow, find_places_by_name, rank_places
+from app.places.search import PlaceRow, find_places_by_name, rank_places, rank_places_of_area
 
 
 def row(place_id: int, name: str, name_en: str | None = None, popularity: float = 0.5) -> PlaceRow:
@@ -160,3 +160,79 @@ def test_blank_text_does_not_query_the_database() -> None:
 class _UnusedSession:
     def execute(self, *args: object, **kwargs: object) -> None:
         raise AssertionError("the search must not query the database here")
+
+
+# --- By district or neighbourhood (CR-24) ------------------------------------------------------
+
+
+def area_row(
+    place_id: int, name: str, lat: float, lon: float, popularity: float, address: str | None = None
+) -> PlaceRow:
+    return PlaceRow(
+        id=place_id,
+        name=name,
+        name_en=None,
+        category_code="museum",
+        address=address,
+        lat=lat,
+        lon=lon,
+        popularity_score=popularity,
+    )
+
+
+CITY = [
+    area_row(1, "Ayasofya", 41.0086, 28.9802, 0.95),
+    area_row(2, "Galata Kulesi", 41.0256, 28.9744, 0.9),
+    area_row(3, "Pera Müzesi", 41.0318, 28.9752, 0.6),
+    area_row(4, "SALT Galata", 41.0243, 28.9734, 0.2, "Bankalar Caddesi 11, Karaköy, Beyoğlu"),
+    area_row(5, "Müze Gazhane", 40.9950, 29.0390, 0.4),
+    area_row(6, "Kadıköy Balıkçılar Çarşısı", 40.9903, 29.0253, 0.1),
+]
+
+
+@pytest.mark.parametrize("typed", ["Beyoğlu", "beyoglu", " BEYOĞLU "])
+def test_a_district_gives_its_places_most_popular_first(typed: str) -> None:
+    assert names(rank_places_of_area(CITY, typed)) == [
+        "Galata Kulesi",
+        "Pera Müzesi",
+        "SALT Galata",
+    ]
+
+
+@pytest.mark.parametrize("typed", ["Karaköy", "karakoy", "Kara köy"])
+def test_a_neighbourhood_gives_the_places_with_it_in_the_address_first(typed: str) -> None:
+    """Few addresses name the neighbourhood, so the other places of its district follow."""
+    assert names(rank_places_of_area(CITY, typed)) == [
+        "SALT Galata",
+        "Galata Kulesi",
+        "Pera Müzesi",
+    ]
+
+
+def test_an_address_in_another_district_is_not_the_neighbourhood() -> None:
+    """Büyükdere is in Sarıyer; Büyükdere Caddesi runs through Şişli."""
+    rows = [
+        area_row(1, "Cevahir", 41.0630, 28.9930, 0.9, "Büyükdere Caddesi 22, Şişli"),
+        area_row(2, "Sadberk Hanım Müzesi", 41.1640, 29.0480, 0.5, "Büyükdere, Sarıyer"),
+    ]
+
+    assert names(rank_places_of_area(rows, "Büyükdere")) == ["Sadberk Hanım Müzesi"]
+
+
+@pytest.mark.parametrize("typed", ["Eyüp", "Eyüpsultan"])
+def test_eyup_is_the_district_eyupsultan(typed: str) -> None:
+    rows = [
+        area_row(1, "Defterdar Camii", 41.0450, 28.9370, 0.2, "Defterdar, Eyüpsultan"),
+        area_row(2, "Pierre Loti Tepesi", 41.0540, 28.9340, 0.9),
+    ]
+
+    assert names(rank_places_of_area(rows, typed)) == ["Pierre Loti Tepesi", "Defterdar Camii"]
+
+
+@pytest.mark.parametrize(
+    "typed", ["", "...", "Galata Kulesi", "Beyoğlu müzeleri", "Bey", "Ankara", "suleymaniye"]
+)
+def test_other_text_is_no_area(typed: str) -> None:
+    """Only the whole name of an area counts. Süleymaniye and Dolmabahçe are neighbourhoods too,
+    but who types them means the mosque and the palace (the `@SC-03` search)."""
+    assert rank_places_of_area(CITY, typed) == []

@@ -1,6 +1,6 @@
 /**
  * The whole trip against the real API and database: plan, edit by hand, edit with sentences, save
- * and reopen (SC-01 to SC-04; FR-27, FR-44 to FR-48, FR-51, FR-59, FR-60, FR-63). Nothing between
+ * and reopen (SC-01 to SC-04; FR-24, FR-27, FR-44 to FR-48, FR-51, FR-59, FR-60, FR-63). Nothing between
  * the page and the database is replaced; only the LLM's answers are scripted. It runs with
  * E2E_SCRIPTED_API=1 against `api_with_scripted_llm.py` (README.md).
  */
@@ -80,7 +80,7 @@ test('plans, edits, saves and reopens a trip with the real API', async ({
   await expect(panel.getByText(/You can change: the budget/)).toBeVisible()
   await ask(page, 'Add Atlantis Museum of Nowhere')
   await panel.getByRole('button', { name: 'Search for a place' }).click()
-  await expect(page.getByLabel('Place name')).toHaveValue('Atlantis Museum of Nowhere')
+  await expect(page.getByLabel('Place name or area')).toHaveValue('Atlantis Museum of Nowhere')
   await page.keyboard.press('Escape')
   expect((await stored()).version).toBe(3)
 
@@ -133,5 +133,19 @@ test('plans, edits, saves and reopens a trip with the real API', async ({
     status: 'saved',
     trip: { budget_try: '30000.00' },
   })
+
+  // In Turkish the reasons are translated once and stored; the route stays as it is (CR-26).
+  const reasons = page.locator('.stop-why')
+  const asked: string[] = []
+  page.on('request', (r) => r.url().endsWith('/explanations') && asked.push(r.url()))
+  await expect(reasons.first()).toHaveText('Chosen for your interests.')
+  await page.getByRole('button', { name: 'TR, Türkçe' }).click()
+  await expect(reasons.first()).toHaveText('İlgi alanlarına göre seçildi.')
+  await page.getByRole('button', { name: 'EN, English' }).click()
+  await expect(reasons.first()).toHaveText('Chosen for your interests.')
+  await page.getByRole('button', { name: 'TR, Türkçe' }).click()
+  await expect(reasons.first()).toHaveText('İlgi alanlarına göre seçildi.')
+  expect(asked).toHaveLength(1)
+  expect(await stored()).toMatchObject({ version: 8, explanation_languages: ['en'] })
   expect(errors).toEqual([])
 })
