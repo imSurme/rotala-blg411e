@@ -991,7 +991,7 @@ function DayView({
   reload,
   explain,
 }: {
-  explain: (original: string) => string
+  explain: (original: string) => Shown
   visited: ReadonlySet<number>
   markAs: (id: number, visited: boolean) => void
   reload: () => void
@@ -1261,7 +1261,7 @@ function DayView({
                       reload={reload}
                     />
                   )}
-                  {stop.explanation && <p className="stop-why">{explain(stop.explanation)}</p>}
+                  {stop.explanation && <Explanation {...explain(stop.explanation)} />}
                   <Warnings
                     warnings={stopWarnings.filter((w) => w.code !== 'TRAVEL_ESTIMATED')}
                     placeName={name}
@@ -1467,12 +1467,13 @@ function usePaths(route: StoredRoute, day: number, loadPaths: PathsLoader): DayP
 function useExplanations(
   route: StoredRoute,
   load: ExplanationsLoader,
-): (original: string) => string {
+): (original: string) => Shown {
   const language = useLanguage()
   const [translations, setTranslations] = useState<Record<Language, Record<string, string>>>({
     en: {},
     tr: {},
   })
+  const [waiting, setWaiting] = useState<Language[]>([]) // one entry per request on its way
   const asked = useRef<Record<Language, Set<string>>>({ en: new Set(), tr: new Set() })
   const foreign = route.explanation_languages?.some((l) => l !== language) ?? false
   const originals = route.route.days.flatMap((d) => d.stops.flatMap((s) => s.explanation ?? []))
@@ -1486,17 +1487,37 @@ function useExplanations(
     texts.forEach((text) => known.add(text))
     // Asked again when the language is chosen again or the route is opened again.
     const forget = () => texts.forEach((text) => known.delete(text))
-    load(shown, language).then((result) => {
-      if (!result.ok || result.data.status !== 'complete') forget()
-      if (!result.ok) return
-      const found = result.data.translations.map((t) => [t.original, t.text] as const)
-      setTranslations((all) => ({
-        ...all,
-        [language]: { ...all[language], ...Object.fromEntries(found) },
-      }))
-    }, forget)
+    setWaiting((all) => [...all, language])
+    load(shown, language)
+      .then((result) => {
+        if (!result.ok || result.data.status !== 'complete') forget()
+        if (!result.ok) return
+        const found = result.data.translations.map((t) => [t.original, t.text] as const)
+        setTranslations((all) => ({
+          ...all,
+          [language]: { ...all[language], ...Object.fromEntries(found) },
+        }))
+      }, forget)
+      .finally(() => setWaiting((all) => all.filter((_, i) => i !== all.indexOf(language))))
   }, [language, foreign, key, load])
-  return (original) => translations[language][original] ?? original
+  return (original) => {
+    const text = translations[language][original]
+    if (text !== undefined) return { text, state: 'translated' }
+    return { text: original, state: waiting.includes(language) ? 'translating' : 'original' }
+  }
+}
+
+/** An explanation as the page shows it now. */
+type Shown = { text: string; state: 'original' | 'translating' | 'translated' }
+
+/** Why the place is in the route; the block shimmers while its translation is on its way. */
+function Explanation({ text, state }: Shown) {
+  const look = state === 'original' ? 'stop-why' : `stop-why is-${state}`
+  return (
+    <p className={look} aria-busy={state === 'translating' || undefined}>
+      {text}
+    </p>
+  )
 }
 
 /** "Looking up public transport…", the source's absence, or the Google credit for the list. */

@@ -81,6 +81,32 @@ describe('explanations in the other language', () => {
     expect(screen.queryByText(PALACE)).toBeNull()
   })
 
+  it('show that a translation is on its way, until it is there or has failed', async () => {
+    const { load, answer } = loader()
+    await open(ENGLISH, load)
+    expect(screen.getByText(PALACE)).not.toHaveAttribute('aria-busy')
+
+    await show('tr')
+    expect(screen.getByText(PALACE)).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByText(PALACE)).toHaveClass('is-translating')
+    await show('en')
+    expect(screen.getByText(PALACE)).not.toHaveAttribute('aria-busy')
+    await show('tr')
+    expect(screen.getByText(PALACE)).toHaveAttribute('aria-busy', 'true')
+
+    await answer(0, translated({ [PALACE]: PALACE_TR }, 'unavailable'))
+    expect(screen.getByText(PALACE_TR)).not.toHaveAttribute('aria-busy')
+    expect(screen.getByText(PALACE_TR)).toHaveClass('is-translated')
+    expect(screen.getByText(LANDMARK)).not.toHaveAttribute('aria-busy') // stays as written
+
+    await show('en')
+    await show('tr') // asks again for the missing one
+    expect(screen.getByText(LANDMARK)).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByText(PALACE_TR)).not.toHaveAttribute('aria-busy')
+    await answer(1, FAILED)
+    expect(screen.getByText(LANDMARK)).not.toHaveAttribute('aria-busy')
+  })
+
   it('change with the language, and a language shown before is not asked again', async () => {
     const { load, answer } = loader()
     await open(ENGLISH, load)
