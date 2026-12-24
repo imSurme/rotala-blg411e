@@ -513,6 +513,12 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
         "::test_SC04_a_place_marked_as_visited_on_the_phone_is_marked_on_every_device",
         "the API's answers; the button and the pin are tested in visitedPlaces.test.tsx (Vitest)",
     ),
+    ("route_view.feature", "The explanations are shown in the chosen language"): _one(
+        "test_SC01_explanation_language.py"
+        "::test_SC01_the_explanations_are_shown_in_the_chosen_language",
+        "the API's answers; the texts on the page are tested in explanationLanguage.test.tsx"
+        " (Vitest)",
+    ),
     ("route_view.feature", "Every meal break suggests a local dish of the budget level"): _one(
         _R01 + "test_SC01_every_meal_break_suggests_a_local_dish_of_the_budget_level",
         "the API's dish for each break; the line on the page is a frontend test",

@@ -24,6 +24,9 @@ and in #71).
   for the legs between visits from Google Routes (FR-69, R17 #177); the route never changes.
 - GET /api/v1/routes/{route_id}/paths?version=&day=  the way of a day's walks and drives along the
   streets from OpenRouteService, for the map only (FR-80); the route never changes.
+- POST /api/v1/routes/{route_id}/explanations  `{"language"}`: the explanations that were written
+  in the other language, translated by the LLM once and then stored (FR-24, CR-26); always 200 for
+  the caller's own route, and the route never changes.
 - PUT and DELETE /api/v1/routes/{route_id}/visited/{place_id}  mark a visit as visited, or take the
   mark back (FR-81); the plan and its version never change.
 
@@ -51,6 +54,7 @@ from app.api.deps import (
 )
 from app.api.errors import field_error_response
 from app.core import clock
+from app.explanations.service import translate_route
 from app.generation.service import (
     ROUTE_UNAVAILABLE,
     Completion,
@@ -80,6 +84,8 @@ from app.saved_routes.service import (
 from app.schemas.candidate import RouteConstraints
 from app.schemas.route_paths import DayPaths
 from app.schemas.stored_route import (
+    ExplanationRequest,
+    ExplanationTranslations,
     MyRoutes,
     StoredRoute,
     TitleChange,
@@ -534,6 +540,46 @@ def day_paths(
         )
     )
     return DayPaths(version=version, day_number=day, legs=legs)
+
+
+@router.post(
+    "/{route_id}/explanations",
+    summary="The route's explanations in the language of the page",
+    responses={
+        **_NOT_FOUND,
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
+            "`route_id` is not a UUID, `language` is missing or neither `en` nor `tr`, or the "
+            "body has another field"
+        ),
+    },
+)
+def explanations_in_language(
+    route_id: uuid.UUID,
+    body: ExplanationRequest,
+    user: CurrentUser,
+    db: DbSession,
+    settings: AppSettings,
+    sessions: Annotated[SessionFactory, Depends(get_session_factory)],
+    completion: Annotated[Completion, Depends(get_route_completion)],
+) -> ExplanationTranslations:
+    """The explanations of one of the caller's routes that are not in `language`, translated.
+    Implements FR-24, FR-29, NFR-04, NFR-31 and FR-15 (CR-26).
+
+    The page asks after the route is shown and keeps the original texts until then, and for every
+    text that is not in the answer. Only texts without a stored translation go to the LLM, all in
+    one call, which counts for the daily limit `TRANSLATIONS_PER_DAY` (30 by default). A failing
+    LLM and a reached limit are still 200, with a `status`. No version is needed: the texts are
+    matched by the original, and neither the route's `version` nor `updated_at` changes.
+    """
+    return translate_route(
+        db,
+        user,
+        route_id,
+        body.language,
+        settings=settings,
+        sessions=sessions,
+        completion=completion,
+    )
 
 
 @router.put(

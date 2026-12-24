@@ -261,6 +261,40 @@ REJECTED = [
         "UPDATE users SET text_edits = 1 WHERE id = :u",
     ),
     (
+        "negative translation count (FR-29, CR-26)",
+        "ck_users_translations_not_negative",
+        "UPDATE users SET usage_day = '2026-12-01', translations = -1 WHERE id = :u",
+    ),
+    (
+        "a translation count without the day it belongs to (FR-29, CR-26)",
+        "ck_users_translations_need_day",
+        "UPDATE users SET translations = 1 WHERE id = :u",
+    ),
+    (
+        "a translation into a language the page does not have (CR-26)",
+        "ck_explanation_translations_language",
+        "INSERT INTO explanation_translations (route_id, language, source_hash, text)"
+        " VALUES (:r, 'de', repeat('a', 64), 'Der Palast.')",
+    ),
+    (
+        "an empty translation (CR-26)",
+        "ck_explanation_translations_text_length",
+        "INSERT INTO explanation_translations (route_id, language, source_hash, text)"
+        " VALUES (:r, 'tr', repeat('a', 64), '')",
+    ),
+    (
+        "a translation without the hash of its original (CR-26)",
+        "ck_explanation_translations_source_hash_length",
+        "INSERT INTO explanation_translations (route_id, language, source_hash, text)"
+        " VALUES (:r, 'tr', 'abc', 'Saray.')",
+    ),
+    (
+        "an LLM call with an unknown purpose (FR-28)",
+        "ck_llm_calls_purpose",
+        "INSERT INTO llm_calls (purpose, provider, model, outcome)"
+        " VALUES ('chat', 'gemini', 'gemini-3.5-flash-lite', 'ok')",
+    ),
+    (
         "saved route without a title",
         "ck_routes_saved_has_title",
         "UPDATE routes SET status = 'saved' WHERE id = :r",

@@ -25,6 +25,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
+from app.core.text_language import language_of
 from app.meals.suggestions import suggest_dishes
 from app.models import Category, Place, Route, RouteInterest, RouteStop, User, VisitedPlace
 from app.route_engine.costs import load_place_fees, lookup_fee, split_total
@@ -218,6 +219,14 @@ def stored_route(db: Session, route: Route) -> StoredRoute:
             for day in totals.days
         ],
         visited_place_ids=visited_place_ids(db, route),
+        explanation_languages=sorted(
+            {
+                language
+                for day in days
+                for stop in day.stops
+                if stop.explanation and (language := language_of(stop.explanation))
+            }
+        ),
     )
 
 

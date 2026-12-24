@@ -1248,6 +1248,71 @@
         }
       }
     },
+    "/api/v1/routes/{route_id}/explanations": {
+      "post": {
+        "tags": [
+          "routes"
+        ],
+        "summary": "The route's explanations in the language of the page",
+        "description": "The explanations of one of the caller's routes that are not in `language`, translated.\nImplements FR-24, FR-29, NFR-04, NFR-31 and FR-15 (CR-26).\n\nThe page asks after the route is shown and keeps the original texts until then, and for every\ntext that is not in the answer. Only texts without a stored translation go to the LLM, all in\none call, which counts for the daily limit `TRANSLATIONS_PER_DAY` (30 by default). A failing\nLLM and a reached limit are still 200, with a `status`. No version is needed: the texts are\nmatched by the original, and neither the route's `version` nor `updated_at` changes.",
+        "operationId": "explanations_in_language_api_v1_routes__route_id__explanations_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "route_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Route Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExplanationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExplanationTranslations"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          },
+          "404": {
+            "description": "`{\"detail\": \"Route not found\"}`: no route with this id is yours"
+          },
+          "422": {
+            "description": "`route_id` is not a UUID, `language` is missing or neither `en` nor `tr`, or the body has another field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/routes/{route_id}/visited/{place_id}": {
       "put": {
         "tags": [
@@ -2959,6 +3024,61 @@
         ],
         "title": "DeactivatedPlace",
         "description": "A place an administrator deactivated, as listed for them. Implements FR-65 (Q-48)."
+      },
+      "ExplanationRequest": {
+        "properties": {
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "tr"
+            ],
+            "title": "Language"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "language"
+        ],
+        "title": "ExplanationRequest",
+        "description": "The language the page shows (CR-26, NFR-31)."
+      },
+      "ExplanationTranslations": {
+        "properties": {
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "tr"
+            ],
+            "title": "Language"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "complete",
+              "unavailable",
+              "daily_limit"
+            ],
+            "title": "Status"
+          },
+          "translations": {
+            "items": {
+              "$ref": "#/components/schemas/TranslatedExplanation"
+            },
+            "type": "array",
+            "title": "Translations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "language",
+          "status",
+          "translations"
+        ],
+        "title": "ExplanationTranslations",
+        "description": "The translated explanations of a route (FR-24, CR-26). A text that is not in the list is\nshown as it was written.\n\n`status`: `complete` when nothing is missing; `unavailable` when the LLM gave no usable answer\nfor some of them; `daily_limit` when the traveler has used today's translations (FR-29)."
       },
       "Favorite": {
         "properties": {
@@ -4842,6 +4962,18 @@
             "type": "array",
             "title": "Visited Place Ids",
             "description": "The route's visits the traveler marked as visited, by `place_id` (FR-81)"
+          },
+          "explanation_languages": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "en",
+                "tr"
+              ]
+            },
+            "type": "array",
+            "title": "Explanation Languages",
+            "description": "The languages the route's explanations are written in; the page asks for a translation when another one than its own is among them (FR-24, CR-26)"
           }
         },
         "type": "object",
@@ -6081,6 +6213,25 @@
           "lines"
         ],
         "title": "TransitSuggestion"
+      },
+      "TranslatedExplanation": {
+        "properties": {
+          "original": {
+            "type": "string",
+            "title": "Original"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "original",
+          "text"
+        ],
+        "title": "TranslatedExplanation",
+        "description": "An explanation of the route and its text in the language asked for."
       },
       "TripRequest": {
         "properties": {
