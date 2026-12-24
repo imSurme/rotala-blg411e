@@ -10,7 +10,9 @@ constraints, keeping places:
    effective weight (`effective_category_weight`, FR-22: main or extra category) becomes 0; a
    weight lowered to 1 also those whose effective weight goes down; a raised weight (to 2, from
    0 to 1, or a category added to the interests, Q-85) keeps only the required places. With
-   several changes the most restrictive one wins. Removed places never stay (BR-06).
+   several changes the most restrictive one wins. Removed places never stay (BR-06). A visit
+   marked as visited (FR-81, CR-23) stays whatever the weights, on its day, unless the traveler
+   names it.
 2. **Candidates** of the new interests and constraints, with the kept places added as required
    for this query only (stored constraints are not changed), so the prompt can name them. Fewer
    candidates open on some trip day than days change nothing (`too_few_places`, FR-22), before
@@ -60,7 +62,6 @@ from app.llm.client import LLMClient
 from app.llm.edit_parser import RouteEdit
 from app.llm.route_generation import REPAIR_SECONDS, generate_llm_route
 from app.manual_edits.service import (
-    MAX_VISITS_PER_DAY,
     DayDoesNotFitError,
     PlannedVisit,
     planned_visits,
@@ -96,10 +97,13 @@ from app.text_edits.apply import (
     accommodation_days_for,
     accommodation_of,
     apply_to_stored,
+    back_on_their_days,
     day_for,
     interests_of,
+    marked_visits,
     merge_edit,
     moved_from_named_day,
+    on_named_days,
     rules_for,
     with_planned_fees,
 )
@@ -164,6 +168,8 @@ def regenerate(
             and not (levels.lowered_to_one and weights_of[p][1] < weights_of[p][0])
         }
     )
+    visited = _days_of_marked(stored_days, marked_visits(db, route, edit), edit, merged.day_count)
+    kept |= set(visited)
 
     candidates = _candidates(db, route, merged, required | kept, settings)
     effective_start = merged.start_date or route.start_date
@@ -193,6 +199,12 @@ def regenerate(
     data = with_visit_duration_overrides(loaded, merged_constraints.visit_minutes_overrides)
     named = {a.place_id: a.day for a in edit.add_places if a.day is not None}
     named |= {m.place_id: m.target_day for m in edit.move_places}
+    visited = {p: day for p, day in visited.items() if p not in named}  # the traveler's day wins
+
+    def arranged(days: list[list[int]]) -> list[list[int]]:
+        days = on_named_days(days, visited, keep, candidate_ids)
+        return on_named_days(days, visited | named, keep)
+
     rules = rules_for(route, merged, settings)
 
     answer: LLMRoute | None = None
@@ -222,13 +234,15 @@ def regenerate(
             db, [[s.place_id for s in d.stops] for d in answer.days], keep, data, rules
         )
         if visits is not None:
-            visits = on_named_days(visits, named, keep)
+            visits = arranged(visits)
     elif (
         levels.zeroed
         and not (levels.raised or levels.lowered_to_one)
         and merged.day_count <= route.day_count
     ):
-        dropped = frozenset(p for p in staying if weights_of[p][1] == 0 and p not in required)
+        dropped = frozenset(
+            p for p in staying if weights_of[p][1] == 0 and p not in required | kept
+        )
         fallback = apply_to_stored(
             db,
             route,
@@ -264,7 +278,7 @@ def regenerate(
         required=keep,
         deadline=deadline,
         clock=clock,
-        arrange=lambda own: on_named_days(own, named, keep),
+        arrange=arranged,
     )
     if isinstance(checked, DayDoesNotFit):
         return Unchanged(
@@ -272,9 +286,19 @@ def regenerate(
         )
     if isinstance(checked, RequiredPlacesDoNotFit):
         return Unchanged(notices=[*notices, Notice(code="required_places_do_not_fit")])
-    notices += moved_from_named_day(edit, visits_of(checked.route))
+    days = back_on_their_days(
+        visits_of(checked.route),
+        visited,
+        keep,
+        data,
+        rules,
+        spares=candidate_ids,
+        deadline=deadline,
+        clock=clock,
+    )
+    notices += moved_from_named_day(edit, days)
     return _recalculated(
-        db, route, merged, checked, answer, stored_visits, settings, ors, notices, data
+        db, route, merged, checked, days, answer, stored_visits, settings, ors, notices, data
     )
 
 
@@ -328,6 +352,23 @@ def _effective_weights(
             effective_category_weight(main[p], extras[p], levels.new_interests, levels.new_weights),
         )
         for p in place_ids
+    }
+
+
+def _days_of_marked(
+    stored_days: Sequence[Sequence[PlannedVisit]], marked: set[int], edit: RouteEdit, day_count: int
+) -> dict[int, int]:
+    """The day of each marked visit on the days that stay (BR-13), after the request's swaps."""
+    days = [[v.place_id for v in day] for day in stored_days]
+    for swap in edit.swap_days:
+        if max(swap.day_a, swap.day_b) <= len(days):
+            a, b = swap.day_a - 1, swap.day_b - 1
+            days[a], days[b] = days[b], days[a]
+    return {
+        p: number
+        for number, day in enumerate(days[:day_count], start=1)
+        for p in day
+        if p in marked
     }
 
 
@@ -392,36 +433,6 @@ def _place_data(
     return data
 
 
-def on_named_days(
-    visits: Sequence[Sequence[int]], named: dict[int, int], keep: set[int]
-) -> list[list[int]]:
-    """Q-91 (PO, 15 Dec; Celil, #164): each addition with a named day moved to that day as its
-    last visit, unless the day has 13 visits (BR-04). A day it leaves empty takes the named day's
-    last visit that is not named for that day and not kept (else not named for it), so two
-    additions on each other's named days swap (Deniz, #164, #205); without one the place stays."""
-    days = [list(day) for day in visits]
-    for place_id, number in named.items():
-        target = number - 1
-        current = next((i for i, day in enumerate(days) if place_id in day), None)
-        if current is None or current == target or not 0 <= target < len(days):
-            continue
-        if len(days[target]) >= MAX_VISITS_PER_DAY:
-            continue
-        days[current].remove(place_id)
-        days[target].append(place_id)
-        if days[current]:
-            continue
-        others = [p for p in reversed(days[target]) if named.get(p) != number]
-        spare = next((p for p in others if p not in keep), next(iter(others), None))
-        if spare is None:  # only places named for that day: leave this one where it was
-            days[target].remove(place_id)
-            days[current].append(place_id)
-            continue
-        days[target].remove(spare)
-        days[current].append(spare)
-    return days
-
-
 def with_left_out(
     db: Session, visits: list[list[int]], keep: set[int], data: PlaceData, rules: TripRules
 ) -> list[list[int]] | None:
@@ -441,6 +452,7 @@ def _recalculated(
     route: Route,
     merged: MergedEdit,
     checked: RepairedRoute,
+    visits: list[list[int]],
     answer: LLMRoute | None,
     stored_visits: dict[int, PlannedVisit],
     settings: Settings,
@@ -448,7 +460,7 @@ def _recalculated(
     notices: list[Notice],
     data: PlaceData,
 ) -> Applied | Unchanged:
-    """The checked route priced and explained as an edit (FR-43; Q-82, Q-89)."""
+    """The checked route's `visits` priced and explained as an edit (FR-43; Q-82, Q-89)."""
     written = (
         {}
         if answer is None or checked.own_ordering
@@ -464,7 +476,7 @@ def _recalculated(
     merged_constraints = Constraints.model_validate(merged.constraints)
     effective_start = merged.start_date or route.start_date
     effective_visitor_type = merged.visitor_type or route.visitor_type
-    days = [[planned(p) for p in day] for day in visits_of(checked.route)]
+    days = [[planned(p) for p in day] for day in visits]
     try:
         plan = recalculate(
             db,
