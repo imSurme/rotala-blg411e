@@ -234,6 +234,8 @@ html[data-sweep]::view-transition-old(sweep-keep):only-child { display: block; }
 
 /** How long the new page may take to be there inside the transition (ms): the browser paints nothing while it waits. */
 const FREEZE = 200
+/** Rotala (README): how long a page whose work is done waits for the wave's shaders, the first time (ms); after that it turns without the wave. */
+const SHADERS = 1500
 /** What ends the transition at once: the page under it is wanted. */
 const INPUT = ['pointerdown', 'wheel', 'keydown'] as const
 
@@ -899,8 +901,13 @@ function turnBehindWave({ point, keep, under, span, above, work, change, S, from
     giveBack()
   }
   // (The page is given the time it takes to lean in, however soon the work is done.)
-  Promise.all([work, wait(plain ? 0 : S.gather)]).then(after).then(
-    () => {
+  Promise.all([work, wait(plain ? 0 : S.gather)]).then(after).then(() => Promise.race([renderer.linked, wait(SHADERS).then(() => false)])).then(
+    (drawable) => {
+      if (!drawable) {
+        finish()
+        change()
+        return
+      }
       readyAt = performance.now()
       snapFrom = now.gather
       phase = 'snap'

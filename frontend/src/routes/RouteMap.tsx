@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { texts, useLanguage, useTexts } from '@/i18n'
 import { tileLayer } from './tileLayer'
-import { TILE_URL, type LatLon, type MapPoints } from './mapPoints'
+import { MAP_LIMITS, TILE_URL, type LatLon, type MapPoints } from './mapPoints'
 import type { TransitSuggestion } from '@/api/transit'
 
 import { badgeName, lineColors, tipDirection, type LegPaths } from './transitFormat'
@@ -69,8 +69,19 @@ function tip(leg: MapLeg): HTMLElement {
 /** The traveler asked for less motion. */
 const still = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
+/** Every point of a leg as it is drawn: a suggestion instead of the leg's own way. */
+const legPoints = ({ from, to, transit, path }: MapLeg): LatLon[] => [
+  from,
+  to,
+  ...(transit
+    ? [...transit.walks.flat(), ...transit.rides.flatMap((r) => r.points)]
+    : (path ?? [])),
+]
+
 const ISTANBUL: LatLon = [41.0082, 28.9784]
 const WALK_COLOR = '#1f2937'
+/** How much wider than its path a leg's white casing is, in pixels. */
+const CASING = 4
 
 const pin = (className: string, text: string) =>
   L.divIcon({
@@ -112,6 +123,8 @@ export interface MapLeg {
   from: LatLon
   to: LatLon
   transit?: LegPaths
+  /** Its way along the streets, from pin to pin; without one it is a straight line (FR-80). */
+  path?: LatLon[]
   /** The leg's suggestion, for the small window over its path. */
   suggestion?: TransitSuggestion
   /** The suggestion is for the same weekday and hour soon, not for the trip's date. */
@@ -123,7 +136,7 @@ export interface MapLeg {
  * a separate marker for the accommodation, no marker for meal breaks, and the OpenStreetMap
  * credit linked to its copyright page. Interactive markers share the timeline selection.
  * With `legs`, each leg is drawn in its own style instead; a drawn suggestion adds the credit "via
- * Google" (FR-69, R17 #177).
+ * Google" (FR-69, R17 #177), and a way along the streets the credit of openrouteservice (FR-80).
  * If setup fails or no tiles load, the controls are inert and the list and credit stay usable.
  * Implements FR-56, FR-57, NFR-20, NFR-29 and UC-04 A2.
  */
@@ -143,6 +156,9 @@ export function RouteMap({
   const t = useTexts()
   const language = useLanguage()
   const suggested = !!legs?.some((leg) => leg.transit)
+  // A suggestion is drawn instead of the leg's own way.
+  const streets = !!legs?.some((leg) => leg.path && !leg.transit)
+  const straight = !legs?.length || legs.some((leg) => !leg.path && !leg.transit)
   const chosenLeg = selectedLeg ?? points.visits[selected]?.id
   const container = useRef<HTMLDivElement>(null)
   const [unavailable, setUnavailable] = useState(false)
@@ -157,6 +173,7 @@ export function RouteMap({
   const zoom = useRef<((delta: number) => void) | undefined>(undefined)
   const reset = useRef<() => void>(undefined)
   const frame = useRef<((visit: number | undefined) => void) | undefined>(undefined)
+  const follow = useRef<() => void>(undefined)
   const pickLeg = useRef(onPickLeg)
   useEffect(() => {
     pickLeg.current = onPickLeg
@@ -173,8 +190,8 @@ export function RouteMap({
     try {
       const tiles = tileLayer(tileUrl)
       const m = (map = L.map(container.current, {
+        ...MAP_LIMITS,
         attributionControl: false,
-        scrollWheelZoom: false,
         zoomControl: false,
         zoomSnap: 0.25,
       }))
@@ -201,17 +218,24 @@ export function RouteMap({
       let chosen: number | undefined
       const look = (leg: MapLeg) => {
         const full = chosen === undefined || leg.visit === chosen
-        return { opacity: full ? 0.9 : 0.3, thinner: full ? 0 : 1 }
+        return { opacity: full ? 0.95 : 0.45, thinner: full ? 0 : 1 }
       }
-      const walk = (points: LatLon[], { opacity, thinner }: ReturnType<typeof look>) =>
+      // A leg's path on a white casing, as on transit maps, so it stands out from the streets.
+      const path = (
+        points: LatLon[],
+        { opacity, thinner }: ReturnType<typeof look>,
+        { weight, ...line }: L.PolylineOptions & { weight: number },
+      ) => {
+        const shared = { opacity, interactive: false }
         L.polyline(points, {
-          color: WALK_COLOR,
-          weight: 4 - thinner,
-          opacity,
-          dashArray: '1 8',
-          lineCap: 'round',
-          interactive: false,
+          ...shared,
+          color: '#ffffff',
+          weight: weight + CASING - thinner,
         }).addTo(routeLine)
+        return L.polyline(points, { ...shared, ...line, weight: weight - thinner }).addTo(routeLine)
+      }
+      const walk = (points: LatLon[], style: ReturnType<typeof look>) =>
+        path(points, style, { color: WALK_COLOR, weight: 4, dashArray: '1 7', lineCap: 'round' })
       // `places`: a drawing of the day's places, which also notes its legs for the next one.
       const drawLine = (trace: boolean, places = false) => {
         routeLine.clearLayers()
@@ -263,49 +287,36 @@ export function RouteMap({
           if (leg.transit) {
             for (const points of leg.transit.walks) show(walk(points, style))
             for (const ride of leg.transit.rides) {
-              // A white casing under the ride, as on transit maps, so any line colour stands out.
-              L.polyline(ride.points, {
-                color: '#ffffff',
-                weight: 8 - style.thinner,
-                opacity: style.opacity,
-                interactive: false,
-              }).addTo(routeLine)
-              show(
-                L.polyline(ride.points, {
-                  color: lineColors(ride.color).path,
-                  weight: 5 - style.thinner,
-                  opacity: style.opacity,
-                  interactive: false,
-                }).addTo(routeLine),
-              )
+              show(path(ride.points, style, { color: lineColors(ride.color).path, weight: 6 }))
             }
             const parts = [...leg.transit.walks, ...leg.transit.rides.map((r) => r.points)]
             for (const part of parts.length ? parts : [[leg.from, leg.to]]) hit(part)
           } else {
-            if (leg.mode === 'walking') show(walk([leg.from, leg.to], style))
-            else
-              show(
-                L.polyline([leg.from, leg.to], {
-                  color: '#2349b8',
-                  weight: 3 - style.thinner,
-                  opacity: style.opacity,
-                  interactive: false,
-                }).addTo(routeLine),
-              )
-            hit([leg.from, leg.to])
+            const way = leg.path ?? [leg.from, leg.to]
+            if (leg.mode === 'walking') show(walk(way, style))
+            else show(path(way, style, { color: '#2349b8', weight: 4 }))
+            hit(way)
           }
         }
       }
+      // The height the stop's card takes at the bottom, with half a pin above it.
+      const below = () => {
+        const { y } = m.getSize()
+        const card = m.getContainer().closest('.route-map')?.querySelector('.floating-stop')
+        const top = card instanceof HTMLElement ? card.offsetTop : 0
+        return top ? Math.min(y - top + 18, y * 0.5) : Math.min(128, y * 0.35)
+      }
+      // Room for the controls and the card.
+      const margins = () => ({
+        paddingTopLeft: [45, 40] as L.PointTuple,
+        paddingBottomRight: [55, below()] as L.PointTuple,
+        maxZoom: 16,
+      })
       // Frames the leg to a newly chosen visit: its last visit, the visit and the path between.
       const focus = (all: LatLon[]) => {
-        const frame = {
-          paddingTopLeft: [45, 40] as L.PointTuple,
-          paddingBottomRight: [55, Math.min(128, m.getSize().y * 0.35)] as L.PointTuple,
-          maxZoom: 17,
-        }
         // A smooth camera move from the day to the leg, unless the traveler asked for less motion.
-        if (still()) m.fitBounds(L.latLngBounds(all), { ...frame, maxZoom: 16, animate: false })
-        else m.flyToBounds(L.latLngBounds(all), { ...frame, maxZoom: 16, duration: 0.7 })
+        if (still()) m.fitBounds(L.latLngBounds(all), { ...margins(), animate: false })
+        else m.flyToBounds(L.latLngBounds(all), { ...margins(), duration: 0.7 })
       }
       drawLegs.current = (next, visit) => {
         if (visit === chosen && JSON.stringify(next) === JSON.stringify(current)) return
@@ -315,15 +326,12 @@ export function RouteMap({
       }
       frame.current = (visit) => {
         const leg = current?.find((l) => l.visit === visit)
-        if (leg)
-          return focus([
-            leg.from,
-            leg.to,
-            ...(leg.transit?.walks.flat() ?? []),
-            ...(leg.transit?.rides.flatMap((r) => r.points) ?? []),
-          ])
         const place = previous?.visits.find((v) => v.id === visit)
-        if (place) focus([[place.lat, place.lon]])
+        if (leg) {
+          focus(legPoints(leg))
+          whole = false
+          onLeg = visit
+        } else if (place) focus([[place.lat, place.lon]])
       }
       let line: LatLon[] = []
       let previous: MapPoints | undefined
@@ -341,27 +349,62 @@ export function RouteMap({
         })
         .addTo(map)
 
+      // The camera shows the whole day, and not a place the traveler moved it to.
+      let whole = true
+      let framing = false
+      // The visit whose leg the camera shows, until the traveler moves it.
+      let onLeg: number | undefined
+      let moving = false
+      // The map is behind the list, or was and has not framed the day since.
+      let hidden = false
+      m.on('movestart', () => {
+        moving = true
+        if (framing) return
+        whole = false
+        onLeg = undefined
+      })
+      m.on('moveend', () => {
+        moving = false
+      })
+      // The day as it is drawn: its places and the ways between them.
+      const day = () => L.latLngBounds([...line, ...(current ?? []).flatMap(legPoints)])
+      const frameDay = (move: () => void) => {
+        framing = true
+        move()
+        framing = false
+        whole = true
+        onLeg = undefined
+        hidden = false
+      }
       const fit = () => {
         if (!m.getContainer().offsetWidth && m.getZoom() !== undefined) return
         m.invalidateSize({ animate: false })
-        if (line.length)
-          m.fitBounds(L.latLngBounds(line), {
-            paddingTopLeft: [45, 40],
-            paddingBottomRight: [55, Math.min(128, m.getSize().y * 0.35)],
-            maxZoom: 16,
-            animate: false,
-          })
-        else m.setView(ISTANBUL, 13)
+        frameDay(() => {
+          if (line.length) m.fitBounds(day(), { ...margins(), animate: false })
+          else m.setView(ISTANBUL, 13)
+        })
       }
       // The button moves the camera back to the whole day as smoothly as it moves to a leg.
       reset.current = () => {
         if (!line.length || still()) return fit()
-        m.flyToBounds(L.latLngBounds(line), {
-          paddingTopLeft: [45, 40],
-          paddingBottomRight: [55, Math.min(128, m.getSize().y * 0.35)],
-          maxZoom: 16,
-          duration: 0.7,
-        })
+        frameDay(() => m.flyToBounds(day(), { ...margins(), duration: 0.7 }))
+      }
+      // The ways arrive after the first drawing and can leave the view: the camera follows them,
+      // unless the traveler has moved it. A map behind the list is framed when it comes back.
+      follow.current = () => {
+        if (!m.getContainer().offsetWidth || scope?.hasAttribute('data-moving')) return
+        const { x, y } = m.getSize()
+        // Leaflet cannot fly in a frame without a size.
+        if (!x || !y) return
+        const leg = current?.find((l) => l.visit === onLeg)
+        if (!line.length || !(whole || leg)) return
+        const clear = L.latLngBounds(
+          m.containerPointToLatLng([12, 12]),
+          m.containerPointToLatLng([x - 12, y - below() + 8]),
+        )
+        if (!moving && clear.contains(leg ? L.latLngBounds(legPoints(leg)) : day())) return
+        if (leg) frame.current?.(leg.visit)
+        else reset.current?.()
       }
       // The tile layer outlives individual edits. Keep the user's framing
       // when the same places are reordered, and skip geometry work for timing edits.
@@ -422,10 +465,17 @@ export function RouteMap({
         afterSheet = fit
         scope?.addEventListener('sheetsettled', fit)
         observer = new ResizeObserver(() => {
-          if (!scope?.hasAttribute('data-moving')) fit()
+          if (!m.getContainer().offsetWidth) hidden = true
+          else if (scope?.hasAttribute('data-moving')) return
+          // A turned phone or its address bar does not take the traveler's own view away.
+          else if (whole || hidden) fit()
+          else m.invalidateSize({ animate: false })
         })
         observer.observe(container.current)
       }
+      // The chosen stop the camera has moved to: drawing it again, e.g. in a new language, is no new
+      // choice and leaves the traveler's own view alone.
+      let seen: number | undefined
       highlight.current = (index, changes, pan) => {
         if (!previous) return
         const { visits } = previous
@@ -438,12 +488,14 @@ export function RouteMap({
           marker.setZIndexOffset(index === i ? 1000 : 0)
           if (lastSelect) node?.setAttribute('aria-pressed', String(index === i))
         })
-        if (pan && markers[index])
-          m.panInside(markers[index].getLatLng(), {
+        const stop = index < 0 ? undefined : visits[index]
+        if (pan && stop && stop.id !== seen)
+          m.panInside([stop.lat, stop.lon], {
             paddingTopLeft: [32, 32],
-            paddingBottomRight: [45, Math.min(112, m.getSize().y * 0.35)],
+            paddingBottomRight: [45, below() - 8],
             animate: false,
           })
+        seen = stop?.id
       }
     } catch {
       // E.g. a tile address with an unknown placeholder: the failure stays inside the map.
@@ -455,6 +507,7 @@ export function RouteMap({
       draw.current = undefined
       drawLegs.current = undefined
       frame.current = undefined
+      follow.current = undefined
       highlight.current = undefined
       zoom.current = undefined
       reset.current = undefined
@@ -481,6 +534,13 @@ export function RouteMap({
       setUnavailable(true)
     }
   }, [points, tileUrl, onSelect, selected, updates, language, focus])
+  useEffect(() => {
+    try {
+      follow.current?.()
+    } catch {
+      setUnavailable(true)
+    }
+  }, [legs])
   // After the drawing, so a choice frames the leg the drawing has just put in front.
   useEffect(() => {
     if (focus !== framed.current) {
@@ -520,11 +580,30 @@ export function RouteMap({
         </p>
       )}
       <p className="map-credit">
-        {points.line.length > 1 && t.map.approximate}©{' '}
+        {points.line.length > 1 && straight && t.map.approximate}
+        {!tileUrl && (
+          <>
+            ©{' '}
+            <a href="https://openmaptiles.org/" target="_blank" rel="noreferrer">
+              OpenMapTiles
+            </a>{' '}
+          </>
+        )}
+        ©{' '}
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
           OpenStreetMap
         </a>
         {t.common.osmAfter}
+        {streets && (
+          <>
+            {' '}
+            · ©{' '}
+            <a href="https://openrouteservice.org/" target="_blank" rel="noreferrer">
+              openrouteservice
+            </a>{' '}
+            by HeiGIT
+          </>
+        )}
         {suggested && <span className="transit-credit"> · {t.transit.via}</span>}
       </p>
     </section>

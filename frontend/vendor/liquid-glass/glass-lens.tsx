@@ -30,11 +30,11 @@
 //   data-glass-traveling  — paint the selected label as unselected, so it reads under clear glass
 // Without WebGL2 or with reduced motion the highlight simply jumps. COPY VERBATIM. MIT.
 
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 
 import { drawAround } from './dom-snapshot'
 import { GlassStyles } from './glass-layer'
-import { SPRINGS, clamp, getGlassEngine, lerp, stepSpring, surfaceColorOf, type GlassView, type Rgb, type Spring } from './engine'
+import { SPRINGS, clamp, getGlassEngine, glassArrivals, lerp, onGlassArrival, stepSpring, surfaceColorOf, type GlassView, type Rgb, type Spring } from './engine'
 
 /** One option is designed 80 units tall; the optics are scaled to the slider's 120-unit lens. */
 const OPTION_UNITS = 80
@@ -167,6 +167,8 @@ export type GlassLensProps = {
 export function GlassLens({ value, orientation, disabled = false }: GlassLensProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const syncRef = useRef<((slide: boolean) => void) | null>(null)
+  // Rotala (README): the engine may come after the lens did; the effect below then runs again.
+  const arrivals = useSyncExternalStore(onGlassArrival, glassArrivals, () => 0)
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -689,7 +691,7 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
       delete root.dataset.glassMoving
       delete root.dataset.glassTraveling
     }
-  }, [disabled, orientation])
+  }, [disabled, orientation, arrivals])
 
   // Rotala: before the paint, so the first frame with the new value already holds the old
   // highlight (README).

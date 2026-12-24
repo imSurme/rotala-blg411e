@@ -677,6 +677,60 @@ describe('RouteMap with public transport', () => {
     expect(calls[0][1]!.weight).toBeGreaterThan(calls[1][1]!.weight!)
   })
 
+  it('draws walks and drives on a white casing too, so the map does not hide them (FR-56)', () => {
+    const lines = vi.spyOn(L, 'polyline')
+    const points = dayPoints(STORED, 1)
+    const [a, b, c] = points.visits.map((v) => [v.lat, v.lon] as [number, number])
+    render(
+      <RouteMap
+        points={points}
+        label="Map of day 1"
+        legs={[
+          { visit: 12, label: 'Walk 9 min', mode: 'walking', from: a, to: b },
+          { visit: 13, label: 'Drive 12 min', mode: 'driving', from: b, to: c },
+        ]}
+      />,
+    )
+
+    for (const [part, color] of [
+      [[a, b], '#1f2937'],
+      [[b, c], '#2349b8'],
+    ]) {
+      const [casing, line] = visible(lines)
+        .filter(([p]) => JSON.stringify(p) === JSON.stringify(part))
+        .slice(-2)
+        .map(([, options]) => options!)
+      expect(casing.color).toBe('#ffffff')
+      expect(casing).not.toHaveProperty('dashArray')
+      expect(line.color).toBe(color)
+      // At least 1.5 px of white on each side.
+      expect(casing.weight! - line.weight!).toBeGreaterThanOrEqual(3)
+    }
+  })
+
+  it('keeps the legs to the other visits readable while one is chosen (FR-56)', () => {
+    const lines = vi.spyOn(L, 'polyline')
+    const points = dayPoints(STORED, 1)
+    const [a, b, c] = points.visits.map((v) => [v.lat, v.lon] as [number, number])
+    render(
+      <RouteMap
+        points={points}
+        label="Map of day 1"
+        selected={1}
+        legs={[
+          { visit: 12, label: 'Walk 9 min', mode: 'walking', from: a, to: b },
+          { visit: 13, label: 'Drive 12 min', mode: 'driving', from: b, to: c },
+        ]}
+      />,
+    )
+
+    const other = visible(lines)
+      .filter(([p]) => JSON.stringify(p) === JSON.stringify([b, c]))
+      .at(-1)![1]!
+    expect(other.opacity).toBeGreaterThanOrEqual(0.4)
+    expect(other.opacity).toBeLessThan(0.5)
+  })
+
   it('has no Google credit without a suggestion to draw', () => {
     render(<RouteMap points={dayPoints(STORED, 1)} label="Map of day 1" />)
 

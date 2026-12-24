@@ -1,0 +1,49 @@
+sequenceDiagram
+    actor UT04 as UT-04 Data maintainer
+    participant Pipe as CMP-07 Pipeline
+    participant UT07 as UT-07 Data sources
+    participant DB as CMP-08 Places DB
+
+    UT04->>Pipe: CollectPlaces.collect_istanbul_places(output_dir)
+    Pipe->>UT07: POST /api/interpreter (Overpass QL)
+    alt Overpass succeeds
+        UT07-->>Pipe: 200 OK (OSM elements JSON)
+    else A1: Source unavailable or slow
+        UT07-->>Pipe: 429 / 5xx / timeout
+        Note over Pipe: Reuse cached overpass file,<br/>mark incomplete (FR-06)
+    end
+    Pipe->>UT07: GET /sparql (Wikidata Q-ID batches)
+    alt Wikidata succeeds
+        UT07-->>Pipe: 200 OK (SPARQL JSON)
+    else A1: Source unavailable or slow
+        UT07-->>Pipe: 429 / 5xx / timeout
+        Note over Pipe: Reuse cached wikidata file,<br/>mark incomplete (FR-06)
+    end
+    Pipe->>Pipe: validate_wikidata_links(), merge_osm_and_wikidata(), build_coverage_report()
+    Pipe-->>UT04: collected_places.json + coverage_report.json
+
+    UT04->>Pipe: CleanPlaces.run_clean_pipeline(collected_places.json, cleaned_places.json)
+    Pipe->>Pipe: clean_places_dataset() (filter, dedup, normalize)
+    Pipe-->>UT04: cleaned_places.json
+
+    UT04->>Pipe: LoadPlaces.run_load_pipeline(cleaned_places.json, coverage_report_path=coverage_report.json)
+    Pipe->>DB: SELECT categories & admin-deactivated
+    alt E1: Database unavailable
+        DB-->>Pipe: OperationalError (rollback)
+        Pipe-->>UT04: Error (no partial place write)
+    else Database available
+        Pipe->>Pipe: parse_incomplete_categories_from_report()
+        opt A2: Record breaks rule
+            Note over Pipe: Reject record, increment places_rejected,<br/>prevent category deactivation (FR-06)
+        end
+        opt A3: Same data loaded again
+            Note over Pipe,DB: Upsert updates in place, zero duplicates (FR-06)
+        end
+        Pipe->>DB: Upsert Place ON CONFLICT (osm_type, osm_id) DO UPDATE
+        Pipe->>DB: Replace ExtraCategory, OpeningHours, PlaceFee
+        opt Complete categories only (not A1/A2)
+            Pipe->>DB: UPDATE places SET is_active=false WHERE missing
+        end
+        Pipe->>DB: COMMIT
+        Pipe-->>UT04: format_load_report(stats) [upserted, deactivated, rejected, admin-kept]
+    end

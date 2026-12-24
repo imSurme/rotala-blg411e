@@ -1,0 +1,165 @@
+<mxfile host="app.diagrams.net">
+  <diagram name="Level 2 - 2.0 Plan route" id="level-2-plan-route">
+    <mxGraphModel dx="1493" dy="775" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="827" pageHeight="1169" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="Traveler" parent="1" style="shape=ext;double=1;rounded=0;whiteSpace=wrap;html=1;fillColor=#ECECFF;strokeColor=#6A5ACD;fontSize=11;fontFamily=Helvetica;" value="UT-02 Traveler" vertex="1">
+          <mxGeometry height="40" width="96" x="20" y="200" as="geometry" />
+        </mxCell>
+        <mxCell id="P21" parent="1" style="swimlane;rounded=1;arcSize=12;startSize=17;fontStyle=0;fontSize=11;fontFamily=Helvetica;fillColor=#ECECFF;swimlaneFillColor=#ECECFF;strokeColor=#6A5ACD;html=1;collapsible=0;resizeParent=0;" value="2.1" vertex="1">
+          <mxGeometry height="58" width="130" x="190" y="191" as="geometry" />
+        </mxCell>
+        <mxCell id="P21_name" parent="P21" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontSize=11;fontFamily=Helvetica;" value="Check trip request" vertex="1">
+          <mxGeometry height="41" width="130" y="17" as="geometry" />
+        </mxCell>
+        <mxCell id="P22" parent="1" style="swimlane;rounded=1;arcSize=12;startSize=17;fontStyle=0;fontSize=11;fontFamily=Helvetica;fillColor=#ECECFF;swimlaneFillColor=#ECECFF;strokeColor=#6A5ACD;html=1;collapsible=0;resizeParent=0;" value="2.2" vertex="1">
+          <mxGeometry height="58" width="130" x="440" y="191" as="geometry" />
+        </mxCell>
+        <mxCell id="P22_name" parent="P22" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontSize=11;fontFamily=Helvetica;" value="Select candidate places" vertex="1">
+          <mxGeometry height="41" width="130" y="17" as="geometry" />
+        </mxCell>
+        <mxCell id="D1" parent="1" style="shape=partialRectangle;right=0;html=1;whiteSpace=wrap;fillColor=#ECECFF;strokeColor=#6A5ACD;fontSize=11;fontFamily=Helvetica;align=left;spacingLeft=32;" value="Places" vertex="1">
+          <mxGeometry height="26" width="110" x="660" y="207" as="geometry" />
+        </mxCell>
+        <mxCell id="D1_id" parent="D1" style="shape=partialRectangle;top=0;bottom=0;left=0;right=1;html=1;fillColor=none;strokeColor=#6A5ACD;fontSize=11;fontFamily=Helvetica;" value="D1" vertex="1">
+          <mxGeometry height="26" width="26" as="geometry" />
+        </mxCell>
+        <mxCell id="D2" parent="1" style="shape=partialRectangle;right=0;html=1;whiteSpace=wrap;fillColor=#ECECFF;strokeColor=#6A5ACD;fontSize=11;fontFamily=Helvetica;align=left;spacingLeft=32;" value="Routes" vertex="1">
+          <mxGeometry height="26" width="118" x="196" y="346" as="geometry" />
+        </mxCell>
+        <mxCell id="D2_id" parent="D2" style="shape=partialRectangle;top=0;bottom=0;left=0;right=1;html=1;fillColor=none;strokeColor=#6A5ACD;fontSize=11;fontFamily=Helvetica;" value="D2" vertex="1">
+          <mxGeometry height="26" width="26" as="geometry" />
+        </mxCell>
+        <mxCell id="D3" parent="1" style="shape=partialRectangle;right=0;html=1;whiteSpace=wrap;fillColor=#ECECFF;strokeColor=#6A5ACD;fontSize=11;fontFamily=Helvetica;align=left;spacingLeft=32;" value="Users" vertex="1">
+          <mxGeometry height="26" width="118" x="196" y="282" as="geometry" />
+        </mxCell>
+        <mxCell id="D3_id" parent="D3" style="shape=partialRectangle;top=0;bottom=0;left=0;right=1;html=1;fillColor=none;strokeColor=#6A5ACD;fontSize=11;fontFamily=Helvetica;" value="D3" vertex="1">
+          <mxGeometry height="26" width="26" as="geometry" />
+        </mxCell>
+        <mxCell id="P23" parent="1" style="swimlane;rounded=1;arcSize=12;startSize=17;fontStyle=0;fontSize=11;fontFamily=Helvetica;fillColor=#ECECFF;swimlaneFillColor=#ECECFF;strokeColor=#6A5ACD;html=1;collapsible=0;resizeParent=0;" value="2.3" vertex="1">
+          <mxGeometry height="58" width="130" x="440" y="330" as="geometry" />
+        </mxCell>
+        <mxCell id="P23_name" parent="P23" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontSize=11;fontFamily=Helvetica;" value="Generate draft itinerary" vertex="1">
+          <mxGeometry height="41" width="130" y="17" as="geometry" />
+        </mxCell>
+        <mxCell id="P24" parent="1" style="swimlane;rounded=1;arcSize=12;startSize=17;fontStyle=0;fontSize=11;fontFamily=Helvetica;fillColor=#ECECFF;swimlaneFillColor=#ECECFF;strokeColor=#6A5ACD;html=1;collapsible=0;resizeParent=0;" value="2.4" vertex="1">
+          <mxGeometry height="58" width="130" x="190" y="470" as="geometry" />
+        </mxCell>
+        <mxCell id="P24_name" parent="P24" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontSize=11;fontFamily=Helvetica;" value="Store draft route" vertex="1">
+          <mxGeometry height="41" width="130" y="17" as="geometry" />
+        </mxCell>
+        <mxCell id="P40" parent="1" style="swimlane;rounded=1;arcSize=12;startSize=17;fontStyle=0;fontSize=11;fontFamily=Helvetica;fillColor=#ECECFF;swimlaneFillColor=#ECECFF;strokeColor=#6A5ACD;html=1;collapsible=0;resizeParent=0;" value="4.0" vertex="1">
+          <mxGeometry height="58" width="130" x="440" y="470" as="geometry" />
+        </mxCell>
+        <mxCell id="P40_name" parent="P40" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontSize=11;fontFamily=Helvetica;" value="Validate and repair route" vertex="1">
+          <mxGeometry height="41" width="130" y="17" as="geometry" />
+        </mxCell>
+        <mxCell id="e_trip" edge="1" parent="1" source="Traveler" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;endSize=5;strokeColor=#444444;fontSize=11;fontFamily=Helvetica;labelBackgroundColor=#FFFFFF;align=center;verticalAlign=bottom;exitX=1.0000;exitY=0.3000;exitDx=0;exitDy=0;entryX=0.0000;entryY=0.3621;entryDx=0;entryDy=0;" target="P21" value="Trip request">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="-2" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_notice" edge="1" parent="1" source="P21" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;endSize=5;strokeColor=#444444;fontSize=11;fontFamily=Helvetica;labelBackgroundColor=#FFFFFF;align=center;verticalAlign=top;exitX=0.0000;exitY=0.7500;exitDx=0;exitDy=0;entryX=1.0000;entryY=0.8625;entryDx=0;entryDy=0;" target="Traveler" value="Planning notice">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="2" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_checked" edge="1" parent="1" source="P21" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;endSize=5;strokeColor=#444444;fontSize=11;fontFamily=Helvetica;labelBackgroundColor=#FFFFFF;align=center;verticalAlign=bottom;exitX=1.0000;exitY=0.5000;exitDx=0;exitDy=0;entryX=0.0000;entryY=0.5000;entryDx=0;entryDy=0;" target="P22" value="Checked trip request">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="-2" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_places" edge="1" parent="1" source="D1" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;endSize=5;strokeColor=#444444;fontSize=11;fontFamily=Helvetica;labelBackgroundColor=#FFFFFF;align=center;verticalAlign=bottom;exitX=0.0000;exitY=0.5000;exitDx=0;exitDy=0;entryX=1.0000;entryY=0.5000;entryDx=0;entryDy=0;" target="P22" value="Active places">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="-3" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_notice22" edge="1" parent="1" source="P22" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;endSize=5;strokeColor=#444444;fontSize=11;fontFamily=Helvetica;labelBackgroundColor=#FFFFFF;align=center;verticalAlign=bottom;exitX=0.5000;exitY=0.0000;exitDx=0;exitDy=0;entryX=0.5000;entryY=0.0000;entryDx=0;entryDy=0;" target="Traveler" value="Planning notice">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="-3" as="offset" />
+            <Array as="points">
+              <mxPoint x="505" y="155" />
+              <mxPoint x="68" y="155" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_cand" edge="1" parent="1" source="P22" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;endSize=5;strokeColor=#444444;fontSize=11;fontFamily=Helvetica;labelBackgroundColor=#FFFFFF;align=left;verticalAlign=middle;exitX=0.5000;exitY=1.0000;exitDx=0;exitDy=0;entryX=0.5000;entryY=0.0000;entryDx=0;entryDy=0;" target="P23" value="• Candidates&lt;br&gt;• Trip values">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_usage" edge="1" parent="1" source="D3" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;endSize=5;strokeColor=#444444;fontSize=11;fontFamily=Helvetica;labelBackgroundColor=#FFFFFF;align=left;verticalAlign=middle;exitX=0.5000;exitY=0.0000;exitDx=0;exitDy=0;entryX=0.5000;entryY=1.0000;entryDx=0;entryDy=0;" target="P21" value="Daily usage">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_store" edge="1" parent="1" source="P24" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;endSize=5;strokeColor=#444444;fontSize=11;fontFamily=Helvetica;labelBackgroundColor=#FFFFFF;align=left;verticalAlign=middle;exitX=0.5000;exitY=0.0000;exitDx=0;exitDy=0;entryX=0.5000;entryY=1.0000;entryDx=0;entryDy=0;" target="D2" value="• Draft route&lt;br&gt;• Expired-draft deletion">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_route" edge="1" parent="1" source="P40" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;endSize=5;strokeColor=#444444;fontSize=11;fontFamily=Helvetica;labelBackgroundColor=#FFFFFF;align=center;verticalAlign=bottom;exitX=0.0000;exitY=0.5000;exitDx=0;exitDy=0;entryX=1.0000;entryY=0.5000;entryDx=0;entryDy=0;" target="P24" value="Checked route">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="-2" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="UT05" parent="1" style="shape=ext;double=1;rounded=0;whiteSpace=wrap;html=1;fillColor=#ECECFF;strokeColor=#6A5ACD;fontSize=11;fontFamily=Helvetica;" value="UT-05 LLM provider" vertex="1">
+          <mxGeometry height="40" width="110" x="680" y="315" as="geometry" />
+        </mxCell>
+        <mxCell id="D5" parent="1" style="shape=partialRectangle;right=0;html=1;whiteSpace=wrap;fillColor=#ECECFF;strokeColor=#6A5ACD;fontSize=11;fontFamily=Helvetica;align=left;spacingLeft=32;" value="LLM calls" vertex="1">
+          <mxGeometry height="26" width="110" x="680" y="368" as="geometry" />
+        </mxCell>
+        <mxCell id="D5_id" parent="D5" style="shape=partialRectangle;top=0;bottom=0;left=0;right=1;html=1;fillColor=none;strokeColor=#6A5ACD;fontSize=11;fontFamily=Helvetica;" value="D5" vertex="1">
+          <mxGeometry height="26" width="26" as="geometry" />
+        </mxCell>
+        <mxCell id="e_prompt" edge="1" parent="1" source="P23" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;endSize=5;strokeColor=#444444;fontSize=11;fontFamily=Helvetica;labelBackgroundColor=#FFFFFF;align=center;verticalAlign=bottom;exitX=1.0000;exitY=0.1379;exitDx=0;exitDy=0;entryX=0.0000;entryY=0.5750;entryDx=0;entryDy=0;" target="UT05" value="Route prompt">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="-2" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_proposed" edge="1" parent="1" source="UT05" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;endSize=5;strokeColor=#444444;fontSize=11;fontFamily=Helvetica;labelBackgroundColor=#FFFFFF;align=center;verticalAlign=top;exitX=0.0000;exitY=0.8750;exitDx=0;exitDy=0;entryX=1.0000;entryY=0.3448;entryDx=0;entryDy=0;" target="P23" value="Proposed itinerary">
+          <mxGeometry relative="1" x="-0.0909" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_callrec" edge="1" parent="1" source="P23" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;endSize=5;strokeColor=#444444;fontSize=11;fontFamily=Helvetica;labelBackgroundColor=#FFFFFF;align=center;verticalAlign=bottom;exitX=1.0000;exitY=0.8793;exitDx=0;exitDy=0;entryX=0.0000;entryY=0.5000;entryDx=0;entryDy=0;" target="D5" value="LLM call record">
+          <mxGeometry relative="1" x="-0.0909" y="-19" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_draft" edge="1" parent="1" source="P23" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;endSize=5;strokeColor=#444444;fontSize=11;fontFamily=Helvetica;labelBackgroundColor=#FFFFFF;align=left;verticalAlign=middle;exitX=0.5000;exitY=1.0000;exitDx=0;exitDy=0;entryX=0.5000;entryY=0.0000;entryDx=0;entryDy=0;" target="P40" value="• Draft itinerary&lt;br&gt;• Candidates">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="6" as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_usage23" edge="1" parent="1" source="P23" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;endSize=5;strokeColor=#444444;fontSize=11;fontFamily=Helvetica;labelBackgroundColor=#FFFFFF;align=center;verticalAlign=bottom;exitX=0.0000;exitY=0.5000;exitDx=0;exitDy=0;entryX=1.0000;entryY=0.5000;entryDx=0;entryDy=0;" target="D3" value="Daily usage">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="-2" as="offset" />
+            <Array as="points">
+              <mxPoint x="377" y="359" />
+              <mxPoint x="377" y="295" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_result" edge="1" parent="1" source="P24" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;endSize=5;strokeColor=#444444;fontSize=11;fontFamily=Helvetica;labelBackgroundColor=#FFFFFF;align=center;verticalAlign=bottom;exitX=0.0000;exitY=0.5000;exitDx=0;exitDy=0;entryX=0.5000;entryY=1.0000;entryDx=0;entryDy=0;" target="Traveler" value="Planning notice">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="8" y="-30" as="offset" />
+            <Array as="points">
+              <mxPoint x="68" y="499" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_link" edge="1" parent="1" source="P24" style="edgeStyle=none;rounded=0;html=1;endArrow=block;endFill=1;endSize=5;strokeColor=#444444;fontSize=11;fontFamily=Helvetica;labelBackgroundColor=#FFFFFF;align=center;verticalAlign=bottom;exitX=0.5000;exitY=1.0000;exitDx=0;exitDy=0;entryX=0.5000;entryY=1.0000;entryDx=0;entryDy=0;" target="D5" value="LLM call record">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="255" y="562" />
+              <mxPoint x="735" y="562" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

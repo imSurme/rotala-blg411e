@@ -22,6 +22,8 @@ and in #71).
   assistant edit as the next version (CR-16); 409 when there is none or the route changed since.
 - GET /api/v1/routes/{route_id}/transit?version=  information-only public transport suggestions
   for the legs between visits from Google Routes (FR-69, R17 #177); the route never changes.
+- GET /api/v1/routes/{route_id}/paths?version=&day=  the way of a day's walks and drives along the
+  streets from OpenRouteService, for the map only (FR-80); the route never changes.
 
 One endpoint takes the trip request and generates the route (Q-55, answered by İbrahim on
 18 Nov), so a request is checked once and sent once. Another user's route gets the same 404 as
@@ -55,7 +57,14 @@ from app.generation.service import (
     get_route_completion,
     get_session_factory,
 )
+from app.route_engine.directions import DirectionsClient
 from app.route_engine.distance import Coordinate
+from app.route_paths.service import (
+    PathLookup,
+    get_directions_client,
+    get_path_lookup,
+    street_paths,
+)
 from app.saved_routes.service import (
     delete_route,
     list_routes,
@@ -64,6 +73,7 @@ from app.saved_routes.service import (
     visit_details,
 )
 from app.schemas.candidate import RouteConstraints
+from app.schemas.route_paths import DayPaths
 from app.schemas.stored_route import MyRoutes, StoredRoute, TitleChange, VisitDetails
 from app.schemas.text_edit import TextEditRequest, TextEditResult, TextEditUndo
 from app.schemas.transit import RouteTransit
@@ -454,3 +464,61 @@ def transit_suggestions(
         day_start=default_day_start if custom_day_start is None else custom_day_start,
         allowed_modes=allowed_transit_modes,
     )
+
+
+@router.get(
+    "/{route_id}/paths",
+    summary="The way of a day's walks and drives along the streets",
+    responses={
+        **_NOT_FOUND,
+        **_CHANGED,
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
+            "`route_id` is not a UUID, or `version` or `day` is missing or not a positive integer"
+        ),
+    },
+)
+def day_paths(
+    route_id: uuid.UUID,
+    version: Annotated[int, Query(ge=1, description="The version of the route on the page")],
+    day: Annotated[int, Query(ge=1, description="The number of the day on the map")],
+    response: Response,
+    user: CurrentUser,
+    db: DbSession,
+    client: Annotated[DirectionsClient | None, Depends(get_directions_client)],
+    lookup: Annotated[PathLookup, Depends(get_path_lookup)],
+) -> DayPaths:
+    """The shape of the walking and driving legs of one day of one of the caller's routes, for the
+    map. Implements FR-80 (CR-20), NFR-04 and FR-15.
+
+    Information only: the route keeps its order, times and costs, and nothing is stored. The page
+    asks after the route is shown and draws straight lines until then. A leg that has no shape is
+    left out and stays a straight line: its time is an estimate, it is a public transport leg, no
+    key is set, a limit is reached, or OpenRouteService did not answer. That is still 200. Another
+    version than the stored one gets 409. No browser or proxy keeps the answer.
+    """
+    route = get_owned_route_or_404(db, route_id, user, lock_for_reading=True)
+    if route.version != version:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=ROUTE_CHANGED)
+    stored = stored_route(db, route)
+    # Ends the read lock: the service may take seconds, and a change must not wait (FR-63).
+    db.commit()
+    response.headers["Cache-Control"] = "private, no-store"
+    shown = next((d for d in stored.route.days if d.day_number == day), None)
+    stay = stored.trip.accommodation
+    legs = (
+        []
+        if shown is None
+        else street_paths(
+            shown,
+            {
+                place_id: Coordinate(lat=place.lat, lon=place.lon)
+                for place_id, place in stored.places.items()
+            },
+            client=client,
+            lookup=lookup,
+            accommodation=None if stay is None else Coordinate(lat=stay.lat, lon=stay.lon),
+            warnings=stored.route.warnings,
+            transit_trip=stored.trip.transport_mode == "transit",
+        )
+    )
+    return DayPaths(version=version, day_number=day, legs=legs)

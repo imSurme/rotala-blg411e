@@ -18,6 +18,11 @@ export default defineConfig({
           if (id.includes('/vendor/liquid-glass/') || id.includes('/node_modules/@ui-sdk/'))
             return 'liquid-glass'
         },
+        // MapLibre's worker is an .mjs file, which not every web server sends as JavaScript.
+        assetFileNames: ({ names }) =>
+          names.some((name) => name.endsWith('.mjs'))
+            ? 'assets/[name]-[hash].js'
+            : 'assets/[name]-[hash][extname]',
         banner: (chunk) =>
           chunk.name === 'liquid-glass'
             ? '/*!\n' +
@@ -36,6 +41,7 @@ export default defineConfig({
       '@testing-library/react',
       '@testing-library/user-event',
       'leaflet',
+      '@maplibre/maplibre-gl-style-spec',
     ],
   },
   server: {
@@ -49,6 +55,15 @@ export default defineConfig({
     include: ['**/*.test.{ts,tsx}'],
     environment: 'jsdom',
     setupFiles: ['./vitest.setup.ts'],
+    // Report only, with `npm run coverage` (Test Specification §4.1): no threshold, and never added
+    // to the backend's coverage (NFR-22).
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.{ts,tsx}'],
+      exclude: ['src/**/*.d.ts'],
+      reporter: ['text-summary', 'json-summary', 'html'],
+      reportsDirectory: './coverage',
+    },
     // Tests expect API paths on the page's own origin and OpenStreetMap's tiles, whatever a local
     // .env or the shell sets; http.test.ts sets an API address where it needs one.
     // UTC, as in CI: a page that shows a time must name Istanbul's zone itself (NFR-31).

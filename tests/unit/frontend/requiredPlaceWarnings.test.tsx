@@ -15,6 +15,7 @@ import { warningText } from '@/routes/warnings'
 import { STORED } from './storedRoute'
 
 vi.mock('@/api/transit', () => ({ getTransit: () => new Promise(() => {}) }))
+vi.mock('@/api/paths', () => ({ getPaths: () => new Promise(() => {}) })) // tested in streetPaths.test.tsx
 const searchPlaces = vi.hoisted(() => vi.fn())
 vi.mock('@/api/visits', async (original) => ({
   ...(await original<typeof import('@/api/visits')>()),

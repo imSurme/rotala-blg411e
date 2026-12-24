@@ -16,6 +16,8 @@ from app.llm.edit_prompts import (
     Clarification,
     EditRequest,
     EditRouteContext,
+    MuseumCardFigures,
+    MuseumCardVisit,
     RoutePlace,
     build_edit_messages,
     parse_edit_answer,
@@ -308,4 +310,29 @@ def test_the_museum_card_note_is_sent_only_when_set() -> None:
 
     assert user_data(messages)["museum_card"] == note
     assert "museum_card" not in user_data(build_edit_messages(EditRequest(text="x"), ROUTE))
+    assert messages[0] == build_edit_messages(EditRequest(text="x"), ROUTE)[0]
+
+
+def test_the_museum_card_figures_are_sent_as_data_without_their_empty_fields() -> None:
+    """FR-70, NFR-27: the figures are data, so the measured system prompt stays as it is."""
+    figures = MuseumCardFigures(
+        rule="only these figures",
+        result="the card is cheaper",
+        card="MüzeKart",
+        card_price_try=300,
+        with_card_try="300.50",
+        visits=[MuseumCardVisit(id=101, entry="with the card", pays_try=0)],
+    )
+    route = ROUTE.model_copy(update={"museum_card": figures})
+
+    messages = build_edit_messages(EditRequest(text="MüzeKart almalı mıyım?"), route)
+
+    assert user_data(messages)["museum_card"] == {
+        "rule": "only these figures",
+        "result": "the card is cheaper",
+        "card": "MüzeKart",
+        "card_price_try": 300,
+        "with_card_try": "300.50",
+        "visits": [{"id": 101, "entry": "with the card", "pays_try": 0}],
+    }
     assert messages[0] == build_edit_messages(EditRequest(text="x"), ROUTE)[0]

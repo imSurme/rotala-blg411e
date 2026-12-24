@@ -126,11 +126,13 @@ class OrsUnavailableError(Exception):
 
     `transient` is True for a timeout, a network error, 429 or 5xx: waiting may help, so ORS is
     paused (#25). A refused request (other 4xx) or a malformed answer is not transient.
+    `status` is the HTTP status of ORS's refusal, if it answered with one.
     """
 
-    def __init__(self, reason: str, *, transient: bool = True) -> None:
+    def __init__(self, reason: str, *, transient: bool = True, status: int | None = None) -> None:
         super().__init__(reason)
         self.transient = transient
+        self.status = status
 
 
 class OrsCooldown:
@@ -196,7 +198,9 @@ def urllib_post(url: str, headers: dict[str, str], body: bytes, timeout: float) 
             return response.read()
     except urllib.error.HTTPError as error:
         transient = error.code == 429 or error.code >= 500
-        raise OrsUnavailableError(f"HTTP {error.code}", transient=transient) from None
+        raise OrsUnavailableError(
+            f"HTTP {error.code}", transient=transient, status=error.code
+        ) from None
     except TimeoutError:
         raise OrsUnavailableError("timeout") from None
     except (urllib.error.URLError, OSError, http.client.HTTPException):

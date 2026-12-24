@@ -28,10 +28,13 @@ import {
   ArrowSquareOutIcon,
 } from '@phosphor-icons/react'
 import { editByText, undoTextEdit } from '@/api/textEdits'
+import { getPaths, type DayPaths, type PathsLoader } from '@/api/paths'
 import { getTransit, type RouteTransit, type TransitLoader } from '@/api/transit'
 import { changeVisit, type Change, type Problem } from '@/api/visits'
 import { placePhoto, routeCoverPhoto } from '@/assets/placePhoto'
 import { Cover } from '@/components/layout/Destination'
+import { usePageTitle } from '@/components/layout/usePageTitle'
+import { RouteSkeleton } from '@/components/ui/Skeleton'
 import { PlaceThumb } from './PlaceThumb'
 import { TextEditor, type TextEditClient } from './TextEditor'
 import { VisitDialog, AddVisit, Refusal } from './VisitDialogs'
@@ -82,6 +85,8 @@ interface RouteViewProps {
   editText?: TextEditClient
   /** Asks for the public transport suggestions after the route is shown; tests replace it. */
   loadTransit?: TransitLoader
+  /** Asks for the shown day's ways along the streets; tests replace it. */
+  loadPaths?: PathsLoader
   onBack: () => void
 }
 
@@ -115,6 +120,7 @@ export function RouteView({
   onBack,
   editText = editByText,
   loadTransit = getTransit,
+  loadPaths = getPaths,
 }: RouteViewProps) {
   const t = useTexts()
   const takeOff = useCoverFlight()
@@ -164,6 +170,10 @@ export function RouteView({
     </button>
   )
 
+  usePageTitle(
+    view.status === 'ready' ? (view.route.title ?? t.common.draft) : t.common.myRoutes,
+  )
+
   const activeDayNumber =
     view.status === 'ready'
       ? view.route.route.days[Math.min(selected, view.route.route.days.length - 1)].day_number
@@ -179,9 +189,12 @@ export function RouteView({
       </div>
 
       {view.status === 'loading' && (
-        <p role="status" className="hint">
-          {t.common.loadingRoute}
-        </p>
+        <>
+          <p role="status" className="hint">
+            {t.common.loadingRoute}
+          </p>
+          <RouteSkeleton />
+        </>
       )}
       {view.status === 'failed' && (
         <div role="alert" className="form-error routes-problem">
@@ -199,6 +212,7 @@ export function RouteView({
           apply={(route) => setView({ status: 'ready', route })}
           editText={editText}
           loadTransit={loadTransit}
+          loadPaths={loadPaths}
           route={view.route}
           onReload={reload}
           save={async (title) => {
@@ -222,6 +236,7 @@ function LoadedRoute({
   apply,
   editText,
   loadTransit,
+  loadPaths,
 }: {
   selected: number
   select: (index: number) => void
@@ -231,6 +246,7 @@ function LoadedRoute({
   apply: (route: StoredRoute) => void
   editText: TextEditClient
   loadTransit: TransitLoader
+  loadPaths: PathsLoader
 }) {
   const t = useTexts()
   const { trip, route: plan } = route
@@ -347,6 +363,7 @@ function LoadedRoute({
     if (saved) title.current?.focus()
   }, [saved])
   const transit = useTransit(route, loadTransit)
+  const paths = usePaths(route, day.day_number, loadPaths)
   const date = tripDay(trip.start_date, day.day_number)
   const coverNames: string[] = []
   for (const routeDay of plan.days) {
@@ -450,6 +467,7 @@ function LoadedRoute({
           details={show}
           busy={busy}
           transit={shownTransit(transit)}
+          paths={paths}
         />
         <div ref={list} className="day-list">
           <div className="sheet-controls">
@@ -561,6 +579,7 @@ function LoadedRoute({
 /** Active route preferences strip: above the map on desktop, below the back link on mobile (CR-16). */
 function TripPrefs({ route, dayNumber }: { route: StoredRoute; dayNumber: number }) {
   const t = useTexts()
+  const strip = useScrollableStrip()
   const { trip, preferences } = route
   const dayKey = String(dayNumber)
   const transitModes = preferences?.transit_modes ?? []
@@ -601,8 +620,10 @@ function TripPrefs({ route, dayNumber }: { route: StoredRoute; dayNumber: number
     .filter(([, w]) => w === 0)
     .map(([c]) => c as keyof typeof t.categories)
 
+  const stayName = trip.accommodation?.name || t.route.prefStay
+
   return (
-    <ul className="trip-prefs" aria-label={t.route.preferences}>
+    <ul ref={strip} className="trip-prefs" aria-label={t.route.preferences}>
       <li data-custom={isTransit || undefined}>
         {isTransit ? (
           <TrainIcon size={14} aria-hidden="true" />
@@ -632,7 +653,7 @@ function TripPrefs({ route, dayNumber }: { route: StoredRoute; dayNumber: number
       {trip.accommodation && (
         <li>
           <HouseIcon size={14} aria-hidden="true" />
-          <span>{trip.accommodation.name || t.route.prefStay}</span>
+          <span title={stayName}>{stayName}</span>
         </li>
       )}
       {interestSummary && (
@@ -669,6 +690,34 @@ function TripPrefs({ route, dayNumber }: { route: StoredRoute; dayNumber: number
   )
 }
 
+/**
+ * On a phone the preferences are one row that scrolls sideways (routes.css), so the route starts
+ * higher on the screen. While part of the row is outside, the keyboard can reach and scroll it, and
+ * its end fades out (NFR-19, NFR-20).
+ */
+function useScrollableStrip() {
+  const strip = useRef<HTMLUListElement>(null)
+  useEffect(() => {
+    const node = strip.current
+    if (!node || typeof ResizeObserver === 'undefined') return
+    const measure = () => {
+      const rest = node.scrollWidth - node.clientWidth
+      if (rest > 1) node.tabIndex = 0
+      else node.removeAttribute('tabindex')
+      node.toggleAttribute('data-more', rest - node.scrollLeft > 1)
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(node)
+    for (const chip of node.children) observer.observe(chip)
+    node.addEventListener('scroll', measure, { passive: true })
+    return () => {
+      observer.disconnect()
+      node.removeEventListener('scroll', measure)
+    }
+  })
+  return strip
+}
+
 function Balance({
   left,
   incomplete,
@@ -690,6 +739,7 @@ function Balance({
   return (
     <Stat
       label={label}
+      over={over}
       value={bound(incomplete && (over ? t.atLeast : t.atMost), Math.abs(left))}
     />
   )
@@ -706,6 +756,7 @@ function DayMap({
   details,
   busy,
   transit,
+  paths,
   focus,
 }: {
   busy: boolean
@@ -717,6 +768,7 @@ function DayMap({
   pick: (id: number) => void
   details: (id: number) => void
   transit?: RouteTransit
+  paths?: DayPaths
   focus: number
 }) {
   const t = useTexts()
@@ -727,9 +779,9 @@ function DayMap({
   // Every leg in its own style, with its suggestion as soon as it has one (FR-69).
   // The windows' texts follow the language, like the pins' names.
   const legs = useMemo(
-    () => mapLegs(route, dayNumber, transit),
+    () => mapLegs(route, dayNumber, transit, paths),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [route, dayNumber, transit, language],
+    [route, dayNumber, transit, paths, language],
   )
   const index = points.visits.findIndex((v) => v.id === active?.place_id)
   // Stable, so the map does not draw its pins again on every render.
@@ -794,13 +846,20 @@ function reveal(selector: string) {
 }
 
 /** The day's legs for the map: from the accommodation or the last visit to each visit. */
-function mapLegs(route: StoredRoute, dayNumber: number, transit?: RouteTransit): MapLeg[] {
+function mapLegs(
+  route: StoredRoute,
+  dayNumber: number,
+  transit?: RouteTransit,
+  ways?: DayPaths,
+): MapLeg[] {
   const day = route.route.days.find((d) => d.day_number === dayNumber)
   const stay = route.trip.accommodation
   const isTransitRoute = route.trip.transport_mode === 'transit'
   // The map's label says what the list says: a ferry, public transport or a ride (CR-16).
   const ferry = (stop: RouteStop, a: [number, number], b: [number, number]) =>
     stop.travel_mode === 'driving' && isFerryCrossing(a, b)
+  const way = (stop: RouteStop) =>
+    ways?.legs.find((l) => l.to_position === stop.position)?.path as [number, number][] | undefined
   let from: [number, number] | undefined = stay ? [stay.lat, stay.lon] : undefined
   const legs: MapLeg[] = []
   for (const stop of day?.stops ?? []) {
@@ -824,6 +883,7 @@ function mapLegs(route: StoredRoute, dayNumber: number, transit?: RouteTransit):
           from,
           to,
           transit: paths,
+          path: way(stop),
           suggestion: suggestion ?? undefined,
           otherDate: !!suggestion && !!found?.estimated,
         })
@@ -859,6 +919,7 @@ function mapLegs(route: StoredRoute, dayNumber: number, transit?: RouteTransit):
         from,
         to,
         transit: paths,
+        path: way(stop),
         suggestion: suggestion ?? undefined,
         otherDate: !!suggestion && !!found?.estimated,
       })
@@ -1308,6 +1369,37 @@ function useTransit(route: StoredRoute, loadTransit: TransitLoader): TransitStat
   return answer?.key === shownKey ? answer.state : { status: 'loading' }
 }
 
+/**
+ * Asks for the shown day's ways along the streets, once per day of a version (FR-80, CR-20). The
+ * map draws straight lines until they arrive. A failure is no message: the straight lines stay,
+ * and the day is asked again when it is shown again. An answer belongs to one route, version and
+ * day, so a changed route never gets an old way.
+ */
+function usePaths(route: StoredRoute, day: number, loadPaths: PathsLoader): DayPaths | undefined {
+  const key = `${route.id}:${route.version}:${day}`
+  const [answers, setAnswers] = useState<Record<string, DayPaths>>({})
+  const current = useRef({ route, answers })
+  current.current = { route, answers }
+  useEffect(() => {
+    const { route: shown, answers: known } = current.current
+    if (known[key]) return
+    const controller = new AbortController()
+    loadPaths(shown, day, controller.signal).then(
+      (result) => {
+        if (controller.signal.aborted || !result.ok) return
+        const { data } = result
+        // An empty answer is not kept: the service may have been busy, so the day is asked again
+        // when it is shown again. The server remembers the legs that have no way.
+        if (data.version === shown.version && data.day_number === day && data.legs.length)
+          setAnswers((all) => ({ ...all, [key]: data }))
+      },
+      () => undefined,
+    )
+    return () => controller.abort()
+  }, [key, day, loadPaths])
+  return answers[key]
+}
+
 /** "Looking up public transport…", the source's absence, or the Google credit for the list. */
 function TransitStatus({ state, dayNumber }: { state: TransitState; dayNumber: number }) {
   const t = useTexts().transit
@@ -1379,9 +1471,9 @@ function LegTransit({
   )
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value, over }: { label: string; value: string; over?: boolean }) {
   return (
-    <div className="stat">
+    <div className="stat" data-over={over || undefined}>
       <span className="stat-value">{value}</span>
       <span className="stat-label">{label}</span>
     </div>

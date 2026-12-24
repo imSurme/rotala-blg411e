@@ -480,16 +480,34 @@ label.field > .input,
   }
 }
 @media (max-width: 580px) {
+  .topbar {
+    gap: 4px;
+    padding-inline: 6px;
+  }
   .topbar:has(nav) .wordmark {
     font-size: 0;
   }
+  .topbar:has(nav) .wordmark svg {
+    width: 20px;
+  }
+  .topnav {
+    min-width: 0;
+    flex-shrink: 1;
+    overflow-x: auto;
+  }
+  .link-button {
+    font-size: 12px;
+    padding: 0 6px;
+    white-space: nowrap;
+  }
   .topnav + .language-switch {
     margin-left: 2px;
+    flex-shrink: 0;
   }
   .language-switch button {
-    min-width: 28px;
+    min-width: 32px;
     min-height: 36px;
-    padding: 0 4px;
+    padding: 0 3px;
     font-size: 12px;
   }
 }

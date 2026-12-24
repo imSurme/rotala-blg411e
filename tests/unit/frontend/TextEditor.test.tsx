@@ -116,6 +116,87 @@ it('expands on focus, preserves unsent text on Escape and submits with Enter (FR
   expect(screen.queryByText('Budget set to ₺3,000.')).toBeNull()
 })
 
+describe('the keyboard after an answer (NFR-20)', () => {
+  const field = () => screen.getByRole('textbox')
+  const answered = async (submit: TextEditClient) => {
+    const user = userEvent.setup()
+    render(
+      <>
+        <TextEditor route={STORED} submit={submit} onApply={vi.fn()} onReload={vi.fn()} onFindPlace={vi.fn()} />
+        <button>Outside</button>
+      </>,
+    )
+    await user.type(field(), 'Lower my budget{Enter}')
+    return user
+  }
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('returns to the text field, without opening the panel for typing', async () => {
+    await answered(vi.fn().mockResolvedValue(applied))
+
+    expect(await screen.findByText('Budget set to ₺3,000.')).toBeVisible()
+    expect(field()).toHaveFocus()
+    expect(document.querySelector('.ai-edges')).toBeNull()
+  })
+
+  it('returns to the text field after a failure too', async () => {
+    await answered(vi.fn().mockRejectedValue(new Error('offline')))
+
+    expect(await screen.findByRole('alert')).toBeVisible()
+    expect(field()).toHaveFocus()
+  })
+
+  it('does not open the keyboard of a phone over the answer', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(pointer: coarse)',
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+    await answered(vi.fn().mockResolvedValue(applied))
+
+    expect(await screen.findByText('Budget set to ₺3,000.')).toBeVisible()
+    expect(field()).not.toHaveFocus()
+  })
+
+  it('stays where the traveler went while waiting', async () => {
+    let answer!: (result: typeof applied) => void
+    const user = await answered(
+      vi.fn(() => new Promise<typeof applied>((resolve) => (answer = resolve))),
+    )
+    await user.click(screen.getByRole('button', { name: 'Outside' }))
+    act(() => answer(applied))
+
+    expect(await screen.findByText('Budget set to ₺3,000.')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Outside' })).toHaveFocus()
+  })
+
+  it('closes with Escape from anywhere on the page, but not under an open window', async () => {
+    const user = await answered(vi.fn().mockResolvedValue(applied))
+    await screen.findByText('Budget set to ₺3,000.')
+    act(() => (document.activeElement as HTMLElement).blur())
+    const dialog = document.createElement('dialog')
+    dialog.setAttribute('open', '')
+    document.body.append(dialog)
+    await user.keyboard('{Escape}')
+    expect(screen.getByText('Budget set to ₺3,000.')).toBeVisible()
+    dialog.remove()
+
+    await user.keyboard('{Escape}')
+
+    expect(screen.queryByText('Budget set to ₺3,000.')).toBeNull()
+  })
+
+  it('opens the panel again when the traveler types after an answer', async () => {
+    const user = await answered(vi.fn().mockResolvedValue(applied))
+    await screen.findByText('Budget set to ₺3,000.')
+
+    await user.keyboard('More')
+
+    expect(field()).toHaveValue('More')
+    expect(screen.getByText(/personal information/i)).toBeVisible()
+  })
+})
+
 it('leaves the route usable and drops the edge light on blur and unmount (NFR-19, NFR-20)', async () => {
   const user = userEvent.setup()
   const { unmount } = render(

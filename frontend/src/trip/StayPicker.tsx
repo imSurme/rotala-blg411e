@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
+import { MAP_LIMITS, TILE_URL, wheelWhileFocused } from '@/routes/mapPoints'
 import { tileLayer } from '@/routes/tileLayer'
 import { useTexts } from '@/i18n'
 import type { Accommodation } from './types'
@@ -30,8 +31,14 @@ export default function StayPicker({
     setOffline(false)
     try {
       const tiles = tileLayer()
-      m = L.map(node.current, { scrollWheelZoom: false, attributionControl: false })
+      // The wheel keeps the pin's point.
+      m = L.map(node.current, {
+        ...MAP_LIMITS,
+        scrollWheelZoom: 'center',
+        attributionControl: false,
+      })
       const created = m
+      wheelWhileFocused(created)
       const chosen = lat !== undefined && lon !== undefined
       created.setView(chosen ? [lat, lon] : [41.018, 28.978], chosen ? 16 : 12)
       let loaded = false
@@ -68,6 +75,14 @@ export default function StayPicker({
         </span>
       </div>
       <p className="hint">
+        {!TILE_URL && (
+          <>
+            ©{' '}
+            <a target="_blank" rel="noreferrer" href="https://openmaptiles.org/">
+              OpenMapTiles
+            </a>{' '}
+          </>
+        )}
         ©{' '}
         <a target="_blank" rel="noreferrer" href="https://www.openstreetmap.org/copyright">
           OpenStreetMap

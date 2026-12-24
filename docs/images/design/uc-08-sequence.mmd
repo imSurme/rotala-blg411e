@@ -1,0 +1,57 @@
+---
+config:
+  sequence:
+    mirrorActors: false
+    width: 72
+    height: 32
+    actorMargin: 2
+    boxMargin: 6
+    boxTextMargin: 6
+    messageMargin: 5
+    diagramMarginX: 8
+    diagramMarginY: 6
+    actorFontSize: 18
+    messageFontSize: 18
+    noteFontSize: 18
+  themeCSS: ".messageText { transform: translateY(-10px); } .sectionTitle { font-size: 18px !important; } .sectionTitle, .loopText { transform: translateY(10px); } .sectionTitle, .messageText, .loopText, .loopText tspan { paint-order: stroke; stroke: white !important; stroke-width: 4px !important; stroke-linejoin: round; } .labelText, .loopText, .loopText tspan { font-size: 18px !important; }"
+---
+sequenceDiagram
+    participant A as API
+    participant G as CMP-04
+    participant E as CMP-05
+    participant D as Database
+    participant R as Routing service
+    participant L as LLM provider
+    A->>G: generate_route or a regenerating text edit
+    G->>E: load_place_data(session, place_ids, ors, accommodation, straight_line)
+    E->>D: Hours, fees, visit times, stored legs
+    E->>R: Missing pairs, legs from the accommodation
+    alt A1 service down or island leg
+        E->>E: Straight-line estimates (FR-32)
+    else
+        R-->>E: Walking and driving times
+    end
+    E->>D: New travel times
+    E-->>G: PlaceData
+    G->>G: repair_or_own_route(LLM visits, data, rules, deadline)
+    G->>E: repair_route(visits, data, rules, required, candidates, deadline)
+    E->>E: validate_route, reorder_day (FR-38)
+    loop Repair until the BR-12 deadline
+        E->>E: Move, replace or remove a visit (FR-39)
+        E->>E: validate_route, keep the best (FR-40)
+    end
+    opt A7 planned under #35;52
+        E->>G: correct(visits, warnings, seconds left)
+        G->>L: Correction prompt
+        L-->>G: Corrected itinerary
+        G-->>E: Visits per day
+    end
+    E-->>G: Repair: best route and warnings
+    opt A6 no usable answer (FR-26, Q-87)
+        G->>E: own_route, then repair_route again
+        E-->>G: Repair
+    end
+    break E2 own route still past 48:00
+        G-->>A: DayDoesNotFit: 503, or 200 unchanged for a text edit
+    end
+    G-->>A: RepairedRoute with totals and warnings (FR-42)

@@ -1,0 +1,76 @@
+---
+config:
+  sequence:
+    useMaxWidth: false
+    mirrorActors: false
+    width: 88
+    height: 28
+    actorMargin: 4
+    boxMargin: 4
+    boxTextMargin: 6
+    messageMargin: 2
+    diagramMarginX: 8
+    diagramMarginY: 6
+    actorFontSize: 18
+    messageFontSize: 18
+    noteFontSize: 18
+  themeCSS: ".messageText { transform: translateY(-10px); } .sectionTitle { font-size: 18px !important; } .sectionTitle, .loopText { transform: translateY(10px); } .sectionTitle, .messageText, .loopText, .loopText tspan { paint-order: stroke; stroke: white !important; stroke-width: 4px !important; stroke-linejoin: round; } .labelText, .loopText, .loopText tspan { font-size: 18px !important; }"
+---
+sequenceDiagram
+    actor U as Traveler
+    participant W as Web app
+    participant A as API
+    participant C as CMP-02
+    participant S as CMP-06
+    participant E as CMP-05
+    participant D as PostgreSQL
+    participant T as Map tiles
+    U->>W: Open a route
+    W->>A: GET /api/v1/routes/{route_id}
+    A->>C: decode_access_token
+    break E2 no valid token
+        A-->>W: 401
+        W-->>U: Log in, same route
+    end
+    A->>D: Read own route, share lock
+    break E1 not own route
+        A-->>W: 404 Route not found
+    end
+    A->>S: stored_route(db, route)
+    S->>D: Read stops and places
+    S->>E: split_total(plan)
+    E-->>S: RouteTotals
+    S-->>A: StoredRoute, A1 warning
+    A-->>W: 200 StoredRoute
+    W->>W: dayPoints(route, 1)
+    W-->>U: Day 1: list and map
+    W->>T: GET tiles
+    alt Tiles load
+        T-->>W: 200 tile images
+    else A2 no tile loads
+        W-->>U: List, map notice
+    end
+    opt Another day
+        U->>W: Select day
+        W-->>U: That day, no route request
+    end
+    opt Select a visit
+        U->>W: Select visit
+        W->>A: GET …/{route_id}/places/{place_id}
+        A->>C: Token, E2 as above
+        A->>D: Read own route, share lock
+        break E1 not own route
+            A-->>W: 404 Route not found
+        end
+        A->>S: visit_details(db, route, …)
+        S->>D: Read visit
+        break E1 place not in this route
+            A-->>W: 404 Place not found in this route
+        end
+        S->>D: Read place
+        S->>E: Hours, fee, visit status
+        E-->>S: Fee, hours status
+        S-->>A: VisitDetails
+        A-->>W: 200 VisitDetails
+        W-->>U: Visit details
+    end

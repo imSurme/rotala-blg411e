@@ -22,7 +22,7 @@ export function apiUrl(path: string): string {
  * never handle a thrown error.
  */
 export async function request(
-  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
   url: string,
   {
     body,

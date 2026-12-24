@@ -2,8 +2,10 @@
 
 import uuid
 from datetime import date, datetime
+from typing import Any
 
 from sqlalchemy import CheckConstraint, Date, DateTime, FetchedValue, Integer, Text, func, text
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -27,6 +29,11 @@ class User(Base):
     usage_day: Mapped[date | None] = mapped_column(Date)
     generations: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     text_edits: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    # Raised by a password change, so every token issued before it is rejected (CR-19).
+    token_version: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    # The usual choices for a new trip (`app.schemas.account.Preferences`, CR-19); null before the
+    # first time they are saved.
+    preferences: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), server_onupdate=FetchedValue()
@@ -40,6 +47,8 @@ class User(Base):
         CheckConstraint("role IN ('traveler', 'admin')", name="role"),
         CheckConstraint("generations >= 0", name="generations_not_negative"),
         CheckConstraint("text_edits >= 0", name="text_edits_not_negative"),
+        CheckConstraint("jsonb_typeof(preferences) = 'object'", name="preferences_object"),
+        CheckConstraint("token_version >= 0", name="token_version_not_negative"),
         CheckConstraint(
             "usage_day IS NOT NULL OR (generations = 0 AND text_edits = 0)", name="counts_need_day"
         ),

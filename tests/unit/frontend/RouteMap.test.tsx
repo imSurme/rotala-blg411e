@@ -6,7 +6,8 @@ import { act, render, screen } from '@testing-library/react'
 import L from 'leaflet'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { OSM_TILES, dayPoints, tileUrlFrom } from '@/routes/mapPoints'
+import { chooseLanguage } from '@/i18n'
+import { MAP_LIMITS, OSM_TILES, dayPoints, tileUrlFrom } from '@/routes/mapPoints'
 import { routeChanges } from '@/routes/routeChanges'
 import { RouteMap } from '@/routes/RouteMap'
 
@@ -143,7 +144,182 @@ describe('RouteMap', () => {
     ])
   })
 
-  it('loads tiles from the configured address, OpenStreetMap by default (NFR-29)', () => {
+  it('zooms with the mouse wheel (FR-56)', () => {
+    const maps = vi.spyOn(L, 'map')
+    render(<RouteMap points={dayPoints(STORED, 1)} label="Map of day 1" />)
+
+    expect((maps.mock.results[0].value as L.Map).scrollWheelZoom.enabled()).toBe(true)
+  })
+
+  it('zooms no further out than the region and no closer than a building', () => {
+    const maps = vi.spyOn(L, 'map')
+    render(<RouteMap points={dayPoints(STORED, 1)} label="Map of day 1" />)
+    const map = maps.mock.results[0].value as L.Map
+
+    act(() => void map.setZoom(0, { animate: false }))
+    expect(map.getZoom()).toBe(8)
+    act(() => void map.setZoom(40, { animate: false }))
+    expect(map.getZoom()).toBe(19)
+    // It cannot be dragged away either.
+    expect(map.options.maxBoundsViscosity).toBe(1)
+    const limits = L.latLngBounds(MAP_LIMITS.maxBounds as [number, number][])
+    expect(map.options.maxBounds).toEqual(limits)
+  })
+
+  it('has every place inside its limits, which are wider than a large screen', () => {
+    const limits = L.latLngBounds(MAP_LIMITS.maxBounds as [number, number][])
+    // The outermost active places of our table, and a city that is not for this map.
+    for (const place of [
+      [40.8167, 28.029],
+      [41.4505, 29.857],
+    ] as [number, number][])
+      expect(limits.contains(place), String(place)).toBe(true)
+    expect(limits.contains([37.98, 23.73])).toBe(false)
+    // In a frame larger than the limits a dragged map springs back.
+    const pixel = (corner: L.LatLng) =>
+      L.CRS.EPSG3857.latLngToPoint(corner, MAP_LIMITS.minZoom as number)
+    const size = pixel(limits.getSouthEast()).subtract(pixel(limits.getNorthWest()))
+    expect(size.x).toBeGreaterThan(1920)
+    expect(size.y).toBeGreaterThan(1440)
+  })
+
+  describe('when its frame changes size, e.g. a turned phone or its address bar', () => {
+    let resized: () => void
+    let width = 360
+    const open = () => {
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(run: () => void) {
+            resized = () => act(run)
+          }
+          observe() {}
+          disconnect() {}
+        },
+      )
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(() => width)
+      const maps = vi.spyOn(L, 'map')
+      const { container } = render(
+        <div id="day-panel">
+          <RouteMap points={dayPoints(STORED, 1)} label="Map of day 1" />
+        </div>,
+      )
+      const map = maps.mock.results[0].value as L.Map
+      const sheet = container.querySelector('#day-panel')!
+      return { map, sheet, fit: vi.spyOn(map, 'fitBounds') }
+    }
+    afterEach(() => {
+      width = 360
+      vi.unstubAllGlobals()
+    })
+
+    it('frames the day again', () => {
+      const { fit } = open()
+      resized()
+      expect(fit).toHaveBeenCalledOnce()
+    })
+
+    it('stays where the traveler moved it to', () => {
+      const { map, fit } = open()
+      act(() => void map.setView([41.04, 29], 17, { animate: false }))
+      const measured = vi.spyOn(map, 'invalidateSize')
+      resized()
+      expect(fit).not.toHaveBeenCalled()
+      expect(map.getZoom()).toBe(17)
+      expect(measured).toHaveBeenCalledOnce()
+      // "Fit route" brings the day back, and from then on it is framed again.
+      act(() => screen.getByRole('button', { name: 'Fit route' }).click())
+      fit.mockClear()
+      resized()
+      expect(fit).toHaveBeenCalledOnce()
+    })
+
+    it('frames the day when the map comes back from behind the list', () => {
+      const { map, fit } = open()
+      act(() => void map.setView([41.04, 29], 17, { animate: false }))
+      width = 0
+      resized()
+      width = 360
+      resized()
+      expect(fit).toHaveBeenCalledOnce()
+    })
+
+    it('frames it once the sheet is still, and only this once', () => {
+      const { map, sheet, fit } = open()
+      act(() => void map.setView([41.04, 29], 17, { animate: false }))
+      width = 0
+      resized()
+      width = 360
+      sheet.setAttribute('data-moving', '')
+      resized()
+      expect(fit).not.toHaveBeenCalled()
+      sheet.removeAttribute('data-moving')
+      resized()
+      expect(fit).toHaveBeenCalledOnce()
+      act(() => void map.setView([41.04, 29], 17, { animate: false }))
+      resized()
+      expect(fit).toHaveBeenCalledOnce()
+    })
+  })
+
+  describe('with a chosen stop', () => {
+    const onSelect = () => {}
+    const day = (selected: number, updates?: Map<number, string>, route = STORED) => (
+      <RouteMap
+        points={dayPoints(route, 1)}
+        selected={selected}
+        updates={updates}
+        onSelect={onSelect}
+        label="Map of day 1"
+      />
+    )
+    const at = (index: number) => {
+      const { lat, lon } = dayPoints(STORED, 1).visits[index]
+      return [lat, lon]
+    }
+    afterEach(() => act(() => chooseLanguage('en')))
+
+    it('moves to it once: a new language or time is no new choice (FR-56, NFR-31)', () => {
+      const moves = vi.spyOn(L.Map.prototype, 'panInside')
+      const { rerender } = render(day(1))
+      expect(moves.mock.calls.map(([to]) => to)).toEqual([at(1)])
+
+      act(() => chooseLanguage('tr'))
+      rerender(day(1))
+      expect(screen.getByTitle('2. Topkapı Sarayı')).toBeInTheDocument()
+      rerender(day(1, new Map([[12, 'time']])))
+      expect(moves).toHaveBeenCalledOnce()
+    })
+
+    it('moves to another stop, to the same one chosen again, and to a place that replaced it', () => {
+      const moves = vi.spyOn(L.Map.prototype, 'panInside')
+      const { rerender } = render(day(1))
+      rerender(day(2))
+      expect(moves.mock.lastCall?.[0]).toEqual(at(2))
+      rerender(day(-1))
+      expect(moves).toHaveBeenCalledTimes(2)
+      rerender(day(2))
+      expect(moves).toHaveBeenCalledTimes(3)
+      expect(moves.mock.lastCall?.[0]).toEqual(at(2))
+
+      const edited = structuredClone(STORED)
+      edited.route.days[0].stops[3].place_id = 11
+      edited.route.days[0].stops[0].place_id = 13
+      rerender(day(2, undefined, edited))
+      expect(moves).toHaveBeenCalledTimes(4)
+      expect(moves.mock.lastCall?.[0]).toEqual(at(0))
+    })
+  })
+
+  it('credits OpenMapTiles too, whose licence asks for it (FR-57, NFR-29)', () => {
+    render(<RouteMap points={dayPoints(STORED, 1)} label="Map of day 1" />)
+    expect(screen.getByRole('link', { name: 'OpenMapTiles' })).toHaveAttribute(
+      'href',
+      'https://openmaptiles.org/',
+    )
+  })
+
+  it('loads tiles from the configured address, OpenStreetMap without WebGL (NFR-29)', () => {
     const tiles = vi.spyOn(L, 'tileLayer')
 
     render(<RouteMap points={dayPoints(STORED, 1)} label="Map of day 1" />)
@@ -163,8 +339,8 @@ describe('RouteMap', () => {
 
   it('takes the tile address from the setting, ignoring an empty or blank value', () => {
     expect(OSM_TILES).toBe('https://tile.openstreetmap.org/{z}/{x}/{y}.png')
-    expect(tileUrlFrom(undefined)).toBe(OSM_TILES)
-    expect(tileUrlFrom('   ')).toBe(OSM_TILES)
+    expect(tileUrlFrom(undefined)).toBeUndefined()
+    expect(tileUrlFrom('   ')).toBeUndefined()
     expect(tileUrlFrom(' https://tiles.example/{z}/{x}/{y}.png ')).toBe(
       'https://tiles.example/{z}/{x}/{y}.png',
     )

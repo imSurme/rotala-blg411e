@@ -29,6 +29,7 @@ import {
 } from './cardRoutes'
 
 vi.mock('@/api/transit', () => ({ getTransit: () => new Promise(() => {}) }))
+vi.mock('@/api/paths', () => ({ getPaths: () => new Promise(() => {}) })) // tested in streetPaths.test.tsx
 vi.mock('@/api/visits', async (original) => ({
   ...(await original<typeof import('@/api/visits')>()),
   getVisit: vi.fn(),
