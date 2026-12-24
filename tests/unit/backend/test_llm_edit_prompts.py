@@ -19,6 +19,7 @@ from app.llm.edit_prompts import (
     MUST_SEE_RULE,
     NO_FORECAST_RULE,
     RATING_RULE,
+    TRANSIT_RULE,
     VISITED_RULE,
     CandidateHint,
     Clarification,
@@ -28,6 +29,9 @@ from app.llm.edit_prompts import (
     MuseumCardVisit,
     RouteMeal,
     RoutePlace,
+    TransitAnswers,
+    TransitLegHint,
+    TransitRide,
     WeatherDaySummary,
     build_edit_messages,
     parse_edit_answer,
@@ -631,3 +635,49 @@ def test_the_favorite_rule_forbids_naming_another_place_a_favorite() -> None:
     assert "without asking which" in FAVORITE_RULE
     assert "give its place_name and place_id in add_place" in FAVORITE_RULE  # gpt-oss left it out
     assert "do not add another place in its stead" in FAVORITE_RULE
+
+
+def test_transit_lines_are_sent_with_their_rule_and_without_empty_fields() -> None:
+    """CR-23, FR-69: only what the traveler reads under the leg on the route page."""
+    ride = TransitRide(
+        line=None, vehicle="ferry", from_stop="Karaköy", to_stop="Kadıköy", minutes=9
+    )
+    leg = TransitLegHint(
+        day=1, from_place="A", to_place="B", minutes=20, walking_minutes=4, rides=[ride]
+    )
+    late = leg.model_copy(update={"estimated": True})
+    route = ROUTE.model_copy(update={"transit": TransitAnswers(days=[1], legs=[leg, late])})
+
+    data = user_data(build_edit_messages(EditRequest(text="Which ferry?"), route))
+
+    sent = {
+        "day": 1,
+        "from": "A",
+        "to": "B",
+        "minutes": 20,
+        "walking_minutes": 4,
+        "lines": [{"vehicle": "ferry", "from": "Karaköy", "to": "Kadıköy", "minutes": 9}],
+    }
+    assert data["transit"] == {
+        "rule": TRANSIT_RULE,
+        "days": [1],
+        "legs": [sent, sent | {"estimated": True}],
+    }
+    assert "transit" not in user_data(build_edit_messages(EditRequest(text="Which ferry?"), ROUTE))
+
+
+def test_a_transit_leg_always_has_two_places_so_it_never_starts_or_ends_at_the_stay() -> None:
+    # NFR-15: a leg of the accommodation has no place at one end.
+    for missing in ("from_place", "to_place"):
+        with pytest.raises(ValidationError):
+            TransitLegHint.model_validate(
+                {"day": 1, "from_place": "A", "to_place": "B", missing: None}
+            )
+
+
+def test_the_transit_rule_covers_missing_legs_the_stay_and_the_source() -> None:
+    assert "exactly these lines, stops and minutes" in TRANSIT_RULE
+    assert "via Google" in TRANSIT_RULE
+    assert "shown under the leg on the route page" in TRANSIT_RULE
+    assert "from or to the accommodation" in TRANSIT_RULE
+    assert "say that the route page shows its lines too" in TRANSIT_RULE

@@ -97,6 +97,16 @@ FAVORITE_RULE = (  # FR-78
     " place in its stead; some favorites may be missing here, all of them are on the account page;"
     " you cannot set or take back a favorite: the heart in the visit's details does it"
 )
+TRANSIT_RULE = (  # FR-69, EI-09, NFR-15
+    "Google's public transport suggestions for the legs between two visits on these trip days, as"
+    " under each leg on the route page: use exactly these lines, stops and minutes, never a line, a"
+    ' stop or a time you know from elsewhere, and end with "via Google" (in Turkish "Kaynak:'
+    ' Google"); estimated true: the times are for the same weekday and hour soon, not for the trip'
+    " date; for a leg that is not listed name no line and say that its lines are shown under the"
+    " leg on the route page when that day is open; a leg from or to the accommodation is never"
+    " listed, to keep its place private: name no line for it either and say that the route page"
+    " shows its lines too"
+)
 NO_FORECAST_RULE = (  # NFR-27: a forecast can end during the trip
     "there is no forecast for these trip days: if the traveler asks about the weather on one of"
     " them or on the whole trip, say so for these days; never give a temperature, rain or a"
@@ -207,6 +217,44 @@ class CandidateHint(BaseModel):
     favorite: bool = False
 
 
+class TransitRide(BaseModel):
+    """One ride of a public transport suggestion (FR-69), without its path and color."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    line: str | None = None
+    vehicle: str | None = None
+    from_stop: str | None = None
+    to_stop: str | None = None
+    stops: int | None = None
+    minutes: int
+
+
+class TransitLegHint(BaseModel):
+    """The suggestion for one leg, or a note on why there is none. Both ends are visits: a leg of
+    the accommodation has no place in it (NFR-15)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    day: int = Field(ge=1, le=MAX_DAYS)
+    from_place: str = Field(min_length=1)
+    to_place: str = Field(min_length=1)
+    minutes: int | None = None
+    walking_minutes: int | None = None
+    rides: list[TransitRide] = Field(default_factory=list)
+    note: str | None = None
+    estimated: bool = False
+
+
+class TransitAnswers(BaseModel):
+    """What the route page shows under the legs of `days`, as far as the server has it (CR-23)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    days: list[int]
+    legs: list[TransitLegHint]
+
+
 class WeatherDaySummary(BaseModel):
     """One day's Istanbul forecast (`app.weather`; fixed city-center coords, NFR-15)."""
 
@@ -298,6 +346,8 @@ class EditRouteContext(BaseModel):
     # The request is about ratings or favorites: their rule is sent even when there is none (CR-23).
     asks_about_ratings: bool = False
     asks_about_favorites: bool = False
+    # Set for a question about public transport only (FR-69, CR-23).
+    transit: TransitAnswers | None = None
     # The engine's museum card figures, or a note on what to say while there are none (NFR-27).
     museum_card: MuseumCardFigures | str | None = None
 
@@ -557,6 +607,35 @@ def _candidate_data(candidate: CandidateHint) -> dict[str, object]:
     return data | _marks_data(candidate)
 
 
+def _transit_data(transit: TransitAnswers) -> dict[str, object]:
+    legs: list[dict[str, object]] = []
+    for leg in transit.legs:
+        data: dict[str, object] = {"day": leg.day, "from": leg.from_place, "to": leg.to_place}
+        if leg.note is not None:
+            legs.append(data | {"note": leg.note})
+            continue
+        data |= {"minutes": leg.minutes, "walking_minutes": leg.walking_minutes}
+        data["lines"] = [
+            {
+                name: value
+                for name, value in (
+                    ("line", ride.line),
+                    ("vehicle", ride.vehicle),
+                    ("from", ride.from_stop),
+                    ("to", ride.to_stop),
+                    ("stops", ride.stops),
+                    ("minutes", ride.minutes),
+                )
+                if value is not None
+            }
+            for ride in leg.rides
+        ]
+        if leg.estimated:
+            data["estimated"] = True
+        legs.append(data)
+    return {"rule": TRANSIT_RULE, "days": transit.days, "legs": legs}
+
+
 def _weather_data(day: WeatherDaySummary) -> dict[str, object]:
     data: dict[str, object] = {
         "day": day.day,
@@ -585,10 +664,10 @@ def build_edit_messages(
     """Chat messages that ask the LLM for an `LLMEditAnswer`.
 
     Implements FR-45, FR-46, FR-49 (CR-05, CR-16), FR-68 (only the average of a place's ratings
-    and their number, never a review), FR-81 (the marks and their rule), NFR-14
-    (request and history only as JSON data in the user message), NFR-15 (never sends accommodation
-    coordinates/name or user PII; caller masks text and history first) and NFR-27 (grounded DB
-    candidates and weather only).
+    and their number, never a review), FR-69 (the lines of the legs between two visits), FR-81
+    (the marks and their rule), NFR-14 (request and history only as JSON data in the user message),
+    NFR-15 (never sends accommodation coordinates/name or user PII; caller masks text and history
+    first) and NFR-27 (grounded DB candidates and weather only).
     """
     route_data: dict[str, object] = {
         "day_count": route.day_count,
@@ -676,6 +755,8 @@ def build_edit_messages(
             "rule": NO_FORECAST_RULE,
             "days": [_day_data(route, day) for day in route.days_without_forecast],
         }
+    if route.transit is not None:
+        data["transit"] = _transit_data(route.transit)
     if isinstance(route.museum_card, MuseumCardFigures):
         data["museum_card"] = route.museum_card.model_dump(exclude_none=True)
     elif route.museum_card is not None:

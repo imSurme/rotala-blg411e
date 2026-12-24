@@ -92,7 +92,7 @@ from app.models import (
 )
 from app.places.search import find_places_by_name
 from app.route_engine.costs import load_place_fees, lookup_fee
-from app.route_engine.distance import ors_client_from_settings
+from app.route_engine.distance import Coordinate, ors_client_from_settings
 from app.route_engine.hours import (
     MINUTES_PER_DAY,
     OpeningInterval,
@@ -140,6 +140,7 @@ from app.text_edits.apply import (
 )
 from app.text_edits.museum_card import museum_card_context
 from app.text_edits.regenerate import regenerate
+from app.text_edits.transit_lines import TRANSIT_RE, days_asked_about, transit_answers
 from app.text_edits.undo import snapshot_before_edit
 from app.weather.service import get_trip_weather, get_weather_cache, get_weather_client
 
@@ -212,11 +213,16 @@ def _mentions(
     clarification: Any = None,
 ) -> bool:
     """Whether the message, the question it answers or one of the last two turns matches."""
+    return any(pattern.search(fold(item)) for item in _conversation(text, history, clarification))
+
+
+def _conversation(text: str, history: Sequence[Any] = (), clarification: Any = None) -> list[str]:
+    """The message, the question it answers with its request, and the last two turns, the latest
+    first."""
     texts = [text]
     if clarification is not None:
         texts += [getattr(clarification, f, "") or "" for f in ("original_request", "question")]
-    texts += [getattr(turn, "text", "") or "" for turn in history[-2:]]
-    return any(pattern.search(fold(item)) for item in texts)
+    return texts + [getattr(turn, "text", "") or "" for turn in reversed(history[-2:])]
 
 
 _PROXIMITY_TR_RE = re.compile(
@@ -415,6 +421,11 @@ def _edit(
         active_day=active_day,
         asks_about_ratings=_mentions(_RATING_RE, body.text, body.history, body.clarification),
         asks_about_favorites=_mentions(_FAVORITE_RE, body.text, body.history, body.clarification),
+        transit_days=days_asked_about(
+            _conversation(body.text, body.history, body.clarification), active_day, route.day_count
+        )
+        if _mentions(TRANSIT_RE, body.text, body.history, body.clarification)
+        else None,
     )
     context = context_for(
         focus_area=_mentioned_area(body.text, body.history, body.clarification, db=db)
@@ -1341,9 +1352,11 @@ def _context(
     asks_about_ratings: bool = False,
     favorites: Sequence[int] = (),
     asks_about_favorites: bool = False,
+    transit_days: Sequence[int] | None = None,
 ) -> EditRouteContext:
     """Grounded, privacy-safe route context for the assistant (NFR-15, NFR-27). `favorites` are the
-    traveler's active favorite places, last added first (FR-78)."""
+    traveler's active favorite places, last added first (FR-78). `transit_days` are the days of a
+    question about public transport (FR-69), None for any other request."""
     rows = db.execute(
         select(
             RouteStop.day_number,
@@ -1423,8 +1436,9 @@ def _context(
 
     # The dishes are chosen when a route is read, never stored (FR-37, CR-06): chosen here from the
     # same stops, they are the ones on the route page. No LLM and no network.
+    planned_days = stored_days(db, route)
     with_dishes = suggest_dishes(
-        stored_days(db, route),
+        planned_days,
         {row.id: (row.lat, row.lon) for row in rows},
         route.budget_level,  # type: ignore[arg-type]
     )
@@ -1506,6 +1520,18 @@ def _context(
                 day for day in range(1, route.day_count + 1) if day not in with_forecast
             ]
 
+    transit = None
+    if transit_days is not None:
+        transit = transit_answers(
+            planned_days,
+            transit_days,
+            route.start_date,
+            {row.id: Coordinate(lat=row.lat, lon=row.lon) for row in rows},
+            {row.id: row.name for row in rows},
+            settings=settings,
+            allowed_modes=constraints.transit_modes,
+        )
+
     return EditRouteContext(
         budget_try=route.budget_try,
         day_count=route.day_count,
@@ -1538,6 +1564,7 @@ def _context(
         days_without_forecast=days_without_forecast,
         asks_about_ratings=asks_about_ratings,
         asks_about_favorites=asks_about_favorites,
+        transit=transit,
         museum_card=museum_card,
     )
 
