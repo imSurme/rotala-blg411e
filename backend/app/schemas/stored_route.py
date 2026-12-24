@@ -217,6 +217,17 @@ class StoredRoute(BaseModel):
         description="Per day, in day order: transport estimate and cost; the costs add up to "
         "`total_cost_try` (FR-54, NFR-28)"
     )
+    visited_place_ids: list[int] = Field(
+        default_factory=list,
+        description="The route's visits the traveler marked as visited, by `place_id` (FR-81)",
+        json_schema_extra=optional_in_typescript,
+    )
+
+
+class VisitedPlaces(BaseModel):
+    """The visits of a route that are marked as visited (FR-81)."""
+
+    place_ids: list[int]
 
 
 class TitleChange(BaseModel):

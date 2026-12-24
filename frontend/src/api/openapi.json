@@ -1248,6 +1248,140 @@
         }
       }
     },
+    "/api/v1/routes/{route_id}/visited/{place_id}": {
+      "put": {
+        "tags": [
+          "routes"
+        ],
+        "summary": "Mark a visit as visited",
+        "description": "Mark a visit of one of the caller's routes as visited. Implements FR-81 and FR-15.\n\nNo version is needed: the plan does not change, and marking twice is the same as once.",
+        "operationId": "mark_as_visited_api_v1_routes__route_id__visited__place_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "route_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Route Id"
+            }
+          },
+          {
+            "name": "place_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "description": "The visited place's id",
+              "title": "Place Id"
+            },
+            "description": "The visited place's id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitedPlaces"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          },
+          "404": {
+            "description": "`{\"detail\": \"Route not found\"}`: no route with this id is yours; `{\"detail\": \"Place not found in this route\"}`: the route has no visit of this place"
+          },
+          "422": {
+            "description": "An id is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "routes"
+        ],
+        "summary": "Take the visited mark of a visit back",
+        "description": "Take a mark back; nothing changes when there is none. Implements FR-81 and FR-15.",
+        "operationId": "unmark_as_visited_api_v1_routes__route_id__visited__place_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "route_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Route Id"
+            }
+          },
+          {
+            "name": "place_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "description": "The visited place's id",
+              "title": "Place Id"
+            },
+            "description": "The visited place's id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitedPlaces"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          },
+          "404": {
+            "description": "`{\"detail\": \"Route not found\"}`: no route with this id is yours"
+          },
+          "422": {
+            "description": "An id is not valid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/routes/{route_id}/visits/{place_id}": {
       "delete": {
         "tags": [
@@ -4700,6 +4834,14 @@
             "type": "array",
             "title": "Day Totals",
             "description": "Per day, in day order: transport estimate and cost; the costs add up to `total_cost_try` (FR-54, NFR-28)"
+          },
+          "visited_place_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Visited Place Ids",
+            "description": "The route's visits the traveler marked as visited, by `place_id` (FR-81)"
           }
         },
         "type": "object",
@@ -6322,6 +6464,23 @@
         ],
         "title": "VisitMove",
         "description": "Move a visit one place up or down within its day. Implements FR-51."
+      },
+      "VisitedPlaces": {
+        "properties": {
+          "place_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Place Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "place_ids"
+        ],
+        "title": "VisitedPlaces",
+        "description": "The visits of a route that are marked as visited (FR-81)."
       }
     },
     "securitySchemes": {

@@ -505,6 +505,14 @@ MAP: dict[tuple[str, str], tuple[Link, ...]] = {
     # and the whole of "The dish is shown in the chosen language" are frontend tests,
     # tests/unit/frontend/mealDishes.test.tsx, which this map does not read; that scenario stays
     # missing here.
+    (
+        "route_view.feature",
+        "A place marked as visited on the phone is marked on every device",
+    ): _one(
+        "test_SC04_visited_places.py"
+        "::test_SC04_a_place_marked_as_visited_on_the_phone_is_marked_on_every_device",
+        "the API's answers; the button and the pin are tested in visitedPlaces.test.tsx (Vitest)",
+    ),
     ("route_view.feature", "Every meal break suggests a local dish of the budget level"): _one(
         _R01 + "test_SC01_every_meal_break_suggests_a_local_dish_of_the_budget_level",
         "the API's dish for each break; the line on the page is a frontend test",

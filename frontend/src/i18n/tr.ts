@@ -164,7 +164,7 @@ export const tr: Texts = {
     passwordRules: '8 ile 128 karakter arası. Yaygın şifreler kabul edilmez.',
     privacyTitle: 'Aydınlatma metni',
     privacy: [
-      'Veri sorumlusu Rotala proje ekibidir (İstanbul Teknik Üniversitesi, BLG 411E ders projesi). Sana bir hesap açmak ve rotalarını saklamak için e-posta adresini, konakladığın yer dâhil girdiğin rotaları, kaydettiğin gezi tercihlerini ve favori yerleri, şifrenin özetini (hiçbir zaman şifrenin kendisini değil), rolünü, son giriş zamanını ve yazdığın yıldızlı değerlendirme ile yorumları saklarız.',
+      'Veri sorumlusu Rotala proje ekibidir (İstanbul Teknik Üniversitesi, BLG 411E ders projesi). Sana bir hesap açmak ve rotalarını saklamak için e-posta adresini, konakladığın yer ve gezildi olarak işaretlediğin ziyaretler dâhil girdiğin rotaları, kaydettiğin gezi tercihlerini ve favori yerleri, şifrenin özetini (hiçbir zaman şifrenin kendisini değil), rolünü, son giriş zamanını ve yazdığın yıldızlı değerlendirme ile yorumları saklarız.',
       'E-posta adresin, rotaların ve konaklaman yalnızca sana görünür. Yıldızlı değerlendirmeler ve yorum metinleri "Gezgin" etiketiyle (e-posta adresin veya hesap kimliğin olmadan) herkese açıktır; yapay zekâ sağlayıcılarına gönderilmez ve uygulama günlüklerine yazılmaz.',
       'Hukuki sebep KVKK’nın 5. maddesinin 2. fıkrasının (c) bendidir: bu verilere, istediğin hesabı ve gezi planlamasını sunmak için ihtiyacımız var; bu yüzden ayrıca açık rıza istemiyoruz.',
       'Bu veriler Almanya’daki sunucularda (Render ve Neon) saklanır. E-posta adresin, hesabın ve konaklama yerin yapay zekâ sağlayıcılarına (Google Gemini, Groq) hiçbir zaman gönderilmez; düzenleme veya sohbet mesajı olarak yazdığın metin (ve yalnızca tarayıcı belleğinde tutulup veritabanına hiç yazılmayan son sohbet mesajları) e-posta adresleri ve telefon numaraları maskelenerek gönderilir. Hava durumunu sorduğunda Open-Meteo’ya yalnızca gezi tarihleri ve sabit İstanbul merkez koordinatı gönderilir; oradan cevap gelmezse MET Norway’e yalnızca bu koordinat gönderilir. Hava durumu verisi: Open-Meteo.com ve MET Norway (CC BY 4.0).',
@@ -243,7 +243,7 @@ export const tr: Texts = {
       storedTitle: 'Neyi saklıyoruz',
       stored: [
         'E-posta adresin ve şifrenin özeti; şifrenin kendisi hiçbir zaman saklanmaz',
-        'Rotaların ve taslakların, girdiysen konakladığın yerle birlikte',
+        'Rotaların ve taslakların, girdiysen konakladığın yerle ve işaretlediğin ziyaretlerle birlikte',
         'Puanların, yorumların, favori yerlerin ve gezi tercihlerin',
         'Son giriş zamanın ve günlük haklarından ne kadarını kullandığın',
       ],
@@ -412,6 +412,8 @@ export const tr: Texts = {
     moveUp: (name) => `${name}: yukarı taşı`,
     moveDown: (name) => `${name}: aşağı taşı`,
     remove: (name) => `${name}: kaldır`,
+    visited: 'Gezildi',
+    visitedNamed: (name) => `Gezildi: ${name}`,
     titleExample: 'ör. Kültür turu',
     saveRoute: 'Rotayı kaydet',
     wayTo: (name) => `${name} için yol`,
@@ -496,7 +498,7 @@ export const tr: Texts = {
     unavailable: 'Harita şu anda kullanılamıyor.',
     approximate: 'Yaklaşık yol · ',
     stay: 'Konaklama yerin',
-    select: (number, name) => `${number}. ${name}: seç`,
+    select: (number, name, visited) => `${number}. ${name}: seç${visited ? ' (gezildi)' : ''}`,
   },
 
   transit: {

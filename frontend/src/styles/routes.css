@@ -399,6 +399,17 @@
   color: #0f5132;
   background: #e6f4ea;
 }
+/* A visit marked as visited: the filled tick says it too, so nothing depends on the colour alone. */
+.stop[data-visited] .stop-number {
+  color: white;
+  background: #17633a;
+}
+.visited-toggle {
+  color: var(--muted);
+}
+.visited-toggle[aria-pressed='true'] {
+  color: #17633a;
+}
 .stop[data-active='true'] {
   z-index: 2;
   background: var(--wash);

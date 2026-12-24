@@ -98,6 +98,8 @@ interface RouteMapProps {
   children?: ReactNode
   onSelect?: (id: number) => void
   updates?: ReadonlyMap<number, unknown>
+  /** The visits marked as visited, by place id (FR-81). */
+  visited?: ReadonlySet<number>
   selected?: number
   /** Selected leg key (visit place id or negative accommodation stop position). */
   selectedLeg?: number
@@ -147,6 +149,7 @@ export function RouteMap({
   children,
   onSelect,
   updates,
+  visited,
   selected = -1,
   selectedLeg,
   legs,
@@ -167,7 +170,14 @@ export function RouteMap({
     undefined,
   )
   const highlight =
-    useRef<(index: number, changes: RouteMapProps['updates'], pan: boolean) => void>(undefined)
+    useRef<
+      (
+        index: number,
+        changes: RouteMapProps['updates'],
+        visited: RouteMapProps['visited'],
+        pan: boolean,
+      ) => void
+    >(undefined)
   // The last choice the camera has framed; a newer one is about to fly, so no jump before it.
   const framed = useRef(focus)
   const zoom = useRef<((delta: number) => void) | undefined>(undefined)
@@ -306,9 +316,15 @@ export function RouteMap({
         const top = card instanceof HTMLElement ? card.offsetTop : 0
         return top ? Math.min(y - top + 18, y * 0.5) : Math.min(128, y * 0.35)
       }
+      // The height the button takes at the top, with half a pin below it.
+      const above = () => {
+        const button = m.getContainer().closest('.route-map')?.querySelector('.fit-map')
+        const bottom = button instanceof HTMLElement ? button.offsetTop + button.offsetHeight : 0
+        return Math.max(40, Math.min(bottom + 18, m.getSize().y * 0.25))
+      }
       // Room for the controls and the card.
       const margins = () => ({
-        paddingTopLeft: [45, 40] as L.PointTuple,
+        paddingTopLeft: [45, above()] as L.PointTuple,
         paddingBottomRight: [55, below()] as L.PointTuple,
         maxZoom: 16,
       })
@@ -450,7 +466,6 @@ export function RouteMap({
           if (select) {
             marker.on('click', () => select(visit.id))
             const node = marker.getElement()
-            node?.setAttribute('aria-label', t.map.select(visit.number, visit.name))
             node?.addEventListener('keydown', (e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault()
@@ -476,22 +491,26 @@ export function RouteMap({
       // The chosen stop the camera has moved to: drawing it again, e.g. in a new language, is no new
       // choice and leaves the traveler's own view alone.
       let seen: number | undefined
-      highlight.current = (index, changes, pan) => {
+      highlight.current = (index, changes, visited, pan) => {
         if (!previous) return
         const { visits } = previous
         markers.forEach((marker, i) => {
           const node = marker.getElement()
           node?.classList.toggle('chosen', index === i)
-          node
-            ?.querySelector('.map-pin')
-            ?.classList.toggle('is-updated', !!changes?.has(visits[i].id))
+          const { id, number, name } = visits[i]
+          const been = !!visited?.has(id)
+          const face = node?.querySelector('.map-pin')
+          face?.classList.toggle('is-updated', !!changes?.has(id))
+          face?.classList.toggle('is-visited', been)
+          if (lastSelect)
+            node?.setAttribute('aria-label', texts().map.select(number, name, been))
           marker.setZIndexOffset(index === i ? 1000 : 0)
           if (lastSelect) node?.setAttribute('aria-pressed', String(index === i))
         })
         const stop = index < 0 ? undefined : visits[index]
         if (pan && stop && stop.id !== seen)
           m.panInside([stop.lat, stop.lon], {
-            paddingTopLeft: [32, 32],
+            paddingTopLeft: [32, above() - 8],
             paddingBottomRight: [45, below() - 8],
             animate: false,
           })
@@ -529,11 +548,11 @@ export function RouteMap({
   useEffect(() => {
     try {
       draw.current?.(points, onSelect)
-      highlight.current?.(selected, updates, focus === framed.current)
+      highlight.current?.(selected, updates, visited, focus === framed.current)
     } catch {
       setUnavailable(true)
     }
-  }, [points, tileUrl, onSelect, selected, updates, language, focus])
+  }, [points, tileUrl, onSelect, selected, updates, visited, language, focus])
   useEffect(() => {
     try {
       follow.current?.()

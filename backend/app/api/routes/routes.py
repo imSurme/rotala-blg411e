@@ -24,6 +24,8 @@ and in #71).
   for the legs between visits from Google Routes (FR-69, R17 #177); the route never changes.
 - GET /api/v1/routes/{route_id}/paths?version=&day=  the way of a day's walks and drives along the
   streets from OpenRouteService, for the map only (FR-80); the route never changes.
+- PUT and DELETE /api/v1/routes/{route_id}/visited/{place_id}  mark a visit as visited, or take the
+  mark back (FR-81); the plan and its version never change.
 
 One endpoint takes the trip request and generates the route (Q-55, answered by İbrahim on
 18 Nov), so a request is checked once and sent once. Another user's route gets the same 404 as
@@ -68,13 +70,22 @@ from app.route_paths.service import (
 from app.saved_routes.service import (
     delete_route,
     list_routes,
+    mark_visited,
     set_title,
     stored_route,
+    unmark_visited,
     visit_details,
+    visited_place_ids,
 )
 from app.schemas.candidate import RouteConstraints
 from app.schemas.route_paths import DayPaths
-from app.schemas.stored_route import MyRoutes, StoredRoute, TitleChange, VisitDetails
+from app.schemas.stored_route import (
+    MyRoutes,
+    StoredRoute,
+    TitleChange,
+    VisitDetails,
+    VisitedPlaces,
+)
 from app.schemas.text_edit import TextEditRequest, TextEditResult, TextEditUndo
 from app.schemas.transit import RouteTransit
 from app.schemas.trip import TripRequest
@@ -103,6 +114,7 @@ router = APIRouter(
 
 PLACE_NOT_FOUND = "Place not found in this route"
 MAX_PLACE_ID = 2**63 - 1  # places.id is a bigint
+VisitedPlaceId = Annotated[int, Path(ge=1, le=MAX_PLACE_ID, description="The visited place's id")]
 
 _NOT_FOUND = {
     status.HTTP_404_NOT_FOUND: {
@@ -522,3 +534,49 @@ def day_paths(
         )
     )
     return DayPaths(version=version, day_number=day, legs=legs)
+
+
+@router.put(
+    "/{route_id}/visited/{place_id}",
+    summary="Mark a visit as visited",
+    responses={
+        status.HTTP_404_NOT_FOUND: {
+            "description": f'`{{"detail": "{ROUTE_NOT_FOUND}"}}`: no route with this id is yours; '
+            f'`{{"detail": "{PLACE_NOT_FOUND}"}}`: the route has no visit of this place'
+        },
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response("An id is not valid"),
+    },
+)
+def mark_as_visited(
+    route_id: uuid.UUID, place_id: VisitedPlaceId, user: CurrentUser, db: DbSession
+) -> VisitedPlaces:
+    """Mark a visit of one of the caller's routes as visited. Implements FR-81 and FR-15.
+
+    No version is needed: the plan does not change, and marking twice is the same as once.
+    """
+    # FOR SHARE, so the route is not deleted or edited before the mark is stored.
+    route = get_owned_route_or_404(db, route_id, user, lock_for_reading=True)
+    if not mark_visited(db, route, place_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=PLACE_NOT_FOUND)
+    answer = VisitedPlaces(place_ids=visited_place_ids(db, route))
+    db.commit()
+    return answer
+
+
+@router.delete(
+    "/{route_id}/visited/{place_id}",
+    summary="Take the visited mark of a visit back",
+    responses={
+        **_NOT_FOUND,
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response("An id is not valid"),
+    },
+)
+def unmark_as_visited(
+    route_id: uuid.UUID, place_id: VisitedPlaceId, user: CurrentUser, db: DbSession
+) -> VisitedPlaces:
+    """Take a mark back; nothing changes when there is none. Implements FR-81 and FR-15."""
+    route = get_owned_route_or_404(db, route_id, user, lock_for_reading=True)
+    unmark_visited(db, route, place_id)
+    answer = VisitedPlaces(place_ids=visited_place_ids(db, route))
+    db.commit()
+    return answer

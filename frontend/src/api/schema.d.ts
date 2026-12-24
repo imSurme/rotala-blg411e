@@ -483,6 +483,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/routes/{route_id}/visited/{place_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark a visit as visited
+         * @description Mark a visit of one of the caller's routes as visited. Implements FR-81 and FR-15.
+         *
+         *     No version is needed: the plan does not change, and marking twice is the same as once.
+         */
+        put: operations["mark_as_visited_api_v1_routes__route_id__visited__place_id__put"];
+        post?: never;
+        /**
+         * Take the visited mark of a visit back
+         * @description Take a mark back; nothing changes when there is none. Implements FR-81 and FR-15.
+         */
+        delete: operations["unmark_as_visited_api_v1_routes__route_id__visited__place_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routes/{route_id}/visits/{place_id}": {
         parameters: {
             query?: never;
@@ -1755,6 +1781,11 @@ export interface components {
              * @description Per day, in day order: transport estimate and cost; the costs add up to `total_cost_try` (FR-54, NFR-28)
              */
             day_totals: components["schemas"]["DayTotal"][];
+            /**
+             * Visited Place Ids
+             * @description The route's visits the traveler marked as visited, by `place_id` (FR-81)
+             */
+            visited_place_ids?: number[];
         };
         /**
          * StoredTrip
@@ -2328,6 +2359,14 @@ export interface components {
              * @enum {string}
              */
             direction: "up" | "down";
+        };
+        /**
+         * VisitedPlaces
+         * @description The visits of a route that are marked as visited (FR-81).
+         */
+        VisitedPlaces: {
+            /** Place Ids */
+            place_ids: number[];
         };
     };
     responses: never;
@@ -3357,6 +3396,100 @@ export interface operations {
                 content?: never;
             };
             /** @description `route_id` is not a UUID, or `version` or `day` is missing or not a positive integer */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+        };
+    };
+    mark_as_visited_api_v1_routes__route_id__visited__place_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                route_id: string;
+                /** @description The visited place's id */
+                place_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitedPlaces"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Route not found"}`: no route with this id is yours; `{"detail": "Place not found in this route"}`: the route has no visit of this place */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An id is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+        };
+    };
+    unmark_as_visited_api_v1_routes__route_id__visited__place_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                route_id: string;
+                /** @description The visited place's id */
+                place_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitedPlaces"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Route not found"}`: no route with this id is yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An id is not valid */
             422: {
                 headers: {
                     [name: string]: unknown;
