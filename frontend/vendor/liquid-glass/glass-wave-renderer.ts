@@ -582,6 +582,7 @@ export class WaveRenderer {
     const programs = [this.main, this.blur, this.copy, this.dot]
     this.linked = new Promise((done) =>
       whenLinked(gl, programs.map((made) => made.p), () => {
+        if (this.lost) return done(false)
         const failure = programs.map((made) => made.failure()).join('')
         if (failure && !this.lost) {
           console.warn('[liquid-glass] wave shader failed to compile', failure)

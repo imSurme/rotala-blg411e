@@ -19,6 +19,7 @@ test('the login page works with the flat look while the shader compiles, then ge
 }) => {
   // A graphics card whose compiler is not done until the test says so.
   await page.addInitScript(() => {
+    if (typeof WebGL2RenderingContext === 'undefined') return
     const COMPLETION_STATUS = 0x91b1
     const gl = WebGL2RenderingContext.prototype
     const { getProgramParameter, getSyncParameter } = gl
@@ -54,16 +55,13 @@ test('the login page works with the flat look while the shader compiles, then ge
   await expect(submit).toHaveAttribute('data-glass-ready', '', { timeout: 15_000 })
   await expect(page.getByLabel('E-mail address')).toHaveValue('visitor@example.com')
   // The lens was there before its engine: it travels from now on.
-  const travels = tabs.evaluate(
-    (track) =>
-      new Promise((resolve) =>
-        new MutationObserver(() => resolve(true)).observe(track, {
-          attributeFilter: ['data-glass-traveling'],
-        }),
-      ),
+  await tabs.evaluate((track) =>
+    new MutationObserver(() => track.setAttribute('data-observed', 'true')).observe(track, {
+      attributeFilter: ['data-glass-traveling'],
+    }),
   )
   await choose('Log in')
-  await travels
+  await expect(tabs).toHaveAttribute('data-observed', 'true')
 })
 
 test('the lens follows rapid selection, reflows and respects reduced motion', async ({ page }) => {

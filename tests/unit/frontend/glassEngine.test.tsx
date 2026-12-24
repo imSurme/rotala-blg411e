@@ -31,6 +31,8 @@ const gpu = {
   waited: [] as string[],
   /** Programs that Chrome does not keep for the next visit, which then waits for the glass again. */
   forgotten: 0,
+  /** Fences made and not deleted again. */
+  fences: 0,
 }
 
 /** An object that answers every method with `{}`, except those given. */
@@ -54,7 +56,8 @@ function webgl() {
     // Measured in Chrome 159: linked with the extension on, a program is not written to the disk.
     linkProgram: () => void (gpu.forgotten += Number(extended)),
     isContextLost: () => gpu.lost,
-    fenceSync: () => (gpu.lost ? null : {}),
+    fenceSync: () => (gpu.lost ? null : (gpu.fences++, {})),
+    deleteSync: () => void gpu.fences--,
     getSyncParameter: (fence: object | null) => {
       if (!fence) throw new TypeError('not a WebGLSync')
       return !gpu.lost && gpu.compiled ? CONSTANTS.SIGNALED : 0
@@ -103,7 +106,7 @@ class Observer {
 }
 
 beforeEach(() => {
-  Object.assign(gpu, { parallel: true, compiled: false, links: true, lost: false, contexts: 0, forgotten: 0 })
+  Object.assign(gpu, { parallel: true, compiled: false, links: true, lost: false, contexts: 0, forgotten: 0, fences: 0 })
   gpu.waited = []
   vi.resetModules()
   vi.useFakeTimers()
@@ -168,10 +171,12 @@ it.each([
   expect(button()).not.toHaveAttribute('data-glass-ready')
   expect(lensAtWork()).toBe(false)
 
+  expect(gpu.fences).toBe(parallel ? 0 : 1)
   gpu.compiled = true
   await pass(200)
   expect(getGlassEngine()).not.toBeNull()
   expect(gpu.waited).toEqual([])
+  expect(gpu.fences).toBe(0)
   expect(gpu.contexts).toBe(1)
   expect(button()).toHaveAttribute('data-glass-ready')
   expect(lensAtWork()).toBe(true)

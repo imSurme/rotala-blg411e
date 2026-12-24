@@ -1708,7 +1708,11 @@ export function whenLinked(gl: WebGL2RenderingContext, programs: WebGLProgram[],
     return !fence || gl.getSyncParameter(fence, gl.SYNC_STATUS) === gl.SIGNALED
   }
   // (A context lost on the way answers nothing more: that ends the wait too.)
-  const look = () => (gl.isContextLost() || linked() ? then() : void setTimeout(look, LINK_LOOK))
+  const look = () => {
+    if (!gl.isContextLost() && !linked()) return void setTimeout(look, LINK_LOOK)
+    if (fence) gl.deleteSync(fence)
+    then()
+  }
   setTimeout(look, LINK_LOOK)
 }
 /** How often that is asked (ms). */
