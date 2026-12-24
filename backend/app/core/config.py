@@ -63,7 +63,8 @@ class Settings(BaseSettings):
     # Edit/assistant chain (CR-16, BR-12): LiteLLM model names in fallback order, same format
     # as `LLM_ROUTE_MODELS`. Empty or not set: `EDIT_MODELS` in app/llm/client.py.
     llm_edit_models: Annotated[tuple[str, ...] | None, NoDecode] = None
-    # Live Istanbul daily weather forecasts via Open-Meteo for the route assistant (CR-16, no key).
+    # Live Istanbul daily weather forecasts for the route assistant, from Open-Meteo or, if it does
+    # not answer, MET Norway (CR-16, CR-22; no key).
     weather_enabled: bool = True
     # OpenRouteService (WBS-5.1). Without a key, travel times are straight-line estimates.
     ors_api_key: SecretStr | None = None
@@ -79,6 +80,7 @@ class Settings(BaseSettings):
     # EUR/TRY exchange rate for converting EUR entry fees into TRY (BR-01, NFR-28,
     # DatabaseSchema.md §3.1).
     eur_try_rate: Decimal = Field(default=Decimal("38.00"), gt=0)
+    # Museum card prices (FR-70, #176). Off by default; on for staging and the demo.
     admission_pricing_enabled: bool = False
     # Day plan amounts per person in lira (BR-11, decided by the PO on 6 Nov, Q-17): settings, so
     # they can change before the demo without a release.
@@ -107,8 +109,8 @@ class Settings(BaseSettings):
     meal_minutes: int = Field(default=60, gt=0)
     # Longest walk of a leg in minutes; a traveler can only lower it (FR-33, BR-13).
     walking_limit_minutes: int = Field(default=20, gt=0, le=20)
-    # Extra minutes counted for every car ride, for getting in and out (CR-08, #166). 0 until the
-    # staging test decides the value; then the PO confirms it and BR-11 gets it.
+    # Extra minutes counted for every car ride, for getting in and out (BR-11, CR-08, #166).
+    # 0 by default; 10 on staging and for the demo.
     car_ride_extra_minutes: int = Field(default=0, ge=0)
     # Straight-line fallback (BR-11, Q-22; FR-32): the straight-line distance times the detour
     # factor, at these speeds in km/h. Infinite values are refused: they overflow or give legs of
@@ -120,6 +122,8 @@ class Settings(BaseSettings):
     route_generations_per_day: int = Field(default=5, gt=0)
     # Text edits and assistant messages per traveler and Istanbul calendar day (FR-29, CR-16).
     text_edits_per_day: int = Field(default=50, gt=0)
+    # Translations of a route's explanations per traveler and Istanbul calendar day (FR-29, CR-26).
+    translations_per_day: int = Field(default=30, gt=0)
 
     @field_validator("database_url")
     @classmethod

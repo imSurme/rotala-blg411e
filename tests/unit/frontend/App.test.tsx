@@ -3,7 +3,7 @@
  * (WBS-2.3), and opening the new route after planning (WBS-3.2). Tests FR-13, FR-14, FR-17, NFR-15
  * and US-07; UC-02 A3 and UC-03 step 9.
  */
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -158,19 +158,19 @@ describe('App', () => {
     saveSession(ELENA, 3600, 'elena@example.com')
     const user = userEvent.setup()
     render(<App />)
-    expect(document.title).toBe('Plan a trip · Rotala')
+    await waitFor(() => expect(document.title).toBe('Plan a trip · Rotala'))
     fetchMock.mockResolvedValueOnce(json(200, { saved: [SUMMARY], drafts: [] }))
 
     await user.click(screen.getByRole('button', { name: 'My routes' }))
-    expect(document.title).toBe('My routes · Rotala')
+    await waitFor(() => expect(document.title).toBe('My routes · Rotala'))
     fetchMock.mockResolvedValueOnce(json(200, STORED))
     await user.click(await screen.findByRole('button', { name: 'Open' }))
     await screen.findByRole('heading', { level: 1, name: STORED.title! })
-    expect(document.title).toBe(`${STORED.title} · Rotala`)
+    await waitFor(() => expect(document.title).toBe(`${STORED.title} · Rotala`))
     await user.click(screen.getByRole('button', { name: 'Account' }))
-    expect(document.title).toBe('Account · Rotala')
+    await waitFor(() => expect(document.title).toBe('Account · Rotala'))
     await user.click(screen.getByRole('button', { name: 'Log out' }))
-    expect(document.title).toBe('Log in · Rotala')
+    await waitFor(() => expect(document.title).toBe('Log in · Rotala'))
   })
 
   it('asks for a new login when the list is answered with 401', async () => {

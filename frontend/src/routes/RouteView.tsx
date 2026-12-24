@@ -29,6 +29,7 @@ import {
 } from '@phosphor-icons/react'
 import { editByText, undoTextEdit } from '@/api/textEdits'
 import { getPaths, type DayPaths, type PathsLoader } from '@/api/paths'
+import { getExplanations, type ExplanationsLoader } from '@/api/explanations'
 import { getTransit, type RouteTransit, type TransitLoader } from '@/api/transit'
 import { changeVisit, type Change, type Problem } from '@/api/visits'
 import { placePhoto, routeCoverPhoto } from '@/assets/placePhoto'
@@ -38,6 +39,7 @@ import { RouteSkeleton } from '@/components/ui/Skeleton'
 import { PlaceThumb } from './PlaceThumb'
 import { TextEditor, type TextEditClient } from './TextEditor'
 import { VisitDialog, AddVisit, Refusal } from './VisitDialogs'
+import { VisitedButton } from './VisitedButton'
 import { clock, kurus } from './visitFormat'
 import {
   Fragment,
@@ -52,7 +54,15 @@ import {
 
 import { SOMETHING_WENT_WRONG } from '@/api/http'
 import type { RouteResult, RouteStop, RouteWarning, StoredRoute } from '@/api/savedRoutes'
-import { messageText, placeName, texts, useLanguage, useTexts, type Texts } from '@/i18n'
+import {
+  messageText,
+  placeName,
+  texts,
+  useLanguage,
+  useTexts,
+  type Language,
+  type Texts,
+} from '@/i18n'
 import {
   dateRange,
   formatDayMonth,
@@ -87,6 +97,8 @@ interface RouteViewProps {
   loadTransit?: TransitLoader
   /** Asks for the shown day's ways along the streets; tests replace it. */
   loadPaths?: PathsLoader
+  /** Asks for the explanations in the page's language; tests replace it. */
+  loadExplanations?: ExplanationsLoader
   onBack: () => void
 }
 
@@ -121,6 +133,7 @@ export function RouteView({
   editText = editByText,
   loadTransit = getTransit,
   loadPaths = getPaths,
+  loadExplanations = getExplanations,
 }: RouteViewProps) {
   const t = useTexts()
   const takeOff = useCoverFlight()
@@ -213,6 +226,7 @@ export function RouteView({
           editText={editText}
           loadTransit={loadTransit}
           loadPaths={loadPaths}
+          loadExplanations={loadExplanations}
           route={view.route}
           onReload={reload}
           save={async (title) => {
@@ -237,6 +251,7 @@ function LoadedRoute({
   editText,
   loadTransit,
   loadPaths,
+  loadExplanations,
 }: {
   selected: number
   select: (index: number) => void
@@ -247,6 +262,7 @@ function LoadedRoute({
   editText: TextEditClient
   loadTransit: TransitLoader
   loadPaths: PathsLoader
+  loadExplanations: ExplanationsLoader
 }) {
   const t = useTexts()
   const { trip, route: plan } = route
@@ -292,6 +308,18 @@ function LoadedRoute({
     !plan.days.some((d) => d.stops.some((s) => s.kind === 'visit' && s.place_id === details))
   )
     show(undefined)
+  // Apart from the route: a mark is no new version of it, so the map and the ways stay as they are.
+  const [visited, setVisited] = useState<ReadonlySet<number>>(
+    () => new Set(route.visited_place_ids),
+  )
+  const markAs = useCallback((id: number, marked: boolean) => {
+    setVisited((current) => {
+      const next = new Set(current)
+      if (marked) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }, [])
   const ref = useRef(false)
   function chooseDay(index: number) {
     select(index)
@@ -364,6 +392,7 @@ function LoadedRoute({
   }, [saved])
   const transit = useTransit(route, loadTransit)
   const paths = usePaths(route, day.day_number, loadPaths)
+  const explain = useExplanations(route, loadExplanations)
   const date = tripDay(trip.start_date, day.day_number)
   const coverNames: string[] = []
   for (const routeDay of plan.days) {
@@ -458,6 +487,7 @@ function LoadedRoute({
         <h2 className="visually-hidden">{dayName(trip.start_date, day.day_number)}</h2>
         <DayMap
           updates={updates}
+          visited={visited}
           route={route}
           dayNumber={day.day_number}
           active={active}
@@ -523,7 +553,11 @@ function LoadedRoute({
             details={show}
             busy={busy}
             change={change}
+            visited={visited}
+            markAs={markAs}
+            reload={onReload}
             transit={shownTransit(transit)}
+            explain={explain}
           />
         </div>
       </section>
@@ -748,6 +782,7 @@ function Balance({
 /** FR-56. Pins and rows share place IDs, even after rearranging the day's meals. */
 function DayMap({
   updates,
+  visited,
   route,
   dayNumber,
   active,
@@ -763,6 +798,7 @@ function DayMap({
   route: StoredRoute
   dayNumber: number
   updates: ReadonlyMap<number, ChangeLabel>
+  visited: ReadonlySet<number>
   active?: RouteStop
   selectedLeg?: number
   pick: (id: number) => void
@@ -805,6 +841,7 @@ function DayMap({
       key={dayNumber}
       points={points}
       updates={updates}
+      visited={visited}
       label={t.route.mapOfDay(dayNumber)}
       selected={index}
       selectedLeg={selectedLeg}
@@ -949,7 +986,15 @@ function DayView({
   change,
   updates,
   transit,
+  visited,
+  markAs,
+  reload,
+  explain,
 }: {
+  explain: (original: string) => Shown
+  visited: ReadonlySet<number>
+  markAs: (id: number, visited: boolean) => void
+  reload: () => void
   transit?: RouteTransit
   updates: ReadonlyMap<number, ChangeLabel>
   active?: number | null
@@ -1108,6 +1153,7 @@ function DayView({
               <li
                 className="stop"
                 data-visit={id ?? undefined}
+                data-visited={(id != null && visited.has(id)) || undefined}
                 data-active={legKey != null && active === legKey}
                 aria-label={name}
               >
@@ -1204,7 +1250,18 @@ function DayView({
                       </button>
                     </div>
                   )}
-                  {stop.explanation && <p className="stop-why">{stop.explanation}</p>}
+                  {id != null && number != null && (
+                    <VisitedButton
+                      route={route}
+                      placeId={id}
+                      name={name}
+                      visited={visited.has(id)}
+                      disabled={busy}
+                      onChange={markAs}
+                      reload={reload}
+                    />
+                  )}
+                  {stop.explanation && <Explanation {...explain(stop.explanation)} />}
                   <Warnings
                     warnings={stopWarnings.filter((w) => w.code !== 'TRAVEL_ESTIMATED')}
                     placeName={name}
@@ -1398,6 +1455,69 @@ function usePaths(route: StoredRoute, day: number, loadPaths: PathsLoader): DayP
     return () => controller.abort()
   }, [key, day, loadPaths])
   return answers[key]
+}
+
+/**
+ * The explanations in the language of the page (FR-24, NFR-31, CR-26). The LLM wrote them in the
+ * language chosen then; when the route has some in the other one, their translations are asked
+ * for once per language, and again only when an edit brings a new text. A translation belongs to
+ * its original text, so it stays right after an edit or an undo. Until it is there, and after a
+ * failure, the original is shown: a reason in the other language helps more than none.
+ */
+function useExplanations(
+  route: StoredRoute,
+  load: ExplanationsLoader,
+): (original: string) => Shown {
+  const language = useLanguage()
+  const [translations, setTranslations] = useState<Record<Language, Record<string, string>>>({
+    en: {},
+    tr: {},
+  })
+  const [waiting, setWaiting] = useState<Language[]>([]) // one entry per request on its way
+  const asked = useRef<Record<Language, Set<string>>>({ en: new Set(), tr: new Set() })
+  const foreign = route.explanation_languages?.some((l) => l !== language) ?? false
+  const originals = route.route.days.flatMap((d) => d.stops.flatMap((s) => s.explanation ?? []))
+  const current = useRef({ route, originals })
+  current.current = { route, originals }
+  const key = JSON.stringify(originals)
+  useEffect(() => {
+    const { route: shown, originals: texts } = current.current
+    const known = asked.current[language]
+    if (!foreign || texts.every((text) => known.has(text))) return
+    texts.forEach((text) => known.add(text))
+    // Asked again when the language is chosen again or the route is opened again.
+    const forget = () => texts.forEach((text) => known.delete(text))
+    setWaiting((all) => [...all, language])
+    load(shown, language)
+      .then((result) => {
+        if (!result.ok || result.data.status !== 'complete') forget()
+        if (!result.ok) return
+        const found = result.data.translations.map((t) => [t.original, t.text] as const)
+        setTranslations((all) => ({
+          ...all,
+          [language]: { ...all[language], ...Object.fromEntries(found) },
+        }))
+      }, forget)
+      .finally(() => setWaiting((all) => all.filter((_, i) => i !== all.indexOf(language))))
+  }, [language, foreign, key, load])
+  return (original) => {
+    const text = translations[language][original]
+    if (text !== undefined) return { text, state: 'translated' }
+    return { text: original, state: waiting.includes(language) ? 'translating' : 'original' }
+  }
+}
+
+/** An explanation as the page shows it now. */
+type Shown = { text: string; state: 'original' | 'translating' | 'translated' }
+
+/** Why the place is in the route; the block shimmers while its translation is on its way. */
+function Explanation({ text, state }: Shown) {
+  const look = state === 'original' ? 'stop-why' : `stop-why is-${state}`
+  return (
+    <p className={look} aria-busy={state === 'translating' || undefined}>
+      {text}
+    </p>
+  )
 }
 
 /** "Looking up public transport…", the source's absence, or the Google credit for the list. */

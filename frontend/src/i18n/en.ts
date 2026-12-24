@@ -177,10 +177,10 @@ export const en = {
     passwordRules: '8 to 128 characters. Common passwords are not accepted.',
     privacyTitle: 'Privacy notice',
     privacy: [
-      'The Rotala project team (BLG 411E course project, Istanbul Technical University) is the data controller. To give you an account and keep your routes, we store the e-mail address, the routes you enter, including where you stay, the trip preferences and favorite places you save, a hash of your password (never the password itself), your role, the time of your last login, and any star ratings or reviews you post.',
-      'Your e-mail address, routes and accommodation are private to your account. Review ratings and review text are public under the neutral label "Traveler" (without your e-mail address or account ID) and are never sent to AI providers or written to application logs.',
+      'The Rotala project team (BLG 411E course project, Istanbul Technical University) is the data controller. To give you an account and keep your routes, we store the e-mail address, the routes you enter, including where you stay and the visits you mark as visited, the trip preferences and favorite places you save, a hash of your password (never the password itself), your role, the time of your last login, and any star ratings or reviews you post.',
+      'Your e-mail address, routes and accommodation are private to your account. Review ratings and review text are public under the neutral label "Traveler" (without your e-mail address or account ID). Review text is never sent to AI providers; only the average rating of a place and its number of ratings may be. Neither ratings nor review text is written to application logs.',
       'The legal basis is KVKK Article 5(2)(c): we need this data to provide the account and the trip planning you ask for, so we do not ask for a separate consent.',
-      'This data is stored on servers in Germany (Render and Neon). Your e-mail address, your account and your accommodation are never sent to the AI providers (Google Gemini, Groq); text you type as an edit or chat message (and recent turns of the open chat, which stay only in your browser memory and are never stored in the database) is sent with e-mail addresses and phone numbers masked. When you ask about weather, only the trip dates and fixed Istanbul city-center coordinates are sent to Open-Meteo.',
+      'This data is stored on servers in Germany (Render and Neon). Your e-mail address, your account and your accommodation are never sent to the AI providers (Google Gemini, Groq); text you type as an edit or chat message (and recent turns of the open chat, which stay only in your browser memory and are never stored in the database) is sent with e-mail addresses and phone numbers masked. When you ask about weather, only the trip dates and fixed Istanbul city-center coordinates are sent to Open-Meteo; if it does not answer, only those coordinates are sent to MET Norway. Weather data: Open-Meteo.com and MET Norway (CC BY 4.0).',
       "When a route is planned or changed, the positions of its places and where you stay are sent to OpenRouteService to work out travel times. When you open a route, the positions of its legs, including where you stay, are sent to OpenRouteService again to draw their way along the streets. When a public transport trip is planned, and when you open a route that shows public transport, the positions of its legs, including where you stay, and the planned departure times are sent to Google Routes. The shapes of these ways (with the two ends of each leg) and Google's answers are kept for up to a day in the server's memory, so reopening a route does not ask again, and never written to the database. \"Open in Google Maps\" opens google.com with the two ends of a leg, which can be where you stay.",
       'Under KVKK Article 11 you can ask what we store about you and have it corrected or deleted. You can delete your account, your routes and your reviews at any time under Account, with your password.',
     ],
@@ -256,7 +256,7 @@ export const en = {
       storedTitle: 'What we store',
       stored: [
         'Your e-mail address, and a hash of your password, never the password itself',
-        'Your routes and drafts, with where you stay if you entered it',
+        'Your routes and drafts, with where you stay if you entered it and the visits you marked',
         'Your ratings, reviews, favorite places and trip preferences',
         'Your last login and what you used of the daily limits',
       ],
@@ -264,7 +264,7 @@ export const en = {
       notSent: [
         'Your e-mail address and your account',
         'Where you stay',
-        'Your ratings and reviews',
+        'The text of your reviews, and which ratings are yours',
       ],
       typed:
         'What you type to the route assistant does go to the AI, with e-mail addresses and phone numbers masked.',
@@ -336,7 +336,7 @@ export const en = {
     places: 'Places you want to see',
     placesHint: 'Optional. The route keeps them unless one is closed on all your days.',
     placesFull: (most: number) => `You can choose at most ${most} places.`,
-    noPlaceFound: 'No place found. Try another name.',
+    noPlaceFound: 'No place found. Try another name or an area, for example Karaköy.',
     removePlace: (place: string) => `Remove ${place} from the trip`,
     interests: 'Interests',
     interestsHint: 'Choose one or more',
@@ -434,6 +434,9 @@ export const en = {
     moveUp: (name: string) => `Move ${name} up`,
     moveDown: (name: string) => `Move ${name} down`,
     remove: (name: string) => `Remove ${name}`,
+    /** The mark of a stop the traveler has been to (FR-81). */
+    visited: 'Visited',
+    visitedNamed: (name: string) => `Visited: ${name}`,
     titleExample: 'e.g. Cultural Istanbul',
     saveRoute: 'Save route',
     /** The leg before a stop, between its card and the previous one. */
@@ -525,7 +528,8 @@ export const en = {
     unavailable: 'The map is not available right now.',
     approximate: 'Approximate path · ',
     stay: 'Your accommodation',
-    select: (number: number, name: string) => `${number}. Select ${name}`,
+    select: (number: number, name: string, visited: boolean) =>
+      `${number}. Select ${name}${visited ? ' (visited)' : ''}`,
   },
 
   /** Public transport suggestions next to the legs (FR-69, R17 #177); information only. */
@@ -599,13 +603,13 @@ export const en = {
   },
 
   search: {
-    name: 'Place name',
+    name: 'Place name or area',
     orCategory: 'Or choose a category',
     chooseCategory: 'Choose category',
     addToDay: 'Add to day',
     search: 'Search',
     searching: 'Searching…',
-    nothing: 'No new places found. Try another name or category.',
+    nothing: 'No new places found. Try another name, area or category.',
     add: 'Add',
     addNamed: (name: string) => `Add ${name}`,
   },

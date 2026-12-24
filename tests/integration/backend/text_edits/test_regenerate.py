@@ -18,6 +18,8 @@ keeping places (Q-82, PO decisions of 12-14 Dec):
   only on Rotala's own route without any explanation (Q-89).
 - **Unavailable required places** (inactive, closed every trip day) are not sent or planned and
   are named in a notice (Q-90).
+- **Visits marked as visited** (FR-81, CR-23) stay on their day whatever the change, unless the
+  traveler names them; they are not stored as required places.
 
 The LLM is a script (`ScriptedLLM`); travel times are straight-line estimates (`ors=None`).
 """
@@ -44,9 +46,9 @@ from tests.integration.backend.saved_routes.route_data import LUNCH, store_route
 from app.generation.checked_route import DayDoesNotFit, RequiredPlacesDoNotFit
 from app.generation.route_inputs import entry_budget_try
 from app.llm.client import LLMCallRecord, LLMClient
-from app.llm.edit_parser import PlaceAddition, RouteEdit
+from app.llm.edit_parser import DaySwap, PlaceAddition, PlaceMove, PlaceReplacement, RouteEdit
 from app.manual_edits.service import DayDoesNotFitError
-from app.models import Route
+from app.models import Route, VisitedPlace
 from app.route_engine.costs import day_plan_costs
 from app.schemas import route as route_format
 from app.text_edits import regenerate as regenerate_module
@@ -1017,3 +1019,199 @@ def test_a_regenerated_and_moved_trip_gives_a_required_places_reason_for_its_new
     assert [(w.code, w.place_id) for w in result.plan.warnings if w.place_id] == [
         ("REQUIRED_PLACE_CLOSED", places["pera"])
     ]
+
+
+# --- Visits marked as visited (FR-81, CR-23) ------------------------------------------------------
+
+
+def mark(db: Session, route: Route, *place_ids: int) -> None:
+    db.add_all(VisitedPlace(route_id=route.id, place_id=place_id) for place_id in place_ids)
+    db.flush()
+
+
+def two_days(db: Session, user: Any, places: dict[str, int], **options: Any) -> Route:
+    """Day 1: Topkapı Palace and the Archaeology Museums; day 2: Galata Tower and Pera Museum."""
+    return stored(
+        db,
+        user,
+        [
+            [visit(places["topkapi"]), visit(places["archaeology"], "0.00")],
+            [visit(places["galata"]), visit(places["pera"])],
+        ],
+        interests=("palace", "museum", "viewpoint"),
+        **options,
+    )
+
+
+@pytest.mark.parametrize("with_answer", [True, False], ids=["llm_answer", "own_route"])
+def test_more_of_a_category_keeps_a_visited_place_on_its_day(
+    db_session: Session,
+    caner: Any,
+    places: dict[str, int],
+    api_settings: Any,
+    with_answer: bool,
+) -> None:
+    """A raised weight keeps only the required places (Q-82), but not at the cost of a place the
+    traveler has been to. The answer puts the palace on day 2, and it goes back to day 1. It does
+    not become a required place (BR-06), and no notice names it."""
+    route = two_days(db_session, caner, places)
+    mark(db_session, route, places["topkapi"])
+    steps = (
+        (answer([places["istanbul_modern"], places["pera"]], [places["topkapi"]]),)
+        if with_answer
+        else (rate_limited(MAIN), rate_limited(FALLBACK))
+    )
+    client, script = llm(*steps)
+
+    result = run(db_session, route, RouteEdit(category_weights={"museum": 2}), api_settings, client)
+
+    assert required_ids(script) == {places["topkapi"]}
+    assert isinstance(result, Applied)
+    assert places["topkapi"] in visit_ids(result.plan)[0]
+    assert result.merged.constraints["required_place_ids"] == []
+    assert result.notices == []
+    assert not [w for w in result.plan.warnings if w.place_id is not None]
+
+
+@pytest.mark.parametrize("with_answer", [True, False], ids=["llm_answer", "stored_route"])
+def test_no_places_of_a_category_keeps_a_visited_one(
+    db_session: Session,
+    caner: Any,
+    places: dict[str, int],
+    api_settings: Any,
+    with_answer: bool,
+) -> None:
+    """ "No museums" after the Archaeology Museums were visited: only Pera Museum goes."""
+    route = two_days(db_session, caner, places)
+    mark(db_session, route, places["archaeology"])
+    steps = (from_prompt(),) if with_answer else (rate_limited(MAIN), rate_limited(FALLBACK))
+    client, script = llm(*steps)
+
+    result = run(db_session, route, RouteEdit(category_weights={"museum": 0}), api_settings, client)
+
+    assert required_ids(script) == {places["topkapi"], places["archaeology"], places["galata"]}
+    assert isinstance(result, Applied)
+    assert places["archaeology"] in visit_ids(result.plan)[0]
+    assert places["pera"] not in all_visits(result.plan)
+    assert result.merged.constraints["required_place_ids"] == []
+
+
+@pytest.mark.parametrize(
+    "named",
+    [
+        lambda p: {"remove_place_ids": [p["topkapi"]]},
+        lambda p: {
+            "replace_places": [
+                PlaceReplacement(remove_place_id=p["topkapi"], add_place_id=p["dolmabahce"])
+            ]
+        },
+    ],
+    ids=["removed", "replaced"],
+)
+def test_a_visited_place_the_traveler_names_can_go(
+    db_session: Session,
+    caner: Any,
+    places: dict[str, int],
+    api_settings: Any,
+    named: Callable[[dict[str, int]], dict[str, Any]],
+) -> None:
+    route = two_days(db_session, caner, places)
+    mark(db_session, route, places["topkapi"])
+    client, script = llm(from_prompt())
+    edit = RouteEdit(category_weights={"museum": 2}, **named(places))
+
+    result = run(db_session, route, edit, api_settings, client)
+
+    assert places["topkapi"] not in required_ids(script)
+    assert isinstance(result, Applied)
+    assert places["topkapi"] not in all_visits(result.plan)
+
+
+@pytest.mark.parametrize(
+    "named",
+    [
+        lambda p: {"move_places": [PlaceMove(place_id=p["topkapi"], target_day=2)]},
+        lambda p: {"swap_days": [DaySwap(day_a=1, day_b=2)]},
+    ],
+    ids=["moved", "days_swapped"],
+)
+def test_a_visited_place_goes_to_the_day_the_traveler_names(
+    db_session: Session,
+    caner: Any,
+    places: dict[str, int],
+    api_settings: Any,
+    named: Callable[[dict[str, int]], dict[str, Any]],
+) -> None:
+    route = two_days(db_session, caner, places)
+    mark(db_session, route, places["topkapi"])
+    client, _ = llm(answer([places["topkapi"], places["pera"]], [places["istanbul_modern"]]))
+    edit = RouteEdit(category_weights={"museum": 2}, **named(places))
+
+    result = run(db_session, route, edit, api_settings, client)
+
+    assert isinstance(result, Applied)
+    assert places["topkapi"] in visit_ids(result.plan)[1]
+
+
+def test_a_visited_place_of_a_dropped_day_goes_with_it(
+    db_session: Session, caner: Any, places: dict[str, int], api_settings: Any
+) -> None:
+    """BR-13: "1 day, more museums" drops day 2 with Galata Tower, visited or not."""
+    route = two_days(db_session, caner, places)
+    mark(db_session, route, places["topkapi"], places["galata"])
+    client, script = llm(from_prompt())
+    edit = RouteEdit(day_count=1, category_weights={"museum": 2})
+
+    result = run(db_session, route, edit, api_settings, client)
+
+    assert required_ids(script) == {places["topkapi"]}
+    assert isinstance(result, Applied)
+    assert result.notices == []
+
+
+def test_a_visited_place_the_repair_moves_goes_back_to_its_day(
+    db_session: Session,
+    caner: Any,
+    places: dict[str, int],
+    api_settings: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The repair keeps a required place but may move it (FR-39). It is replaced here by one that
+    moves the palace to day 2."""
+    route = two_days(db_session, caner, places)
+    mark(db_session, route, places["topkapi"])
+    real = regenerate_module.repair_or_own_route
+
+    def moves_the_palace(visits: Any, *args: Any, **kwargs: Any) -> Any:
+        days = [[p for p in day if p != places["topkapi"]] for day in visits]
+        days[1].append(places["topkapi"])
+        return real(days, *args, **kwargs)
+
+    monkeypatch.setattr(regenerate_module, "repair_or_own_route", moves_the_palace)
+    client, _ = llm(
+        answer([places["topkapi"], places["istanbul_modern"]], [places["pera"], places["galata"]])
+    )
+
+    result = run(db_session, route, RouteEdit(category_weights={"museum": 2}), api_settings, client)
+
+    assert isinstance(result, Applied)
+    assert places["topkapi"] in visit_ids(result.plan)[0]
+
+
+def test_a_visited_place_the_traveler_moves_survives_no_places_of_its_category(
+    db_session: Session, caner: Any, places: dict[str, int], api_settings: Any
+) -> None:
+    """Without an answer the stored route is used: named only to be moved, the museums stay."""
+    route = two_days(db_session, caner, places)
+    mark(db_session, route, places["archaeology"])
+    client, _ = llm(rate_limited(MAIN), rate_limited(FALLBACK))
+    edit = RouteEdit(
+        category_weights={"museum": 0},
+        move_places=[PlaceMove(place_id=places["archaeology"], target_day=2)],
+    )
+
+    result = run(db_session, route, edit, api_settings, client)
+
+    assert isinstance(result, Applied)
+    assert places["archaeology"] in visit_ids(result.plan)[1]
+    assert places["pera"] not in all_visits(result.plan)

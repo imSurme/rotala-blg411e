@@ -30,9 +30,9 @@ type ListState =
  * UI-07 "My routes": the traveler's saved routes and drafts, each most recently changed first,
  * with the start date, the number of days and the last change in Istanbul time; drafts carry the
  * 7-day note. A saved route can be renamed, or deleted after a confirmation. A refusal shows in
- * the card that was changed; one for a route changed or deleted elsewhere offers a reload. Drafts
- * can also be deleted after confirmation (CR-03). "Open" leads to the route
- * view. Implements FR-60, FR-61, FR-62, FR-63, NFR-31 and US-24.
+ * the card that was changed; one for a route changed or deleted elsewhere offers a reload, which
+ * keeps a title that could not be saved. Drafts can also be deleted after confirmation (CR-03).
+ * "Open" leads to the route view. Implements FR-60, FR-61, FR-62, FR-63, NFR-31 and US-24.
  */
 export function MyRoutesPage({ load, rename, remove, onPlanTrip, onOpen }: MyRoutesPageProps) {
   const t = useTexts()
@@ -40,6 +40,8 @@ export function MyRoutesPage({ load, rename, remove, onPlanTrip, onOpen }: MyRou
   const [list, setList] = useState<ListState>({ status: 'loading' })
   const [pending, setPending] = useState<string>()
   const [generation, setGeneration] = useState(0)
+  /** A title that was not saved because its route had changed elsewhere (#212). */
+  const [unsaved, setUnsaved] = useState<{ id: string; title: string }>()
 
   useEffect(() => {
     let current = true
@@ -55,7 +57,9 @@ export function MyRoutesPage({ load, rename, remove, onPlanTrip, onOpen }: MyRou
     }
   }, [load, generation])
 
-  function reload() {
+  /** Loads the list again. A title in `keep` is back in its field afterwards. */
+  function reload(keep?: { id: string; title: string }) {
+    setUnsaved(keep)
     setList({ status: 'loading' })
     setGeneration((value) => value + 1)
   }
@@ -85,7 +89,7 @@ export function MyRoutesPage({ load, rename, remove, onPlanTrip, onOpen }: MyRou
       {list.status === 'failed' && (
         <div role="alert" className="form-error routes-problem">
           <span>{messageText(list.message)}</span>
-          <button type="button" className="inline-link" onClick={reload}>
+          <button type="button" className="inline-link" onClick={() => reload(unsaved)}>
             {t.common.tryAgain}
           </button>
         </div>
@@ -124,7 +128,11 @@ export function MyRoutesPage({ load, rename, remove, onPlanTrip, onOpen }: MyRou
                       route={route}
                       rename={(title) => settle(route, () => rename(route, title))}
                       remove={() => settle(route, () => remove(route))}
-                      onReload={reload}
+                      unsavedTitle={unsaved?.id === route.id ? unsaved.title : undefined}
+                      onDiscard={() => setUnsaved(undefined)}
+                      onReload={(title) =>
+                        reload(title === undefined ? undefined : { id: route.id, title })
+                      }
                       onOpen={() => onOpen(route.id)}
                     />
                   ))}
@@ -144,7 +152,12 @@ interface SavedRouteCardProps {
   route: RouteSummary
   rename: (title: string) => Promise<SubmitResult>
   remove: () => Promise<SubmitResult>
-  onReload: () => void
+  /** The title typed before a reload; the card opens with it in the title field. */
+  unsavedTitle?: string
+  /** The traveler cancelled: `unsavedTitle` is not needed any more. */
+  onDiscard: () => void
+  /** Loads the list again; `title` is one that could not be saved. */
+  onReload: (title?: string) => void
   onOpen: () => void
 }
 
@@ -152,6 +165,8 @@ interface SavedRouteCardProps {
 interface Problem {
   message: string
   reload: boolean
+  /** The title that was refused, if the change was a new title. */
+  title?: string
 }
 
 type Mode = 'view' | 'renaming' | 'confirming'
@@ -169,6 +184,8 @@ function SavedRouteCard({
   route,
   rename,
   remove,
+  unsavedTitle,
+  onDiscard,
   onReload,
   onOpen,
 }: SavedRouteCardProps) {
@@ -177,8 +194,8 @@ function SavedRouteCard({
   const title = draft ? t.common.draft : (route.title ?? t.routes.savedRoute)
   const [expanded, toggle] = useState(false)
   const more = useRef<HTMLButtonElement>(null)
-  const [mode, setMode] = useState<Mode>('view')
-  const [draftTitle, setDraftTitle] = useState(title)
+  const [mode, setMode] = useState<Mode>(unsavedTitle === undefined ? 'view' : 'renaming')
+  const [draftTitle, setDraftTitle] = useState(unsavedTitle ?? title)
   const [titleError, setTitleError] = useState<string>()
   const [problem, setProblem] = useState<Problem>()
   const [busy, setBusy] = useState(false)
@@ -206,11 +223,14 @@ function SavedRouteCard({
     toggle(true)
     returnTo.current = mode === 'renaming' ? 'rename' : 'delete'
     setMode('view')
-    if (discard) setDraftTitle(title)
+    if (discard) {
+      setDraftTitle(title)
+      onDiscard()
+    }
     setTitleError(undefined)
   }
 
-  async function run(change: () => Promise<SubmitResult>) {
+  async function run(change: () => Promise<SubmitResult>, newTitle?: string) {
     setBusy(true)
     const result = await change()
     setBusy(false)
@@ -223,6 +243,7 @@ function SavedRouteCard({
       setProblem({
         message: result.message ?? SOMETHING_WENT_WRONG,
         reload: !!(result.conflict || result.notFound),
+        title: newTitle,
       })
     }
     close(false)
@@ -231,7 +252,8 @@ function SavedRouteCard({
   function submitTitle(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (locked || busy || !draftTitle.trim()) return
-    void run(() => rename(draftTitle.trim()))
+    const newTitle = draftTitle.trim()
+    void run(() => rename(newTitle), newTitle)
   }
 
   return (
@@ -243,7 +265,12 @@ function SavedRouteCard({
         <div role="alert" className="form-error routes-problem">
           <span>{messageText(problem.message)}</span>
           {problem.reload && (
-            <button type="button" className="inline-link" disabled={locked} onClick={onReload}>
+            <button
+              type="button"
+              className="inline-link"
+              disabled={locked}
+              onClick={() => onReload(problem.title)}
+            >
               {t.common.reload}
             </button>
           )}

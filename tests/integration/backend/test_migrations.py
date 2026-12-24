@@ -200,3 +200,26 @@ def test_0008_undo_snapshot_requires_a_json_object(db_session, make_user, make_r
             text("UPDATE routes SET undo_snapshot = CAST(:value AS jsonb) WHERE id = :id"),
             {"value": value, "id": route.id},
         )
+
+
+def test_0014_can_be_taken_back_after_a_translation_was_logged(
+    migrated_database_url: URL, alembic_cfg: Config, engine: Engine
+) -> None:
+    """CR-26: the older rule of `llm_calls.purpose` does not know `translate`, so the downgrade
+    deletes those rows; the other calls stay."""
+    model = "before-0014"
+    insert = "INSERT INTO llm_calls (purpose, provider, model, outcome) VALUES (:p, 'x', :m, 'ok')"
+    try:
+        with engine.begin() as connection:
+            for purpose in ("translate", "generate"):
+                connection.execute(text(insert), {"p": purpose, "m": model})
+
+        command.downgrade(alembic_cfg, "0013")
+
+        kept = f"SELECT string_agg(purpose, ',') FROM llm_calls WHERE model = '{model}'"  # noqa: S608
+        assert _query(migrated_database_url, kept) == "generate"
+    finally:
+        command.upgrade(alembic_cfg, "head")
+        engine.dispose()
+        with engine.begin() as connection:
+            connection.execute(text("DELETE FROM llm_calls WHERE model = :m"), {"m": model})

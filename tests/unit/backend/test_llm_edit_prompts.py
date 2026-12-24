@@ -6,19 +6,33 @@ traveler.
 """
 
 import json
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
 from pydantic import ValidationError
 
 from app.llm.edit_prompts import (
+    DISH_RULE,
+    EXPLANATION_RULE,
+    FAVORITE_RULE,
+    MUST_SEE_RULE,
+    NO_FORECAST_RULE,
+    RATING_RULE,
+    TRANSIT_RULE,
+    VISITED_RULE,
     CandidateHint,
     Clarification,
     EditRequest,
     EditRouteContext,
     MuseumCardFigures,
     MuseumCardVisit,
+    RouteMeal,
     RoutePlace,
+    TransitAnswers,
+    TransitLegHint,
+    TransitRide,
+    WeatherDaySummary,
     build_edit_messages,
     parse_edit_answer,
 )
@@ -62,6 +76,9 @@ def test_request_and_route_go_into_the_user_message_as_json() -> None:
                 },
                 {"id": 103, "name": "Ayasofya", "district": "Fatih", "day": 2},
             ],
+            "interests": ["museum", "viewpoint"],
+            "category_weights": {"viewpoint": "more"},
+            "max_walking_minutes_per_leg": 15,
         },
         "request": "Remove Galata Tower",
     }
@@ -69,8 +86,9 @@ def test_request_and_route_go_into_the_user_message_as_json() -> None:
 
 
 def test_prompt_keeps_private_and_unused_fields_out() -> None:
-    # NFR-15 and data minimization: accommodation location/name and walking/category constraints
-    # never reach the LLM; budget only appears when totals are present.
+    # NFR-15 and data minimization: the accommodation's location and name never reach the LLM; the
+    # budget only appears when totals are present. The interests, category weights and walking
+    # limit do since CR-23 (İbrahim, 24 Dec), so that the traveler can ask about them.
     messages = build_edit_messages(EditRequest(text="less walking"), ROUTE)
     text = json.dumps(messages, ensure_ascii=False)
 
@@ -81,8 +99,10 @@ def test_prompt_keeps_private_and_unused_fields_out() -> None:
         "budget_level",
         "has_accommodation",
         "places",
+        "interests",
+        "category_weights",
+        "max_walking_minutes_per_leg",
     }
-    assert "max_walking_minutes" not in messages[1]["content"]
 
 
 def test_answer_to_a_clarification_carries_the_original_request_and_question() -> None:
@@ -171,6 +191,9 @@ def test_route_without_places_is_allowed() -> None:
         "budget_level": "mid_range",
         "has_accommodation": False,
         "places": [],
+        "interests": ["museum", "viewpoint"],
+        "category_weights": {"viewpoint": "more"},
+        "max_walking_minutes_per_leg": 15,
     }
 
 
@@ -336,3 +359,312 @@ def test_the_museum_card_figures_are_sent_as_data_without_their_empty_fields() -
         "visits": [{"id": 101, "entry": "with the card", "pays_try": 0}],
     }
     assert messages[0] == build_edit_messages(EditRequest(text="x"), ROUTE)[0]
+
+
+def test_a_visited_mark_is_sent_with_its_rule_and_only_for_marked_visits() -> None:
+    """CR-23, FR-81: the mark and its rule are data, so the measured system prompt stays."""
+    tower, hagia_sophia = ROUTE.places
+    route = ROUTE.model_copy(
+        update={"places": [tower.model_copy(update={"visited": True}), hagia_sophia]}
+    )
+
+    messages = build_edit_messages(EditRequest(text="Geriye ne kaldı?"), route)
+
+    sent = user_data(messages)["route"]
+    marked, unmarked = sent["places"]  # type: ignore[index]
+    assert marked["visited"] is True
+    assert "visited" not in unmarked
+    assert sent["visited_rule"] == VISITED_RULE  # type: ignore[index]
+    assert messages[0] == build_edit_messages(EditRequest(text="x"), ROUTE)[0]
+
+
+def test_a_route_without_a_mark_gives_the_same_prompt_as_before() -> None:
+    messages = build_edit_messages(EditRequest(text="What is left?"), ROUTE)
+
+    assert "visited" not in messages[1]["content"]
+
+
+def test_the_visited_rule_covers_changes_what_is_left_and_the_mark_itself() -> None:
+    # A mark is set by hand (FR-81): the assistant has no change type for it.
+    assert "do not move, replace or remove it unless the traveler names that place" in VISITED_RULE
+    assert "what is left or next are the visits without the mark" in VISITED_RULE
+    assert "you cannot set or take back a mark" in VISITED_RULE
+
+
+def with_weather(forecast_days: int, missing: list[int]) -> EditRouteContext:
+    first = date(2026, 12, 31)  # a Thursday
+    weekdays = ["Thursday", "Friday", "Saturday", "Sunday"]
+    return ROUTE.model_copy(
+        update={
+            "day_count": 4,
+            "day_weekdays": weekdays,
+            "weather_status": "ok",
+            "weather": [
+                WeatherDaySummary(
+                    day=n + 1,
+                    date=first + timedelta(days=n),
+                    weekday=weekdays[n],
+                    temp_min_c=5,
+                    temp_max_c=9,
+                    condition="rain",
+                )
+                for n in range(forecast_days)
+            ],
+            "days_without_forecast": missing,
+        }
+    )
+
+
+def test_trip_days_without_a_forecast_are_named_with_their_rule() -> None:
+    """CR-23, NFR-27: a forecast that ends during the trip must not be continued."""
+    messages = build_edit_messages(
+        EditRequest(text="Hava nasıl olacak?"), with_weather(2, [3, 4]), language="tr"
+    )
+
+    data = user_data(messages)
+    assert [day["day"] for day in data["weather"]] == [1, 2]  # type: ignore[attr-defined]
+    assert data["days_without_forecast"] == {
+        "rule": NO_FORECAST_RULE,
+        "days": [{"day": 3, "weekday": "Saturday"}, {"day": 4, "weekday": "Sunday"}],
+    }
+    assert messages[0] == build_edit_messages(EditRequest(text="x"), ROUTE, language="tr")[0]
+
+
+def test_a_forecast_for_every_trip_day_needs_no_rule() -> None:
+    data = user_data(build_edit_messages(EditRequest(text="Hava nasıl?"), with_weather(4, [])))
+
+    assert len(data["weather"]) == 4  # type: ignore[arg-type]
+    assert "days_without_forecast" not in data
+
+
+def test_the_forecast_rule_forbids_invented_weather() -> None:
+    assert "never give a temperature, rain or a condition for them" in NO_FORECAST_RULE
+    assert "do not count them as dry or rainy" in NO_FORECAST_RULE
+
+
+def test_a_must_see_place_is_sent_with_its_rule_and_only_for_the_chosen_places() -> None:
+    """CR-23, FR-79: the mark and its rule are data, so the measured system prompt stays."""
+    tower, hagia_sophia = ROUTE.places
+    route = ROUTE.model_copy(
+        update={"places": [tower.model_copy(update={"must_see": True}), hagia_sophia]}
+    )
+
+    messages = build_edit_messages(EditRequest(text="Hangi yerleri seçmiştim?"), route)
+
+    sent = user_data(messages)["route"]
+    chosen, other = sent["places"]  # type: ignore[index]
+    assert chosen["must_see"] is True
+    assert "must_see" not in other
+    assert sent["must_see_rule"] == MUST_SEE_RULE  # type: ignore[index]
+    assert messages[0] == build_edit_messages(EditRequest(text="x"), ROUTE)[0]
+
+
+def test_a_route_without_a_chosen_place_has_no_must_see_rule() -> None:
+    messages = build_edit_messages(EditRequest(text="Which places did I choose?"), ROUTE)
+
+    assert "must_see" not in messages[1]["content"]
+
+
+def test_only_the_choices_that_differ_from_the_default_are_sent() -> None:
+    """CR-23: the weights carry the words of `set_category_weight`; 1 is every category's default
+    (FR-22), and without a limit of the traveler's own there is none to name (FR-33)."""
+    constraints = RouteConstraints(category_weights={"museum": 0, "viewpoint": 1, "park": 2})
+    chosen = ROUTE.model_copy(update={"constraints": constraints})
+    plain = ROUTE.model_copy(update={"constraints": RouteConstraints()})
+
+    request = EditRequest(text="Which interests did I choose?")
+    sent = user_data(build_edit_messages(request, chosen))["route"]
+    unset = user_data(build_edit_messages(request, plain))["route"]
+
+    assert sent["category_weights"] == {"museum": "none", "park": "more"}  # type: ignore[index]
+    assert unset["interests"] == ["museum", "viewpoint"]  # type: ignore[index]
+    assert "category_weights" not in unset  # type: ignore[operator]
+    assert "max_walking_minutes_per_leg" not in unset  # type: ignore[operator]
+
+
+def test_a_walking_limit_of_0_is_sent() -> None:
+    route = ROUTE.model_copy(update={"constraints": RouteConstraints(max_walking_minutes=0)})
+
+    sent = user_data(build_edit_messages(EditRequest(text="x"), route))["route"]
+
+    assert sent["max_walking_minutes_per_leg"] == 0  # type: ignore[index]
+
+
+def asked(route: EditRouteContext, *topics: str, **changes: object) -> EditRouteContext:
+    return route.model_copy(update={"asks_about": frozenset(topics), **changes})
+
+
+def test_the_rule_of_a_topic_is_sent_only_for_a_question_about_it() -> None:
+    """CR-23: each rule costs tokens, and Groq takes 8K a minute; without any data the rule still
+    goes, or the model could answer from its own knowledge."""
+    rules = {
+        "reasons": ("explanation_rule", EXPLANATION_RULE),
+        "meals": ("dish_rule", DISH_RULE),
+        "ratings": ("rating_rule", RATING_RULE),
+        "favorites": ("favorite_rule", FAVORITE_RULE),
+    }
+    for topic, (key, rule) in rules.items():
+        data = user_data(build_edit_messages(EditRequest(text="x"), asked(ROUTE, topic)))
+        found = data | data["route"]  # type: ignore[operator]
+        assert found[key] == rule
+        assert [other for other, _ in rules.values() if other in found] == [key]
+    plain = build_edit_messages(EditRequest(text="x"), ROUTE)[1]["content"]
+    assert not [key for key, _ in rules.values() if key in plain]
+
+
+def test_an_explanation_is_sent_only_for_the_visits_that_have_one() -> None:
+    """CR-23: the stored reason of a visit, so that "why this place?" is not answered by guess."""
+    tower, hagia_sophia = ROUTE.places
+    explained = tower.model_copy(update={"explanation": "A wide view over the city."})
+    route = ROUTE.model_copy(update={"places": [explained, hagia_sophia]})
+
+    sent = user_data(build_edit_messages(EditRequest(text="Why the tower?"), route))["route"]
+    first, second = sent["places"]  # type: ignore[index]
+    assert first["explanation"] == "A wide view over the city."
+    assert "explanation" not in second
+
+
+@pytest.mark.parametrize(("language", "dish"), [("en", "Fish sandwich"), ("tr", "Balık ekmek")])
+def test_a_meal_break_is_sent_with_its_dish_in_the_travelers_language(
+    language: str, dish: str
+) -> None:
+    """CR-23, FR-37: the dish the route page shows at the break, under its name on that page."""
+    lunch = RouteMeal(
+        day=1,
+        label="Lunch",
+        arrival="12:30",
+        departure="13:30",
+        dish="Balık ekmek",
+        dish_en="Fish sandwich",
+    )
+    dinner = RouteMeal(day=1, label="Dinner", arrival="19:00", departure="20:00")
+    route = ROUTE.model_copy(update={"meals": [lunch, dinner]})
+
+    messages = build_edit_messages(
+        EditRequest(text="What do I eat?"),
+        route,
+        language=language,  # type: ignore[arg-type]
+    )
+
+    sent = user_data(messages)["route"]
+    assert sent["meals"] == [  # type: ignore[index]
+        {"day": 1, "label": "Lunch", "time": "12:30-13:30", "dish": dish},
+        {"day": 1, "label": "Dinner", "time": "19:00-20:00"},
+    ]
+
+
+def test_the_dish_rule_names_no_restaurant_and_no_price() -> None:
+    assert "a dish, never a restaurant" in DISH_RULE
+    assert "no price" in DISH_RULE
+
+
+CANDIDATE = CandidateHint(
+    place_id=201,
+    name="Çamlıca Tepesi",
+    category="viewpoint",
+    district="Üsküdar",
+    visit_minutes=60,
+)
+
+
+def test_an_average_rating_is_sent_only_with_its_number_of_ratings() -> None:
+    """CR-23, FR-68: of a visit and of a candidate, one of the two alone never."""
+    tower, hagia_sophia = ROUTE.places
+    rated = tower.model_copy(update={"rating": 4.3, "rating_count": 12})
+    route = ROUTE.model_copy(
+        update={
+            "places": [rated, hagia_sophia.model_copy(update={"rating": 5.0})],
+            "candidates": [CANDIDATE.model_copy(update={"rating": 5.0, "rating_count": 1})],
+        }
+    )
+
+    data = user_data(build_edit_messages(EditRequest(text="Is the tower good?"), route))
+
+    first, second = data["route"]["places"]  # type: ignore[index]
+    assert (first["rating"], first["rating_count"]) == (4.3, 12)
+    assert not {"rating", "rating_count"} & set(second)
+    [candidate] = data["candidates"]  # type: ignore[misc]
+    assert (candidate["rating"], candidate["rating_count"]) == (5.0, 1)
+
+
+def test_the_rating_rule_asks_for_the_number_and_names_the_missing_review_text() -> None:
+    assert "always say how many ratings" in RATING_RULE
+    assert "you never see the text of a review or who wrote it" in RATING_RULE
+
+
+@pytest.mark.parametrize("model", [RoutePlace, CandidateHint])
+def test_the_prompt_data_has_no_field_for_the_text_or_the_author_of_a_review(
+    model: type[RoutePlace] | type[CandidateHint],
+) -> None:
+    # FR-68: review text can carry instructions to the LLM, so it has no way into the prompt.
+    assert not {"comment", "review", "reviews", "user_id", "author"} & set(model.model_fields)
+    assert model.model_config["extra"] == "forbid"
+
+
+def test_favorites_are_marked_on_visits_and_candidates() -> None:
+    """CR-23, FR-78: sent only as a mark on a place that is in the data anyway."""
+    tower, hagia_sophia = ROUTE.places
+    route = ROUTE.model_copy(
+        update={
+            "places": [tower.model_copy(update={"favorite": True}), hagia_sophia],
+            "candidates": [CANDIDATE, CANDIDATE.model_copy(update={"favorite": True})],
+        }
+    )
+
+    data = user_data(build_edit_messages(EditRequest(text="Add a favorite"), route))
+
+    assert [p.get("favorite") for p in data["route"]["places"]] == [True, None]  # type: ignore[index]
+    assert [c.get("favorite") for c in data["candidates"]] == [None, True]  # type: ignore[attr-defined]
+
+
+def test_the_favorite_rule_forbids_naming_another_place_a_favorite() -> None:
+    assert "choose one yourself from the candidates with favorite true" in FAVORITE_RULE
+    assert "without asking which" in FAVORITE_RULE
+    assert "give its place_name and place_id in add_place" in FAVORITE_RULE  # gpt-oss left it out
+    assert "do not add another place in its stead" in FAVORITE_RULE
+
+
+def test_transit_lines_are_sent_with_their_rule_and_without_empty_fields() -> None:
+    """CR-23, FR-69: only what the traveler reads under the leg on the route page."""
+    ride = TransitRide(
+        line=None, vehicle="ferry", from_stop="Karaköy", to_stop="Kadıköy", minutes=9
+    )
+    leg = TransitLegHint(
+        day=1, from_place="A", to_place="B", minutes=20, walking_minutes=4, rides=[ride]
+    )
+    late = leg.model_copy(update={"estimated": True})
+    route = ROUTE.model_copy(update={"transit": TransitAnswers(days=[1], legs=[leg, late])})
+
+    data = user_data(build_edit_messages(EditRequest(text="Which ferry?"), route))
+
+    sent = {
+        "day": 1,
+        "from": "A",
+        "to": "B",
+        "minutes": 20,
+        "walking_minutes": 4,
+        "lines": [{"vehicle": "ferry", "from": "Karaköy", "to": "Kadıköy", "minutes": 9}],
+    }
+    assert data["transit"] == {
+        "rule": TRANSIT_RULE,
+        "days": [1],
+        "legs": [sent, sent | {"estimated": True}],
+    }
+    assert "transit" not in user_data(build_edit_messages(EditRequest(text="Which ferry?"), ROUTE))
+
+
+def test_a_transit_leg_always_has_two_places_so_it_never_starts_or_ends_at_the_stay() -> None:
+    # NFR-15: a leg of the accommodation has no place at one end.
+    for missing in ("from_place", "to_place"):
+        with pytest.raises(ValidationError):
+            TransitLegHint.model_validate(
+                {"day": 1, "from_place": "A", "to_place": "B", missing: None}
+            )
+
+
+def test_the_transit_rule_covers_missing_legs_the_stay_and_the_source() -> None:
+    assert "exactly these lines, stops and minutes" in TRANSIT_RULE
+    assert "via Google" in TRANSIT_RULE
+    assert "shown under the leg on the route page" in TRANSIT_RULE
+    assert "from or to the accommodation" in TRANSIT_RULE
+    assert "say that the route page shows its lines too" in TRANSIT_RULE

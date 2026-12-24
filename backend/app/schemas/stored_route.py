@@ -23,6 +23,7 @@ from app.schemas.route import Money, Route
 from app.schemas.trip import (
     BudgetLevel,
     CategoryCode,
+    Language,
     Pace,
     TransportMode,
     VisitorType,
@@ -217,6 +218,23 @@ class StoredRoute(BaseModel):
         description="Per day, in day order: transport estimate and cost; the costs add up to "
         "`total_cost_try` (FR-54, NFR-28)"
     )
+    visited_place_ids: list[int] = Field(
+        default_factory=list,
+        description="The route's visits the traveler marked as visited, by `place_id` (FR-81)",
+        json_schema_extra=optional_in_typescript,
+    )
+    explanation_languages: list[Language] = Field(
+        default_factory=list,
+        description="The languages the route's explanations are written in; the page asks for a "
+        "translation when another one than its own is among them (FR-24, CR-26)",
+        json_schema_extra=optional_in_typescript,
+    )
+
+
+class VisitedPlaces(BaseModel):
+    """The visits of a route that are marked as visited (FR-81)."""
+
+    place_ids: list[int]
 
 
 class TitleChange(BaseModel):
@@ -284,3 +302,31 @@ class VisitDetails(BaseModel):
     website: str | None = Field(description="An `http(s)://` link")
     hours: HoursOnDate
     current_fee: CurrentFee
+
+
+class ExplanationRequest(BaseModel):
+    """The language the page shows (CR-26, NFR-31)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    language: Language
+
+
+class TranslatedExplanation(BaseModel):
+    """An explanation of the route and its text in the language asked for."""
+
+    original: str
+    text: str
+
+
+class ExplanationTranslations(BaseModel):
+    """The translated explanations of a route (FR-24, CR-26). A text that is not in the list is
+    shown as it was written.
+
+    `status`: `complete` when nothing is missing; `unavailable` when the LLM gave no usable answer
+    for some of them; `daily_limit` when the traveler has used today's translations (FR-29).
+    """
+
+    language: Language
+    status: Literal["complete", "unavailable", "daily_limit"]
+    translations: list[TranslatedExplanation]

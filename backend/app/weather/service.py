@@ -1,15 +1,16 @@
 """Cached Istanbul weather lookup for trip dates (CR-16, NFR-04, NFR-15).
 
 Forecasts are held in process memory only (TTL 3 hours, bounded) and never stored in the database.
-Requests outside Open-Meteo's forecast horizon (today .. today + 15 days) return `out_of_range`
-without making a network call, so the assistant gives honest seasonal guidance instead of guessing.
+Open-Meteo is asked first, then MET Norway (CR-22). Requests outside Open-Meteo's forecast horizon
+(today .. today + 15 days) return `out_of_range` without making a network call, so the assistant
+gives honest seasonal guidance instead of guessing.
 """
 
 import logging
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Literal
@@ -21,6 +22,7 @@ from app.weather.client import (
     WeatherClient,
     WeatherUnavailableError,
 )
+from app.weather.met_norway import MetNorwayClient
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +83,26 @@ class WeatherCache:
                 self._entries.popitem(last=False)
 
 
+class FirstAnswerClient:
+    """Asks one source after the other until one gives a forecast (CR-22). Implements NFR-04."""
+
+    def __init__(self, sources: Sequence[WeatherClient]) -> None:
+        self.sources = tuple(sources)
+
+    def forecast(self, start_date: date, end_date: date) -> list[DailyWeather]:
+        *others, last = self.sources
+        for source in others:
+            try:
+                return source.forecast(start_date, end_date)
+            except WeatherUnavailableError as error:
+                logger.warning(
+                    "Weather lookup failed at %s, asking the next source: %s",
+                    type(source).__name__,
+                    error,
+                )
+        return last.forecast(start_date, end_date)
+
+
 _CACHE = WeatherCache()
 
 
@@ -89,10 +111,10 @@ def get_weather_cache() -> WeatherCache:
 
 
 def get_weather_client(settings: Settings) -> WeatherClient | None:
-    """Return an Open-Meteo client when weather is enabled, else None."""
+    """Return Open-Meteo with MET Norway behind it when weather is enabled, else None."""
     if not settings.weather_enabled:
         return None
-    return OpenMeteoClient()
+    return FirstAnswerClient((OpenMeteoClient(), MetNorwayClient()))
 
 
 def get_trip_weather(

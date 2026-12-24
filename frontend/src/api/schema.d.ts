@@ -483,6 +483,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/routes/{route_id}/explanations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The route's explanations in the language of the page
+         * @description The explanations of one of the caller's routes that are not in `language`, translated.
+         *     Implements FR-24, FR-29, NFR-04, NFR-31 and FR-15 (CR-26).
+         *
+         *     The page asks after the route is shown and keeps the original texts until then, and for every
+         *     text that is not in the answer. Only texts without a stored translation go to the LLM, all in
+         *     one call, which counts for the daily limit `TRANSLATIONS_PER_DAY` (30 by default). A failing
+         *     LLM and a reached limit are still 200, with a `status`. No version is needed: the texts are
+         *     matched by the original, and neither the route's `version` nor `updated_at` changes.
+         */
+        post: operations["explanations_in_language_api_v1_routes__route_id__explanations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/{route_id}/visited/{place_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark a visit as visited
+         * @description Mark a visit of one of the caller's routes as visited. Implements FR-81 and FR-15.
+         *
+         *     No version is needed: the plan does not change, and marking twice is the same as once.
+         */
+        put: operations["mark_as_visited_api_v1_routes__route_id__visited__place_id__put"];
+        post?: never;
+        /**
+         * Take the visited mark of a visit back
+         * @description Take a mark back; nothing changes when there is none. Implements FR-81 and FR-15.
+         */
+        delete: operations["unmark_as_visited_api_v1_routes__route_id__visited__place_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routes/{route_id}/visits/{place_id}": {
         parameters: {
             query?: never;
@@ -563,14 +616,17 @@ export interface paths {
         };
         /**
          * Search for a place to add to a route or a new trip
-         * @description Active places by name or by main category, without the route's places. Implements FR-52
-         *     and FR-79.
+         * @description Active places by name or area, or by main category, without the route's places. Implements
+         *     FR-52 and FR-79.
          *
-         *     A name search ignores case, Turkish letters and punctuation (`find_places_by_name`, as the
-         *     text-edit parser, Q-71); a category search orders by popularity, then id. The places already
-         *     in the route are left out before the limit, so they never take a result's place; a removed
-         *     place is not in the route and can be found again (BR-06). Inactive places are never found
-         *     (FR-65).
+         *     A name search ignores case, Turkish letters and punctuation, as the text-edit parser does
+         *     (Q-71). When the text is the name of a district or a neighbourhood ("Kadıköy", "Karaköy"), the
+         *     most popular places of that district follow the places with that name (CR-24). A category
+         *     search orders by popularity, then id.
+         *
+         *     The places already in the route are left out before the limit, so they never take a result's
+         *     place; a removed place is not in the route and can be found again (BR-06). Inactive places are
+         *     never found (FR-65).
          */
         get: operations["search_places_api_v1_places_search_get"];
         put?: never;
@@ -1032,6 +1088,39 @@ export interface components {
              * Format: date-time
              */
             deactivated_by_admin_at: string;
+        };
+        /**
+         * ExplanationRequest
+         * @description The language the page shows (CR-26, NFR-31).
+         */
+        ExplanationRequest: {
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "tr";
+        };
+        /**
+         * ExplanationTranslations
+         * @description The translated explanations of a route (FR-24, CR-26). A text that is not in the list is
+         *     shown as it was written.
+         *
+         *     `status`: `complete` when nothing is missing; `unavailable` when the LLM gave no usable answer
+         *     for some of them; `daily_limit` when the traveler has used today's translations (FR-29).
+         */
+        ExplanationTranslations: {
+            /**
+             * Language
+             * @enum {string}
+             */
+            language: "en" | "tr";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "complete" | "unavailable" | "daily_limit";
+            /** Translations */
+            translations: components["schemas"]["TranslatedExplanation"][];
         };
         /**
          * Favorite
@@ -1755,6 +1844,16 @@ export interface components {
              * @description Per day, in day order: transport estimate and cost; the costs add up to `total_cost_try` (FR-54, NFR-28)
              */
             day_totals: components["schemas"]["DayTotal"][];
+            /**
+             * Visited Place Ids
+             * @description The route's visits the traveler marked as visited, by `place_id` (FR-81)
+             */
+            visited_place_ids?: number[];
+            /**
+             * Explanation Languages
+             * @description The languages the route's explanations are written in; the page asks for a translation when another one than its own is among them (FR-24, CR-26)
+             */
+            explanation_languages?: ("en" | "tr")[];
         };
         /**
          * StoredTrip
@@ -2162,6 +2261,16 @@ export interface components {
             ][][];
         };
         /**
+         * TranslatedExplanation
+         * @description An explanation of the route and its text in the language asked for.
+         */
+        TranslatedExplanation: {
+            /** Original */
+            original: string;
+            /** Text */
+            text: string;
+        };
+        /**
          * TripRequest
          * @description A trip request. Implements FR-18, FR-19, FR-24 (the language of the explanations,
          *     CR-05), NFR-12 and NFR-28 (Q-80).
@@ -2328,6 +2437,14 @@ export interface components {
              * @enum {string}
              */
             direction: "up" | "down";
+        };
+        /**
+         * VisitedPlaces
+         * @description The visits of a route that are marked as visited (FR-81).
+         */
+        VisitedPlaces: {
+            /** Place Ids */
+            place_ids: number[];
         };
     };
     responses: never;
@@ -3367,6 +3484,149 @@ export interface operations {
             };
         };
     };
+    explanations_in_language_api_v1_routes__route_id__explanations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                route_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExplanationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExplanationTranslations"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Route not found"}`: no route with this id is yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `route_id` is not a UUID, `language` is missing or neither `en` nor `tr`, or the body has another field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+        };
+    };
+    mark_as_visited_api_v1_routes__route_id__visited__place_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                route_id: string;
+                /** @description The visited place's id */
+                place_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitedPlaces"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Route not found"}`: no route with this id is yours; `{"detail": "Place not found in this route"}`: the route has no visit of this place */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An id is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+        };
+    };
+    unmark_as_visited_api_v1_routes__route_id__visited__place_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                route_id: string;
+                /** @description The visited place's id */
+                place_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitedPlaces"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `{"detail": "Route not found"}`: no route with this id is yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An id is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
+            };
+        };
+    };
     remove_api_v1_routes__route_id__visits__place_id__delete: {
         parameters: {
             query: {
@@ -3543,7 +3803,7 @@ export interface operations {
             query?: {
                 /** @description The route the place would be added to; left out for a new trip */
                 route_id?: string | null;
-                /** @description Name; case, Turkish letters and punctuation ignored */
+                /** @description Name of a place or an area; case, Turkish letters and punctuation ignored */
                 q?: string | null;
                 /** @description Main category */
                 category?: ("museum" | "palace" | "historic" | "place_of_worship" | "viewpoint" | "park" | "market" | "attraction") | null;

@@ -56,6 +56,7 @@ PACKAGES = {
     "places": "CMP-03",
     "geo": "CMP-03",
     "generation": "CMP-04",
+    "explanations": "CMP-04",  # CR-26: translates the explanations of a route
     "llm": "CMP-04",
     "text_edits": "CMP-04",
     "weather": "CMP-04",  # CR-16: called only by the text edits (EI-10)

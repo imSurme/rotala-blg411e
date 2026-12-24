@@ -1248,3 +1248,131 @@ def test_pre_freeze_viewpoints_grand_bazaar_names_and_closed_museum_cleanup() ->
     kidzania = by_osm[("node", 5619042727)]
     assert kidzania["hours_status"] == "osm"
     assert [iv["weekday"] for iv in kidzania["opening_hours_intervals"]] == [0, 1, 2, 3, 4, 5, 6]
+
+
+def test_clean_places_dataset_includes_curated_landmarks_without_duplicating() -> None:
+    """include_curated=True appends missing curated landmarks without duplicating (#193)."""
+    sample = [
+        {
+            "osm_type": "way",
+            "osm_id": 473151877,
+            "name": "Haydarpaşa Garı",
+            "name_en": "Haydarpaşa Railway Station",
+            "lat": 40.9962166,
+            "lon": 29.0192616,
+            "category_code": "historic",
+            "extra_categories": ["attraction"],
+            "wikidata_id": "Q800973",
+            "wikidata_sitelinks": 29,
+            "osm_tag_completeness": 0.7143,
+            "opening_hours_raw": None,
+            "fee_raw": None,
+        }
+    ]
+    without_curated = clean_places_dataset(sample)
+    assert len(without_curated) == 1
+
+    with_curated = clean_places_dataset(sample, include_curated=True)
+    keys = [(p["osm_type"], int(p["osm_id"])) for p in with_curated]
+    assert len(keys) == len(set(keys)) == 4
+    assert ("way", 473151877) in keys
+    assert ("way", 66320564) in keys
+    assert ("way", 236502542) in keys
+    assert ("way", 549560880) in keys
+
+
+def test_kadikoy_landmarks_and_catalca_audit() -> None:
+    """Verify #193 audit: Kadıköy landmarks, Haydarpaşa restoration closure, and Çatalca noise."""
+    artifact_path = (
+        Path(__file__).resolve().parents[3] / "data" / "processed" / "cleaned_places.json"
+    )
+    places = json.loads(artifact_path.read_text(encoding="utf-8"))
+    by_osm = {(p["osm_type"], int(p["osm_id"])): p for p in places}
+
+    # 1. Active landmarks from #193 have valid categories, coords, and honest non-OSM statuses
+    expected_active = {
+        ("way", 66320564): ("Moda Sahili", "park", "default", "default"),
+        ("way", 236502542): ("Kadıköy Çarşısı", "market", "unknown", "default"),
+        ("way", 549560880): ("Bağdat Caddesi", "attraction", "unknown", "default"),
+        ("way", 403116670): ("Yoros", "historic", "default", "default"),
+    }
+    for osm_key, (
+        expected_name,
+        expected_cat,
+        expected_hours,
+        expected_fee,
+    ) in expected_active.items():
+        place = by_osm[osm_key]
+        assert place["is_active"] is True
+        assert place["name"] == expected_name
+        assert place["category_code"] == expected_cat
+        assert 40.7 <= place["lat"] <= 41.7
+        assert 27.9 <= place["lon"] <= 30.0
+        assert place["hours_status"] == expected_hours
+        assert place["fee_status"] == expected_fee
+
+    # Haydarpaşa Garı is kept inactive during ongoing restoration (target opening 2027)
+    haydarpasa = by_osm[("way", 473151877)]
+    assert haydarpasa["is_active"] is False
+    assert haydarpasa["name"] == "Haydarpaşa Garı"
+    assert haydarpasa["category_code"] == "historic"
+    assert haydarpasa["hours_status"] == "default"
+    assert haydarpasa["fee_status"] == "default"
+    assert haydarpasa["wikidata_sitelinks"] == 29
+    assert by_osm[("way", 549560880)]["wikidata_sitelinks"] == 14
+
+    # 2. All 41 Çatalca "Korugan" concrete pillboxes (11 QID-deduped + 30 newly deactivated) are off
+    korugans = [p for p in places if p["name"] == "Korugan"]
+    assert len(korugans) == 41
+    assert all(p["is_active"] is False for p in korugans)
+
+    # 3. Duplicate Çatalca aqueducts and rural village busts are inactive; canonical heritage active
+    for noisy_key in (
+        ("node", 10139098103),  # Duplicate Ballıgerme Su kemer
+        ("way", 1108097141),  # Duplicate Kurşunlugerme Su Kemeri
+        ("node", 7107675458),  # Rural village Atatürk Anıtı (Binkılıç)
+        ("node", 6502392074),  # Rural village Atatürk Anıtı (Akören)
+    ):
+        assert by_osm[noisy_key]["is_active"] is False
+
+    for canonical_key in (
+        ("way", 487484995),  # Ballıgerme Su kemeri (Q107007743)
+        ("way", 240067842),  # Kurşunlugerme Su Kemeri (historic=aqueduct)
+        ("way", 487484996),  # İnceğiz Mağaraları
+        ("node", 8204812917),  # Mübadele Müzesi
+    ):
+        assert by_osm[canonical_key]["is_active"] is True
+
+
+def test_run_clean_pipeline_curated_path_resolution(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """run_clean_pipeline matches DEFAULT_RAW_PLACES_PATH by resolved path and honors flags."""
+    sample = [
+        {
+            "osm_type": "way",
+            "osm_id": 1,
+            "name": "Gülhane Parkı",
+            "lat": 41.013,
+            "lon": 28.981,
+            "category_code": "park",
+        }
+    ]
+    raw_file = tmp_path / "collected_places.json"
+    raw_file.write_text(json.dumps(sample), encoding="utf-8")
+    out_file = tmp_path / "cleaned_places.json"
+
+    # Custom path with include_curated=None does not inject curated landmarks
+    custom = run_clean_pipeline(raw_file, out_file, verified_path=None)
+    assert len(custom) == 1
+
+    # Explicit include_curated=True / False overrides path detection
+    forced_on = run_clean_pipeline(raw_file, out_file, verified_path=None, include_curated=True)
+    assert len(forced_on) == 5
+    forced_off = run_clean_pipeline(raw_file, out_file, verified_path=None, include_curated=False)
+    assert len(forced_off) == 1
+
+    # Resolved absolute path matching DEFAULT_RAW_PLACES_PATH enables curated landmarks
+    monkeypatch.setattr("data.scripts.clean_places.DEFAULT_RAW_PLACES_PATH", raw_file)
+    resolved_default = run_clean_pipeline(raw_file.resolve(), out_file, verified_path=None)
+    assert len(resolved_default) == 5

@@ -399,6 +399,17 @@
   color: #0f5132;
   background: #e6f4ea;
 }
+/* A visit marked as visited: the filled tick says it too, so nothing depends on the colour alone. */
+.stop[data-visited] .stop-number {
+  color: white;
+  background: #17633a;
+}
+.visited-toggle {
+  color: var(--muted);
+}
+.visited-toggle[aria-pressed='true'] {
+  color: #17633a;
+}
 .stop[data-active='true'] {
   z-index: 2;
   background: var(--wash);
@@ -968,6 +979,33 @@ dialog > section {
   }
   .edit-confirmed {
     animation: route-pending .22s ease-out, route-pending .2s 3s reverse forwards;
+  }
+  /* CR-26: the block of an explanation shimmers while its translation is on its way. The padding
+     and the margins cancel out, so the text does not move. */
+  .stop-why.is-translating {
+    position: relative;
+    overflow: hidden;
+    margin: 3px -8px -5px;
+    padding: 5px 8px;
+    border-radius: 8px;
+    background: #d3dff6;
+  }
+  .stop-why.is-translating::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(100deg, #fff0 20%, #ffffffd9 50%, #fff0 80%);
+    animation: explanation-wait 1.3s ease-in-out infinite;
+  }
+  .stop-why.is-translated {
+    animation: explanation-in .45s ease-out;
+  }
+  @keyframes explanation-wait {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(100%); }
+  }
+  @keyframes explanation-in {
+    from { opacity: 0; translate: 0 4px; }
   }
   @keyframes route-progress {
     from { transform: translateX(-100%); }

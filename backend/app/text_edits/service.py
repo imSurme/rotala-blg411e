@@ -8,9 +8,10 @@ NFR-15 and NFR-27:
 2. Check and count the traveler's daily quota (`TEXT_EDITS_PER_DAY`, default 50, FR-29) just
    before the first LLM call.
 3. Build a grounded, privacy-safe route context (days, stops with their opening hours on the
-   visit day, warnings, `has_accommodation` as a boolean only, up to 20 unused DB candidates with
-   their opening hours on the trip's days, the engine's museum card figures (FR-70), and
-   optional Istanbul weather from Open-Meteo at fixed city-center coordinates — never user PII or
+   visit day, warnings, the traveler's visited marks (FR-81), the places they chose (FR-79),
+   `has_accommodation` as a boolean only, up to 20 unused DB candidates with their opening hours
+   on the trip's days, the engine's museum card figures (FR-70), and optional Istanbul weather at
+   fixed city-center coordinates with the trip days it does not reach — never user PII or
    accommodation coordinates/name, NFR-15).
 4. Parse the message (`parse_edit`, WBS-6.1, CR-16) within `EDIT_PARSE_SECONDS`.
    - `reply`: return grounded conversational reply with DB-verified `suggested_places` (route
@@ -36,10 +37,11 @@ from typing import Any
 
 from fastapi import HTTPException, status
 from geoalchemy2 import Geometry
-from sqlalchemy import cast, func, select, update
+from sqlalchemy import Select, cast, func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.account.service import favorites_of
 from app.api.deps import lock_route_for_change
 from app.candidates import resolve_district
 from app.candidates.selection import (
@@ -74,13 +76,24 @@ from app.llm.edit_prompts import (
     CandidateHint,
     MuseumCardFigures,
     RouteMeal,
+    Topic,
     WeatherDaySummary,
 )
 from app.llm.route_generation import GENERATION_SECONDS
-from app.models import Category, LlmCall, Place, PlaceOpeningHours, Route, RouteStop, User
+from app.meals.suggestions import suggest_dishes
+from app.models import (
+    Category,
+    LlmCall,
+    Place,
+    PlaceOpeningHours,
+    PlaceReview,
+    Route,
+    RouteStop,
+    User,
+)
 from app.places.search import find_places_by_name
 from app.route_engine.costs import load_place_fees, lookup_fee
-from app.route_engine.distance import ors_client_from_settings
+from app.route_engine.distance import Coordinate, ors_client_from_settings
 from app.route_engine.hours import (
     MINUTES_PER_DAY,
     OpeningInterval,
@@ -95,7 +108,7 @@ from app.route_engine.warning_codes import (
     MEAL_OUTSIDE_WINDOW,
     PLACE_CLOSED,
 )
-from app.saved_routes.service import stored_route
+from app.saved_routes.service import stored_days, stored_route, visited_place_ids
 from app.schemas.candidate import (
     WEEKDAY_NAMES,
     CandidateQueryParams,
@@ -128,6 +141,8 @@ from app.text_edits.apply import (
 )
 from app.text_edits.museum_card import museum_card_context
 from app.text_edits.regenerate import regenerate
+from app.text_edits.topics import conversation, mentions, topics_of
+from app.text_edits.transit_lines import TRANSIT_RE, days_asked_about, transit_answers
 from app.text_edits.undo import snapshot_before_edit
 from app.weather.service import get_trip_weather, get_weather_cache, get_weather_client
 
@@ -138,6 +153,7 @@ SessionFactory = Callable[[], Session]
 
 MAX_ASSISTANT_CANDIDATES = 15
 MAX_WEATHER_ASSISTANT_CANDIDATES = 20
+MAX_FAVORITE_CANDIDATES = 5  # within the two limits above, so the prompt does not grow (CR-23)
 
 _INDOOR_CATEGORIES = frozenset({"museum", "palace", "place_of_worship"})
 _INDOOR_NAME_TOKENS = (
@@ -181,14 +197,7 @@ def _wants_weather(
     """Attach live weather only when the traveler asks about weather, clothing or indoor/outdoor
     conditions (or immediately follows up on a weather turn), avoiding unprompted weather chatter.
     """
-    if _WEATHER_RE.search(fold(text)):
-        return True
-    if clarification is not None:
-        for field in ("original_request", "question"):
-            if _WEATHER_RE.search(fold(getattr(clarification, field, "") or "")):
-                return True
-    recent = history[-2:]
-    return any(_WEATHER_RE.search(fold(getattr(turn, "text", ""))) for turn in recent)
+    return mentions(_WEATHER_RE, text, history, clarification)
 
 
 _PROXIMITY_TR_RE = re.compile(
@@ -375,15 +384,27 @@ def _edit(
         if body.active_day is not None and 1 <= body.active_day <= route.day_count
         else None
     )
-    context = _context(
+    said = (body.text, body.history, body.clarification)
+    asks_about = topics_of(*said)
+    context_for = partial(
+        _context,
         db,
         route,
         stored_interests,
+        asks_about=asks_about,
+        favorites=[f.place_id for f in favorites_of(db, user).favorites if f.is_active]
+        if "favorites" in asks_about
+        else [],
         settings=settings,
         today=today,
-        include_weather=_wants_weather(body.text, body.history, body.clarification),
+        include_weather=_wants_weather(*said),
         active_day=active_day,
-        focus_area=_mentioned_area(body.text, body.history, body.clarification, db=db),
+        transit_days=days_asked_about(conversation(*said), active_day, route.day_count)
+        if mentions(TRANSIT_RE, *said)
+        else None,
+    )
+    context = context_for(
+        focus_area=_mentioned_area(body.text, body.history, body.clarification, db=db)
     )
 
     if time.monotonic() >= started + EDIT_PARSE_SECONDS:
@@ -412,16 +433,7 @@ def _edit(
     if isinstance(parsed, EditLookupArea):
         attempts_left = MAX_ATTEMPTS - parser.attempts_started
         if attempts_left > 0 and time.monotonic() < started + EDIT_PARSE_SECONDS:
-            context = _context(
-                db,
-                route,
-                stored_interests,
-                settings=settings,
-                today=today,
-                include_weather=_wants_weather(body.text, body.history, body.clarification),
-                active_day=active_day,
-                focus_area=(parsed.area_name, parsed.lat, parsed.lon),
-            )
+            context = context_for(focus_area=(parsed.area_name, parsed.lat, parsed.lon))
             parsed = parse_edit(
                 EditRequest(
                     text=body.text,
@@ -1235,6 +1247,20 @@ def _with_trip_hours(
     ]
 
 
+def _average_ratings(db: Session, place_ids: Sequence[int]) -> dict[int, dict[str, Any]]:
+    """`rating` and `rating_count` of the places that have ratings, as their public average shows
+    them (FR-67). Implements FR-68: neither the text of a review nor its author is read here."""
+    rows = db.execute(
+        select(PlaceReview.place_id, func.avg(PlaceReview.rating), func.count())
+        .where(PlaceReview.place_id.in_(place_ids))
+        .group_by(PlaceReview.place_id)
+    )
+    return {
+        place_id: {"rating": round(float(average), 1), "rating_count": count}
+        for place_id, average, count in rows
+    }
+
+
 def _format_warnings(db: Session, warnings: Sequence[Mapping[str, Any]]) -> list[str]:
     """The stored warnings as short lines for the assistant (NFR-27).
 
@@ -1299,8 +1325,14 @@ def _context(
     include_weather: bool = False,
     active_day: int | None = None,
     focus_area: tuple[str, float, float] | None = None,
+    asks_about: frozenset[Topic] = frozenset(),
+    favorites: Sequence[int] = (),
+    transit_days: Sequence[int] | None = None,
 ) -> EditRouteContext:
-    """Grounded, privacy-safe route context for the assistant (NFR-15, NFR-27)."""
+    """Grounded, privacy-safe route context for the assistant (NFR-15, NFR-27). `favorites` are the
+    traveler's active favorite places, last added first, for a request about them (FR-78).
+    `transit_days` are the days of a
+    question about public transport (FR-69), None for any other request."""
     rows = db.execute(
         select(
             RouteStop.day_number,
@@ -1310,6 +1342,7 @@ def _context(
             RouteStop.travel_mode,
             RouteStop.travel_minutes_from_previous,
             RouteStop.cost_try,
+            RouteStop.explanation,
             Place.id,
             Place.name,
             Place.name_en,
@@ -1336,6 +1369,9 @@ def _context(
 
     route_place_ids = {row.id for row in rows}
     from_stay = _legs_from_accommodation(db, route)
+    visited = set(visited_place_ids(db, route))
+    constraints = RouteConstraints.model_validate(route.constraints)
+    must_see = set(constraints.required_place_ids)
     hours = load_place_hours(db, sorted(route_place_ids))
     places = [
         RoutePlace(
@@ -1366,31 +1402,42 @@ def _context(
             other_hours=_other_hours(
                 hours[row.id], route.start_date + timedelta(days=row.day_number - 1)
             ),
+            visited=row.id in visited,
+            must_see=row.id in must_see,
+            favorite=row.id in favorites,
+            explanation=row.explanation
+            if "reasons" in asks_about and row.day_number == active_day
+            else None,
         )
         for row in rows
     ]
 
-    meal_rows = db.execute(
-        select(
-            RouteStop.day_number,
-            RouteStop.label,
-            RouteStop.arrival_minute,
-            RouteStop.departure_minute,
+    # The dishes are chosen when a route is read, never stored (FR-37, CR-06): chosen here from the
+    # same stops, they are the ones on the route page. No LLM and no network.
+    planned_days = stored_days(db, route)
+    with_dishes = (
+        suggest_dishes(
+            planned_days,
+            {row.id: (row.lat, row.lon) for row in rows},
+            route.budget_level,  # type: ignore[arg-type]
         )
-        .where(RouteStop.route_id == route.id, RouteStop.kind == "meal")
-        .order_by(RouteStop.day_number, RouteStop.position)
-    ).all()
+        if "meals" in asks_about
+        else planned_days
+    )
     meals = [
         RouteMeal(
-            day=m.day_number,
-            label=m.label or "Meal",
-            arrival=_clock_str(m.arrival_minute) or "00:00",
-            departure=_clock_str(m.departure_minute) or "00:00",
+            day=day.day_number,
+            label=stop.label or "Meal",
+            arrival=_clock_str(stop.arrival_minute) or "00:00",
+            departure=_clock_str(stop.departure_minute) or "00:00",
+            dish=None if stop.suggestion is None else stop.suggestion.name,
+            dish_en=None if stop.suggestion is None else stop.suggestion.name_en,
         )
-        for m in meal_rows
+        for day in with_dishes
+        for stop in day.stops
+        if stop.kind == "meal"
     ]
 
-    constraints = RouteConstraints.model_validate(route.constraints)
     candidates = _assistant_candidates(
         db,
         route,
@@ -1401,7 +1448,22 @@ def _context(
         balance_indoor_outdoor=include_weather,
         focus_area=focus_area,
     )
+    candidates = _with_favorites(
+        db,
+        route,
+        constraints,
+        candidates,
+        [place_id for place_id in favorites if place_id not in route_place_ids],
+        settings,
+        limit=MAX_WEATHER_ASSISTANT_CANDIDATES
+        if include_weather or focus_area is not None
+        else MAX_ASSISTANT_CANDIDATES,
+    )
     candidates = _with_trip_hours(db, route, candidates)  # whichever way they were chosen
+    if "ratings" in asks_about:
+        ratings = _average_ratings(db, [*route_place_ids, *(c.place_id for c in candidates)])
+        places = [p.model_copy(update=ratings.get(p.place_id, {})) for p in places]
+        candidates = [c.model_copy(update=ratings.get(c.place_id, {})) for c in candidates]
 
     day_weekdays = [
         WEEKDAY_NAMES[(route.start_date + timedelta(days=n)).weekday()]
@@ -1409,6 +1471,7 @@ def _context(
     ]
     weather_status = "not_requested"
     weather_days: list[WeatherDaySummary] = []
+    days_without_forecast: list[int] = []
     if include_weather:
         forecast = get_trip_weather(
             route.start_date,
@@ -1434,6 +1497,23 @@ def _context(
             if (day_date := route.start_date + timedelta(days=n)) in by_date
             for w in (by_date[day_date],)
         ]
+        if forecast.available:  # else `weather_status` says why there is none at all
+            with_forecast = {summary.day for summary in weather_days}
+            days_without_forecast = [
+                day for day in range(1, route.day_count + 1) if day not in with_forecast
+            ]
+
+    transit = None
+    if transit_days is not None:
+        transit = transit_answers(
+            planned_days,
+            transit_days,
+            route.start_date,
+            {row.id: Coordinate(lat=row.lat, lon=row.lon) for row in rows},
+            {row.id: row.name for row in rows},
+            settings=settings,
+            allowed_modes=constraints.transit_modes,
+        )
 
     return EditRouteContext(
         budget_try=route.budget_try,
@@ -1464,6 +1544,9 @@ def _context(
         candidates=candidates,
         weather_status=weather_status,
         weather=weather_days,
+        days_without_forecast=days_without_forecast,
+        asks_about=asks_about,
+        transit=transit,
         museum_card=museum_card,
     )
 
@@ -1481,36 +1564,15 @@ def _nearest_area_candidates(
     limit: int = 12,
 ) -> list[CandidateHint]:
     """Zero-cost PostGIS retrieval of the closest active DB places to a mentioned district/area."""
-    excluded_ids = route_place_ids | set(constraints.removed_place_ids)
-    excluded_cats = {cat for cat, w in constraints.category_weights.items() if w == 0}
     exclude_islands = area_name != "Adalar"
     anchor = func.ST_GeogFromText(f"SRID=4326;POINT({area_lon} {area_lat})")
     distance_expr = func.ST_Distance(Place.location, anchor).label("distance_m")
-    geom = cast(Place.location, Geometry)
     stmt = (
-        select(
-            Place.id,
-            Place.name,
-            Place.name_en,
-            Place.category_code,
-            Place.address,
-            func.coalesce(Place.visit_minutes, Category.default_visit_minutes, 60).label(
-                "visit_minutes"
-            ),
-            Place.hours_status,
-            func.ST_Y(geom).label("lat"),
-            func.ST_X(geom).label("lon"),
-            distance_expr,
-        )
-        .join(Category, Category.code == Place.category_code)
-        .where(Place.is_active.is_(True))
+        _hint_rows(route_place_ids, constraints)
+        .add_columns(distance_expr)
         .order_by(distance_expr.asc(), Place.popularity_score.desc())
         .limit(limit * 4)
     )
-    if excluded_ids:
-        stmt = stmt.where(Place.id.notin_(excluded_ids))
-    if excluded_cats:
-        stmt = stmt.where(Place.category_code.notin_(excluded_cats))
     raw_rows = db.execute(stmt).all()
     if exclude_islands:
         raw_rows = sorted(raw_rows, key=lambda r: is_princes_island(r.lat, r.lon))
@@ -1531,6 +1593,47 @@ def _nearest_area_candidates(
             break
     if len(rows) < limit:
         rows.extend(overflow[: limit - len(rows)])
+    distances = {row.id: round(float(row.distance_m) / 1000.0, 1) for row in rows}
+    return [
+        hint.model_copy(update={"distance_km": distances[hint.place_id]})
+        for hint in _hints(db, route, rows, settings)
+    ]
+
+
+def _hint_rows(route_place_ids: set[int], constraints: RouteConstraints) -> Select[Any]:
+    """The active places that may be offered for the route, with the columns `_hints` needs: none
+    of the route, none the traveler removed from it and none of a category they do not want."""
+    geom = cast(Place.location, Geometry)
+    stmt = (
+        select(
+            Place.id,
+            Place.name,
+            Place.name_en,
+            Place.category_code,
+            Place.address,
+            func.coalesce(Place.visit_minutes, Category.default_visit_minutes, 60).label(
+                "visit_minutes"
+            ),
+            Place.hours_status,
+            func.ST_Y(geom).label("lat"),
+            func.ST_X(geom).label("lon"),
+        )
+        .join(Category, Category.code == Place.category_code)
+        .where(Place.is_active.is_(True))
+    )
+    excluded_ids = route_place_ids | set(constraints.removed_place_ids)
+    excluded_cats = {cat for cat, w in constraints.category_weights.items() if w == 0}
+    if excluded_ids:
+        stmt = stmt.where(Place.id.notin_(excluded_ids))
+    if excluded_cats:
+        stmt = stmt.where(Place.category_code.notin_(excluded_cats))
+    return stmt
+
+
+def _hints(
+    db: Session, route: Route, rows: Sequence[Any], settings: Settings
+) -> list[CandidateHint]:
+    """The rows of `_hint_rows` as candidates, with their fees and closed weekdays."""
     ids = [row.id for row in rows]
     fees = load_place_fees(db, ids)
     open_days: dict[int, set[int]] = {pid: set() for pid in ids}
@@ -1563,10 +1666,45 @@ def _nearest_area_candidates(
                 else int(fee.amount_try.to_integral_value(rounding=ROUND_CEILING)),
                 indoor=_is_indoor(row.category_code, row.name, row.name_en),
                 closed_weekdays=closed,
-                distance_km=round(float(row.distance_m) / 1000.0, 1),
             )
         )
     return hints
+
+
+def _with_favorites(
+    db: Session,
+    route: Route,
+    constraints: RouteConstraints,
+    candidates: Sequence[CandidateHint],
+    favorites: Sequence[int],
+    settings: Settings,
+    *,
+    limit: int,
+) -> list[CandidateHint]:
+    """The candidates with the traveler's `favorites` marked, and the last added ones that are not
+    among them added (at most `MAX_FAVORITE_CANDIDATES`). Implements FR-78 for the assistant: it can
+    only add a place it gets as a candidate (NFR-27).
+
+    They come last, in the places of the last candidates once there are `limit`: a replacement
+    without a name still takes the best candidate, and the prompt does not grow.
+    """
+    known = {c.place_id for c in candidates}
+    missing = [place_id for place_id in favorites if place_id not in known]
+    rows = {
+        row.id: row
+        for row in db.execute(_hint_rows(set(), constraints).where(Place.id.in_(missing)))
+    }
+    added = [rows[p] for p in missing if p in rows][:MAX_FAVORITE_CANDIDATES]
+    marked = [
+        c.model_copy(update={"favorite": True}) if c.place_id in favorites else c
+        for c in candidates
+    ]
+    if not added:
+        return marked
+    kept = marked[: limit - len(added)]
+    return kept + [
+        hint.model_copy(update={"favorite": True}) for hint in _hints(db, route, added, settings)
+    ]
 
 
 def _assistant_candidates(

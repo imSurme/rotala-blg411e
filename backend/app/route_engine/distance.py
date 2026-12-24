@@ -3,7 +3,9 @@
 Implements FR-31 and FR-32, WBS-5.1 (DatabaseSchema.md §3.4, Q-09b; ProjectPlan R-08).
 
 - Times come from the OpenRouteService (ORS) matrix API, one request for all missing pairs.
-- Results are cached per (origin, destination, mode), so a pair is never asked twice.
+- Results are cached per (origin, destination, mode), so a pair is never asked twice. Only one
+  request at a time stores them; another one uses its own times and leaves the storing to a later
+  request, so two requests never wait for each other's rows (NFR-04, #151).
 - When ORS is not available (no key, timeout, 429, 5xx, bad answer) or cannot route a pair, a
   straight-line (Haversine) estimate is used and stored with `source = 'straight_line'`. Such rows
   are temporary: the next call asks ORS for those pairs again. Callers turn an estimate into a
@@ -47,6 +49,9 @@ ORS_PROFILES: dict[Mode, str] = {"walking": "foot-walking", "driving": "driving-
 # while, so a hanging ORS costs one timeout per validation, not four.
 ORS_TIMEOUT_SECONDS = 5.0
 ORS_COOLDOWN_SECONDS = 60.0
+
+# The transaction-level advisory lock of the request that stores travel times (any fixed number).
+STORE_LOCK = 5_131
 
 EARTH_RADIUS_METERS = 6_371_008.8  # mean Earth radius (IUGG)
 
@@ -412,7 +417,8 @@ def get_travel_matrix(
     missing pairs and temporary straight-line rows are asked from ORS in one matrix request
     (split if too large). Pairs ORS cannot answer get a straight-line estimate, stored as
     `straight_line`, with the values of `straight_line` (BR-11). The rows are written in the
-    session's transaction; the caller commits. Raises LookupError for an unknown place id.
+    session's transaction, unless another request is storing some (`_store`); the caller commits.
+    Raises LookupError for an unknown place id.
 
     A leg between the Princes' Islands and the mainland is always a straight-line estimate, not
     asked from ORS and not stored, also when an older ORS row exists (FR-22, Q-79).
@@ -489,6 +495,16 @@ def _routed(
 
 
 def _store(session: Session, legs: dict[tuple[int, int], TravelEstimate], mode: Mode) -> None:
+    """Cache the legs, unless another transaction that is still open has stored some.
+
+    A request keeps its row locks until it commits and stores in several statements (walking and
+    driving, then the candidates of a repair). Two requests could so lock the same rows in opposite
+    order, and PostgreSQL would stop one with a deadlock: a 503 for that traveler. The order of the
+    rows in one statement cannot prevent that. This is only a cache, so the second one skips it.
+    """
+    if not session.scalar(select(func.pg_try_advisory_xact_lock(STORE_LOCK))):
+        logger.info("Another request is storing travel times; %d pairs not cached", len(legs))
+        return
     statement = insert(TravelTime).values(
         [
             {

@@ -600,6 +600,35 @@ def suggest_transit(
     return RouteTransit(version=version, available=available, legs=result)
 
 
+def stored_suggestions(
+    days: Sequence[RouteDay],
+    start_date: date,
+    places: Mapping[int, Coordinate],
+    *,
+    settings: Settings,
+    allowed_modes: Sequence[str],
+    now: datetime | None = None,
+) -> list[TransitLeg]:
+    """The answers in the cache for the legs between two visits, for the route assistant (CR-23).
+
+    Google is never asked, so this is safe under the route's row lock (FR-69, NFR-04). Without an
+    accommodation given here, no leg from or to it is built (NFR-15). Empty when no key is set.
+    """
+    key = settings.google_routes_api_key
+    if key is None:
+        return []
+    return suggest_transit(
+        days,
+        start_date,
+        places,
+        client=GoogleRoutesClient(key.get_secret_value()),
+        cache=get_transit_cache(),
+        now=now or clock.utcnow(),
+        allowed_modes=allowed_modes,
+        cached_only=True,
+    ).legs
+
+
 def fetch_transit_durations(
     db: Session,
     days: Sequence[RouteDay],

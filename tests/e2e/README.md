@@ -26,6 +26,7 @@ by git. Adding the run to CI is a separate step (Celil, `.github/workflows/`).
 |---|---|
 | `smoke.spec.ts` | Log in, submit a valid trip request with the token (201 with a draft, or 503 with the API's message while no route can be planned, as without LLM keys); past date and no interest are named and the values stay (SC-05, FR-19, FR-20); a budget with a thousands separator is refused before sending (FR-18). axe on the login page, the registration page with the privacy notice, the trip form, and the trip form with field errors. |
 | `history.spec.ts` | The browser's Back and Forward between the form, My routes and a route (#274): the typed trip stays, each page opens at its top, two quick presses add no entry, the address stays the same. |
+| `visited.spec.ts` | A visit marked as visited (FR-81) with fixed API answers: the tick on the row and on the pin, still there after a reload of the route, no wider page, axe. |
 | `keyboard.spec.ts` | The login and the trip form with the keyboard only: each control is reached with Tab in reading order, and every stop on the way matches `:focus-visible` and looks different from the same element without the focus (an outline, ring or border on it or on its card); radios move with the arrow keys, checkboxes toggle with Space, the forms are sent with Enter, and both empty fields are named. |
 | `journey.spec.ts` | The route view with fixed API answers: plan, move, details, save and reopen; a removal with and without motion; seven days, keyboard markers, the phone's list and the place search. |
 | `glass.spec.ts` | The Liquid Glass controls: the lens, the plan button, the cover, focus after a dialog and the phone's sheet. |
@@ -41,7 +42,7 @@ by git. Adding the run to CI is a separate step (Celil, `.github/workflows/`).
 
 `real_api.spec.ts` plans a trip, moves a visit, edits with sentences (a question and its answer, a
 request that changes nothing, an unsupported one, an unknown place, a stale version with Reload, an undo),
-saves, reloads the page and reopens the route (FR-27, FR-44 to FR-48, FR-51, FR-59, FR-60, FR-63).
+saves, reloads the page, reopens the route and reads its explanations in Turkish (FR-24, FR-27, FR-44 to FR-48, FR-51, FR-59, FR-60, FR-63).
 The API, the database and the places are the real ones; `api_with_scripted_llm.py` replaces only
 the LLM's answers and leaves out the routing service, so the run is free and repeatable. It drops,
 creates and loads its own database, `rotala_e2e_test`, and needs port 8000, so stop the `api`

@@ -33,7 +33,7 @@ from tests.integration.backend.saved_routes.route_data import LUNCH, store_route
 
 from app.llm.edit_parser import PlaceAddition, RouteEdit
 from app.manual_edits.service import DayDoesNotFitError
-from app.models import Route
+from app.models import Route, VisitedPlace
 from app.route_engine.repair import Repair
 from app.route_engine.validate import Validation
 from app.route_engine.warning_codes import MEAL_OUTSIDE_WINDOW
@@ -841,3 +841,122 @@ def test_a_moved_trip_gives_the_reason_of_a_left_out_required_place_for_its_new_
     assert [(w.code, w.place_id) for w in result.plan.warnings if w.place_id] == [
         ("REQUIRED_PLACE_CLOSED", places["pera"])
     ]
+
+
+# --- Visits marked as visited (FR-81, CR-23) ------------------------------------------------------
+
+
+def mark(db: Session, route: Route, *place_ids: int) -> None:
+    db.add_all(VisitedPlace(route_id=route.id, place_id=place_id) for place_id in place_ids)
+    db.flush()
+
+
+def test_a_lower_budget_does_not_replace_a_visited_place(
+    db_session: Session, caner: Any, places: dict[str, int], api_settings: Any
+) -> None:
+    """Only without Topkapı Palace (1,500 TL) does the route keep 3,100 TL, but the traveler has
+    been there: it stays, and the route says that it is over the budget (FR-42). It does not
+    become a required place (BR-06), and no notice names it."""
+    route = stored(
+        db_session,
+        caner,
+        [
+            [visit(places["topkapi"], "1500.00"), visit(places["hagia_sophia"], "0.00")],
+            [visit(places["galata"], "950.00"), visit(places["spice_bazaar"], "0.00")],
+        ],
+        interests=("palace", "place_of_worship", "viewpoint", "market"),
+        budget_level="economy",
+    )
+    edit = RouteEdit(budget_try=Decimal("3100.00"))
+    without_marks = apply(db_session, route, edit, api_settings)
+    assert isinstance(without_marks, Applied)
+    assert places["topkapi"] not in visit_ids(without_marks.plan)[0]  # else it shows nothing
+    mark(db_session, route, places["topkapi"])
+
+    result = apply(db_session, route, edit, api_settings)
+
+    assert isinstance(result, Applied)
+    assert places["topkapi"] in visit_ids(result.plan)[0]
+    assert "BUDGET_EXCEEDED" in {w.code for w in result.plan.warnings}
+    assert result.merged.constraints["required_place_ids"] == []
+    assert result.notices == []
+    assert not [w for w in result.plan.warnings if w.place_id is not None]
+
+
+def test_a_visited_place_the_traveler_removes_goes(
+    db_session: Session, caner: Any, places: dict[str, int], api_settings: Any
+) -> None:
+    route = stored(
+        db_session,
+        caner,
+        [
+            [visit(places["topkapi"], "1500.00"), visit(places["hagia_sophia"], "0.00")],
+            [visit(places["galata"], "950.00")],
+        ],
+        interests=("palace", "place_of_worship", "viewpoint", "market"),
+        budget_level="economy",
+    )
+    mark(db_session, route, places["topkapi"])
+    edit = RouteEdit(budget_try=Decimal("2600.00"), remove_place_ids=[places["topkapi"]])
+
+    result = apply(db_session, route, edit, api_settings)
+
+    assert isinstance(result, Applied)
+    assert places["topkapi"] not in {p for day in visit_ids(result.plan) for p in day}
+
+
+def test_a_slower_pace_moves_no_visited_place_to_another_day(
+    db_session: Session, caner: Any, places: dict[str, int], api_settings: Any
+) -> None:
+    """Day 1 is too long for the relaxed pace, so the repair moves one of its visits to day 2
+    (FR-39). When that one is marked as visited, it stays on day 1."""
+    route = stored(
+        db_session,
+        caner,
+        [
+            [
+                visit(places["topkapi"], "1500.00"),
+                visit(places["grand_bazaar"], "0.00"),
+                visit(places["spice_bazaar"], "0.00"),
+            ],
+            [visit(places["galata"], "950.00")],
+        ],
+        interests=("palace", "viewpoint", "market"),
+        pace="intensive",
+    )
+    edit = RouteEdit(pace="relaxed")
+    without_marks = apply(db_session, route, edit, api_settings)
+    assert isinstance(without_marks, Applied)
+    first_day = {places["topkapi"], places["grand_bazaar"], places["spice_bazaar"]}
+    moved = first_day & set(visit_ids(without_marks.plan)[1])
+    assert moved  # else this test shows nothing
+    mark(db_session, route, *moved)
+
+    result = apply(db_session, route, edit, api_settings)
+
+    assert isinstance(result, Applied)
+    assert moved <= set(visit_ids(result.plan)[0])
+
+
+def test_a_visited_place_of_a_dropped_day_is_not_planned_again(
+    db_session: Session, caner: Any, places: dict[str, int], api_settings: Any
+) -> None:
+    """BR-13: the last days go with their visits; only required places move to another day."""
+    route = stored(
+        db_session,
+        caner,
+        [
+            [visit(places["topkapi"], "1500.00"), visit(places["hagia_sophia"], "0.00")],
+            [visit(places["galata"], "950.00")],
+        ],
+        interests=("palace", "place_of_worship", "viewpoint", "market"),
+        budget_level="economy",
+    )
+    mark(db_session, route, places["galata"])
+    edit = RouteEdit(day_count=1, budget_try=Decimal("1300.00"))
+
+    result = apply(db_session, route, edit, api_settings)
+
+    assert isinstance(result, Applied)
+    assert places["galata"] not in visit_ids(result.plan)[0]
+    assert result.notices == []

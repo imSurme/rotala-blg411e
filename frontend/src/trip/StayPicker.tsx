@@ -4,12 +4,13 @@ import 'leaflet/dist/leaflet.css'
 import { MAP_LIMITS, TILE_URL, wheelWhileFocused } from '@/routes/mapPoints'
 import { tileLayer } from '@/routes/tileLayer'
 import { useTexts } from '@/i18n'
+import { canMove } from '@/motion/motion'
 import type { Accommodation } from './types'
 
 /**
  * The accommodation picker. The map follows the chosen point only, so typing the stay's name
  * keeps the map, its zoom and its tiles. A map that cannot be set up or removed stays inside the
- * picker, and the trip can be planned without a stay.
+ * picker, and the trip can be planned without a stay. The page scrolls to it when it opens.
  * FR-18, FR-57, NFR-29. The center is keyboard-selectable after panning with the arrow keys.
  */
 export default function StayPicker({
@@ -20,11 +21,18 @@ export default function StayPicker({
   choose: (a: Accommodation) => void
 }) {
   const t = useTexts()
+  const root = useRef<HTMLDivElement>(null)
   const node = useRef<HTMLDivElement>(null)
   const map = useRef<L.Map | null>(null)
   const [offline, setOffline] = useState(false)
   const lat = value?.lat
   const lon = value?.lon
+  useEffect(() => {
+    root.current?.scrollIntoView?.({
+      block: 'nearest',
+      behavior: canMove() ? 'smooth' : 'instant',
+    })
+  }, [])
   useEffect(() => {
     if (!node.current) return
     let m: L.Map | undefined
@@ -66,7 +74,7 @@ export default function StayPicker({
     }
   }, [lat, lon])
   return (
-    <div className="stay-map">
+    <div className="stay-map" ref={root}>
       <p className="hint">{t.stay.help}</p>
       <div className="picker-frame">
         <div ref={node} className="picker" role="region" aria-label={t.stay.map} />

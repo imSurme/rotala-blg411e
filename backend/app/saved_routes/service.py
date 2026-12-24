@@ -21,11 +21,13 @@ from typing import Any
 
 from geoalchemy2 import Geometry
 from sqlalchemy import CursorResult, cast, delete, func, select, text
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
+from app.core.text_language import language_of
 from app.meals.suggestions import suggest_dishes
-from app.models import Category, Place, Route, RouteInterest, RouteStop, User
+from app.models import Category, Place, Route, RouteInterest, RouteStop, User, VisitedPlace
 from app.route_engine.costs import load_place_fees, lookup_fee, split_total
 from app.route_engine.hours import classify_visit, load_place_hours
 from app.route_engine.warning_codes import PLACE_INACTIVE
@@ -216,6 +218,59 @@ def stored_route(db: Session, route: Route) -> StoredRoute:
             )
             for day in totals.days
         ],
+        visited_place_ids=visited_place_ids(db, route),
+        explanation_languages=sorted(
+            {
+                language
+                for day in days
+                for stop in day.stops
+                if stop.explanation and (language := language_of(stop.explanation))
+            }
+        ),
+    )
+
+
+def visited_place_ids(db: Session, route: Route) -> list[int]:
+    """The route's visits marked as visited, by place id. Implements FR-81.
+
+    The mark of a visit that was removed is left out; it is back when the place is added again.
+    """
+    return list(
+        db.scalars(
+            select(VisitedPlace.place_id)
+            .join(
+                RouteStop,
+                (RouteStop.route_id == VisitedPlace.route_id)
+                & (RouteStop.place_id == VisitedPlace.place_id),
+            )
+            .where(VisitedPlace.route_id == route.id)
+            .order_by(VisitedPlace.place_id)
+        )
+    )
+
+
+def mark_visited(db: Session, route: Route, place_id: int) -> bool:
+    """Mark a visit of the route as visited; False when the route has no such visit.
+
+    Marking it again changes nothing. Implements FR-81.
+    """
+    in_route = select(RouteStop.id).where(
+        RouteStop.route_id == route.id, RouteStop.place_id == place_id
+    )
+    if db.scalar(in_route) is None:
+        return False
+    db.execute(
+        insert(VisitedPlace).values(route_id=route.id, place_id=place_id).on_conflict_do_nothing()
+    )
+    return True
+
+
+def unmark_visited(db: Session, route: Route, place_id: int) -> None:
+    """Take the mark back, if there is one. Implements FR-81."""
+    db.execute(
+        delete(VisitedPlace).where(
+            VisitedPlace.route_id == route.id, VisitedPlace.place_id == place_id
+        )
     )
 
 

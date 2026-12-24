@@ -17,7 +17,7 @@ from app.core.config import Settings
 
 logger = logging.getLogger(__name__)
 
-Purpose = Literal["generate", "repair", "edit_parse"]
+Purpose = Literal["generate", "repair", "edit_parse", "translate"]
 Outcome = Literal["ok", "invalid_output", "timeout", "rate_limited", "error"]
 Status = Literal["ok", "invalid_output", "no_provider"]
 
@@ -54,6 +54,17 @@ ROUTE_CALL_SECONDS = 15.0
 # (15 s, Q-63), so a longer call would leave no time for Groq after a hanging Flash Lite; both
 # answer in 1-3 s. Also the client's default, the shorter of the two limits.
 EDIT_CALL_SECONDS = 10.0
+# CR-26: translating a route's explanations needs no reasoning about the trip, so the fast model is
+# first everywhere, also where LLM_ROUTE_MODELS and LLM_EDIT_MODELS put 3.8 Flash first. The page
+# shows the original texts until the answer is there.
+TRANSLATION_MODELS: tuple[str, ...] = (
+    "gemini/gemini-3.5-flash-lite",
+    "groq/openai/gpt-oss-120b",
+    "gemini/gemini-3.8-flash",
+)
+TRANSLATION_CALL_SECONDS = 10.0
+TRANSLATION_SECONDS = 20.0  # all calls of one request together
+TRANSLATION_REASONING_EFFORT = "low"
 # LiteLLM's own loggers write the request (prompt included) and the answer at DEBUG and INFO.
 LITELLM_LOGGERS = ("LiteLLM", "LiteLLM Router", "LiteLLM Proxy")
 
@@ -310,4 +321,24 @@ def edit_client(
         completion=completion,
         timeout=EDIT_CALL_SECONDS,
         reasoning_effort=EDIT_REASONING_EFFORT,
+    )
+
+
+def translation_client(
+    settings: Settings,
+    record: CallRecorder,
+    *,
+    completion: Callable[..., Any] = litellm.completion,
+) -> LLMClient:
+    """The client that translates explanations (CR-26), with the API keys from the settings.
+
+    Each call may take `TRANSLATION_CALL_SECONDS`, all of them `TRANSLATION_SECONDS`.
+    """
+    return LLMClient(
+        TRANSLATION_MODELS,
+        record,
+        api_keys=_api_keys(settings),
+        completion=completion,
+        timeout=TRANSLATION_CALL_SECONDS,
+        reasoning_effort=TRANSLATION_REASONING_EFFORT,
     )

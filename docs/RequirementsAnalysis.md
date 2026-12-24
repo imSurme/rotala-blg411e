@@ -11,7 +11,7 @@
 | **Group members** | Deniz İnan Doğan (150220115), İbrahim Mert Sürme (150220052), Celil Aslan (150210703), Mustafa Çağşak (150220060), Hikmet Gültekin (150220321) |
 | **Instructor** | Prof. Dr. Tolga Ovatman, Assoc. Prof. Dr. Ayşe Tosun |
 | **Submission date** | 2026-11-29 |
-| **Document version** | 1.12 |
+| **Document version** | 1.17 |
 
 ---
 
@@ -46,6 +46,11 @@
 | 1.10 | 2026-12-24 | Hikmet Gültekin | §2–§4 | Updated | CR-19 (#274): account page (FR-71–FR-75, US-28, UC-02 A4, UI-08) |
 | 1.11 | 2026-12-24 | Hikmet Gültekin | §2–§4 | Updated | CR-19 (#274): password change, preferences, favorites, chosen places (FR-76–FR-79, US-29) |
 | 1.12 | 2026-12-24 | Celil Aslan | §2–§5 | Updated | CR-20 (#293): walks and drives follow the streets on the map (FR-80, EI-03, UT-06, UC-04) |
+| 1.13 | 2026-12-24 | Celil Aslan | §2, §5 | Updated | CR-22 (#229): MET Norway as the second weather source (EI-10) |
+| 1.14 | 2026-12-24 | Hikmet Gültekin | §2–§4 | Updated | CR-21 (#299): visits marked as visited (FR-81, US-30, UC-04 A5) |
+| 1.15 | 2026-12-24 | Celil Aslan | §2 | Updated | CR-24: places found by district or neighborhood (FR-52, FR-79) |
+| 1.16 | 2026-12-24 | Celil Aslan | §2 | Updated | CR-25: visits of two days exchanged for a late meal (FR-39) |
+| 1.17 | 2026-12-24 | İbrahim&nbsp;Mert&nbsp;Sürme | §2–§3, §5.1 | Updated | CR-26: explanations translated into the page's language (FR-24, FR-29, UC-04 A6) |
 
 ---
 
@@ -86,12 +91,12 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 | FR-21 | T-03, T-04 | D-05 | During generation, Rotala **should** show progress and block duplicate submissions. | Should | Delayed-mock E2E |
 | FR-22 | T-04 | D-01, D-03 | Candidates **shall** be 30–60 active interest-matched places (by popularity and proximity; all if fewer qualify), excluding Adalar on mainland stays unless required (FR-23); fewer qualifying places than days gives no route and suggests more interests or fewer days. | Must | `@SC-01` |
 | FR-23 | T-04, T-06, T-07 | D-03 | Candidates **shall** include all active required places (even outside interests or beyond 60), exclude removed ones and omit inactive ones (FR-41). | Must | `@SC-01`, `@SC-02` |
-| FR-24 | T-04 | D-03 | LLM **shall** only choose and order candidates into trip days (1–13 visits a day, BR-04), explaining each in at most 200 characters, in the traveler's language. | Must | `@SC-01` |
+| FR-24 | T-04 | D-03 | LLM **shall** only choose and order candidates into trip days (1–13 visits a day, BR-04), explaining each in at most 200 characters, in the traveler's language; explanations missing in the page's language are translated once and stored (CR-26). | Must | `@SC-01` |
 | FR-25 | T-04 | D-03 | LLM answers **shall** match route format using distinct candidates only (1–13 visits a day); else re-asked at most twice (BR-12). | Must | `@SC-01`, `@SC-08` |
 | FR-26 | T-04 | D-03 | On provider error, timeout or rate limit, fallback **shall** run; without usable output, Rotala orders candidates unexplained and says so. | Must | `@SC-08` |
 | FR-27 | T-04, T-09 | D-02 | Generated routes **shall** be stored immediately as drafts and shown. | Must | `@SC-01` |
 | FR-28 | T-04, T-11 | D-03 | LLM calls **shall** log purpose, provider, model, tokens, duration and outcome, never prompt or answer. | Must | Unit test |
-| FR-29 | T-04 | D-02 | Travelers **should** get at most 5 generations and 50 text edits/assistant messages per Istanbul day (configurable, BR-11, CR-16) and be told when the limit resets. | Should | `@SC-05` |
+| FR-29 | T-04 | D-02 | Travelers **should** get at most 5 generations and 50 text edits/assistant messages (and 30 translations, CR-26) per Istanbul day (configurable, BR-11, CR-16) and be told when the limit resets. | Should | `@SC-05` |
 | FR-30 | T-05 | D-04 | Days **shall** start at day window (BR-11) from accommodation if given; visits follow legs, may wait and last their visit time. | Must | Unit test |
 | FR-31 | T-05 | D-04 | Walk/drive times **shall** come from routing service, cached per pair, direction and mode; estimates re-fetched, accommodation legs uncached. | Must | Integration test |
 | FR-32 | T-05 | D-04 | On routing failure or unroutable pair, Rotala **shall** use marked straight-line estimates (BR-11). | Must | `@SC-01` |
@@ -101,7 +106,7 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 | FR-36 | T-05 | D-04 | Days **shall** check pace load (visit and travel minutes, BR-11) and day window; meals and waiting excluded. | Must | `@SC-01` |
 | FR-37 | T-05 | D-04 | Days **shall** place lunch and dinner in windows at level estimate (BR-11); revalidation replaces them and warns on late meals. | Must | `@SC-01` |
 | FR-38 | T-05 | D-04 | For generated or text-edited routes, Rotala **shall** reorder daily visits to cut travel without increasing it or closing visits. | Must | `@SC-01` |
-| FR-39 | T-05 | D-04 | Failed FR-34–FR-36 checks on generated or text-edited routes **shall** try repair: reordering visits, replacing or removing non-required ones, or at most two LLM fixes (BR-12). | Must | `@SC-01`, `@SC-05` |
+| FR-39 | T-05 | D-04 | Failed FR-34–FR-36 checks on generated or text-edited routes **shall** try repair: reordering visits, exchanging visits of two days for a late meal, replacing or removing non-required ones, or at most two LLM fixes (BR-12). | Must | `@SC-01`, `@SC-05` |
 | FR-40 | T-05 | D-04 | Unrepairable violations **shall** keep best route (most required, then fewest violations, then shortest travel), warned at stop, day or route. | Must | `@SC-05` |
 | FR-41 | T-05 | D-04 | Unschedulable required places (closed all days or inactive) **shall** stay required, off timeline, warned by name with reason. | Must | `@SC-01` |
 | FR-42 | T-05 | D-04 | Warnings **shall** flag uncertain hours or fees (Q-53), prayer times, estimates, closures, overruns, late meals, unavailable places and missing explanations. | Must | `@SC-01` |
@@ -114,13 +119,14 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 | FR-49 | T-06 | D-03 | Text edit requests **should** work in Turkish and English; questions follow the traveler's language. | Should | `@SC-02` |
 | FR-50 | T-07 | D-02, D-05 | Rotala **shall** let travelers remove any visit except a day's last remaining visit. | Must | `@SC-03` |
 | FR-51 | T-07 | D-02, D-05 | Rotala **shall** let travelers move visits up or down one position within a day (meals re-placed, FR-37). | Must | `@SC-03` |
-| FR-52 | T-07 | D-02, D-05 | Rotala **shall** let travelers add active places not in the route via name (case- and Turkish-insensitive) or category search. | Must | `@SC-03` |
+| FR-52 | T-07 | D-02, D-05 | Rotala **shall** let travelers add active places not in the route via name (case- and Turkish-insensitive), district or neighborhood, or category search. | Must | `@SC-03` |
 | FR-53 | T-07 | D-02, D-04 | Manual edits **shall** keep chosen visits and order, warning only; regenerations **shall** keep additions and exclude removals. | Must | `@SC-03` |
 | FR-54 | T-08 | D-05 | Days **shall** list stops (name, category, times, leg time and mode, cost, explanation, warnings) and day and route totals (cost, transport, travel, remaining budget). | Must | E2E; component |
 | FR-55 | T-08 | D-05 | Selecting a visit **shall** show address, website, date hours and status, planned cost and current visitor-type fee with source or `synthetic`. | Must | Component; E2E |
 | FR-56 | T-08 | D-05 | Daily visits **shall** appear numbered and connected on a map with accommodation marker; meals have no marker. | Must | `@SC-01` |
 | FR-57 | T-08 | D-05 | Maps and OSM-data pages **shall** show "© OpenStreetMap contributors" linked to copyright page; the default map also "© OpenMapTiles". | Must | `@SC-01` |
 | FR-80 | T-08, T-05 | D-05 | Walks and drives **may** follow the streets on the map (EI-03), without delaying the route or changing it; without a way the straight line stays, called approximate. | Could | Integration; component |
+| FR-81 | T-08 | D-02, D-05 | Travelers **may** mark a visit as visited by hand; the mark is kept with the route and never changes the plan. | Could | `@SC-04`; component |
 | FR-58 | T-08 | D-05 | Rotala **shall** show every warning as plain-language text beside its stop, day or route, never codes. | Must | `@SC-01` |
 | FR-59 | T-09 | D-02, D-05 | Rotala **shall** let travelers save drafts with 1–200-character titles; saved routes **shall** persist until deleted, auto-saving edits. | Must | `@SC-04` |
 | FR-60 | T-09 | D-02, D-05 | Saved routes **shall** list newest-changed first (title, start date, days, last-change date), drafts separately with expiry; routes open as stored, inactive places flagged. | Must | `@SC-04`, `@SC-07` |
@@ -136,7 +142,7 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 | FR-76 | T-02 | D-02, D-05 | Users **may** change their password with the current one; earlier tokens **shall** be rejected, this browser stays logged in. | Could | `@SC-04` |
 | FR-77 | T-02, T-03 | D-02, D-05 | Rotala **may** store usual pace, level, transport and interests; new forms start with them, **never** replacing a choice made there. | Could | `@SC-04` |
 | FR-78 | T-02, T-08 | D-02, D-05 | Travelers **may** mark active places as favorites and put them into a new trip. | Could | `@SC-04` |
-| FR-79 | T-03, T-04 | D-02, D-05 | The trip form **may** take up to 10 places found by name or from favorites; they become required places (FR-23, FR-41). | Could | `@SC-01` |
+| FR-79 | T-03, T-04 | D-02, D-05 | The trip form **may** take up to 10 places found by name or area, or from favorites; they become required places (FR-23, FR-41). | Could | `@SC-01` |
 | FR-65 | T-02, T-01 | D-02 | Rotala **should** let admins deactivate or reactivate places and list admin-deactivated ones (API-only); deactivated places **shall** stay out of candidates and search and stay inactive after data loads. | Should | `@SC-07` |
 | FR-66 | T-02, T-11 | D-02 | Admins **may** view daily LLM counts and token totals by provider and outcome. | Could | Integration test |
 
@@ -195,7 +201,7 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 | NFR-31 | Localization | UI **shall** use English or Turkish (traveler's choice), TL and 24-hour times. | UI | E2E |
 | NFR-32 | Operability | Backend **should** log requests without personal data. | Backend | Log check |
 
-**Notes.** NFR-01–NFR-03 measured post-warm-up (EI-08). *Interfaces:* **EI-01–EI-07**: §3.1 UT-05–UT-09; **EI-08**: Render and Neon; **EI-09**: Google Routes (CR-11, CR-16); **EI-10**: Open-Meteo keyless Istanbul forecast (CR-16). *Constraints:* **C-01** Charter stack; **C-02** LLM only selects, orders, explains and parses; **C-03** free tiers, except the staging and demo LLM; **C-04** Istanbul web app; **C-05** PR reviews, `v1.0.0` 25 Dec; **C-06** ODbL, CC0, no stored Google content. *Assumptions:* **A-01** online browser; **A-02** single traveler per route; **A-03** free tiers hold; **A-04** top-100 rechecked pre-demo; **A-05** closures deactivated; **A-06** manual EUR rate; **A-07** KVKK-minded prototype.
+**Notes.** NFR-01–NFR-03 measured post-warm-up (EI-08). *Interfaces:* **EI-01–EI-07**: §3.1 UT-05–UT-09; **EI-08**: Render and Neon; **EI-09**: Google Routes (CR-11, CR-16); **EI-10**: Open-Meteo, then MET Norway: keyless Istanbul forecast (CR-16, CR-22). *Constraints:* **C-01** Charter stack; **C-02** LLM only selects, orders, explains and parses; **C-03** free tiers, except the staging and demo LLM; **C-04** Istanbul web app; **C-05** PR reviews, `v1.0.0` 25 Dec; **C-06** ODbL, CC0, no stored Google content. *Assumptions:* **A-01** online browser; **A-02** single traveler per route; **A-03** free tiers hold; **A-04** top-100 rechecked pre-demo; **A-05** closures deactivated; **A-06** manual EUR rate; **A-07** KVKK-minded prototype.
 
 ---
 
@@ -206,7 +212,7 @@ This document condenses RequirementsSpec v1.4 (§2 requirements and business rul
 | ID | Actor | Role / description | Typical actions | FRs |
 |---|---|---|---|---|
 | UT-01 | Guest | Unauthenticated visitor | Register, log in | FR-08–FR-12 |
-| UT-02 | Traveler | Logged-in user (P-01, P-02) | Plan, view, edit and save routes; use account page; delete account | FR-13–FR-15, FR-17–FR-64, FR-71–FR-80 |
+| UT-02 | Traveler | Logged-in user (P-01, P-02) | Plan, view, edit and save routes; use account page; delete account | FR-13–FR-15, FR-17–FR-64, FR-71–FR-81 |
 | UT-03 | Administrator | Team `admin` (P-03), also traveler | Deactivate places via API; LLM usage (Could) | FR-11–FR-13, FR-16, FR-65, FR-66 |
 | UT-04 | Data maintainer | Team member running pipeline (P-03) | Load and verify places; Google Places check | FR-01–FR-07 |
 | UT-05 | LLM provider | External: Gemini, Groq fallback (EI-01, EI-02) | Select, order and explain; parse edits; repair | FR-24–FR-26, FR-28, FR-39, FR-45, FR-46, FR-49 |
@@ -241,7 +247,7 @@ Caner types "Lower budget to 2600 TL, remove Galata Tower" on his 3,400 TL draft
 
 Elena moves Spice Bazaar above Archaeology Museums: Rotala keeps her order, recalculates arrivals and legs from her hotel, redraws the map and flags the museum's missed last entry. She adds Süleymaniye Camii via "suleymaniye" and removes a stop; later edits keep both changes.
 
-**SC-04: Elena saves her plan and uses it during the trip** (*P-01; FR-11–FR-15, FR-17, FR-59–FR-64, FR-71–FR-78*)
+**SC-04: Elena saves her plan and uses it during the trip** (*P-01; FR-11–FR-15, FR-17, FR-59–FR-64, FR-71–FR-78, FR-81*)
 
 Elena saves "Cultural Istanbul"; after her session expires, she logs in on her phone and reopens it. A stale tab's edit is refused. Only she sees it, kept until she deletes it or her account.
 
@@ -290,6 +296,7 @@ Primary LLM rate-limits Elena; Rotala falls back and returns her route seconds l
 | US-20 | SC-03 | WBS-7.2 | As a traveler, I want buttons to remove, reorder or add searched places, so I adjust days quickly. | FR-50–FR-52 |
 | US-21 | SC-01, SC-03 | WBS-8.1 | As a traveler, I want daily times, costs, reasons and plain-language warnings listed, so I know what is next. | FR-54–FR-55, FR-58 |
 | US-22 | SC-01 | WBS-8.2 | As a traveler, I want each day's stops numbered on a map with my hotel, so I picture the walk. | FR-56–FR-57, FR-80 |
+| US-30 | SC-04 | WBS-8.1, WBS-8.2 | As a traveler, I want to mark the places I have been to, so I see what is left on every device. | FR-81 |
 | US-23 | SC-04, SC-07 | WBS-9.1 | As a traveler, I want routes saved to my account, so I can reopen them on any device. | FR-59–FR-60, FR-63–FR-64 |
 | US-24 | SC-04 | WBS-9.2 | As a traveler, I want one list to open, rename or delete trips, so plans stay organized. | FR-60–FR-62 |
 | – | – | WBS-4.1,<br>WBS-10.1–WBS-10.5,<br>WBS-11.1–WBS-11.3 | No user story: route format, testing, CI/CD, deployment, release, project management and docs (optional WBS-12.1–WBS-14.1 omitted). | – |
@@ -353,7 +360,7 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
 | T-05 | FR-30–FR-43 | UC-08 | SC-01, SC-03, SC-05 |
 | T-06 | FR-44–FR-49 | UC-05 | SC-02 |
 | T-07 | FR-50–FR-53 | UC-06 | SC-03 |
-| T-08 | FR-54–FR-58, FR-80 | UC-04 | SC-01, SC-03 |
+| T-08 | FR-54–FR-58, FR-80, FR-81 | UC-04 | SC-01, SC-03, SC-04 |
 | T-09 | FR-59–FR-64 | UC-07 | SC-04, SC-07 |
 | T-10, T-11 | Process tasks (NFR-01–NFR-26; FR-28, FR-66 support T-11) | – | – |
 | T-12 | Optional (Could), outside baseline | – | – |
@@ -416,7 +423,7 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
 
 #### 3.4.5 UC-04: View route and map
 
-- **Goal:** Inspect daily stops, costs and map. **Actors:** UT-02; UT-09; UT-06 (optional, not drawn in §3.3). **Tasks:** T-08. **FRs:** FR-54–FR-58, FR-60, FR-80
+- **Goal:** Inspect daily stops, costs and map. **Actors:** UT-02; UT-09; UT-06 and UT-05 (optional, not drawn in §3.3). **Tasks:** T-08. **FRs:** FR-24, FR-54–FR-58, FR-60, FR-80, FR-81
 - **Pre-condition:** Traveler opens own route.
 - **Main:**
     1. System shows day 1 totals, budget and stops with text warnings.
@@ -427,10 +434,12 @@ Full flows are in `RequirementsSpec.md` §3.4. In "A1 (2→1)", A1 branches at s
     - **A1 (1→2):** Inactive stop flagged.
     - **A2 (2→3):** Missing tiles keep list usable.
     - **A3 (1→2):** Phone stacks views (NFR-19).
+    - **A5 (2→2):** Traveler marks a visit as visited, or takes it back (FR-81).
+    - **A6 (2→2):** Explanations in the other language are translated once; without an answer they stay as written (FR-24).
 - **Exception flows:**
     - **E1 (1→end):** Missing or unowned shows "Route not found".
     - **E2 (1→1):** Logged out opens UC-02.
-- **Post-condition:** Viewed; no changes.
+- **Post-condition:** Viewed; no changes except the marks of A5 and translations of A6.
 
 #### 3.4.6 UC-05: Edit route in natural language
 
@@ -566,7 +575,7 @@ Mobile-first responsive web app (admin operations are API-only, FR-65, FR-66). E
 |---|---|---|---|---|
 | UI-01 | Log in and register | US-05, US-07 | WBS-2.3 | FR-08–FR-12; UC-01, UC-02 |
 | UI-02 | Trip request form | US-08, US-09 | WBS-3.1, WBS-3.2, WBS-8.2 | FR-18–FR-21, FR-29; UC-03 |
-| UI-03 | Route view (days and map) | US-11–US-15, US-21, US-22 | WBS-8.1, WBS-8.2 | FR-26, FR-31–FR-37, FR-54, FR-56–FR-58, FR-60, FR-80; UC-04 |
+| UI-03 | Route view (days and map) | US-11–US-15, US-21, US-22 | WBS-8.1, WBS-8.2 | FR-26, FR-31–FR-37, FR-54, FR-56–FR-58, FR-60, FR-80, FR-81; UC-04 |
 | UI-04 | Stop details | US-21 | WBS-8.1 | FR-55, FR-57; UC-04 |
 | UI-05 | Natural-language edit | US-16–US-18 | WBS-6.3 | FR-29, FR-44–FR-49, FR-63; UC-05 |
 | UI-06 | Manual edit and place search | US-19, US-20 | WBS-7.2 | FR-50–FR-53, FR-57, FR-63; UC-06 |
@@ -666,7 +675,7 @@ The diagram uses **Bachman notation**. Primary keys are `id`, except `categories
 | `place_extra_categories` | Extra place categories | `place_id`, `category_code` (FK) |
 | `place_opening_hours` | Weekly opening intervals | `place_id` (FK), `weekday`, `opens_minute`, `closes_minute`, `last_entry_minute`, `valid_from`, `valid_to` |
 | `place_fees` | Visitor-type fees | `place_id` (FK), `visitor_type`, `amount`, `currency`, `is_synthetic`, `source_url` |
-| `users` | Accounts | `email` (unique), `password_hash`, `role`, `usage_day`, `generations`, `text_edits` (FR-29) |
+| `users` | Accounts | `email` (unique), `password_hash`, `role`, `usage_day`, `generations`, `text_edits`, `translations` (FR-29) |
 | `routes` | Draft and saved routes | `user_id` (FK), `status`, `start_date`, `day_count`, `budget_try`, `constraints`, `warnings`, `version` |
 | `route_interests` | Chosen route interests | `route_id`, `category_code` (FK) |
 | `route_stops` | Daily visits, meals and accommodation stops (CR-16) | `route_id` (FK), `place_id` (FK), `day_number`, `position`, `kind`, `arrival_minute`, `cost_try` |
@@ -686,7 +695,7 @@ Each place has one main category (0..N places per category); extra categories an
 | Place data (EI-04, EI-05) | Overpass/Wikidata JSON, `verified_places.json`; idempotent loader | Repeatable loads from versioned files | Coverage report, Istanbul boundary, Wikidata IDs unique among active places, sourced verified data (FR-01, FR-03, FR-06) |
 | Google Places (EI-06) | Live maintainer check (FR-07) | Project rule stricter than Google's terms | Never stored or shown to travelers (NFR-30) |
 | Google Routes (EI-09) | Transit `computeRoutes`, field mask | Transit suggestions and Stage-2 hybrid transit durations (FR-69, CR-11, CR-16); TA allowed | One-day memory cache, never in the database; "via Google"; daily cap (NFR-26) |
-| Open-Meteo (EI-10) | Keyless REST/JSON daily forecast (CR-16) | Weather-aware assistant edits (FR-45); free tier | Fixed central Istanbul coordinates only (NFR-15); memory cache; degrades gracefully if disabled/unreachable (NFR-04) |
+| Open-Meteo, then MET Norway (EI-10) | Keyless REST/JSON forecast (CR-16, CR-22) | Weather-aware assistant edits (FR-45); free tier | Fixed central Istanbul coordinates only (NFR-15); memory cache; degrades gracefully if disabled/unreachable (NFR-04) |
 | Map tiles (EI-07) | OpenFreeMap via MapLibre GL in Leaflet; OSM tiles as fallback | Open data | Attribution, no prefetch, configurable URL (FR-57, NFR-29) |
 | Data types | PostGIS `geography(Point, 4326)`, JSON `lat`,`lon`; GeoJSON; decimal strings (`"12.50"`); `YYYY-MM-DD` | Exact end-to-end values | 2-decimal TL, Istanbul time (NFR-28) |
 
