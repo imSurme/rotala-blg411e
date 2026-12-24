@@ -2,11 +2,12 @@
 
 The prompt carries the masked request (and optional multi-turn chat history, NFR-15), the route's
 structured summary (days, stops, categories, areas, timings, opening hours on the visit day,
-the visits marked as visited (FR-81), the places the traveler chose (FR-79), warnings, pace,
-budget level and a boolean `has_accommodation` — never the accommodation's location or name!),
-compact DB candidate places for grounded recommendations, the route engine's museum card figures
-(FR-70) or a note that there are none, and optional Istanbul weather forecast with the trip days
-it does not reach (`app.weather`; fixed city-center coordinates, never user data).
+the visits marked as visited (FR-81), the places the traveler chose (FR-79), their interests,
+category weights and walking limit (CR-23), warnings, pace, budget level and a boolean
+`has_accommodation` — never the accommodation's location or name!), compact DB candidate places
+for grounded recommendations, the route engine's museum card figures (FR-70) or a note that there
+are none, and optional Istanbul weather forecast with the trip days it does not reach
+(`app.weather`; fixed city-center coordinates, never user data).
 
 Questions, replies and their options are written in the language the traveler chose (CR-05, CR-16,
 FR-49). The language is never sent as data; it only chooses the wording of the prompt rule.
@@ -56,6 +57,8 @@ RequestText = Annotated[
     AfterValidator(_no_nul),
 ]
 _CATEGORIES = ", ".join(get_args(CategoryCode))
+# The stored weights in the words of `set_category_weight`; 1 is the default and not sent (FR-22).
+_WEIGHT_WORDS = {0: "none", 2: "more"}
 
 # CR-23: these rules are orders to the LLM, but sent as data and only when they apply, like the
 # museum card rule: the measured system prompt stays as it is, and so does every other route's data.
@@ -528,6 +531,16 @@ def build_edit_messages(
         "has_accommodation": route.has_accommodation,
         "places": [_place_data(p) for p in route.places],
     }
+    route_data["interests"] = list(route.interests)
+    weights = {
+        category: _WEIGHT_WORDS[weight]
+        for category, weight in route.constraints.category_weights.items()
+        if weight in _WEIGHT_WORDS
+    }
+    if weights:
+        route_data["category_weights"] = weights
+    if route.constraints.max_walking_minutes is not None:
+        route_data["max_walking_minutes_per_leg"] = route.constraints.max_walking_minutes
     if any(place.visited for place in route.places):
         route_data["visited_rule"] = VISITED_RULE
     if any(place.must_see for place in route.places):

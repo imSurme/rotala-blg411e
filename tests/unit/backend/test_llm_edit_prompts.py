@@ -67,6 +67,9 @@ def test_request_and_route_go_into_the_user_message_as_json() -> None:
                 },
                 {"id": 103, "name": "Ayasofya", "district": "Fatih", "day": 2},
             ],
+            "interests": ["museum", "viewpoint"],
+            "category_weights": {"viewpoint": "more"},
+            "max_walking_minutes_per_leg": 15,
         },
         "request": "Remove Galata Tower",
     }
@@ -74,8 +77,9 @@ def test_request_and_route_go_into_the_user_message_as_json() -> None:
 
 
 def test_prompt_keeps_private_and_unused_fields_out() -> None:
-    # NFR-15 and data minimization: accommodation location/name and walking/category constraints
-    # never reach the LLM; budget only appears when totals are present.
+    # NFR-15 and data minimization: the accommodation's location and name never reach the LLM; the
+    # budget only appears when totals are present. The interests, category weights and walking
+    # limit do since CR-23 (İbrahim, 24 Dec), so that the traveler can ask about them.
     messages = build_edit_messages(EditRequest(text="less walking"), ROUTE)
     text = json.dumps(messages, ensure_ascii=False)
 
@@ -86,8 +90,10 @@ def test_prompt_keeps_private_and_unused_fields_out() -> None:
         "budget_level",
         "has_accommodation",
         "places",
+        "interests",
+        "category_weights",
+        "max_walking_minutes_per_leg",
     }
-    assert "max_walking_minutes" not in messages[1]["content"]
 
 
 def test_answer_to_a_clarification_carries_the_original_request_and_question() -> None:
@@ -176,6 +182,9 @@ def test_route_without_places_is_allowed() -> None:
         "budget_level": "mid_range",
         "has_accommodation": False,
         "places": [],
+        "interests": ["museum", "viewpoint"],
+        "category_weights": {"viewpoint": "more"},
+        "max_walking_minutes_per_leg": 15,
     }
 
 
@@ -445,3 +454,28 @@ def test_a_route_without_a_chosen_place_has_no_must_see_rule() -> None:
     messages = build_edit_messages(EditRequest(text="Which places did I choose?"), ROUTE)
 
     assert "must_see" not in messages[1]["content"]
+
+
+def test_only_the_choices_that_differ_from_the_default_are_sent() -> None:
+    """CR-23: the weights carry the words of `set_category_weight`; 1 is every category's default
+    (FR-22), and without a limit of the traveler's own there is none to name (FR-33)."""
+    constraints = RouteConstraints(category_weights={"museum": 0, "viewpoint": 1, "park": 2})
+    chosen = ROUTE.model_copy(update={"constraints": constraints})
+    plain = ROUTE.model_copy(update={"constraints": RouteConstraints()})
+
+    request = EditRequest(text="Which interests did I choose?")
+    sent = user_data(build_edit_messages(request, chosen))["route"]
+    unset = user_data(build_edit_messages(request, plain))["route"]
+
+    assert sent["category_weights"] == {"museum": "none", "park": "more"}  # type: ignore[index]
+    assert unset["interests"] == ["museum", "viewpoint"]  # type: ignore[index]
+    assert "category_weights" not in unset  # type: ignore[operator]
+    assert "max_walking_minutes_per_leg" not in unset  # type: ignore[operator]
+
+
+def test_a_walking_limit_of_0_is_sent() -> None:
+    route = ROUTE.model_copy(update={"constraints": RouteConstraints(max_walking_minutes=0)})
+
+    sent = user_data(build_edit_messages(EditRequest(text="x"), route))["route"]
+
+    assert sent["max_walking_minutes_per_leg"] == 0  # type: ignore[index]
