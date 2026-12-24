@@ -3,6 +3,7 @@
 import logging
 import threading
 from collections.abc import Sequence
+from itertools import pairwise
 from typing import Any
 
 import pytest
@@ -95,6 +96,15 @@ def ask(
 ) -> dict[int, list[tuple[float, float]]]:
     legs = street_paths(day, PLACES, client=client, lookup=lookup, **kwargs)
     return {leg.to_position: leg.path for leg in legs}
+
+
+def test_one_request_has_at_most_the_50_points_the_service_takes(lookup: PathLookup) -> None:
+    client = FakeDirections()
+    points = [Coordinate(lat=41.0 + i / 1000, lon=28.97) for i in range(61)]
+    keys: Any = [("walking", a, b) for a, b in pairwise(points)]
+
+    assert set(lookup.find(keys, client)) == set(keys)
+    assert [len(asked) for asked, _ in client.calls] == [50, 12]
 
 
 def test_a_chain_of_walks_is_one_request_and_each_path_joins_its_pins(lookup: PathLookup) -> None:
@@ -374,3 +384,8 @@ def test_no_position_is_logged(lookup: PathLookup, caplog: pytest.LogCaptureFixt
     assert "timeout" in caplog.text
     assert "41.0" not in caplog.text
     assert "28.9" not in caplog.text
+
+
+def test_the_sweep_of_the_paths_has_its_own_name() -> None:
+    names = [thread.name for thread in threading.enumerate()]
+    assert names.count("street-paths-cache-sweep") == 1

@@ -1,4 +1,4 @@
-"""The way of a day's walks and drives along the streets, for the map (CR-20, FR-56).
+"""The way of a day's walks and drives along the streets, for the map (FR-80, CR-20).
 
 - The page asks for the day it shows, after the route is shown; it draws straight lines until then
   and for every leg without an answer.
@@ -47,6 +47,8 @@ MINUTE_SECONDS = 60.0
 DAY_SECONDS = 24 * 60 * 60.0
 # The whole answer for one day: a request is not started after it.
 DEADLINE_SECONDS = 8.0
+# The places the free plan takes in one request; a day has far fewer.
+MAX_POINTS_PER_REQUEST = 50
 # Points kept per leg, so a long drive stays small in memory and in the answer.
 MAX_PATH_POINTS = 500
 CACHE_MAX_ENTRIES = 1000
@@ -158,7 +160,12 @@ def _chains(keys: Sequence[LegKey]) -> list[list[LegKey]]:
     chains: list[list[LegKey]] = []
     for key in dict.fromkeys(keys):
         mode, start, _ = key
-        if chains and chains[-1][-1][0] == mode and chains[-1][-1][2] == start:
+        if (
+            chains
+            and chains[-1][-1][0] == mode
+            and chains[-1][-1][2] == start
+            and len(chains[-1]) < MAX_POINTS_PER_REQUEST - 1
+        ):
             chains[-1].append(key)
         else:
             chains.append([key])
@@ -233,7 +240,7 @@ def street_paths(
 ) -> list[LegPath]:
     """The way of each leg of the day that has one; the map draws the others as straight lines.
 
-    Implements CR-20 (FR-56), NFR-04 and NFR-15; information only, the route does not change.
+    Implements FR-80 (CR-20), NFR-04 and NFR-15; information only, the route does not change.
     """
     legs = _legs(day, places, accommodation, warnings, transit_trip)
     found = lookup.find([leg.key for leg in legs], client)
@@ -245,7 +252,7 @@ def street_paths(
 
 
 _LOOKUP = PathLookup()
-_LOOKUP.cache.sweep_every()
+_LOOKUP.cache.sweep_every(name="street-paths-cache-sweep")
 
 
 def get_path_lookup() -> PathLookup:

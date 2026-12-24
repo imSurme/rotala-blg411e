@@ -164,7 +164,9 @@ class TransitCache[K: Hashable = CacheKey, V = TransitSuggestion | None]:
         while self._entries and next(iter(self._entries.values()))[0] <= now:
             self._entries.popitem(last=False)
 
-    def sweep_every(self, seconds: float = CACHE_SWEEP_SECONDS) -> threading.Thread:
+    def sweep_every(
+        self, seconds: float = CACHE_SWEEP_SECONDS, name: str = "transit-cache-sweep"
+    ) -> threading.Thread:
         """Purges in a daemon thread every `seconds`, independent of requests; for the process's
         cache."""
 
@@ -172,7 +174,7 @@ class TransitCache[K: Hashable = CacheKey, V = TransitSuggestion | None]:
             while not threading.Event().wait(seconds):
                 self.purge()
 
-        thread = threading.Thread(target=run, name="transit-cache-sweep", daemon=True)
+        thread = threading.Thread(target=run, name=name, daemon=True)
         thread.start()
         return thread
 

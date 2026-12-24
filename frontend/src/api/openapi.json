@@ -1172,7 +1172,7 @@
           "routes"
         ],
         "summary": "The way of a day's walks and drives along the streets",
-        "description": "The shape of the walking and driving legs of one day of one of the caller's routes, for the\nmap. Implements CR-20 (FR-56), NFR-04 and FR-15.\n\nInformation only: the route keeps its order, times and costs, and nothing is stored. The page\nasks after the route is shown and draws straight lines until then. A leg that has no shape is\nleft out and stays a straight line: its time is an estimate, it is a public transport leg, no\nkey is set, a limit is reached, or OpenRouteService did not answer. That is still 200. Another\nversion than the stored one gets 409. No browser or proxy keeps the answer.",
+        "description": "The shape of the walking and driving legs of one day of one of the caller's routes, for the\nmap. Implements FR-80 (CR-20), NFR-04 and FR-15.\n\nInformation only: the route keeps its order, times and costs, and nothing is stored. The page\nasks after the route is shown and draws straight lines until then. A leg that has no shape is\nleft out and stays a straight line: its time is an estimate, it is a public transport leg, no\nkey is set, a limit is reached, or OpenRouteService did not answer. That is still 200. Another\nversion than the stored one gets 409. No browser or proxy keeps the answer.",
         "operationId": "day_paths_api_v1_routes__route_id__paths_get",
         "security": [
           {

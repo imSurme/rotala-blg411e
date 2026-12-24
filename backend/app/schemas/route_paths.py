@@ -1,4 +1,4 @@
-"""The way of a day's walks and drives along the streets, for the map (CR-20, FR-56).
+"""The way of a day's walks and drives along the streets, for the map (FR-80, CR-20).
 
 Information only: the route's times, costs and order stay as planned, and nothing is stored.
 """

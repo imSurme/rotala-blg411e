@@ -1329,7 +1329,7 @@ function useTransit(route: StoredRoute, loadTransit: TransitLoader): TransitStat
 }
 
 /**
- * Asks for the shown day's ways along the streets, once per day of a version (CR-20, FR-56). The
+ * Asks for the shown day's ways along the streets, once per day of a version (FR-80, CR-20). The
  * map draws straight lines until they arrive. A failure is no message: the straight lines stay,
  * and the day is asked again when it is shown again. An answer belongs to one route, version and
  * day, so a changed route never gets an old way.
@@ -1347,7 +1347,9 @@ function usePaths(route: StoredRoute, day: number, loadPaths: PathsLoader): DayP
       (result) => {
         if (controller.signal.aborted || !result.ok) return
         const { data } = result
-        if (data.version === shown.version && data.day_number === day)
+        // An empty answer is not kept: the service may have been busy, so the day is asked again
+        // when it is shown again. The server remembers the legs that have no way.
+        if (data.version === shown.version && data.day_number === day && data.legs.length)
           setAnswers((all) => ({ ...all, [key]: data }))
       },
       () => undefined,

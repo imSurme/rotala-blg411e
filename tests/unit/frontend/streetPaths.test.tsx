@@ -5,6 +5,7 @@
  */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import L from 'leaflet'
+import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 
 import { getPaths, type DayPaths, type PathsLoader } from '@/api/paths'
@@ -126,6 +127,25 @@ describe('RouteView with street paths (CR-20)', () => {
     await waitFor(() => expect(drawn(lines, WAY)).not.toHaveLength(0))
     expect(drawn(lines, [MOSQUE, PALACE])).toHaveLength(0) // no jump back to a straight line
     expect(loadPaths).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks again for a day whose answer was empty, e.g. while the service was busy', async () => {
+    const lines = vi.spyOn(L, 'polyline')
+    const empty = (day: number) => ready({ ...DAY_ONE, day_number: day, legs: [] })
+    const loadPaths = vi
+      .fn<PathsLoader>()
+      .mockResolvedValueOnce(empty(1))
+      .mockResolvedValueOnce(empty(2))
+      .mockResolvedValue(ready(DAY_ONE))
+    setup(loadPaths)
+    await waitFor(() => expect(loadPaths).toHaveBeenCalledOnce())
+    await act(async () => {})
+    fireEvent.click(screen.getByRole('tab', { name: /Day 2/ }))
+    await waitFor(() => expect(loadPaths).toHaveBeenCalledTimes(2))
+    fireEvent.click(screen.getByRole('tab', { name: /Day 1/ }))
+
+    await waitFor(() => expect(drawn(lines, WAY)).not.toHaveLength(0))
+    expect(loadPaths).toHaveBeenCalledTimes(3)
   })
 
   it('stops the request of a day that is no longer shown', async () => {
@@ -298,6 +318,137 @@ describe('RouteMap with street paths (CR-20)', () => {
   })
 })
 
+describe('the camera and the ways (CR-20, FR-56)', () => {
+  const points = dayPoints(STORED, 1)
+  const [mosque, palace] = points.visits
+  // Far outside the view that shows only the pins.
+  const FAR: Point = [41.08, 28.9]
+  const straight: MapLeg[] = [
+    { visit: mosque.id, mode: 'walking', from: STAY, to: MOSQUE, label: '' },
+    { visit: palace.id, mode: 'driving', from: MOSQUE, to: PALACE, label: '' },
+  ]
+  const along = (...way: Point[]): MapLeg[] => [
+    straight[0],
+    { ...straight[1], path: [MOSQUE, ...way, PALACE] },
+  ]
+  const map = (legs: MapLeg[], focus = 0, selectedLeg?: number, card?: ReactNode) => (
+    <RouteMap points={points} label="Map" legs={legs} focus={focus} selectedLeg={selectedLeg}>
+      {card}
+    </RouteMap>
+  )
+  let width: number
+  const open = (legs = straight, card?: ReactNode) => {
+    width = 360
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(() => width)
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(360)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(400)
+    // No smooth moves: jsdom draws no frames.
+    vi.stubGlobal('matchMedia', () => ({
+      matches: true,
+      addEventListener() {},
+      removeEventListener() {},
+    }))
+    const maps = vi.spyOn(L, 'map')
+    const view = render(map(legs, 0, undefined, card))
+    return { ...view, camera: maps.mock.results[0].value as L.Map }
+  }
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('shows the whole way when it arrives', () => {
+    const { camera, rerender } = open()
+    expect(camera.getBounds().contains(FAR)).toBe(false)
+
+    rerender(map(along(FAR)))
+
+    for (const point of [STAY, MOSQUE, PALACE, FAR])
+      expect(camera.getBounds().contains(point), String(point)).toBe(true)
+  })
+
+  it("keeps the pins and the ways above the stop's card", () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.className === 'floating-stop' ? 220 : 0
+    })
+    const card = <button type="button" className="floating-stop" />
+    const { camera, rerender } = open(straight, card)
+    const low = (all: Point[]) => Math.max(...all.map((p) => camera.latLngToContainerPoint(p).y))
+    expect(low([STAY, MOSQUE, PALACE])).toBeLessThan(210)
+
+    rerender(map(along([41.0, 28.977]), 0, undefined, card))
+    expect(low([STAY, MOSQUE, PALACE, [41.0, 28.977]])).toBeLessThan(214)
+  })
+
+  it('stands still when the way already lies in the view', () => {
+    const { camera, rerender } = open()
+    const move = vi.fn()
+    camera.on('movestart', move)
+
+    rerender(map(along(BEND)))
+
+    expect(move).not.toHaveBeenCalled()
+  })
+
+  it("leaves the traveler's own view alone, and Fit route then shows the whole way", () => {
+    const { camera, rerender } = open()
+    act(() => void camera.setView([41.04, 29], 17, { animate: false }))
+
+    rerender(map(along(FAR)))
+    expect(camera.getZoom()).toBe(17)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fit route' }))
+    expect(camera.getBounds().contains(FAR)).toBe(true)
+    expect(camera.getBounds().contains(STAY)).toBe(true)
+  })
+
+  it('shows the whole way of a leg that was chosen before its way arrived', () => {
+    const { camera, rerender } = open()
+    rerender(map(straight, 1, palace.id))
+    expect(camera.getBounds().contains(FAR)).toBe(false)
+
+    rerender(map(along(FAR), 1, palace.id))
+    expect(camera.getBounds().contains(FAR)).toBe(true)
+
+    // Not once the traveler has moved on from the leg.
+    act(() => void camera.setView([41.04, 29], 17, { animate: false }))
+    rerender(map(along(FAR, BEND), 1, palace.id))
+    expect(camera.getZoom()).toBe(17)
+  })
+
+  it('waits while the map is behind the list', () => {
+    const { camera, rerender } = open()
+    const move = vi.fn()
+    camera.on('movestart', move)
+    width = 0
+
+    rerender(map(along(FAR)))
+
+    expect(move).not.toHaveBeenCalled()
+  })
+
+  it('shows the whole path of a public transport suggestion too', () => {
+    const { camera, rerender } = open()
+    const ride = { points: [MOSQUE, FAR, PALACE], color: null }
+
+    rerender(map([straight[0], { ...straight[1], transit: { walks: [], rides: [ride] } }]))
+
+    expect(camera.getBounds().contains(FAR)).toBe(true)
+  })
+
+  it('calls the path approximate only while a leg is a straight line', () => {
+    const ride = { points: [MOSQUE, BEND, PALACE], color: null }
+    const rides = straight.map((leg) => ({
+      ...leg,
+      transit: { walks: [], rides: [ride] },
+    }))
+    const { rerender } = open(rides)
+    expect(screen.queryByText(/Approximate path/)).toBeNull()
+
+    rerender(map(straight))
+    expect(screen.getByText(/Approximate path/)).toBeInTheDocument()
+  })
+})
+
 describe('getPaths (CR-20)', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -330,6 +481,8 @@ describe('getPaths (CR-20)', () => {
     [{ version: 4 }],
     [{ ...DAY_ONE, legs: [null] }],
     [{ ...DAY_ONE, legs: [{ to_position: 2, path: [] }] }],
+    [{ ...DAY_ONE, legs: [{ to_position: 2, path: 'a street' }] }],
+    [{ ...DAY_ONE, legs: [{ path: WAY }] }],
     [{ ...DAY_ONE, legs: [{ to_position: 2, path: [MOSQUE] }] }],
   ])('refuses an answer of another shape: %j', async (body) => {
     vi.stubGlobal('fetch', reply(body))
@@ -346,7 +499,8 @@ describe('the privacy notice (CR-20, NFR-15)', () => {
     ['en', /when you open a route[^.]*OpenRouteService/i],
     ['tr', /rotayı açtığında[^.]*OpenRouteService/i],
   ] as const)('says in %s what opening a route sends and keeps: %s', async (language, text) => {
-    const words = language === 'en' ? (await import('@/i18n/en')).en : (await import('@/i18n/tr')).tr
+    const words =
+      language === 'en' ? (await import('@/i18n/en')).en : (await import('@/i18n/tr')).tr
     expect(JSON.stringify(words)).toMatch(text)
   })
 })

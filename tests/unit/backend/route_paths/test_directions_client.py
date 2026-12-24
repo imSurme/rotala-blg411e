@@ -53,6 +53,8 @@ def test_one_request_carries_the_ends_of_a_chain_of_legs(mode: Any, profile: str
     assert body == {
         "coordinates": [[-120.2, 38.5], [-120.95, 40.7], [-126.453, 43.252]],  # [lon, lat]
         "instructions": False,
+        # Topkapı Palace is 356 m from the nearest street for cars; the default ends at 350 m.
+        "radiuses": [1000, 1000, 1000],
     }
     assert timeout == 3.0
     assert legs == [POINTS[:2], POINTS[1:]]

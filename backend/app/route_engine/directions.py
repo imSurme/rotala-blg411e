@@ -1,4 +1,4 @@
-"""The shape of a way along the streets, from the OpenRouteService Directions API (CR-20, EI-03).
+"""The shape of a way along the streets, from the OpenRouteService Directions API (FR-80, EI-03).
 
 The travel times come from the Matrix API (`distance.py`), which has no shapes. This client uses
 the same key, address and HTTP call, but the free plan counts Directions requests apart (2,000 per
@@ -25,10 +25,13 @@ from app.route_engine.distance import (
 from app.transit.polyline import decode_polyline
 
 Shape = list[tuple[float, float]]  # [lat, lon] points
+# How far from a place a street may be. ORS stops at 350 m, but Topkapı Palace is 356 m from the
+# nearest street for cars, and the Matrix API gives a driving time there (tried on 24 Dec 2026).
+SEARCH_RADIUS_METERS = 1000
 
 
 class DirectionsClient:
-    """OpenRouteService Directions API. Implements CR-20.
+    """OpenRouteService Directions API. Implements FR-80 (CR-20).
 
     `post` is the HTTP call; tests pass a fake, so CI never calls the real ORS (R-08).
     """
@@ -59,6 +62,7 @@ class DirectionsClient:
         body = {
             "coordinates": [[p.lon, p.lat] for p in points],  # ORS: [lon, lat]
             "instructions": False,
+            "radiuses": [SEARCH_RADIUS_METERS] * len(points),
         }
         headers = {
             "Authorization": self._api_key,

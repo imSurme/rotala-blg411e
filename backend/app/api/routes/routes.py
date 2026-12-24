@@ -23,7 +23,7 @@ and in #71).
 - GET /api/v1/routes/{route_id}/transit?version=  information-only public transport suggestions
   for the legs between visits from Google Routes (FR-69, R17 #177); the route never changes.
 - GET /api/v1/routes/{route_id}/paths?version=&day=  the way of a day's walks and drives along the
-  streets from OpenRouteService, for the map only (CR-20); the route never changes.
+  streets from OpenRouteService, for the map only (FR-80); the route never changes.
 
 One endpoint takes the trip request and generates the route (Q-55, answered by İbrahim on
 18 Nov), so a request is checked once and sent once. Another user's route gets the same 404 as
@@ -488,7 +488,7 @@ def day_paths(
     lookup: Annotated[PathLookup, Depends(get_path_lookup)],
 ) -> DayPaths:
     """The shape of the walking and driving legs of one day of one of the caller's routes, for the
-    map. Implements CR-20 (FR-56), NFR-04 and FR-15.
+    map. Implements FR-80 (CR-20), NFR-04 and FR-15.
 
     Information only: the route keeps its order, times and costs, and nothing is stored. The page
     asks after the route is shown and draws straight lines until then. A leg that has no shape is

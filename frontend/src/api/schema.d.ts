@@ -466,7 +466,7 @@ export interface paths {
         /**
          * The way of a day's walks and drives along the streets
          * @description The shape of the walking and driving legs of one day of one of the caller's routes, for the
-         *     map. Implements CR-20 (FR-56), NFR-04 and FR-15.
+         *     map. Implements FR-80 (CR-20), NFR-04 and FR-15.
          *
          *     Information only: the route keeps its order, times and costs, and nothing is stored. The page
          *     asks after the route is shown and draws straight lines until then. A leg that has no shape is
