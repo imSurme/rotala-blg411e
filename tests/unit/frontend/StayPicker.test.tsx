@@ -57,3 +57,17 @@ it('keeps a partly loaded map usable when later tiles fail', () => {
   expect(screen.queryByRole('alert')).toBeNull()
   expect(screen.getByRole('button', { name: 'Use map center' })).toBeEnabled()
 })
+
+it('zooms with the mouse wheel only while the map has the focus, so the form scrolls past it', () => {
+  const maps = vi.spyOn(L, 'map')
+  render(<StayPicker value={STAY} choose={vi.fn()} />)
+  const map = maps.mock.results[0].value as L.Map
+
+  // Around the pin, not around the pointer: the middle of the map is the chosen point.
+  expect(map.options.scrollWheelZoom).toBe('center')
+  expect(map.scrollWheelZoom.enabled()).toBe(false)
+  act(() => map.getContainer().focus())
+  expect(map.scrollWheelZoom.enabled()).toBe(true)
+  act(() => map.getContainer().blur())
+  expect(map.scrollWheelZoom.enabled()).toBe(false)
+})

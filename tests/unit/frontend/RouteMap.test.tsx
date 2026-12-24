@@ -143,6 +143,13 @@ describe('RouteMap', () => {
     ])
   })
 
+  it('zooms with the mouse wheel (FR-56)', () => {
+    const maps = vi.spyOn(L, 'map')
+    render(<RouteMap points={dayPoints(STORED, 1)} label="Map of day 1" />)
+
+    expect((maps.mock.results[0].value as L.Map).scrollWheelZoom.enabled()).toBe(true)
+  })
+
   it('credits OpenMapTiles too, whose licence asks for it (FR-57, NFR-29)', () => {
     render(<RouteMap points={dayPoints(STORED, 1)} label="Map of day 1" />)
     expect(screen.getByRole('link', { name: 'OpenMapTiles' })).toHaveAttribute(
