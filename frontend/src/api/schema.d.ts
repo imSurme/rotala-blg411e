@@ -191,6 +191,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/account/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read my trip preferences
+         * @description The caller's usual choices for a new trip, empty until saved. Implements CR-19.
+         */
+        get: operations["my_preferences_api_v1_account_preferences_get"];
+        /**
+         * Save my trip preferences
+         * @description Replace the caller's preferences; what is left out becomes no preference.
+         *     Implements CR-19 and NFR-12.
+         */
+        put: operations["replace_my_preferences_api_v1_account_preferences_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/account/export": {
         parameters: {
             query?: never;
@@ -630,6 +655,7 @@ export interface components {
          */
         AccountExport: {
             account: components["schemas"]["AccountRecord"];
+            preferences: components["schemas"]["Preferences"];
             /** Routes */
             routes: components["schemas"]["StoredRoute"][];
             /** Reviews */
@@ -1266,6 +1292,21 @@ export interface components {
         PlaceSearchResult: {
             /** Places */
             places: components["schemas"]["PlaceMatch"][];
+        };
+        /**
+         * Preferences
+         * @description The traveler's usual choices; a new trip form starts with them (CR-19). None or an empty
+         *     list is no preference.
+         */
+        Preferences: {
+            /** Pace */
+            pace?: ("relaxed" | "normal" | "intensive") | null;
+            /** Budget Level */
+            budget_level?: ("economy" | "mid_range" | "high") | null;
+            /** Transport Mode */
+            transport_mode?: ("driving" | "transit") | null;
+            /** Interests */
+            interests?: ("museum" | "palace" | "historic" | "place_of_worship" | "viewpoint" | "park" | "market" | "attraction")[];
         };
         /** PricingExplanation */
         PricingExplanation: {
@@ -2458,6 +2499,73 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    my_preferences_api_v1_account_preferences_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preferences"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    replace_my_preferences_api_v1_account_preferences_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Preferences"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preferences"];
+                };
+            };
+            /** @description `{"detail": "Not authenticated"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description An unknown value or an unexpected field */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldErrorResponse"];
+                };
             };
         };
     };

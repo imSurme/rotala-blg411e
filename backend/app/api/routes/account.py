@@ -7,6 +7,7 @@
 - GET  /api/v1/account/places  200: the places of the traveler's saved routes (CR-19)
 - GET  /api/v1/account/usage   200: what is left of today's limits (CR-19, FR-29)
 - GET  /api/v1/account/reviews 200: the traveler's own reviews (CR-19, FR-67)
+- GET, PUT /api/v1/account/preferences 200: the usual choices for a new trip (CR-19)
 - GET  /api/v1/account/export  200: the account, routes and reviews as JSON (CR-19)
 
 The password goes in the body, never in the URL, so the operation is a POST.
@@ -14,14 +15,21 @@ The password goes in the body, never in the URL, so the operation is a POST.
 
 from fastapi import APIRouter, HTTPException, Response, status
 
-from app.account.service import export_account, my_reviews, saved_places, usage_today
+from app.account.service import (
+    export_account,
+    my_reviews,
+    preferences_of,
+    save_preferences,
+    saved_places,
+    usage_today,
+)
 from app.api.deps import NOT_AUTHENTICATED, AppSettings, ClientIp, CurrentUser, DbSession, Throttle
 from app.api.errors import field_error, field_error_response, too_many_attempts
 from app.api.routes.auth import token_for
 from app.auth.passwords import verify_password
 from app.auth.service import ROLE_ADMIN, change_password, delete_account
 from app.core.clock import today_in_istanbul
-from app.schemas.account import AccountExport, DailyUsage, MyPlaces, MyReviews
+from app.schemas.account import AccountExport, DailyUsage, MyPlaces, MyReviews, Preferences
 from app.schemas.auth import AccountDeletionRequest, PasswordChangeRequest, TokenResponse
 
 router = APIRouter(prefix="/account", tags=["account"])
@@ -138,6 +146,28 @@ def list_my_reviews(user: CurrentUser, db: DbSession) -> MyReviews:
     """The caller's reviews, last changed first; they are changed and deleted through
     `/api/v1/places/{place_id}/reviews/me`. Implements CR-19 and FR-67."""
     return my_reviews(db, user)
+
+
+@router.get("/preferences", summary="Read my trip preferences", responses=AUTH_REQUIRED)
+def my_preferences(user: CurrentUser) -> Preferences:
+    """The caller's usual choices for a new trip, empty until saved. Implements CR-19."""
+    return preferences_of(user)
+
+
+@router.put(
+    "/preferences",
+    summary="Save my trip preferences",
+    responses={
+        **AUTH_REQUIRED,
+        status.HTTP_422_UNPROCESSABLE_CONTENT: field_error_response(
+            "An unknown value or an unexpected field"
+        ),
+    },
+)
+def replace_my_preferences(body: Preferences, user: CurrentUser, db: DbSession) -> Preferences:
+    """Replace the caller's preferences; what is left out becomes no preference.
+    Implements CR-19 and NFR-12."""
+    return save_preferences(db, user, body)
 
 
 @router.get("/export", summary="Download my account, routes and reviews", responses=AUTH_REQUIRED)

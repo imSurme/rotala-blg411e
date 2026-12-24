@@ -4,6 +4,7 @@ import { PathIcon, MapTrifoldIcon, CompassIcon, UserCircleIcon } from '@phosphor
 import { lazy, Suspense, useCallback, useState, useEffect, useLayoutEffect, useRef } from 'react'
 
 import { AccountSections } from '@/account/AccountSections'
+import { usePreferences } from '@/account/usePreferences'
 import { deleteAccount } from '@/api/account'
 import { logIn, register } from '@/api/auth'
 import {
@@ -88,6 +89,7 @@ export default function App() {
   const flight = useRef<Flight | null>(null)
   const session = useSession()
   const [view, setView] = useState<View>('trip')
+  const [preferences, setPreferences] = usePreferences(session?.userId ?? null)
   const [formOwner, setFormOwner] = useState<string | null>(session?.userId ?? null)
   const [accountDeleted, setAccountDeleted] = useState(false)
   // The route open in the route view, inside "My routes".
@@ -271,12 +273,18 @@ export default function App() {
               setView('routes')
             }}
             onPlanTrip={() => setView('trip')}
+            onPreferences={setPreferences}
           />
         </AccountPage>
       )}
       {formOwner && (
         <main className="page planner" hidden={!session || view !== 'trip'}>
-          <TripForm key={formOwner} onSubmit={planTrip} shown={!!session && view === 'trip'} />
+          <TripForm
+            key={formOwner}
+            defaults={preferences}
+            onSubmit={planTrip}
+            shown={!!session && view === 'trip'}
+          />
         </main>
       )}
     </FlightContext.Provider>

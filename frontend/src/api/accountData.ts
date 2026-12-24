@@ -40,3 +40,14 @@ export const getAccountExport = () =>
     '/api/v1/account/export',
     (v) => !!v.account && Array.isArray(v.routes) && Array.isArray(v.reviews),
   )
+
+export type Preferences = Required<Models['Preferences']>
+
+const isPreferences = (v: Preferences) => Array.isArray(v.interests) && 'pace' in v
+
+/** The traveler's usual choices for a new trip, empty until saved. */
+export const getPreferences = () =>
+  sendAuth<Preferences>('GET', '/api/v1/account/preferences', isPreferences)
+
+export const savePreferences = (preferences: Preferences) =>
+  sendAuth<Preferences>('PUT', '/api/v1/account/preferences', isPreferences, preferences)

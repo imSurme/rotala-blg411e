@@ -160,7 +160,7 @@ export const tr: Texts = {
     passwordRules: '8 ile 128 karakter arası. Yaygın şifreler kabul edilmez.',
     privacyTitle: 'Aydınlatma metni',
     privacy: [
-      'Veri sorumlusu Rotala proje ekibidir (İstanbul Teknik Üniversitesi, BLG 411E ders projesi). Sana bir hesap açmak ve rotalarını saklamak için e-posta adresini, konakladığın yer dâhil girdiğin rotaları, şifrenin özetini (hiçbir zaman şifrenin kendisini değil), rolünü, son giriş zamanını ve yazdığın yıldızlı değerlendirme ile yorumları saklarız.',
+      'Veri sorumlusu Rotala proje ekibidir (İstanbul Teknik Üniversitesi, BLG 411E ders projesi). Sana bir hesap açmak ve rotalarını saklamak için e-posta adresini, konakladığın yer dâhil girdiğin rotaları, kaydettiğin gezi tercihlerini, şifrenin özetini (hiçbir zaman şifrenin kendisini değil), rolünü, son giriş zamanını ve yazdığın yıldızlı değerlendirme ile yorumları saklarız.',
       'E-posta adresin, rotaların ve konaklaman yalnızca sana görünür. Yıldızlı değerlendirmeler ve yorum metinleri "Gezgin" etiketiyle (e-posta adresin veya hesap kimliğin olmadan) herkese açıktır; yapay zekâ sağlayıcılarına gönderilmez ve uygulama günlüklerine yazılmaz.',
       'Hukuki sebep KVKK’nın 5. maddesinin 2. fıkrasının (c) bendidir: bu verilere, istediğin hesabı ve gezi planlamasını sunmak için ihtiyacımız var; bu yüzden ayrıca açık rıza istemiyoruz.',
       'Bu veriler Almanya’daki sunucularda (Render ve Neon) saklanır. E-posta adresin, hesabın ve konaklama yerin yapay zekâ sağlayıcılarına (Google Gemini, Groq) hiçbir zaman gönderilmez; düzenleme veya sohbet mesajı olarak yazdığın metin (ve yalnızca tarayıcı belleğinde tutulup veritabanına hiç yazılmayan son sohbet mesajları) e-posta adresleri ve telefon numaraları maskelenerek gönderilir. Hava durumunu sorduğunda Open-Meteo’ya yalnızca gezi tarihleri ve sabit İstanbul merkez koordinatı gönderilir.',
@@ -205,6 +205,12 @@ export const tr: Texts = {
       deleteOf: (place) => `${place} değerlendirmeni sil`,
       confirm: (place) => `${place} değerlendirmen silinsin mi? Bu işlem geri alınamaz.`,
     },
+    preferences: {
+      title: 'Gezi tercihlerim',
+      hint: 'Yeni gezi formu bunlarla dolu açılır. Her gezide yine değiştirebilirsin.',
+      none: 'Tercih yok',
+      saved: 'Tercihlerin kaydedildi.',
+    },
     password: {
       title: 'Şifre değiştir',
       hint: 'Değiştirince diğer tüm cihazlarından çıkış yapılır.',
@@ -219,7 +225,7 @@ export const tr: Texts = {
       stored: [
         'E-posta adresin ve şifrenin özeti; şifrenin kendisi hiçbir zaman saklanmaz',
         'Rotaların ve taslakların, girdiysen konakladığın yerle birlikte',
-        'Puanların ve yorumların',
+        'Puanların, yorumların ve gezi tercihlerin',
         'Son giriş zamanın ve günlük haklarından ne kadarını kullandığın',
       ],
       notSentTitle: 'Yapay zekâya hiç gitmeyenler',
@@ -229,7 +235,7 @@ export const tr: Texts = {
       notice: 'Aydınlatma metninin tamamını oku',
       download: 'Verilerimi indir',
       downloading: 'Hazırlanıyor…',
-      downloadHint: 'Hesabın, rotaların, taslakların ve yorumların tek bir JSON dosyasında.',
+      downloadHint: 'Hesabın, tercihlerin, rotaların, taslakların ve yorumların tek bir JSON dosyasında.',
       ready: 'Verilerin indirildi.',
     },
     places: {

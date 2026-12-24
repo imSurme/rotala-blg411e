@@ -172,6 +172,10 @@
   color: var(--muted);
   font-size: 14px;
 }
+.preferences-form {
+  display: grid;
+  gap: 14px;
+}
 .places-map {
   /* Leaflet's layers stay under the header. */
   isolation: isolate;

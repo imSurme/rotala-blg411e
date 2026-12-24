@@ -35,9 +35,12 @@ import {
   TRANSPORT_MODES,
   VISITOR_TYPES,
   type Accommodation,
+  type BudgetLevel,
   type FieldErrors,
   type Interest,
+  type Pace,
   type SubmitResult,
+  type TransportMode,
   type TripRequest,
 } from './types'
 import { usePlanningShow } from './usePlanningShow'
@@ -57,7 +60,37 @@ const EMPTY_REQUEST: TripRequest = {
   interests: [],
 }
 
+/** The traveler's usual choices (CR-19); null or an empty list is no preference. */
+export interface TripDefaults {
+  budget_level: BudgetLevel | null
+  pace: Pace | null
+  transport_mode: TransportMode | null
+  interests: Interest[]
+}
+
+/** `request` with the defaults in every field the traveler has not changed. */
+function withDefaults(
+  request: TripRequest,
+  defaults: TripDefaults | undefined,
+  touched: ReadonlySet<string>,
+): TripRequest {
+  const own = <K extends keyof TripDefaults>(field: K, value: TripRequest[K]) =>
+    touched.has(field) ? request[field] : value
+  return {
+    ...request,
+    budget_level: own('budget_level', defaults?.budget_level ?? EMPTY_REQUEST.budget_level),
+    pace: own('pace', defaults?.pace ?? EMPTY_REQUEST.pace),
+    transport_mode: own('transport_mode', defaults?.transport_mode ?? EMPTY_REQUEST.transport_mode),
+    interests: own(
+      'interests',
+      INTERESTS.filter((interest) => defaults?.interests.includes(interest)),
+    ),
+  }
+}
+
 interface TripFormProps {
+  /** The form starts with these; they may arrive, or change, after it is shown. */
+  defaults?: TripDefaults
   onSubmit: (request: TripRequest) => Promise<SubmitResult & { open?: () => void }>
   /** Whether the page with the form is the open one. */
   shown?: boolean
@@ -67,11 +100,20 @@ interface TripFormProps {
  * One form for the whole trip request, with a live summary of the trip next to the button. The
  * API checks the values (FR-19); the calendar only leaves out past dates (#179), and the form shows each message next to its field and keeps what
  * the traveler entered.
+ * It starts with the traveler's saved preferences, which never replace a choice made here (CR-19).
  * Implements FR-18, FR-20 and FR-21.
  */
-export function TripForm({ onSubmit, shown = true }: TripFormProps) {
+export function TripForm({ defaults, onSubmit, shown = true }: TripFormProps) {
   const t = useTexts()
-  const [request, setRequest] = useState<TripRequest>(EMPTY_REQUEST)
+  const [request, setRequest] = useState<TripRequest>(() =>
+    withDefaults(EMPTY_REQUEST, defaults, new Set()),
+  )
+  const [touched, setTouched] = useState<ReadonlySet<string>>(new Set())
+  const [applied, setApplied] = useState(defaults)
+  if (defaults !== applied) {
+    setApplied(defaults)
+    setRequest(withDefaults(request, defaults, touched))
+  }
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
   const [message, setMessage] = useState<string>()
   const [submitting, setSubmitting] = useState(false)
@@ -107,6 +149,7 @@ export function TripForm({ onSubmit, shown = true }: TripFormProps) {
 
   function update<K extends keyof TripRequest>(field: K, value: TripRequest[K]) {
     setRequest((current) => ({ ...current, [field]: value }))
+    setTouched((current) => new Set(current).add(field))
     clearError(field)
   }
 
@@ -137,6 +180,7 @@ export function TripForm({ onSubmit, shown = true }: TripFormProps) {
         ? INTERESTS.filter((i) => i === interest || current.interests.includes(i))
         : current.interests.filter((i) => i !== interest),
     }))
+    setTouched((current) => new Set(current).add('interests'))
     clearError('interests')
   }
 

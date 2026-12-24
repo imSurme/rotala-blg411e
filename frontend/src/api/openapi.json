@@ -332,6 +332,84 @@
         ]
       }
     },
+    "/api/v1/account/preferences": {
+      "get": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Read my trip preferences",
+        "description": "The caller's usual choices for a new trip, empty until saved. Implements CR-19.",
+        "operationId": "my_preferences_api_v1_account_preferences_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preferences"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "account"
+        ],
+        "summary": "Save my trip preferences",
+        "description": "Replace the caller's preferences; what is left out becomes no preference.\nImplements CR-19 and NFR-12.",
+        "operationId": "replace_my_preferences_api_v1_account_preferences_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Preferences"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preferences"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`{\"detail\": \"Not authenticated\"}` with `WWW-Authenticate: Bearer`: the access token is missing, expired or invalid (FR-14)"
+          },
+          "422": {
+            "description": "An unknown value or an unexpected field",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/account/export": {
       "get": {
         "tags": [
@@ -1804,6 +1882,9 @@
           "account": {
             "$ref": "#/components/schemas/AccountRecord"
           },
+          "preferences": {
+            "$ref": "#/components/schemas/Preferences"
+          },
           "routes": {
             "items": {
               "$ref": "#/components/schemas/StoredRoute"
@@ -1822,6 +1903,7 @@
         "type": "object",
         "required": [
           "account",
+          "preferences",
           "routes",
           "reviews"
         ],
@@ -3351,6 +3433,78 @@
         ],
         "title": "PlaceSearchResult",
         "description": "The places found; empty when nothing matches (UC-06 A2)."
+      },
+      "Preferences": {
+        "properties": {
+          "pace": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "relaxed",
+                  "normal",
+                  "intensive"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pace"
+          },
+          "budget_level": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "economy",
+                  "mid_range",
+                  "high"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Level"
+          },
+          "transport_mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "driving",
+                  "transit"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transport Mode"
+          },
+          "interests": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "museum",
+                "palace",
+                "historic",
+                "place_of_worship",
+                "viewpoint",
+                "park",
+                "market",
+                "attraction"
+              ]
+            },
+            "type": "array",
+            "title": "Interests"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "Preferences",
+        "description": "The traveler's usual choices; a new trip form starts with them (CR-19). None or an empty\nlist is no preference."
       },
       "PricingExplanation": {
         "properties": {
