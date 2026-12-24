@@ -39,9 +39,9 @@ repaired (FR-53); the caller does not call this module for them.
   best by FR-40 first, repeated while it helps. When no move helps, for example because the other
   days are full, a visit of that day and one of another day change places under the same
   conditions; the exchange that adds the least travel is tried first and the first one that
-  helps is taken. The meal step never removes or replaces a visit, so the traveler never loses a
-  place for a meal, and the steps for the travel alone (FR-40's last goal) never trade a meal for
-  it.
+  helps is taken. A place of `fixed` (a visit marked as visited, FR-81) stays on its day in both.
+  The meal step never removes or replaces a visit, so the traveler never loses a place for a meal,
+  and the steps for the travel alone (FR-40's last goal) never trade a meal for it.
 - **BR-04:** a day keeps at least one visit and gets at most 13; a place appears once.
 - **LLM corrections (BR-12):** when violations remain, `correct` may be asked, at most twice, for
   new visits per day; it gets the seconds left. An answer that comes back after the deadline, or
@@ -64,7 +64,7 @@ Required places that cannot be scheduled at all (FR-41) are named after an edit 
 """
 
 import time
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence, Set
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from datetime import time as clock_time
@@ -128,6 +128,7 @@ def repair_route(
     *,
     required: set[int],
     candidates: Sequence[int],
+    fixed: Set[int] = frozenset(),
     correct: Correct | None = None,
     deadline: float,
     clock: Callable[[], float] = time.monotonic,
@@ -135,13 +136,15 @@ def repair_route(
     """Reorder and repair a route; keep the best one found. Implements FR-38 to FR-40 (BR-12).
 
     `required` are the traveler's required places; `candidates` are the places that may replace a
-    visit, best first (FR-22). `data` must cover the visits and the candidates. `deadline` is
+    visit, best first (FR-22). The meal step leaves the places of `fixed` on their days: the
+    caller puts them back there (FR-81), and a place exchanged for one would stay too (review of
+    #310). `data` must cover the visits and the candidates. `deadline` is
     the caller's (a `clock()` value): the LLM calls and the whole repair end then (BR-12, Q-77).
     The given route is always checked; after the deadline no other check starts. The best route
     by FR-40 is returned among those taken and those checked by a move or a replacement, also step
     by step; a route with a visit removed counts only when it ends a violation (reviews of #95).
     """
-    search = _Search(data, rules, required, candidates, deadline, clock)
+    search = _Search(data, rules, required, candidates, deadline, clock, fixed)
     best = search.repair(search.evaluate(visits_by_day))
     calls = 0
     allowed = {p for day in visits_by_day for p in day} | set(candidates)
@@ -191,8 +194,10 @@ class _Search:
         candidates: Sequence[int],
         deadline: float,
         clock: Callable[[], float],
+        fixed: Set[int] = frozenset(),
     ) -> None:
         self.data = data
+        self.fixed = fixed
         self.rules = rules
         self.required = required
         self.candidates = list(dict.fromkeys(candidates))
@@ -389,6 +394,7 @@ class _Search:
                 (MEAL_OUTSIDE_WINDOW, moved)
                 for day in days
                 for place in state.visits[day - 1]
+                if place not in self.fixed
                 for moved in self._move_to_other_days(state, place)
             )
             violations = _violations(state)
@@ -768,9 +774,9 @@ class _Search:
             for target, other in enumerate(state.visits):
                 if target == origin:
                     continue
-                for goes in state.visits[origin]:
+                for goes in (p for p in state.visits[origin] if p not in self.fixed):
                     stays = [p for p in state.visits[origin] if p != goes]
-                    for comes in other:
+                    for comes in (p for p in other if p not in self.fixed):
                         new_other = min(
                             insertions([p for p in other if p != comes], goes), key=travel
                         )

@@ -1899,6 +1899,30 @@ def test_an_exchange_for_a_meal_never_adds_a_violation() -> None:
     assert meals_outside(result) == 1
 
 
+@pytest.mark.parametrize("fixed", [{1}, {2}], ids=["comes", "goes"])
+def test_an_exchange_for_a_meal_leaves_the_fixed_places_on_their_days(fixed: set[int]) -> None:
+    """Review of #310: a visit marked as visited (FR-81) stays on its day, so the meal step does
+    not exchange it. Only places 1 and 2 could change days here, so lunch stays late."""
+    result = repair_route(
+        [[1, 4], [2, 3]], two_full_days(), rules(), required=set(), candidates=[], fixed=fixed
+    )
+
+    assert result.validation.violations == 0
+    assert [sorted(day) for day in result.visits_by_day] == [[1, 4], [2, 3]]
+    assert meals_outside(result) == 1
+
+
+def test_a_move_for_a_meal_leaves_a_fixed_place_on_its_day() -> None:
+    """The same for a move: day 1 has room for place 2, but the traveler was there on day 2."""
+    result = repair_route(
+        [[1], [2, 3]], late_lunch(), rules(), required=set(), candidates=[], fixed={2}
+    )
+
+    assert result.validation.violations == 0
+    assert [sorted(day) for day in result.visits_by_day] == [[1], [2, 3]]
+    assert meals_outside(result) == 1
+
+
 def test_a_move_for_a_meal_comes_before_an_exchange(monkeypatch: pytest.MonkeyPatch) -> None:
     """With room on day 1 one visit moves, as before; no exchange is tried (FR-39)."""
 

@@ -13,7 +13,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from tests.integration.backend.generation.support import ScriptedLLM, answer, prompt_data
-from tests.integration.backend.manual_edits.edit_data import DINNER, PLACES, add_spec
+from tests.integration.backend.manual_edits.edit_data import DINNER, PLACES, PlaceSpec, add_spec
 from tests.integration.backend.saved_routes.route_data import LUNCH, store_route, visit
 
 from app.llm.client import LLMClient
@@ -106,3 +106,75 @@ def test_the_visited_places_of_day_1_stay_on_day_1(
     assert all(days)
     assert result.merged.constraints["required_place_ids"] == []
     assert not [n for n in result.notices if n.place_id is not None]
+
+
+ALL_DAY = (0, 1440, None)
+
+
+@pytest.mark.parametrize(
+    ("edit", "with_answer"),
+    [
+        pytest.param(RouteEdit(budget_try=Decimal("100.00")), False, id="lower_budget"),
+        pytest.param(RouteEdit(category_weights={"park": 2}), True, id="more_parks-llm_answer"),
+    ],
+)
+def test_a_late_lunch_does_not_exchange_a_visited_place(
+    db_session: Session,
+    make_user: Callable[..., Any],
+    api_settings: Any,
+    edit: RouteEdit,
+    with_answer: bool,
+) -> None:
+    """Review of #310 (İbrahim): the repair exchanged a visited place for a late lunch on day 2
+    (FR-39, CR-25). It then went back to its day, but the place that came instead stayed there
+    too, and the day was overloaded."""
+
+    def add(name: str, category: str, minutes: int, hours: Any = ALL_DAY) -> int:
+        spec = PlaceSpec(name, name, category, 41.01, 28.98, visit_minutes=minutes, hours=hours)
+        return add_spec(db_session, spec)
+
+    # Day 2 has no time for lunch until the museum closes at 14:40, and day 1 is full (310 of 420
+    # minutes), so only an exchange helps.
+    square, forest = add("Square", "park", 60), add("Forest", "park", 250)
+    garden, museum = add("Garden", "park", 150), add("Museum", "museum", 180, (540, 880, None))
+    planned = ((square, forest), (garden, museum))
+    route = store_route(
+        db_session,
+        make_user("caner@example.com"),
+        [[*(visit(p, "0.00") for p in day), LUNCH, DINNER] for day in planned],
+        interests=("park", "museum"),
+    )
+    db_session.execute(text("UPDATE routes SET pace = 'normal' WHERE id = :id"), {"id": route.id})
+    db_session.refresh(route)
+    db_session.add(VisitedPlace(route_id=route.id, place_id=square))
+    db_session.flush()
+    deadline = time.monotonic() + 25
+
+    if with_answer:
+        client = LLMClient(
+            ("gemini/gemini-3.5-flash-lite",),
+            lambda _: None,
+            completion=ScriptedLLM(answer(*planned)),
+        )
+        result = regenerate(
+            db_session,
+            route,
+            edit,
+            settings=api_settings,
+            llm=client,
+            attempts_left=1,
+            ors=None,
+            deadline=deadline,
+        )
+    else:
+        result = apply_without_llm(
+            db_session, route, edit, settings=api_settings, client=None, deadline=deadline
+        )
+
+    assert isinstance(result, Applied)
+    days = [{s.place_id for s in day.stops if s.place_id is not None} for day in result.plan.days]
+    assert square in days[0]
+    assert set().union(*days) == {square, forest, garden, museum}
+    codes = {w.code for w in result.plan.warnings}
+    assert "DAY_OVERLOADED" not in codes
+    assert "MEAL_OUTSIDE_WINDOW" not in codes  # the forest and the museum change days instead
