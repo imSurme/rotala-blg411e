@@ -12,6 +12,8 @@ import { messageText, useTexts } from '@/i18n'
 import { en } from '@/i18n/en'
 import type { FieldErrors } from '@/trip/types'
 
+import { PrivacyParagraphs } from './PrivacyParagraphs'
+
 export type AuthMode = 'login' | 'register'
 export type AuthSubmit = (mode: AuthMode, email: string, password: string) => Promise<AuthResult>
 
@@ -271,9 +273,7 @@ function PrivacyNotice() {
   return (
     <section className="privacy" aria-labelledby="privacy-title">
       <h2 id="privacy-title">{t.auth.privacyTitle}</h2>
-      {t.auth.privacy.map((paragraph, index) => (
-        <p key={index}>{paragraph}</p>
-      ))}
+      <PrivacyParagraphs />
     </section>
   )
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 
 import { getAccountExport } from '@/api/accountData'
+import { PrivacyParagraphs } from '@/auth/PrivacyParagraphs'
 import { messageText, useTexts } from '@/i18n'
 import { todayInIstanbul } from '@/trip/summary'
 
@@ -64,9 +65,7 @@ export function DataPrivacy() {
       <p className="hint">{texts.typed}</p>
       <details className="data-notice">
         <summary>{texts.notice}</summary>
-        {t.auth.privacy.map((paragraph) => (
-          <p key={paragraph}>{paragraph}</p>
-        ))}
+        <PrivacyParagraphs />
       </details>
       <div className="account-actions">
         <button
