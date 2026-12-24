@@ -4,7 +4,7 @@
 
 import json
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -22,7 +22,9 @@ from tests.integration.backend.generation.support import (
 from tests.integration.backend.manual_edits.edit_data import PLACES, add_spec
 from tests.integration.backend.saved_routes.route_data import LUNCH, store_route, visit
 
-from app.models import Route, User
+from app.models import Route, User, VisitedPlace
+from app.text_edits import service as text_edit_service
+from app.weather import DailyWeather, WeatherCache, WeatherUnavailableError
 
 pytestmark = pytest.mark.integration
 
@@ -1424,3 +1426,153 @@ def test_the_assistant_is_told_that_it_has_no_museum_card_prices(
 
     data = json.loads(llm.calls[0][1][-1]["content"])
     assert data["museum_card"] == (NOT_CALCULATED_NOTE if pricing_enabled else CARD_NOTE)
+
+
+def prompt_data(llm: ScriptedLLM) -> dict[str, Any]:
+    """The data of the last call, as the model gets it."""
+    return json.loads(llm.calls[-1][1][-1]["content"])
+
+
+def mark(db: Session, route: Route, place_id: int) -> None:
+    db.add(VisitedPlace(route_id=route.id, place_id=place_id))
+    db.flush()
+
+
+@pytest.mark.parametrize(
+    ("message", "first_answers"),
+    [("Geriye ne kaldı?", []), ("Atatürk Havalimanı yakınında ne var?", [LOOKUP_AIRPORT])],
+    ids=["first_call", "after_the_area_lookup"],
+)
+def test_the_assistant_sees_which_visits_of_this_route_are_marked(
+    app: FastAPI,
+    api_client: TestClient,
+    db_session: Session,
+    traveler: User,
+    headers: dict[str, str],
+    places: dict[str, int],
+    message: str,
+    first_answers: list[str],
+) -> None:
+    """CR-23, FR-81: the marks of the open route reach the prompt, those of another route with the
+    same place do not."""
+    visits = [
+        [visit(places["topkapi"], "1500.00"), visit(places["hagia_sophia"], "0.00")],
+        [visit(places["galata"], "950.00")],
+    ]
+    route, other = (make_trip(db_session, traveler, visits) for _ in range(2))
+    mark(db_session, route, places["topkapi"])
+    mark(db_session, other, places["galata"])
+    llm = ScriptedLLM(*first_answers, json.dumps({"kind": "reply", "reply": "Tamam."}))
+    use_llm(app, llm)
+
+    assert send(api_client, route, headers, message).json()["status"] == "reply"
+
+    sent = prompt_data(llm)["route"]
+    assert {place["id"]: place.get("visited") for place in sent["places"]} == {
+        places["topkapi"]: True,
+        places["hagia_sophia"]: None,
+        places["galata"]: None,
+    }
+    assert "by hand" in sent["visited_rule"]
+
+
+def test_a_mark_of_a_removed_visit_does_not_reach_the_assistant(
+    app: FastAPI,
+    api_client: TestClient,
+    db_session: Session,
+    traveler: User,
+    headers: dict[str, str],
+    places: dict[str, int],
+) -> None:
+    """CR-23, FR-81: the mark stays stored for a place that comes back, but it is no visit now."""
+    route = make_trip(db_session, traveler, [[visit(places["topkapi"], "1500.00")]])
+    mark(db_session, route, places["galata"])
+    llm = ScriptedLLM(json.dumps({"kind": "reply", "reply": "Tamam."}))
+    use_llm(app, llm)
+
+    assert send(api_client, route, headers, "Geriye ne kaldı?").json()["status"] == "reply"
+
+    sent = prompt_data(llm)["route"]
+    assert "visited_rule" not in sent
+    assert all("visited" not in place for place in sent["places"])
+
+
+class ShortForecast:
+    """A weather source whose forecast ends on `last`, or that does not answer at all."""
+
+    def __init__(self, last: date | None) -> None:
+        self.last = last
+
+    def forecast(self, start_date: date, end_date: date) -> list[DailyWeather]:
+        if self.last is None:
+            raise WeatherUnavailableError("no answer")
+        days = (min(end_date, self.last) - start_date).days + 1
+        return [
+            DailyWeather(
+                date=start_date + timedelta(days=n),
+                temp_min_c=5,
+                temp_max_c=9,
+                rain_probability_pct=None,
+                precipitation_mm=0.0,
+                condition="overcast",
+            )
+            for n in range(days)
+        ]
+
+
+@pytest.mark.parametrize(
+    ("start", "last", "message", "with_forecast", "without"),
+    [
+        ("2026-12-26", date(2026, 12, 27), "Hava nasıl olacak?", [1, 2], [(3, "Monday")]),
+        # The trip has begun (today is 19 December): the day before today has no forecast either.
+        ("2026-12-18", date(2026, 12, 31), "Hava nasıl olacak?", [2, 3], [(1, "Friday")]),
+        ("2026-12-26", date(2026, 12, 31), "Hava nasıl olacak?", [1, 2, 3], []),
+        ("2026-12-26", None, "Hava nasıl olacak?", [], []),  # `weather_status` says it already
+        ("2026-12-26", date(2026, 12, 27), "Geriye ne kaldı?", [], []),  # not about the weather
+    ],
+    ids=["ends_during_the_trip", "trip_has_begun", "every_day", "no_answer", "not_asked"],
+)
+def test_the_assistant_is_told_which_trip_days_have_no_forecast(
+    app: FastAPI,
+    api_client: TestClient,
+    db_session: Session,
+    traveler: User,
+    headers: dict[str, str],
+    places: dict[str, int],
+    monkeypatch: pytest.MonkeyPatch,
+    start: str,
+    last: date | None,
+    message: str,
+    with_forecast: list[int],
+    without: list[tuple[int, str]],
+) -> None:
+    """CR-23, NFR-27: MET Norway reaches about nine days, so a trip can outlast it."""
+    monkeypatch.setattr(text_edit_service, "get_weather_client", lambda _: ShortForecast(last))
+    monkeypatch.setattr(text_edit_service, "get_weather_cache", WeatherCache)
+    route = make_trip(
+        db_session,
+        traveler,
+        [
+            [visit(places["topkapi"], "1500.00")],
+            [visit(places["galata"], "950.00")],
+            [visit(places["archaeology"], "600.00")],
+        ],
+    )
+    db_session.execute(
+        text("UPDATE routes SET start_date = :start WHERE id = :id"),
+        {"start": start, "id": route.id},
+    )
+    db_session.refresh(route)
+    llm = ScriptedLLM(json.dumps({"kind": "reply", "reply": "Tamam."}))
+    use_llm(app, llm)
+
+    assert send(api_client, route, headers, message).json()["status"] == "reply"
+
+    data = prompt_data(llm)
+    assert [day["day"] for day in data.get("weather", [])] == with_forecast
+    note = data.get("days_without_forecast")
+    if not without:
+        assert note is None
+        return
+    assert [(day["day"], day["weekday"]) for day in note["days"]] == without
+    assert "there is no forecast for these trip days" in note["rule"]
