@@ -25,6 +25,22 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base
 
 
+class PlaceFavorite(Base):
+    """A place the traveler marked as a favorite (CR-19)."""
+
+    __tablename__ = "place_favorites"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    place_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("places.id", ondelete="CASCADE"), primary_key=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (Index("ix_place_favorites_place", "place_id"),)
+
+
 class PlaceReview(Base):
     __tablename__ = "place_reviews"
 

@@ -63,6 +63,22 @@ class MyReviews(BaseModel):
     reviews: list[MyReview]
 
 
+class Favorite(BaseModel):
+    """A favorite place; one that is no longer active cannot be put into a new trip."""
+
+    place_id: int
+    name: str
+    name_en: str | None
+    category_code: CategoryCode
+    is_active: bool
+
+
+class Favorites(BaseModel):
+    """The traveler's favorite places, last added first."""
+
+    favorites: list[Favorite]
+
+
 class Preferences(BaseModel):
     """The traveler's usual choices; a new trip form starts with them (CR-19). None or an empty
     list is no preference."""
@@ -95,5 +111,6 @@ class AccountExport(BaseModel):
 
     account: AccountRecord
     preferences: Preferences
+    favorites: list[Favorite]
     routes: list[StoredRoute]
     reviews: list[MyReview]

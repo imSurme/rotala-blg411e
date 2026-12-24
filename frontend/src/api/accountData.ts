@@ -51,3 +51,16 @@ export const getPreferences = () =>
 
 export const savePreferences = (preferences: Preferences) =>
   sendAuth<Preferences>('PUT', '/api/v1/account/preferences', isPreferences, preferences)
+
+export type Favorite = Models['Favorite']
+type Favorites = Models['Favorites']
+
+const FAVORITES_URL = '/api/v1/account/favorites'
+const isFavorites = (v: Favorites) => Array.isArray(v.favorites)
+
+/** The favorite places, last added first; a change answers with the new list. */
+export const getFavorites = () => sendAuth<Favorites>('GET', FAVORITES_URL, isFavorites)
+export const addFavorite = (placeId: number) =>
+  sendAuth<Favorites>('PUT', `${FAVORITES_URL}/${placeId}`, isFavorites)
+export const removeFavorite = (placeId: number) =>
+  sendAuth<Favorites>('DELETE', `${FAVORITES_URL}/${placeId}`, isFavorites)

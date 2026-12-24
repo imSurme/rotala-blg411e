@@ -34,7 +34,7 @@ import { useTexts } from '@/i18n'
 import { en } from '@/i18n/en'
 import { MyRoutesPage } from '@/routes/MyRoutesPage'
 import { TripForm } from '@/trip/TripForm'
-import type { SubmitResult, TripRequest } from '@/trip/types'
+import type { SubmitResult, TripPlace, TripRequest } from '@/trip/types'
 
 const RouteView = lazy(() => import('@/routes/RouteView').then((m) => ({ default: m.RouteView })))
 /**
@@ -90,6 +90,7 @@ export default function App() {
   const session = useSession()
   const [view, setView] = useState<View>('trip')
   const [preferences, setPreferences] = usePreferences(session?.userId ?? null)
+  const [tripPlaces, setTripPlaces] = useState<TripPlace[]>([])
   const [formOwner, setFormOwner] = useState<string | null>(session?.userId ?? null)
   const [accountDeleted, setAccountDeleted] = useState(false)
   // The route open in the route view, inside "My routes".
@@ -110,6 +111,7 @@ export default function App() {
   }, [formOwner])
   const forget = useCallback(() => {
     setFormOwner(null)
+    setTripPlaces([])
     setView('trip')
     setOpenId(null)
   }, [])
@@ -120,6 +122,7 @@ export default function App() {
   )
   if (session && session.userId !== formOwner) {
     setFormOwner(session.userId)
+    setTripPlaces([]) // another account's places are never shown (NFR-15)
     setOpenId(null)
   }
   if (session && accountDeleted) setAccountDeleted(false)
@@ -149,6 +152,7 @@ export default function App() {
     if (!ownsSession()) return { ok: false, loginNeeded: true, fieldErrors: {} }
     const sender = currentSession()
     const { result, current } = await withSession((token) => submitTripRequest(request, token))
+    if (current && result.ok) setTripPlaces([]) // the new route has them
     if (current && result.ok && shown.current === 'trip') {
       return {
         ...result,
@@ -274,6 +278,8 @@ export default function App() {
             }}
             onPlanTrip={() => setView('trip')}
             onPreferences={setPreferences}
+            tripPlaces={tripPlaces}
+            onTripPlaces={setTripPlaces}
           />
         </AccountPage>
       )}
@@ -282,6 +288,8 @@ export default function App() {
           <TripForm
             key={formOwner}
             defaults={preferences}
+            places={tripPlaces}
+            onPlaces={setTripPlaces}
             onSubmit={planTrip}
             shown={!!session && view === 'trip'}
           />

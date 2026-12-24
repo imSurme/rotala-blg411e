@@ -5,6 +5,7 @@ import type { StoredRoute } from '@/api/savedRoutes'
 import { getVisit, searchPlaces, type Match, type Problem, type Details } from '@/api/visits'
 import { messageText, placeName, useTexts } from '@/i18n'
 import { INTERESTS } from '@/trip/types'
+import { FavoriteButton } from './FavoriteButton'
 import { PlaceCommunity } from './PlaceCommunity'
 import { stopPayment } from './cardPricing'
 import { clock, cost } from './visitFormat'
@@ -115,6 +116,7 @@ export function VisitDialog({ route, id, close, reload }: Props & { id: number }
             {detail.current_fee.assumed_free && ' · ' + t.visit.assumedFree}
           </p>
           <Link url={detail.current_fee.source_url} label={t.visit.priceSource} />
+          <FavoriteButton placeId={id} isActive={place.is_active} />
           <PlaceCommunity placeId={id} isActive={place.is_active} />
         </div>
       )}
