@@ -201,6 +201,12 @@ INVALID_REQUESTS: dict[str, tuple[Callable[..., Response], list[Any]]] = {
         ),
         ["body", "place_id"],
     ),
+    "no day to add to": (
+        lambda c, r, p, h: c.post(
+            f"{ROUTES}/{r.id}/visits", json={"version": 1, "place_id": p["pera"]}, headers=h
+        ),
+        ["body", "day"],
+    ),
     "no version in the query": (
         lambda c, r, p, h: c.delete(f"{ROUTES}/{r.id}/visits/{p['hammam']}", headers=h),
         ["query", "version"],

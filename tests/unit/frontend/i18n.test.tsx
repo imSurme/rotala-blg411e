@@ -70,6 +70,13 @@ describe('the two text files', () => {
       if (typeof text === 'string') expect(text.trim(), path).not.toBe('')
   })
 
+  it('show no code, internal name or stack trace (NFR-18)', () => {
+    const internal =
+      /\b[A-Za-z]+_\w+|\b[45]\d\d\b|\b(Exception|Traceback|null|undefined|NaN|HTTP)\b/
+    for (const [path, text] of [...entries(en), ...entries(tr)])
+      if (typeof text === 'string') expect(text, path).not.toMatch(internal)
+  })
+
   it('keep the values of each message', () => {
     const values = (text: string) => (text.match(/\{\w+\}/g) ?? []).sort()
     for (const key of Object.keys(en.messages) as (keyof typeof en.messages)[])

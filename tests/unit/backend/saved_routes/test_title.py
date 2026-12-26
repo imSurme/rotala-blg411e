@@ -67,6 +67,20 @@ def test_a_title_with_a_visible_character_is_accepted(title: str) -> None:
     assert TitleChange(version=1, title=title).title == title.strip()
 
 
+@pytest.mark.parametrize("length", [1, 2, 199, 200])
+def test_a_title_of_1_to_200_characters_is_accepted(length: int) -> None:
+    title = "x" * length
+
+    assert TitleChange(version=1, title=title).title == title
+
+
+def test_a_title_of_201_characters_is_refused() -> None:
+    with pytest.raises(ValidationError) as caught:
+        TitleChange(version=1, title="x" * 201)
+
+    assert [e["type"] for e in caught.value.errors()] == ["string_too_long"]
+
+
 def test_spaces_only_still_fail_as_too_short() -> None:
     with pytest.raises(ValidationError) as caught:
         TitleChange(version=1, title=" \u00a0\u3000\n")

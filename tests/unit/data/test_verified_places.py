@@ -319,6 +319,72 @@ def test_wikidata_sparql_strips_human_qids() -> None:
     assert merged[0].wikidata_sitelinks is None
 
 
+@pytest.mark.parametrize("minutes", [1, 2, 32766, 32767])
+def test_visit_minutes_from_1_to_32767_are_accepted(minutes: int) -> None:
+    """The points inside both limits; the next test refuses 0 and 32768."""
+    place = {
+        "osm_type": "way",
+        "osm_id": 100,
+        "name": "Test Park",
+        "category_code": "park",
+        "extra_categories": [],
+        "is_active": True,
+        "fee_status": "default",
+        "fees": [],
+    }
+
+    apply_verified_and_museum_data([place], {"way/100": {"visit_minutes": minutes}})
+
+    assert place["visit_minutes"] == minutes
+
+
+@pytest.mark.parametrize(("amount", "accepted"), [(-0.01, False), (0, False), (0.01, True)])
+def test_a_synthetic_fee_is_above_0(amount: float, accepted: bool) -> None:
+    """FR-05: three points around the limit."""
+    place = {
+        "osm_type": "way",
+        "osm_id": 100,
+        "name": "Test Museum",
+        "category_code": "museum",
+        "extra_categories": [],
+        "is_active": True,
+        "fee_status": "unknown",
+        "fees": [],
+    }
+    fees = [{"visitor_type": "foreign", "amount": amount, "is_synthetic": True}]
+    verified = {"way/100": {"fee_status": "synthetic", "fees": fees}}
+
+    if accepted:
+        apply_verified_and_museum_data([place], verified)
+        assert [f["amount"] for f in place["fees"] if f["visitor_type"] == "foreign"] == [amount]
+    else:
+        with pytest.raises(ValueError, match="must be positive"):
+            apply_verified_and_museum_data([place], verified)
+
+
+@pytest.mark.parametrize(
+    "proof", [{"source_url": "https://muze.gov.tr"}, {"checked_at": "2026-11-18"}]
+)
+def test_a_synthetic_fee_has_no_source(proof: dict[str, str]) -> None:
+    """FR-05: a fee with a source or a date of checking is not synthetic."""
+    fee = {"visitor_type": "foreign", "amount": 10.0, "is_synthetic": True, **proof}
+    place = {
+        "osm_type": "way",
+        "osm_id": 100,
+        "name": "Test Museum",
+        "category_code": "museum",
+        "extra_categories": [],
+        "is_active": True,
+        "fee_status": "unknown",
+        "fees": [],
+    }
+
+    with pytest.raises(ValueError, match="cannot be verified or sourced"):
+        apply_verified_and_museum_data(
+            [place], {"way/100": {"fee_status": "synthetic", "fees": [fee]}}
+        )
+
+
 def test_apply_verified_validation_and_loader_date_parsing() -> None:
     """Verify error guards on invalid verified entries and date conversion in load_places_to_db."""
     sample_place = {

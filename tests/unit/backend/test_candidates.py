@@ -130,7 +130,8 @@ def test_route_constraints_validates_categories_weights_walking_and_overlap() ->
     assert c.category_weights == {"museum": 0, "park": 1, "palace": 2}
     assert c.max_walking_minutes == 20
     assert c.required_place_ids == [1, 2]
-    assert RouteConstraints(max_walking_minutes=0).max_walking_minutes == 0
+    for lowest in (0, 1):  # -1 is refused below (BR-13)
+        assert RouteConstraints(max_walking_minutes=lowest).max_walking_minutes == lowest
 
     # Unknown top-level keys rejected (extra="forbid")
     with pytest.raises(ValidationError):
@@ -476,6 +477,18 @@ def test_rank_and_select_candidates_excludes_islands_and_korugan_keeps_maltepe()
     assert "Aya Yorgi Kilisesi" in [c.name for c in island_result]
 
 
+def test_a_required_place_on_an_island_is_a_candidate_of_a_mainland_trip() -> None:
+    # FR-22, FR-23 (Q-38): the island rule leaves out only places nobody asked for.
+    records = [
+        _make_record(place_id, category_code="historic", lat=40.8542, lon=29.1186)
+        for place_id in (1, 2)
+    ]
+    params = CandidateQueryParams(
+        interests=["historic"], constraints=RouteConstraints(required_place_ids=[2])
+    )
+    assert [c.id for c in rank_and_select_candidates(records, params)] == [2]
+
+
 def test_rank_all_qualifying_places_together_and_take_top_60_without_radius_tier() -> None:
     # PO & Celil decision (FR-22): 35 nearby low-popularity places within 4 km of Bakırköy
     # must NOT crowd out high-popularity city landmarks ~10 km away; top 60 ranked together.
@@ -556,6 +569,47 @@ def test_ranking_fewer_than_30_qualifying_uses_all_of_them() -> None:
     params = CandidateQueryParams(interests=["museum"], max_candidates=60)
     selected = rank_and_select_candidates(records, params)
     assert len(selected) == 14
+
+
+@pytest.mark.parametrize(("qualifying", "used"), [(59, 59), (60, 60), (61, 60)])
+def test_at_most_the_60_best_qualifying_places_are_candidates(qualifying: int, used: int) -> None:
+    # FR-22: three points around the limit; place 61 is the least popular.
+    records = [
+        _make_record(i, name=f"Place {i}", popularity_score=round(0.99 - i * 0.01, 2))
+        for i in range(1, qualifying + 1)
+    ]
+    params = CandidateQueryParams(interests=["museum"], max_candidates=60)
+    selected = rank_and_select_candidates(records, params)
+    assert [c.id for c in selected] == list(range(1, used + 1))
+
+
+@pytest.mark.parametrize(("in_fatih", "used"), [(19, 19), (20, 20), (21, 20)])
+def test_a_district_gives_at_most_20_candidates_while_others_fill_the_list(
+    in_fatih: int, used: int
+) -> None:
+    # FR-22 (CR-10): three points around the limit of a district. The places in Fatih are the most
+    # popular, and 20 each in Beyoğlu and Kadıköy fill the list of 60.
+    districts = [
+        ("Fatih", 41.0086, 28.9802, in_fatih, 0.99),
+        ("Beyoğlu", 41.0303, 28.9754, 20, 0.65),
+        ("Kadıköy", 40.9900, 29.0250, 20, 0.40),
+    ]
+    records = [
+        _make_record(
+            100 * number + i,
+            name=f"{district} {i}",
+            address=district,
+            lat=lat,
+            lon=lon,
+            popularity_score=round(best - i * 0.01, 2),
+        )
+        for number, (district, lat, lon, places, best) in enumerate(districts)
+        for i in range(1, places + 1)
+    ]
+    params = CandidateQueryParams(interests=["museum"], max_candidates=60)
+    selected = rank_and_select_candidates(records, params)
+    assert [c.id for c in selected if c.district == "Fatih"] == list(range(1, used + 1))
+    assert len(selected) == used + 40
 
 
 def test_rank_and_select_candidates_caps_district_and_backfills_overflow() -> None:

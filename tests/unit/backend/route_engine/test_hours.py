@@ -87,6 +87,27 @@ def test_classify_visit_follows_the_rules_of_the_schema(
     assert classify_visit(place, day, arrive, leave) == expected
 
 
+@pytest.mark.parametrize(
+    ("arrive", "leave", "expected"),
+    [
+        (539, 600, "closed"),  # a minute before opening at 09:00
+        (540, 600, "open"),
+        (541, 600, "open"),
+        (959, 1000, "open"),
+        (960, 1000, "open"),  # the last entry at 16:00
+        (961, 1000, "closed"),
+        (900, 1004, "open"),
+        (900, 1005, "open"),  # closing at 16:45
+        (900, 1006, "closed"),
+    ],
+)
+def test_a_visit_is_open_from_opening_to_the_last_entry_and_closing(
+    arrive: int, leave: int, expected: str
+) -> None:
+    """FR-34, BR-02: a minute before, on and after each limit of Topkapı's winter hours."""
+    assert classify_visit(TOPKAPI, WINTER_SATURDAY, arrive, leave) == expected
+
+
 def test_a_row_past_midnight_counts_only_when_valid_on_the_previous_day() -> None:
     # Friday 20:00-02:00, valid only from Saturday 26 Dec: the night of Friday 25 Dec is not open.
     place = PlaceHours("osm", "viewpoint", tuple(every((4,), 1200, 1560, None, WINTER_SATURDAY)))

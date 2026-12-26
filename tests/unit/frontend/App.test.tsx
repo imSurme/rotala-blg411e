@@ -690,6 +690,28 @@ describe('App', () => {
       )
     })
 
+    it('asks for a login when a route is opened without one, then shows the route (UC-04 E2)', async () => {
+      saveSession(ELENA, 3600, 'elena@example.com')
+      const user = userEvent.setup()
+      render(<App />)
+      fetchMock
+        .mockResolvedValueOnce(json(200, { saved: [SUMMARY], drafts: [] }))
+        .mockResolvedValueOnce(json(401, { detail: 'Not authenticated' }))
+      await user.click(screen.getByRole('button', { name: 'My routes' }))
+      await user.click(await screen.findByRole('button', { name: 'Open' }))
+
+      expect(await screen.findByRole('status')).toHaveTextContent('Your session has ended.')
+      expect(screen.getByRole('tab', { name: 'Log in' })).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { level: 1, name: STORED.title! })).toBeNull()
+
+      fetchMock.mockImplementation(async () => json(200, STORED))
+      await logInAs(user, ELENA)
+
+      expect(
+        await screen.findByRole('heading', { level: 1, name: STORED.title! }),
+      ).toBeInTheDocument()
+    })
+
     it('asks for a new login when a rename is answered with 401 (FR-14)', async () => {
       saveSession(ELENA, 3600, 'elena@example.com')
       const user = userEvent.setup()

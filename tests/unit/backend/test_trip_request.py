@@ -265,10 +265,18 @@ def test_one_and_seven_days_are_accepted(days: int) -> None:
 
 
 @pytest.mark.parametrize(
-    "change", [{"day_count": 2}, {"day_count": 6}, {"start_date": "2026-12-19"}]
+    "change",
+    [
+        {"day_count": 2},
+        {"day_count": 6},
+        {"start_date": "2026-12-19"},
+        {"start_date": "9999-12-24", "day_count": 7},
+        {"budget_try": "99999999.98"},
+    ],
 )
 def test_values_next_to_a_limit_are_accepted(change: dict[str, Any]) -> None:
-    # Boundary points inside the limits: 1-7 days, and tomorrow when today is 18 Dec (FR-19).
+    # Boundary points inside the limits: 1-7 days, tomorrow when today is 18 Dec (FR-19), a trip
+    # that ends a day before the last possible date (Q-80), and the largest budget less 0.01 TL.
     assert errors_of(with_(**change)) == []
 
 
@@ -358,6 +366,16 @@ def test_every_option_is_accepted(field: str) -> None:
 # --- Interests: at least one of the eight categories -------------------------------------------
 
 
+def test_the_transport_mode_is_driving_public_transport_or_left_out() -> None:
+    # FR-69 (CR-16): without a value the trip is planned with driving.
+    for mode in ("driving", "transit", None):
+        assert TripRequest.model_validate(with_(transport_mode=mode)).transport_mode == mode
+    assert TripRequest.model_validate(REQUIRED_ONLY).transport_mode is None
+
+    for value in ("bicycle", "", 1):
+        assert errors_of(with_(transport_mode=value)) == [(("transport_mode",), "literal_error")]
+
+
 def test_the_eight_categories_are_the_seeded_ones() -> None:
     # migrations/versions/20261102_0003_seed_categories.py
     assert CATEGORY_CODES == (
@@ -376,6 +394,14 @@ def test_all_eight_interests_are_accepted() -> None:
     trip = TripRequest.model_validate(with_(interests=list(CATEGORY_CODES)))
 
     assert trip.interests == list(CATEGORY_CODES)
+
+
+@pytest.mark.parametrize("count", [1, 2, 7])
+def test_1_to_7_interests_are_accepted(count: int) -> None:
+    # FR-19: the points next to both limits; none and all eight have their own tests.
+    chosen = list(CATEGORY_CODES[:count])
+
+    assert TripRequest.model_validate(with_(interests=chosen)).interests == chosen
 
 
 @pytest.mark.parametrize("empty", ["left out", "null", "[]"])
@@ -433,6 +459,15 @@ def test_the_name_is_trimmed_and_may_have_200_characters() -> None:
     assert trip.accommodation.name == "x" * 200
 
 
+@pytest.mark.parametrize("length", [1, 2, 199])
+def test_an_accommodation_name_next_to_a_limit_is_accepted(length: int) -> None:
+    # BR-09: 200 characters have their own test above; 0 and 201 are refused below.
+    trip = TripRequest.model_validate(with_(accommodation={**TAKSIM, "name": "x" * length}))
+
+    assert trip.accommodation is not None
+    assert trip.accommodation.name == "x" * length
+
+
 @pytest.mark.parametrize(
     ("name", "error_type"),
     [
@@ -446,6 +481,12 @@ def test_a_name_must_have_1_to_200_characters(name: str, error_type: str) -> Non
     errors = errors_of(with_(accommodation={**TAKSIM, "name": name}))
 
     assert errors == [(("accommodation", "name"), error_type)]
+
+
+def test_an_accommodation_name_must_be_text() -> None:
+    errors = errors_of(with_(accommodation={**TAKSIM, "name": 5}))
+
+    assert errors == [(("accommodation", "name"), "string_type")]
 
 
 def test_a_name_without_a_point_is_rejected() -> None:

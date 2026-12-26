@@ -1,5 +1,7 @@
 """Login throttling per account and IP address, with a fake clock (WBS-2.2; NFR-11)."""
 
+import pytest
+
 from app.auth.throttle import BLOCK_SECONDS, MAX_FAILED_LOGINS, WINDOW_SECONDS, LoginThrottle
 
 EMAIL = "elena@example.com"
@@ -44,6 +46,15 @@ def test_ten_failures_block_the_next_attempt_for_15_minutes() -> None:
     fail(throttle, 10)
 
     assert throttle.retry_after(EMAIL, IP) == 900
+
+
+@pytest.mark.parametrize(("failures", "wait"), [(9, None), (10, 900), (11, 900)])
+def test_the_10th_failure_blocks_the_next_attempt(failures: int, wait: int | None) -> None:
+    # Three points around the limit.
+    throttle, _ = make()
+    fail(throttle, failures)
+
+    assert throttle.retry_after(EMAIL, IP) == wait
 
 
 def test_the_block_ends_after_15_minutes() -> None:

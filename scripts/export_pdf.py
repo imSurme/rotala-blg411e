@@ -15,17 +15,20 @@ Images resolve from the input's own folder; a missing local image stops the expo
 anything is printed. The three files are replaced only when the whole export succeeds.
 
 The print CSS asks Edge to keep headings, paragraphs that start in bold and list labels with the
-next block, and images and table rows whole. IDs (capital letters, a hyphen and a number: FR-40,
-WBS-10.1) and ISO dates do not wrap at their hyphen: the printed HTML, not the Markdown, puts them
-in a no-wrap span. A non-breaking hyphen (U+2011) would do the same, but Arial has none, and a
-search for "FR-40" in the PDF would not find it. A whole ID counts as one word, while a wrapped one
-could count as two. Code of more than 40 characters without a space wraps anywhere in a table cell,
-because the table would run off the page otherwise. Other hyphenated words still wrap, and
-pdftotext may read a wrapped one as one or two words depending on the layout. Table headers are not
-repeated on later pages, so page breaks add no words. For a page break, put
+next block, a table's header and a group row (bold first cell, the others empty) with the row after
+them, and images and table rows whole. IDs (capital letters, a hyphen and a number: FR-40, WBS-10.1)
+and ISO dates do not wrap at their hyphen: the printed HTML, not the Markdown, puts them in a
+no-wrap span. A non-breaking hyphen (U+2011) would do the same, but Arial has none, and a search for
+"FR-40" in the PDF would not find it. A whole ID counts as one word, while a wrapped one could count
+as two. The name of a test (`test_a.py::test_b`, `test_SC09_a_card`) of up to 52 characters stays on
+one line; a longer one breaks after its file first. Other code of more than 40 characters without a
+space wraps anywhere in a table cell, because the table would run off the page otherwise. Other
+hyphenated words still wrap, and pdftotext may read a wrapped one as one or two words depending on
+the layout. Table headers are not repeated on later pages, so page breaks add no words. For a page
+break, put
 `<div style="break-before: page"></div>` on a line of its own between blank lines (GitHub shows
-nothing). A table of contents that lists headings on lines of their own takes their place in
-the split. Set EDGE when msedge.exe is installed somewhere else or not on PATH. In some shells
+nothing). A table of contents that lists headings on lines of their own takes their place in the
+split. Set EDGE when msedge.exe is installed somewhere else or not on PATH. In some shells
 msedge.exe returns before the PDF is written, so the export waits up to two minutes for the whole
 file. `markdown` is not a project dependency, so `uv run --with markdown` adds it.
 """
@@ -54,20 +57,24 @@ BEFORE_FIRST_HEADING = "(before the first heading)"
 WORD_SEPARATORS = re.compile(r"[\t\n\v\f\r \xa0]+")
 LINE_BREAKS = re.compile(r"[\n\v\f\r]+")
 WINDOWS_DRIVE = re.compile(r"^[A-Za-z]:[\\/]")
-# What the print page marks: a paragraph's bold start, and an ID or ISO date in the text. Comments,
-# raw elements and tags match without these groups; every attribute stays as written.
+# What the print page marks: a paragraph's bold start, the name of a test (`<file>::<title>`, or a
+# scenario test `test_SC09_...` without its file), and an ID or ISO date in the text. Comments, raw
+# elements and other tags match without these groups; every attribute stays as written.
 TAG_END = r"(?:[^<>\"']|\"[^\"]*\"|'[^']*')*>"
 MARKED = re.compile(
     r"<!--.*?-->"
     r"|(?i:<(script|style|svg|textarea)(?=[\s/>]).*?</\1\s*>)"
     rf"|(?P<title><p(?=[\s>]){TAG_END}\s*<strong)(?P<title_end>(?=[\s>]){TAG_END})"
+    r"|<code>(?P<test_file>[^<\s]+\.(?:py|tsx?)::|(?=test_SC\d+_))(?=(?P<test_title>[^<]+)</code>)"
     rf"|<[!/?a-zA-Z]{TAG_END}"
     r"|(?P<token>\b[A-Z]+-\d+(?:\.\d+)*|(?<!\d)\d{4}-\d{2}-\d{2}(?!\d))",
     re.DOTALL,
 )
 
-# Code without a space that is too long for a table column, such as the full name of a test.
+# Code without a space that is too long for a table column.
 LONG_CODE = re.compile(r"[^<]*[^<\s]{41}")
+# The name of a test of up to so many characters stays on one line; the widest column needs them.
+ONE_LINE_CHARACTERS = 52
 
 PRINT_CSS = """
 @page { size: A4; margin: 18mm 15mm; }
@@ -80,9 +87,10 @@ p:has(> strong.keep-next) { break-after: avoid; }
 li > ol, li > ul { break-before: avoid; }
 p:has(> img) { break-inside: avoid; }
 tr { break-inside: avoid; }
-thead { display: table-row-group; }
+tr:has(> td:first-child > strong):not(:has(> td + td:not(:empty))) { break-after: avoid; }
+thead { display: table-row-group; break-after: avoid; }
 code { font-size: 9pt; }
-td code.long { font-size: 7.5pt; overflow-wrap: anywhere; }
+td code.long, td code.test { font-size: 7.5pt; overflow-wrap: anywhere; }
 .one-line { white-space: nowrap; }
 """
 
@@ -207,13 +215,18 @@ def _keep_together(body_html: str) -> str:
     """Mark what the print CSS keeps together; the text stays as written (WBS-11.1, #102).
 
     IDs and ISO dates get a no-wrap span. The bold start of a paragraph gets a class, because a
-    CSS selector cannot tell it from bold words after plain text. Long code gets a class too, so
-    that a table with full test names wraps them instead of growing past the page (#237).
+    CSS selector cannot tell it from bold words after plain text. Long code and the names of tests
+    get a class too, so that a table with them wraps instead of growing past the page (#237).
     """
 
     def mark(match: re.Match[str]) -> str:
         if match["title"]:
             return f'{match["title"]} class="keep-next"{match["title_end"]}'
+        if match["test_title"]:
+            file = match["test_file"]
+            if len(html.unescape(file + match["test_title"])) <= ONE_LINE_CHARACTERS:
+                return f'<code class="test one-line">{file}'
+            return f'<code class="test">{file}' + ("<wbr>" if file else "")
         if match[0] == "<code>" and LONG_CODE.match(body_html, match.end()):
             return '<code class="long">'
         if match["token"]:
