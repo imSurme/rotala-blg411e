@@ -9,32 +9,32 @@ Every unit test module with its stable ID, the component it tests, the product c
 | UNIT-01 | `tests/unit/backend/admin/test_llm_usage.py` | CMP-02 | `backend/app/admin/llm_usage.py` | 5 | FR-66 |
 | UNIT-02 | `tests/unit/backend/admin/test_llm_usage_endpoint.py` | CMP-02 | `backend/app/admin/llm_usage.py`, `backend/app/api/deps.py`, `backend/app/api/routes/admin.py`, `backend/app/db/session.py` | 10 | FR-16, FR-66 |
 | UNIT-03 | `tests/unit/backend/auth/test_admin_setup.py` | CMP-02 | `backend/app/auth/admin_setup.py`, `backend/app/core/config.py` | 5 | BR-08, NFR-07 |
-| UNIT-04 | `tests/unit/backend/auth/test_auth_schemas.py` | CMP-02 | `backend/app/schemas/auth.py` | 14 | FR-09, FR-10, FR-12, NFR-08, NFR-12 |
+| UNIT-04 | `tests/unit/backend/auth/test_auth_schemas.py` | CMP-02 | `backend/app/schemas/auth.py` | 18 | FR-09, FR-10, FR-12, FR-17, FR-76, NFR-08, NFR-12 |
 | UNIT-05 | `tests/unit/backend/auth/test_auth_settings.py` | CMP-02 | `backend/app/core/config.py` | 7 | NFR-10, NFR-13 |
 | UNIT-06 | `tests/unit/backend/auth/test_client_ip.py` | CMP-02 | `backend/app/api/deps.py`, `backend/app/core/config.py` | 11 | NFR-11, NFR-15 |
 | UNIT-07 | `tests/unit/backend/auth/test_passwords.py` | CMP-02 | `backend/app/auth/passwords.py` | 14 | NFR-07, NFR-08, NFR-09 |
 | UNIT-08 | `tests/unit/backend/auth/test_protected_endpoints.py` | CMP-02 | `backend/app/api/deps.py`, `backend/app/core/config.py`, `backend/app/db/session.py`, `backend/app/main.py` | 5 | FR-14, FR-67 |
-| UNIT-09 | `tests/unit/backend/auth/test_throttle.py` | CMP-02 | `backend/app/auth/throttle.py` | 18 | NFR-11 |
+| UNIT-09 | `tests/unit/backend/auth/test_throttle.py` | CMP-02 | `backend/app/auth/throttle.py` | 19 | NFR-11 |
 | UNIT-10 | `tests/unit/backend/auth/test_tokens.py` | CMP-02 | `backend/app/auth/tokens.py` | 12 | FR-11, FR-14, NFR-10, NFR-15 |
 | UNIT-11 | `tests/unit/backend/manual_edits/test_routing_client.py` | CMP-06 | `backend/app/api/deps.py`, `backend/app/core/config.py`, `backend/app/route_engine/distance.py` | 2 | FR-32 |
 | UNIT-12 | `tests/unit/backend/meals/test_suggestions.py` | CMP-06 | `backend/app/llm/areas.py`, `backend/app/meals/dishes.py`, `backend/app/meals/suggestions.py`, `backend/app/schemas/route.py`, `backend/app/schemas/trip.py` | 16 | BR-11, FR-37 |
 | UNIT-13 | `tests/unit/backend/places/test_place_search.py` | CMP-03 | `backend/app/places/search.py` | 19 | FR-52 |
-| UNIT-14 | `tests/unit/backend/route_engine/test_admissions.py` | CMP-05 | `backend/app/core/clock.py`, `backend/app/route_engine/admission_catalog.py`, `backend/app/route_engine/admissions.py`, `backend/app/route_engine/costs.py`, `backend/app/schemas/admission_pricing.py`, `backend/app/schemas/route.py` | 40 | FR-35, FR-70 |
+| UNIT-14 | `tests/unit/backend/route_engine/test_admissions.py` | CMP-05 | `backend/app/core/clock.py`, `backend/app/route_engine/admission_catalog.py`, `backend/app/route_engine/admissions.py`, `backend/app/route_engine/costs.py`, `backend/app/schemas/admission_pricing.py`, `backend/app/schemas/route.py` | 41 | FR-35, FR-70 |
 | UNIT-15 | `tests/unit/backend/route_engine/test_costs.py` | CMP-05 | `backend/app/core/config.py`, `backend/app/route_engine/costs.py`, `backend/app/route_engine/warning_codes.py`, `backend/app/schemas/admission_pricing.py`, `backend/app/schemas/route.py` | 33 | BR-01, BR-03, BR-05, BR-11, FR-35, FR-39, FR-40, FR-42 |
 | UNIT-16 | `tests/unit/backend/route_engine/test_distance.py` | CMP-05 | `backend/app/core/config.py`, `backend/app/route_engine/distance.py` | 30 | BR-11 |
 | UNIT-17 | `tests/unit/backend/route_engine/test_fallback.py` | CMP-05 | `backend/app/route_engine/` (7 modules) | 18 | BR-04, FR-22, FR-23, FR-26, FR-36, FR-41 |
-| UNIT-18 | `tests/unit/backend/route_engine/test_hours.py` | CMP-05 | `backend/app/route_engine/hours.py`, `backend/app/route_engine/warning_codes.py`, `backend/app/schemas/route.py` | 14 | FR-34 |
-| UNIT-19 | `tests/unit/backend/route_engine/test_load.py` | CMP-05 | `backend/app/core/config.py`, `backend/app/route_engine/load.py`, `backend/app/route_engine/timeline.py`, `backend/app/route_engine/warning_codes.py`, `backend/app/schemas/route.py` | 21 | BR-04, BR-11, BR-13, FR-36, FR-42 |
+| UNIT-18 | `tests/unit/backend/route_engine/test_hours.py` | CMP-05 | `backend/app/route_engine/hours.py`, `backend/app/route_engine/warning_codes.py`, `backend/app/schemas/route.py` | 15 | BR-02, FR-34 |
+| UNIT-19 | `tests/unit/backend/route_engine/test_load.py` | CMP-05 | `backend/app/core/config.py`, `backend/app/route_engine/load.py`, `backend/app/route_engine/timeline.py`, `backend/app/route_engine/warning_codes.py`, `backend/app/schemas/route.py` | 22 | BR-04, BR-11, BR-13, FR-36, FR-42 |
 | UNIT-20 | `tests/unit/backend/route_engine/test_ors_cooldown.py` | CMP-05 | `backend/app/core/config.py`, `backend/app/route_engine/distance.py` | 11 | FR-32, NFR-01 |
 | UNIT-21 | `tests/unit/backend/route_engine/test_reorder.py` | CMP-05 | `backend/app/route_engine/` (7 modules) | 28 | BR-11, FR-33, FR-38 |
 | UNIT-22 | `tests/unit/backend/route_engine/test_repair.py` | CMP-05 | `backend/app/route_engine/` (9 modules), `backend/app/schemas/admission_pricing.py`, `backend/app/schemas/route.py` | 106 | BR-04, BR-12, FR-22, FR-25, FR-34, FR-35, FR-36, FR-38, FR-39, FR-40, FR-81 |
 | UNIT-23 | `tests/unit/backend/route_engine/test_route_totals.py` | CMP-05 | `backend/app/route_engine/costs.py`, `backend/app/schemas/route.py` | 5 | FR-35, NFR-28 |
-| UNIT-24 | `tests/unit/backend/route_engine/test_timeline.py` | CMP-05 | `backend/app/route_engine/` (6 modules), `backend/app/schemas/route.py` | 47 | BR-04, BR-11, FR-30, FR-33, FR-34, FR-36, FR-37, FR-39 |
+| UNIT-24 | `tests/unit/backend/route_engine/test_timeline.py` | CMP-05 | `backend/app/route_engine/` (6 modules), `backend/app/schemas/route.py` | 48 | BR-04, BR-11, FR-30, FR-33, FR-34, FR-36, FR-37, FR-39 |
 | UNIT-25 | `tests/unit/backend/route_engine/test_validate.py` | CMP-05 | `backend/app/route_engine/` (6 modules), `backend/app/schemas/route.py` | 21 | BR-01, BR-11, FR-30, FR-33, FR-34, FR-35, FR-36, FR-37, FR-39, FR-40, FR-43 |
 | UNIT-26 | `tests/unit/backend/saved_routes/test_saved_routes_endpoints.py` | CMP-06 | `backend/app/api/routes/routes.py`, `backend/app/db/session.py`, `backend/app/route_engine/warning_codes.py`, `backend/app/saved_routes/service.py`, `backend/app/schemas/route.py`, `backend/app/schemas/stored_route.py` | 10 | FR-14, FR-54, FR-60, FR-65 |
-| UNIT-27 | `tests/unit/backend/saved_routes/test_title.py` | CMP-06 | `backend/app/schemas/stored_route.py` | 9 | BR-09, FR-59, FR-61 |
+| UNIT-27 | `tests/unit/backend/saved_routes/test_title.py` | CMP-06 | `backend/app/schemas/stored_route.py` | 11 | BR-09, FR-59, FR-61 |
 | UNIT-28 | `tests/unit/backend/test_app.py` | Shared | `backend/app/main.py` | 5 | – |
-| UNIT-29 | `tests/unit/backend/test_candidates.py` | CMP-03 | `backend/app/candidates/`, `backend/app/core/config.py`, `backend/app/schemas/candidate.py`, `backend/app/schemas/trip.py` | 19 | BR-01, BR-11, BR-13, FR-04, FR-15, FR-22, FR-23, FR-35, NFR-28 |
+| UNIT-29 | `tests/unit/backend/test_candidates.py` | CMP-03 | `backend/app/candidates/`, `backend/app/core/config.py`, `backend/app/schemas/candidate.py`, `backend/app/schemas/trip.py` | 22 | BR-01, BR-11, BR-13, FR-04, FR-15, FR-22, FR-23, FR-35, NFR-28 |
 | UNIT-30 | `tests/unit/backend/test_clock.py` | Shared | `backend/app/core/clock.py` | 5 | FR-19, NFR-28 |
 | UNIT-31 | `tests/unit/backend/test_config.py` | Shared | `backend/app/core/config.py` | 14 | NFR-11 |
 | UNIT-32 | `tests/unit/backend/test_db.py` | CMP-08 | `backend/app/db/base.py`, `backend/app/db/session.py` | 4 | NFR-07 |
@@ -46,7 +46,7 @@ Every unit test module with its stable ID, the component it tests, the product c
 | UNIT-38 | `tests/unit/backend/test_llm_areas.py` | CMP-04 | `backend/app/llm/areas.py` | 7 | – |
 | UNIT-39 | `tests/unit/backend/test_llm_call_log.py` | CMP-04 | `backend/app/llm/call_log.py`, `backend/app/llm/client.py`, `backend/app/models/support.py` | 5 | FR-28 |
 | UNIT-40 | `tests/unit/backend/test_llm_client.py` | CMP-04 | `backend/app/core/config.py`, `backend/app/llm/client.py`, `backend/app/llm/prompts.py` | 53 | BR-12, FR-25, FR-26, FR-28, NFR-15 |
-| UNIT-41 | `tests/unit/backend/test_llm_edit_parser.py` | CMP-04 | `backend/app/llm/client.py`, `backend/app/llm/edit_parser.py`, `backend/app/llm/edit_prompts.py`, `backend/app/schemas/candidate.py`, `backend/app/schemas/trip.py` | 90 | BR-06, BR-12, BR-13, FR-25, FR-45, FR-46, FR-49, FR-52, NFR-05, NFR-14, NFR-15 |
+| UNIT-41 | `tests/unit/backend/test_llm_edit_parser.py` | CMP-04 | `backend/app/llm/client.py`, `backend/app/llm/edit_parser.py`, `backend/app/llm/edit_prompts.py`, `backend/app/schemas/candidate.py`, `backend/app/schemas/trip.py` | 93 | BR-06, BR-12, BR-13, FR-25, FR-45, FR-46, FR-49, FR-52, NFR-05, NFR-14, NFR-15 |
 | UNIT-42 | `tests/unit/backend/test_llm_edit_prompts.py` | CMP-04 | `backend/app/llm/edit_prompts.py`, `backend/app/schemas/candidate.py` | 44 | FR-22, FR-33, FR-37, FR-46, FR-49, FR-68, FR-69, FR-70, FR-78, FR-79, FR-81, NFR-14, NFR-15, NFR-27, NFR-31 |
 | UNIT-43 | `tests/unit/backend/test_llm_edit_recorded.py` | CMP-04 | `backend/app/llm/client.py`, `backend/app/llm/edit_parser.py` | 25 | BR-13, FR-45, FR-46, FR-49, NFR-15, NFR-31 |
 | UNIT-44 | `tests/unit/backend/test_llm_edit_schema.py` | CMP-04 | `backend/app/schemas/llm_edit.py` | 12 | BR-13, FR-46 |
@@ -54,7 +54,7 @@ Every unit test module with its stable ID, the component it tests, the product c
 | UNIT-46 | `tests/unit/backend/test_llm_language.py` | CMP-04 | `backend/app/generation/route_inputs.py`, `backend/app/llm/` (4 modules), `backend/app/route_engine/costs.py`, `backend/app/route_engine/validate.py`, `backend/app/schemas/llm_edit.py`, `backend/app/schemas/text_edit.py`, `backend/app/schemas/trip.py` | 33 | FR-24, FR-46, FR-49, NFR-15, NFR-31 |
 | UNIT-47 | `tests/unit/backend/test_llm_masking.py` | CMP-04 | `backend/app/llm/masking.py` | 12 | NFR-15 |
 | UNIT-48 | `tests/unit/backend/test_llm_prompts.py` | CMP-04 | `backend/app/generation/route_inputs.py`, `backend/app/llm/prompts.py`, `backend/app/llm/route_generation.py`, `backend/app/schemas/candidate.py`, `backend/app/schemas/llm_route.py`, `backend/app/schemas/trip.py` | 66 | BR-06, BR-11, FR-23, FR-24, FR-25, FR-35, FR-47, NFR-14, NFR-15 |
-| UNIT-49 | `tests/unit/backend/test_llm_route.py` | CMP-04 | `backend/app/schemas/llm_route.py`, `backend/app/schemas/route.py` | 18 | BR-04 |
+| UNIT-49 | `tests/unit/backend/test_llm_route.py` | CMP-04 | `backend/app/schemas/llm_route.py`, `backend/app/schemas/route.py` | 20 | BR-04, FR-24 |
 | UNIT-50 | `tests/unit/backend/test_llm_route_generation.py` | CMP-04 | `backend/app/llm/client.py`, `backend/app/llm/prompts.py`, `backend/app/llm/route_generation.py`, `backend/app/schemas/llm_route.py` | 28 | BR-04, BR-12, FR-24, FR-25, FR-26, FR-41, NFR-14 |
 | UNIT-51 | `tests/unit/backend/test_migration_scripts.py` | CMP-08 | `backend/migrations/` | 2 | – |
 | UNIT-52 | `tests/unit/backend/test_models.py` | CMP-08 | `backend/app/db/base.py`, `backend/app/models/` | 6 | – |
@@ -66,23 +66,23 @@ Every unit test module with its stable ID, the component it tests, the product c
 | UNIT-58 | `tests/unit/backend/test_text_edit_named_days.py` | CMP-04 | `backend/app/text_edits/apply.py` | 3 | FR-81 |
 | UNIT-59 | `tests/unit/backend/test_too_many_attempts.py` | Shared | `backend/app/api/errors.py` | 2 | NFR-11 |
 | UNIT-60 | `tests/unit/backend/test_trip_endpoint.py` | CMP-04 | `backend/app/api/deps.py`, `backend/app/api/routes/routes.py`, `backend/app/db/session.py` | 15 | FR-18, FR-19, NFR-12, NFR-15 |
-| UNIT-61 | `tests/unit/backend/test_trip_request.py` | CMP-04 | `backend/app/schemas/trip.py` | 43 | FR-18, FR-19, NFR-12, NFR-28 |
+| UNIT-61 | `tests/unit/backend/test_trip_request.py` | CMP-04 | `backend/app/schemas/trip.py` | 47 | BR-09, FR-18, FR-19, FR-69, NFR-12, NFR-28 |
 | UNIT-62 | `tests/unit/backend/test_validation_errors.py` | Shared | `backend/app/api/errors.py`, `backend/app/db/session.py` | 6 | FR-10, FR-19, NFR-07, NFR-23 |
 | UNIT-63 | `tests/unit/backend/transit/test_polyline.py` | CMP-06 | `backend/app/transit/polyline.py` | 9 | FR-69 |
 | UNIT-64 | `tests/unit/backend/transit/test_tests_never_call_google.py` | CMP-06 | `backend/app/core/config.py`, `backend/app/route_engine/distance.py`, `backend/app/transit/client.py` | 5 | FR-69 |
 | UNIT-65 | `tests/unit/backend/transit/test_transit_client.py` | CMP-06 | `backend/app/route_engine/distance.py`, `backend/app/transit/client.py` | 28 | FR-69 |
 | UNIT-66 | `tests/unit/backend/transit/test_transit_service.py` | CMP-06 | `backend/app/core/config.py`, `backend/app/route_engine/distance.py`, `backend/app/schemas/route.py`, `backend/app/schemas/transit.py`, `backend/app/transit/client.py`, `backend/app/transit/service.py` | 68 | BR-04, BR-11, FR-69, NFR-04 |
-| UNIT-67 | `tests/unit/data/test_check_google_places.py` | CMP-07 | `data/scripts/check_google_places.py` | 9 | BR-02, FR-07, NFR-30 |
+| UNIT-67 | `tests/unit/data/test_check_google_places.py` | CMP-07 | `data/scripts/check_google_places.py` | 10 | BR-02, FR-07, NFR-30 |
 | UNIT-68 | `tests/unit/data/test_clean_places.py` | CMP-07 | `data/scripts/clean_places.py` | 20 | FR-02, FR-03, FR-04, FR-05, FR-22, FR-35 |
 | UNIT-69 | `tests/unit/data/test_collect_places.py` | CMP-07 | `data/scripts/collect_places.py` | 37 | FR-06 |
 | UNIT-70 | `tests/unit/data/test_load_places.py` | CMP-07 | `data/scripts/collect_places.py`, `data/scripts/load_places.py` | 7 | FR-06, FR-65 |
-| UNIT-71 | `tests/unit/data/test_verified_places.py` | CMP-07 | `data/scripts/clean_places.py`, `data/scripts/collect_places.py`, `data/scripts/load_places.py` | 6 | FR-03, FR-05, FR-42, NFR-30 |
+| UNIT-71 | `tests/unit/data/test_verified_places.py` | CMP-07 | `data/scripts/clean_places.py`, `data/scripts/collect_places.py`, `data/scripts/load_places.py` | 9 | FR-03, FR-05, FR-42, NFR-30 |
 | UNIT-72 | `tests/unit/frontend/AccountPage.test.tsx` | CMP-01 | `frontend/src/auth/AccountPage.tsx` | 6 | BR-08, FR-13, FR-17 |
-| UNIT-73 | `tests/unit/frontend/App.test.tsx` | CMP-01 | `frontend/src/App.tsx`, `frontend/src/auth/session.ts` | 50 | FR-13, FR-14, FR-15, FR-17, FR-27, FR-69, NFR-15, NFR-17 |
+| UNIT-73 | `tests/unit/frontend/App.test.tsx` | CMP-01 | `frontend/src/App.tsx`, `frontend/src/auth/session.ts` | 51 | FR-13, FR-14, FR-15, FR-17, FR-27, FR-69, NFR-15, NFR-17 |
 | UNIT-74 | `tests/unit/frontend/AuthPage.test.tsx` | CMP-01 | `frontend/src/auth/AuthPage.tsx`, `frontend/src/i18n/index.ts` | 14 | FR-08, FR-10, FR-11, FR-12, FR-31, FR-69, NFR-08, NFR-11, NFR-16, NFR-17 |
-| UNIT-75 | `tests/unit/frontend/Experience.test.tsx` | CMP-01 | `frontend/src/App.tsx`, `frontend/src/auth/session.ts`, `frontend/src/routes/RouteView.tsx`, `frontend/src/trip/TripForm.tsx` | 19 | FR-18, FR-19, FR-20, FR-44, FR-46, FR-47, FR-48, FR-50, FR-51, FR-52, FR-53, FR-54, FR-55, FR-59, FR-63, FR-69, NFR-05, NFR-17, NFR-19, NFR-20 |
+| UNIT-75 | `tests/unit/frontend/Experience.test.tsx` | CMP-01 | `frontend/src/App.tsx`, `frontend/src/auth/session.ts`, `frontend/src/routes/RouteView.tsx`, `frontend/src/trip/TripForm.tsx` | 21 | FR-18, FR-19, FR-20, FR-44, FR-46, FR-47, FR-48, FR-50, FR-51, FR-52, FR-53, FR-54, FR-55, FR-59, FR-63, FR-69, NFR-05, NFR-12, NFR-17, NFR-19, NFR-20 |
 | UNIT-76 | `tests/unit/frontend/MyRoutesPage.test.tsx` | CMP-01 | `frontend/src/api/savedRoutes.ts`, `frontend/src/routes/MyRoutesPage.tsx`, `frontend/src/trip/types.ts` | 21 | FR-60, FR-61, FR-62, FR-63, NFR-17, NFR-20, NFR-31 |
-| UNIT-77 | `tests/unit/frontend/RouteMap.test.tsx` | CMP-01 | `frontend/src/i18n/index.ts`, `frontend/src/routes/RouteMap.tsx`, `frontend/src/routes/mapPoints.ts`, `frontend/src/routes/routeChanges.ts` | 27 | FR-48, FR-56, FR-57, NFR-20, NFR-29, NFR-31 |
+| UNIT-77 | `tests/unit/frontend/RouteMap.test.tsx` | CMP-01 | `frontend/src/i18n/index.ts`, `frontend/src/routes/RouteMap.tsx`, `frontend/src/routes/mapPoints.ts`, `frontend/src/routes/routeChanges.ts` | 28 | FR-48, FR-56, FR-57, NFR-20, NFR-29, NFR-31 |
 | UNIT-78 | `tests/unit/frontend/RouteView.test.tsx` | CMP-01 | `frontend/src/api/savedRoutes.ts`, `frontend/src/routes/RouteView.tsx` | 25 | FR-15, FR-32, FR-35, FR-54, FR-56, FR-58, FR-59, FR-60, FR-63, FR-69, NFR-17, NFR-19, NFR-20, NFR-28 |
 | UNIT-79 | `tests/unit/frontend/StayPicker.test.tsx` | CMP-01 | `frontend/src/trip/StayPicker.tsx` | 6 | FR-18, NFR-20, NFR-29 |
 | UNIT-80 | `tests/unit/frontend/TextEditor.test.tsx` | CMP-01 | `frontend/src/api/savedRoutes.ts`, `frontend/src/i18n/index.ts`, `frontend/src/routes/TextEditor.tsx` | 20 | FR-44, FR-45, FR-46, FR-47, FR-48, FR-49, FR-63, NFR-05, NFR-19, NFR-20, NFR-31 |
@@ -92,7 +92,7 @@ Every unit test module with its stable ID, the component it tests, the product c
 | UNIT-84 | `tests/unit/frontend/authApi.test.ts` | CMP-01 | `frontend/src/api/auth.ts`, `frontend/src/api/http.ts` | 9 | FR-08, FR-10, FR-11, FR-12, NFR-11 |
 | UNIT-85 | `tests/unit/frontend/fieldErrors.test.ts` | CMP-01 | `frontend/src/api/fieldErrors.ts` | 3 | FR-20 |
 | UNIT-86 | `tests/unit/frontend/http.test.ts` | CMP-01 | `frontend/src/api/auth.ts`, `frontend/src/api/http.ts` | 6 | NFR-11 |
-| UNIT-87 | `tests/unit/frontend/i18n.test.tsx` | CMP-01 | `frontend/src/App.tsx`, `frontend/src/auth/session.ts`, `frontend/src/i18n/en.ts`, `frontend/src/i18n/index.ts`, `frontend/src/i18n/tr.ts`, `frontend/src/routes/RouteView.tsx`, `frontend/src/routes/textEditCopy.ts`, `frontend/src/routes/warnings.ts`, `frontend/src/trip/TripForm.tsx`, `frontend/src/trip/summary.ts`, `frontend/src/trip/types.ts` | 18 | FR-57, NFR-31 |
+| UNIT-87 | `tests/unit/frontend/i18n.test.tsx` | CMP-01 | `frontend/src/App.tsx`, `frontend/src/auth/session.ts`, `frontend/src/i18n/en.ts`, `frontend/src/i18n/index.ts`, `frontend/src/i18n/tr.ts`, `frontend/src/routes/RouteView.tsx`, `frontend/src/routes/textEditCopy.ts`, `frontend/src/routes/warnings.ts`, `frontend/src/trip/TripForm.tsx`, `frontend/src/trip/summary.ts`, `frontend/src/trip/types.ts` | 19 | FR-57, NFR-18, NFR-31 |
 | UNIT-88 | `tests/unit/frontend/main.test.ts` | CMP-01 | `frontend/src/App.tsx`, `frontend/src/main.tsx` | 1 | – |
 | UNIT-89 | `tests/unit/frontend/mealDishes.test.tsx` | CMP-01 | `frontend/src/i18n/index.ts`, `frontend/src/routes/RouteView.tsx` | 2 | FR-37 |
 | UNIT-90 | `tests/unit/frontend/placePhoto.test.tsx` | CMP-01 | `frontend/src/assets/placePhoto.ts`, `frontend/src/components/layout/Destination.tsx`, `frontend/src/i18n/index.ts`, `frontend/src/routes/` (4 modules) | 12 | FR-55, FR-57, NFR-30 |
@@ -110,17 +110,17 @@ Every unit test module with its stable ID, the component it tests, the product c
 | UNIT-102 | `tests/unit/frontend/warnings.test.ts` | CMP-01 | `frontend/src/routes/warnings.ts` | 4 | FR-34, FR-42, FR-58 |
 | UNIT-103 | `tests/unit/scripts/test_check_traceability.py` | Test tooling | `scripts/check_traceability.py` | 13 | FR-34, FR-35, FR-37, FR-70, NFR-24 |
 | UNIT-104 | `tests/unit/scripts/test_export_openapi.py` | Test tooling | `scripts/export_openapi.py` | 6 | – |
-| UNIT-105 | `tests/unit/scripts/test_export_pdf.py` | Test tooling | `scripts/export_pdf.py` | 45 | BR-12, FR-01, FR-40, FR-50, FR-53, NFR-07 |
+| UNIT-105 | `tests/unit/scripts/test_export_pdf.py` | Test tooling | `scripts/export_pdf.py` | 47 | BR-12, FR-01, FR-40, FR-50, FR-53, NFR-07 |
 | UNIT-106 | `tests/unit/scripts/test_measure_performance.py` | Test tooling | `backend/app/schemas/trip.py`, `scripts/measure_performance.py` | 37 | FR-26, FR-45, NFR-01, NFR-02, NFR-03 |
 | UNIT-107 | `tests/unit/scripts/test_smoke_staging.py` | Test tooling | `scripts/smoke_staging.py` | 18 | – |
 | UNIT-108 | `tests/unit/scripts/test_warm_up.py` | Test tooling | `scripts/warm_up.py` | 27 | NFR-06 |
 | UNIT-109 | `tests/unit/backend/route_engine/test_accommodation_stops.py` | CMP-05 | `backend/app/route_engine/` (6 modules), `backend/app/schemas/candidate.py`, `backend/app/schemas/route.py` | 6 | FR-30, FR-33, FR-36 |
 | UNIT-110 | `tests/unit/backend/route_engine/test_admission_catalog.py` | CMP-05 | `backend/app/core/config.py`, `backend/app/route_engine/admission_catalog.py`, `backend/app/route_engine/costs.py`, `backend/app/route_engine/warning_codes.py`, `backend/app/schemas/admission_pricing.py`, `backend/app/schemas/route.py` | 19 | – |
 | UNIT-111 | `tests/unit/backend/route_paths/test_directions_client.py` | CMP-05 | `backend/app/core/config.py`, `backend/app/route_engine/directions.py`, `backend/app/route_engine/distance.py` | 6 | – |
-| UNIT-112 | `tests/unit/backend/route_paths/test_route_paths_service.py` | CMP-05 | `backend/app/route_engine/distance.py`, `backend/app/route_paths/service.py`, `backend/app/schemas/route.py` | 24 | – |
+| UNIT-112 | `tests/unit/backend/route_paths/test_route_paths_service.py` | CMP-05 | `backend/app/route_engine/distance.py`, `backend/app/route_paths/service.py`, `backend/app/schemas/route.py` | 24 | FR-80 |
 | UNIT-113 | `tests/unit/backend/test_assistant_hours.py` | CMP-04 | `backend/app/route_engine/hours.py`, `backend/app/text_edits/service.py` | 19 | BR-02, FR-34, FR-42, NFR-27 |
 | UNIT-114 | `tests/unit/backend/test_assistant_museum_card.py` | CMP-04 | `backend/app/core/clock.py`, `backend/app/route_engine/admission_catalog.py`, `backend/app/route_engine/admissions.py`, `backend/app/schemas/admission_pricing.py`, `backend/app/text_edits/museum_card.py` | 14 | FR-35, FR-70, NFR-27, NFR-28 |
-| UNIT-115 | `tests/unit/backend/test_community_schemas.py` | CMP-06 | `backend/app/schemas/community.py` | 7 | FR-67, FR-68 |
+| UNIT-115 | `tests/unit/backend/test_community_schemas.py` | CMP-06 | `backend/app/schemas/community.py` | 11 | FR-67, FR-68 |
 | UNIT-116 | `tests/unit/backend/test_llm_repair.py` | CMP-04 | `backend/app/llm/client.py`, `backend/app/llm/prompts.py`, `backend/app/llm/repair_prompts.py`, `backend/app/schemas/route.py` | 7 | BR-12, FR-39 |
 | UNIT-117 | `tests/unit/backend/test_smart_assistant.py` | CMP-04 | `backend/app/candidates/selection.py`, `backend/app/generation/service.py`, `backend/app/llm/client.py`, `backend/app/llm/edit_parser.py`, `backend/app/llm/edit_prompts.py`, `backend/app/route_engine/distance.py`, `backend/app/schemas/` (4 modules), `backend/app/text_edits/service.py`, `backend/app/transit/client.py`, `backend/app/transit/service.py` | 21 | BR-12, FR-44, FR-45, FR-46, FR-47, FR-48, FR-49, NFR-14, NFR-15, NFR-27 |
 | UNIT-118 | `tests/unit/backend/test_text_edit_planned_fees.py` | CMP-04 | `backend/app/manual_edits/service.py`, `backend/app/route_engine/costs.py`, `backend/app/route_engine/validate.py`, `backend/app/text_edits/apply.py` | 3 | FR-43 |
@@ -131,7 +131,7 @@ Every unit test module with its stable ID, the component it tests, the product c
 | UNIT-123 | `tests/unit/frontend/accountPlaces.test.tsx` | CMP-01 | `frontend/src/account/SavedPlaces.tsx`, `frontend/src/auth/session.ts`, `frontend/src/i18n/index.ts`, `frontend/src/routes/mapPoints.ts` | 4 | – |
 | UNIT-124 | `tests/unit/frontend/accountPreferences.test.tsx` | CMP-01 | `frontend/src/App.tsx`, `frontend/src/account/PreferencesForm.tsx`, `frontend/src/auth/session.ts`, `frontend/src/trip/TripForm.tsx` | 5 | NFR-15 |
 | UNIT-125 | `tests/unit/frontend/accountReviews.test.tsx` | CMP-01 | `frontend/src/account/MyReviews.tsx`, `frontend/src/auth/session.ts`, `frontend/src/i18n/index.ts` | 7 | FR-67, NFR-20 |
-| UNIT-126 | `tests/unit/frontend/accountTrips.test.tsx` | CMP-01 | `frontend/src/App.tsx`, `frontend/src/account/TripSummary.tsx`, `frontend/src/account/nextTrip.ts`, `frontend/src/api/savedRoutes.ts`, `frontend/src/auth/session.ts`, `frontend/src/i18n/index.ts` | 11 | FR-13, FR-17 |
+| UNIT-126 | `tests/unit/frontend/accountTrips.test.tsx` | CMP-01 | `frontend/src/App.tsx`, `frontend/src/account/TripSummary.tsx`, `frontend/src/account/nextTrip.ts`, `frontend/src/api/savedRoutes.ts`, `frontend/src/auth/session.ts`, `frontend/src/i18n/index.ts` | 11 | FR-13, FR-17, FR-71 |
 | UNIT-127 | `tests/unit/frontend/accountUsage.test.tsx` | CMP-01 | `frontend/src/account/DailyUsage.tsx`, `frontend/src/auth/session.ts`, `frontend/src/i18n/index.ts` | 2 | FR-29 |
 | UNIT-128 | `tests/unit/frontend/cardLine.test.tsx` | CMP-01 | `frontend/src/api/visits.ts`, `frontend/src/i18n/index.ts`, `frontend/src/routes/RouteView.tsx`, `frontend/src/routes/TextEditor.tsx`, `frontend/src/routes/routeChanges.ts` | 26 | FR-35, FR-48, FR-54, FR-55, FR-70, NFR-31 |
 | UNIT-129 | `tests/unit/frontend/glassEngine.test.tsx` | CMP-01 | – | 11 | NFR-21 |
@@ -140,11 +140,11 @@ Every unit test module with its stable ID, the component it tests, the product c
 | UNIT-132 | `tests/unit/frontend/planningShow.test.tsx` | CMP-01 | `frontend/src/App.tsx`, `frontend/src/auth/AuthPage.tsx`, `frontend/src/auth/session.ts`, `frontend/src/i18n/index.ts`, `frontend/src/trip/TripForm.tsx`, `frontend/src/trip/types.ts` | 22 | FR-20, FR-21, NFR-19, NFR-20, NFR-31 |
 | UNIT-133 | `tests/unit/frontend/requiredPlaceWarnings.test.tsx` | CMP-01 | `frontend/src/api/savedRoutes.ts`, `frontend/src/api/visits.ts`, `frontend/src/i18n/index.ts`, `frontend/src/routes/RouteView.tsx`, `frontend/src/routes/VisitDialogs.tsx`, `frontend/src/routes/warnings.ts` | 4 | FR-41, FR-52 |
 | UNIT-134 | `tests/unit/frontend/sessionRenewal.test.tsx` | CMP-01 | `frontend/src/App.tsx`, `frontend/src/account/DailyUsage.tsx`, `frontend/src/account/changePassword.ts`, `frontend/src/auth/session.ts` | 5 | NFR-15 |
-| UNIT-135 | `tests/unit/frontend/streetPaths.test.tsx` | CMP-01 | `frontend/src/api/paths.ts`, `frontend/src/api/savedRoutes.ts`, `frontend/src/api/transit.ts`, `frontend/src/auth/session.ts`, `frontend/src/i18n/en.ts`, `frontend/src/i18n/index.ts`, `frontend/src/i18n/tr.ts`, `frontend/src/routes/RouteMap.tsx`, `frontend/src/routes/RouteView.tsx`, `frontend/src/routes/mapPoints.ts` | 23 | FR-56, NFR-15 |
+| UNIT-135 | `tests/unit/frontend/streetPaths.test.tsx` | CMP-01 | `frontend/src/api/paths.ts`, `frontend/src/api/savedRoutes.ts`, `frontend/src/api/transit.ts`, `frontend/src/auth/session.ts`, `frontend/src/i18n/en.ts`, `frontend/src/i18n/index.ts`, `frontend/src/i18n/tr.ts`, `frontend/src/routes/RouteMap.tsx`, `frontend/src/routes/RouteView.tsx`, `frontend/src/routes/mapPoints.ts` | 23 | FR-56, FR-80, NFR-15 |
 | UNIT-136 | `tests/unit/frontend/tileLayer.test.ts` | CMP-01 | `frontend/src/routes/` (5 modules) | 38 | FR-56, NFR-04, NFR-29 |
 | UNIT-137 | `tests/unit/frontend/tripPlaces.test.tsx` | CMP-01 | `frontend/src/auth/session.ts`, `frontend/src/i18n/index.ts`, `frontend/src/trip/TripForm.tsx`, `frontend/src/trip/types.ts` | 8 | NFR-20 |
 | UNIT-138 | `tests/unit/scripts/test_build_test_index.py` | Test tooling | `scripts/build_test_index.py` | 40 | BR-01, FR-07, FR-08, FR-09, FR-10, FR-12, FR-14, FR-15, FR-16, FR-17, FR-18, FR-20, FR-44, FR-45, FR-46, FR-47, FR-48, FR-49, FR-50, FR-51, FR-52, FR-53, FR-67, NFR-01, NFR-02, NFR-03, NFR-07, NFR-14, NFR-18, NFR-19, NFR-20, NFR-21 |
-| UNIT-139 | `tests/unit/scripts/test_build_test_results.py` | Test tooling | `scripts/build_test_results.py` | 22 | NFR-10 |
+| UNIT-139 | `tests/unit/scripts/test_build_test_results.py` | Test tooling | `scripts/build_test_results.py` | 30 | NFR-10 |
 | UNIT-140 | `tests/unit/backend/test_assistant_topics.py` | CMP-04 | `backend/app/llm/edit_prompts.py`, `backend/app/text_edits/topics.py` | 2 | – |
 | UNIT-141 | `tests/unit/backend/test_llm_translation.py` | CMP-04 | `backend/app/core/config.py`, `backend/app/llm/client.py`, `backend/app/llm/translation.py`, `backend/app/schemas/llm_route.py` | 10 | BR-09, FR-24, NFR-14 |
 | UNIT-142 | `tests/unit/backend/test_text_language.py` | Shared | `backend/app/core/text_language.py` | 3 | FR-24, NFR-31 |
@@ -180,8 +180,8 @@ Every unit test module with its stable ID, the component it tests, the product c
 | IT-02 | Administration | `tests/integration/backend/test_llm_usage_api.py` | 6 |
 | IT-03 | Candidates and place search | `tests/integration/backend/places/test_place_search.py` | 14 |
 | IT-03 | Candidates and place search | `tests/integration/backend/test_candidates.py` | 6 |
-| IT-04 | Trip request and generation | `tests/integration/backend/generation/test_generation_api.py` | 37 |
-| IT-04 | Trip request and generation | `tests/integration/backend/generation/test_generation_required_places.py` | 6 |
+| IT-04 | Trip request and generation | `tests/integration/backend/generation/test_generation_api.py` | 38 |
+| IT-04 | Trip request and generation | `tests/integration/backend/generation/test_generation_required_places.py` | 7 |
 | IT-04 | Trip request and generation | `tests/integration/backend/generation/test_generation_sessions.py` | 4 |
 | IT-04 | Trip request and generation | `tests/integration/backend/generation/test_usage_counts.py` | 15 |
 | IT-04 | Trip request and generation | `tests/integration/backend/test_llm_call_log.py` | 5 |
@@ -208,7 +208,7 @@ Every unit test module with its stable ID, the component it tests, the product c
 | IT-06 | Route engine with SQL | `tests/integration/backend/test_car_ride_minutes.py` | 5 |
 | IT-06 | Route engine with SQL | `tests/integration/backend/test_configured_straight_line.py` | 4 |
 | IT-06 | Route engine with SQL | `tests/integration/backend/test_museum_card_routes.py` | 14 |
-| IT-07 | Manual edits | `tests/integration/backend/manual_edits/test_add_visit_api.py` | 8 |
+| IT-07 | Manual edits | `tests/integration/backend/manual_edits/test_add_visit_api.py` | 10 |
 | IT-07 | Manual edits | `tests/integration/backend/manual_edits/test_edit_access.py` | 5 |
 | IT-07 | Manual edits | `tests/integration/backend/manual_edits/test_edit_openapi.py` | 1 |
 | IT-07 | Manual edits | `tests/integration/backend/manual_edits/test_edit_recalculation.py` | 15 |
@@ -222,7 +222,7 @@ Every unit test module with its stable ID, the component it tests, the product c
 | IT-07 | Manual edits | `tests/integration/backend/manual_edits/test_remove_visit_api.py` | 5 |
 | IT-08 | Saved routes | `tests/integration/backend/saved_routes/test_create_draft.py` | 11 |
 | IT-08 | Saved routes | `tests/integration/backend/saved_routes/test_draft_cleanup.py` | 4 |
-| IT-08 | Saved routes | `tests/integration/backend/saved_routes/test_explanation_language_api.py` | 18 |
+| IT-08 | Saved routes | `tests/integration/backend/saved_routes/test_explanation_language_api.py` | 19 |
 | IT-08 | Saved routes | `tests/integration/backend/saved_routes/test_replace_route_plan.py` | 9 |
 | IT-08 | Saved routes | `tests/integration/backend/saved_routes/test_route_paths_api.py` | 11 |
 | IT-08 | Saved routes | `tests/integration/backend/saved_routes/test_saved_routes_api.py` | 28 |
@@ -231,7 +231,7 @@ Every unit test module with its stable ID, the component it tests, the product c
 | IT-08 | Saved routes | `tests/integration/backend/saved_routes/test_visit_details_api.py` | 16 |
 | IT-08 | Saved routes | `tests/integration/backend/saved_routes/test_visited_places_api.py` | 6 |
 | IT-09 | Place loading | `tests/integration/backend/test_category_defaults.py` | 3 |
-| IT-09 | Place loading | `tests/integration/backend/test_load_places.py` | 9 |
+| IT-09 | Place loading | `tests/integration/backend/test_load_places.py` | 10 |
 | IT-10 | Schema and migrations | `tests/integration/backend/test_migrations.py` | 9 |
 | IT-10 | Schema and migrations | `tests/integration/backend/test_schema_matches_models.py` | 2 |
 | IT-10 | Schema and migrations | `tests/integration/backend/test_schema_queries.py` | 6 |
@@ -239,7 +239,7 @@ Every unit test module with its stable ID, the component it tests, the product c
 | IT-11 | Health check and Compose | `tests/integration/backend/test_health_db.py` | 3 |
 | IT-11 | Health check and Compose | `tests/integration/compose/test_compose_web.py` | 6 |
 | IT-12 | PDF export | `tests/integration/scripts/test_export_pdf_cli.py` | 11 |
-| IT-13 | Place reviews | `tests/integration/backend/test_reviews_api.py` | 4 |
+| IT-13 | Place reviews | `tests/integration/backend/test_reviews_api.py` | 6 |
 
 ## Test functions
 
@@ -287,6 +287,10 @@ Every unit test module with its stable ID, the component it tests, the product c
 - `test_login_rejects_unknown_fields`
 - `test_login_does_not_check_the_password_rules`
 - `test_login_limits`
+- `test_login_accepts_lengths_next_to_its_limits`
+- `test_login_needs_both_values_as_text`
+- `test_a_deletion_and_a_password_change_need_the_current_password`
+- `test_a_current_password_of_1_to_128_characters_is_accepted`
 - `test_token_response_shape`
 
 ### UNIT-05 `tests/unit/backend/auth/test_auth_settings.py`
@@ -343,6 +347,7 @@ Every unit test module with its stable ID, the component it tests, the product c
 - `test_the_limits_are_those_of_nfr_11`
 - `test_nine_failures_do_not_block`
 - `test_ten_failures_block_the_next_attempt_for_15_minutes`
+- `test_the_10th_failure_blocks_the_next_attempt`
 - `test_the_block_ends_after_15_minutes`
 - `test_failures_older_than_15_minutes_do_not_count`
 - `test_the_same_account_from_another_ip_is_not_blocked`
@@ -453,6 +458,7 @@ Every unit test module with its stable ID, the component it tests, the product c
 - `test_museumpass_expires_at_istanbul_midnight_after_the_fifth_calendar_day`
 - `test_museumpass_product_policy_rejects_an_elapsed_window`
 - `test_night_and_venue_cutoff_preserve_tickets_and_leave_mandatory_admission_unknown`
+- `test_the_card_covers_an_entry_before_19_00_and_until_the_last_entry`
 - `test_a_late_card_only_visit_does_not_hide_the_comparison_of_the_others`
 - `test_a_late_card_only_visit_leaves_cheaper_single_tickets_as_they_are`
 - `test_a_late_card_only_visit_without_a_comparison_is_explained_as_unpriced`
@@ -556,6 +562,7 @@ Every unit test module with its stable ID, the component it tests, the product c
 ### UNIT-18 `tests/unit/backend/route_engine/test_hours.py`
 
 - `test_classify_visit_follows_the_rules_of_the_schema`
+- `test_a_visit_is_open_from_opening_to_the_last_entry_and_closing`
 - `test_a_row_past_midnight_counts_only_when_valid_on_the_previous_day`
 - `test_the_last_entry_of_a_row_past_midnight_is_shifted_too`
 - `test_a_visit_must_fit_inside_one_interval`
@@ -584,6 +591,7 @@ Every unit test module with its stable ID, the component it tests, the product c
 - `test_a_day_above_the_limit_gets_day_overloaded`
 - `test_each_overloaded_day_gets_its_own_warning`
 - `test_a_day_ending_at_ten_is_inside_the_window`
+- `test_the_day_window_ends_at_ten`
 - `test_the_first_stop_ending_after_ten_gets_day_window_exceeded`
 - `test_a_late_stop_on_a_later_day_names_that_day`
 - `test_a_meal_after_ten_also_exceeds_the_window`
@@ -770,6 +778,7 @@ Every unit test module with its stable ID, the component it tests, the product c
 - `test_lunch_follows_the_first_visit_that_ends_at_noon_or_later_and_dinner_at_six`
 - `test_a_short_morning_waits_for_lunch_at_noon`
 - `test_a_meal_that_cannot_start_in_its_window_gets_a_warning`
+- `test_a_meal_may_start_up_to_the_latest_start_of_its_window`
 - `test_a_short_wait_for_noon_avoids_a_late_lunch`
 - `test_lunch_uses_the_wait_for_an_opening`
 - `test_both_meals_use_a_long_wait`
@@ -847,6 +856,8 @@ Every unit test module with its stable ID, the component it tests, the product c
 
 - `test_a_title_of_only_invisible_characters_is_refused`
 - `test_a_title_with_a_visible_character_is_accepted`
+- `test_a_title_of_1_to_200_characters_is_accepted`
+- `test_a_title_of_201_characters_is_refused`
 - `test_spaces_only_still_fail_as_too_short`
 - `test_a_nul_is_reported_as_nul_even_without_a_visible_character`
 - `test_each_default_ignorable_range_counts_as_invisible`
@@ -877,10 +888,13 @@ Every unit test module with its stable ID, the component it tests, the product c
 - `test_effective_category_weight_matches_main_and_extra_categories`
 - `test_rank_and_select_candidates_handles_required_removed_and_extra_categories`
 - `test_rank_and_select_candidates_excludes_islands_and_korugan_keeps_maltepe`
+- `test_a_required_place_on_an_island_is_a_candidate_of_a_mainland_trip`
 - `test_rank_all_qualifying_places_together_and_take_top_60_without_radius_tier`
 - `test_ranking_equal_distance_ranks_more_popular_first`
 - `test_ranking_equal_popularity_ranks_closer_first`
 - `test_ranking_fewer_than_30_qualifying_uses_all_of_them`
+- `test_at_most_the_60_best_qualifying_places_are_candidates`
+- `test_a_district_gives_at_most_20_candidates_while_others_fill_the_list`
 - `test_rank_and_select_candidates_caps_district_and_backfills_overflow`
 - `test_rank_and_select_candidates_district_cap_respects_required_places`
 - `test_select_candidates_and_for_route_require_user_id_and_read_eur_rate_dynamically`
@@ -1100,6 +1114,9 @@ Every unit test module with its stable ID, the component it tests, the product c
 - `test_walking_limit_above_20_minutes_is_ignored_and_said`
 - `test_walking_limit_of_20_minutes_is_the_highest_kept`
 - `test_walking_limit_above_20_minutes_does_not_stop_the_other_changes`
+- `test_a_request_of_1_to_1000_characters_is_accepted`
+- `test_a_request_without_text_or_over_1000_characters_is_refused`
+- `test_1_to_7_days_can_be_chosen`
 - `test_days_outside_1_to_7_change_nothing`
 - `test_no_weight_on_every_chosen_interest_gets_a_question`
 - `test_saved_zero_weights_count_for_the_interest_check`
@@ -1381,12 +1398,14 @@ Every unit test module with its stable ID, the component it tests, the product c
 - `test_day_number_must_be_an_integer`
 - `test_every_day_needs_at_least_one_stop`
 - `test_day_with_max_visits_is_accepted`
+- `test_day_with_1_to_12_visits_is_accepted`
 - `test_day_with_more_than_max_visits_is_rejected`
 - `test_visit_limit_is_13`
 - `test_visit_limit_leaves_room_for_meals_and_accommodation_stops`
 - `test_a_place_appears_at_most_once_in_the_route`
 - `test_place_id_must_be_a_positive_integer`
 - `test_explanation_at_max_length_is_accepted`
+- `test_explanation_next_to_a_limit_is_accepted`
 - `test_explanation_must_be_non_empty_and_short`
 - `test_explanation_is_trimmed`
 - `test_stop_fields_are_required`
@@ -1600,8 +1619,10 @@ Every unit test module with its stable ID, the component it tests, the product c
 - `test_a_budget_that_is_not_an_amount_in_lira_is_rejected`
 - `test_a_value_that_is_not_one_of_the_options_is_rejected`
 - `test_every_option_is_accepted`
+- `test_the_transport_mode_is_driving_public_transport_or_left_out`
 - `test_the_eight_categories_are_the_seeded_ones`
 - `test_all_eight_interests_are_accepted`
+- `test_1_to_7_interests_are_accepted`
 - `test_no_interest_is_rejected_however_it_is_sent`
 - `test_an_interest_sent_twice_is_kept_once_in_order`
 - `test_an_interest_that_is_not_a_category_is_rejected`
@@ -1609,7 +1630,9 @@ Every unit test module with its stable ID, the component it tests, the product c
 - `test_an_accommodation_in_istanbul_is_accepted`
 - `test_an_accommodation_outside_istanbul_is_rejected`
 - `test_the_name_is_trimmed_and_may_have_200_characters`
+- `test_an_accommodation_name_next_to_a_limit_is_accepted`
 - `test_a_name_must_have_1_to_200_characters`
+- `test_an_accommodation_name_must_be_text`
 - `test_a_name_without_a_point_is_rejected`
 - `test_a_coordinate_must_be_a_finite_number`
 - `test_a_whole_number_coordinate_is_a_number`
@@ -1751,6 +1774,7 @@ Every unit test module with its stable ID, the component it tests, the product c
 - `test_google_periods_to_intervals_maps_weekdays_overnight_and_24_7`
 - `test_format_verification_report_accounts_for_not_found_and_no_google_hours`
 - `test_compare_place_with_google_rejects_distant_namesake_over_300m`
+- `test_compare_place_with_google_accepts_a_match_up_to_300_m_away`
 - `test_compare_place_with_google_covers_all_statuses`
 - `test_compare_place_with_google_filters_seasonal_intervals_by_check_date`
 - `test_check_places_stops_cleanly_on_quota_error_and_lists_unchecked`
@@ -1837,6 +1861,9 @@ Every unit test module with its stable ID, the component it tests, the product c
 - `test_all_active_museums_have_foreign_and_citizen_fees_per_fr05`
 - `test_wikidata_links_have_no_human_or_event_qids`
 - `test_wikidata_sparql_strips_human_qids`
+- `test_visit_minutes_from_1_to_32767_are_accepted`
+- `test_a_synthetic_fee_is_above_0`
+- `test_a_synthetic_fee_has_no_source`
 - `test_apply_verified_validation_and_loader_date_parsing`
 - `test_cr14_verified_venues_and_gateless_monuments_match_cleaned_dataset`
 
@@ -1883,6 +1910,7 @@ Every unit test module with its stable ID, the component it tests, the product c
 - `closes the open route for another account and keeps it for the same one (NFR-15, UC-02 A3)`
 - `stays on the form when the API refuses the request`
 - `replaces one traveler's routes with another's after a login in another tab (FR-15, NFR-15)`
+- `asks for a login when a route is opened without one, then shows the route (UC-04 E2)`
 - `asks for a new login when a rename is answered with 401 (FR-14)`
 - `shows the address of the login and goes back to the trip form from the header`
 - `logs out from the account page (FR-13)`
@@ -1929,6 +1957,7 @@ Every unit test module with its stable ID, the component it tests, the product c
 - `loads visit facts and filters unsafe URLs (FR-55)`
 - `shows a pending operation, then the actual changed positions on confirmation (FR-51–53)`
 - `moves a visit with its current version, then handles a conflict on removal (FR-50–53, FR-63)`
+- `cannot move the first visit of a day up or the last one down (UC-06 A3)`
 - `filters existing places and adds to the chosen day (FR-52)`
 - `marks changed visits and highlights the changed day after a text edit (FR-48)`
 - `keeps the text editor outside the day and sends nothing without a sentence (FR-44)`
@@ -1938,6 +1967,7 @@ Every unit test module with its stable ID, the component it tests, the product c
 - `sends a sentence to the API and keeps the manual buttons locked meanwhile (FR-44, NFR-05)`
 - `opens the place search with the name a sentence could not match (FR-46, FR-52)`
 - `drops the last refusal when a new place search starts (FR-52)`
+- `with the website %s, the visit details link to %s (FR-55, NFR-12)`
 - `says that a place is closed all day, not only outside its hours (FR-55)`
 - `undoes the last assistant edit from the route page and shows the old plan (CR-16)`
 
@@ -1989,6 +2019,7 @@ Every unit test module with its stable ID, the component it tests, the product c
 - `takes the tile address from the setting, ignoring an empty or blank value`
 - `says when no tile can be loaded, and keeps the OpenStreetMap credit (UC-04 A2, FR-57)`
 - `keeps a partly loaded map: one lost tile hides nothing, and a loaded tile clears the notice`
+- `with %i loaded tiles and one lost, the map is shown: %s (UC-04 A2, FR-56)`
 - `keeps a map that cannot be set up inside the map, e.g. with a wrong tile address (UC-04 A2)`
 - `survives a malformed tile address when the day changes and when it is removed (UC-04 A2)`
 - `draws the map with the names Leaflet fills in, its options and their defaults too: %s`
@@ -2143,6 +2174,7 @@ Every unit test module with its stable ID, the component it tests, the product c
 ### UNIT-87 `tests/unit/frontend/i18n.test.tsx`
 
 - `have every text in both languages`
+- `show no code, internal name or stack trace (NFR-18)`
 - `keep the values of each message`
 - `know the messages as the API sends them`
 - `shows a kept message with its values`
@@ -2423,12 +2455,14 @@ Every unit test module with its stable ID, the component it tests, the product c
 - `test_a_malformed_remote_address_is_not_a_local_image`
 - `test_headings_one_to_four_come_as_plain_text_in_document_order`
 - `test_the_print_page_is_a4_with_the_document_folder_as_image_base`
+- `test_a_group_row_of_a_table_stays_with_the_row_after_it`
 - `test_the_print_page_keeps_table_headers_off_later_pages_and_has_no_document_rules`
 - `test_an_id_or_iso_date_is_printed_on_one_line`
 - `test_each_id_of_a_list_or_range_gets_a_span_of_its_own`
 - `test_ids_in_inline_code_headings_and_links_are_kept_whole_too`
 - `test_attributes_comments_and_other_hyphens_are_left_as_written`
 - `test_long_code_without_a_space_is_marked_to_wrap_in_a_table`
+- `test_the_name_of_a_test_stays_on_one_line_or_breaks_after_its_file`
 - `test_a_list_label_stays_with_its_first_item`
 - `test_an_id_between_angle_brackets_in_the_text_is_not_taken_for_a_tag`
 - `test_a_paragraph_that_starts_in_bold_stays_with_the_next_block`
@@ -2659,7 +2693,11 @@ Every unit test module with its stable ID, the component it tests, the product c
 
 - `test_review_accepts_integer_ratings_1_to_5`
 - `test_review_rejects_invalid_and_fractional_ratings`
+- `test_review_needs_a_rating`
+- `test_review_stores_a_comment_from_1_character`
+- `test_review_accepts_a_comment_of_999_chars`
 - `test_review_accepts_1000_chars_with_turkish_letters_and_rejects_1001`
+- `test_review_rejects_a_comment_that_is_not_text`
 - `test_review_normalizes_blank_comment_to_none`
 - `test_review_rejects_nul_character_in_comment`
 - `test_review_rejects_extra_owner_fields`
@@ -3020,11 +3058,19 @@ Every unit test module with its stable ID, the component it tests, the product c
 - `test_without_the_id_file_nothing_is_written`
 - `test_other_id_and_document_files_can_be_given`
 - `test_only_the_latest_result_of_a_test_counts`
+- `test_tests_of_one_run_with_the_same_title_all_count`
 - `test_a_case_with_one_test_missing_is_not_passed`
 - `test_an_id_used_by_two_rows_is_reported`
+- `test_the_result_rows_of_section_4_are_no_second_definition`
 - `test_a_junit_file_without_test_cases_is_refused`
 - `test_a_note_with_a_pipe_or_line_break_stays_in_its_cell`
 - `test_a_reference_with_a_parameter_selects_only_that_parameter`
+- `test_a_title_shortened_with_an_ellipsis_selects_the_test_that_starts_with_it`
+- `test_a_shortened_title_may_leave_out_its_describe_blocks`
+- `test_a_shortened_title_that_fits_two_tests_is_reported`
+- `test_a_shortened_pytest_name_covers_every_parameter_or_the_one_it_names`
+- `test_a_scenario_test_is_found_by_its_name_alone`
+- `test_the_results_give_the_whole_path_and_title_of_a_shortened_reference`
 - `test_each_browser_project_keeps_its_own_result`
 - `test_a_run_with_another_setup_does_not_replace_a_result`
 - `test_a_repeated_id_is_reported_when_its_last_row_is_manual`
