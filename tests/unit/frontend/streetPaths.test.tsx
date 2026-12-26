@@ -1,7 +1,7 @@
 /**
- * CR-20 (FR-56): walks and drives follow the streets on the map. The route is shown at once with
- * straight lines; the ways of the shown day replace them when they arrive, and any failure leaves
- * the straight lines without a message.
+ * CR-20 (FR-56, FR-80): walks and drives follow the streets on the map. The route is shown at once
+ * with straight lines; the ways of the shown day replace them when they arrive, and any failure
+ * leaves the straight lines without a message.
  */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import L from 'leaflet'

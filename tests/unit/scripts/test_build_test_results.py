@@ -281,7 +281,7 @@ def test_other_id_and_document_files_can_be_given(repo: Path) -> None:
     args = ["--root", str(repo), "--build", "abc1234", "--junit", junit]
 
     assert main([*args, "--ids", str(repo / "ids.csv"), "--spec", str(repo / "spec.md")]) == 1
-    assert "| BB-60 | `smoke.spec.ts::a visitor can open the planner` | Passed |" in (
+    assert "| BB-60 | `tests/e2e/smoke.spec.ts::a visitor can open the planner` | Passed |" in (
         repo / "docs/test/results.md"
     ).read_text(encoding="utf-8")
 
@@ -297,6 +297,19 @@ def test_only_the_latest_result_of_a_test_counts(repo: Path) -> None:
     units, *_ = collect(repo, ids, "", retest)
 
     assert (units[0].status, units[0].runs) == ("Passed", ["RUN-05"])
+
+
+def test_tests_of_one_run_with_the_same_title_all_count(repo: Path) -> None:
+    """Vitest's `it.each` can give two tests one title: neither may hide the other's result."""
+    page = "tests/unit/frontend/AuthPage.test.tsx"
+    first = [RunCase("RUN-02", page, "each", status) for status in ("Failed", "Passed", "Passed")]
+    again = [RunCase("RUN-03", page, "each", "Passed") for _ in range(3)]
+
+    units, _, _, _ = collect(repo, {page: "UNIT-04"}, "", first)
+    assert (units[0].status, units[0].count("Passed"), units[0].count("Failed")) == ("Failed", 2, 1)
+
+    units, _, _, _ = collect(repo, {page: "UNIT-04"}, "", [*first, *again])
+    assert (units[0].status, units[0].count("Passed"), units[0].runs) == ("Passed", 3, ["RUN-03"])
 
 
 def test_a_case_with_one_test_missing_is_not_passed(repo: Path) -> None:
@@ -316,6 +329,18 @@ def test_an_id_used_by_two_rows_is_reported(repo: Path) -> None:
     assert spec_cases(spec)[1] == ["BB-01"]
     *_, named, _ = collect(repo, {}, spec, [_run_case("RUN-01", "Passed", "test_b")])
     assert "the ID is used by more than one row" in named[0].problems
+
+
+def test_the_result_rows_of_section_4_are_no_second_definition(repo: Path) -> None:
+    cases = [RunCase("RUN-01", "tests/unit/backend/auth/test_tokens.py", "test_a", "Passed")]
+    spec = (
+        "| SEC-01 | `test_tokens.py::test_a` |\n\n## 4. Test Results\n\n"
+        "| SEC-01 | criterion met | Passed |\n"
+    )
+
+    *_, named, _ = collect(repo, {}, spec, cases)
+
+    assert [(r.id, r.status, r.problems) for r in named] == [("SEC-01", "Passed", [])]
 
 
 def test_a_junit_file_without_test_cases_is_refused(
@@ -344,6 +369,122 @@ def test_a_reference_with_a_parameter_selects_only_that_parameter() -> None:
 
     assert (_matches(seven, ref), _matches(long, ref)) == (True, False)
     assert _matches(long, "auth/test_register.py::test_len")
+
+
+def test_a_title_shortened_with_an_ellipsis_selects_the_test_that_starts_with_it(
+    repo: Path,
+) -> None:
+    path = "tests/unit/frontend/AuthPage.test.tsx"
+    cases = [
+        RunCase("RUN-02", path, "AuthPage > logs in with a long, long title", "Passed"),
+        RunCase("RUN-02", path, "AuthPage > logs out", "Failed"),
+    ]
+    spec = "| BB-01 | `AuthPage.test.tsx::AuthPage > logs in…` |\n"
+
+    *_, named, _ = collect(repo, {}, spec, cases)
+
+    assert (named[0].status, len(named[0].tests)) == ("Passed", 1)
+
+
+def test_a_shortened_title_may_leave_out_its_describe_blocks(repo: Path) -> None:
+    path = "tests/unit/frontend/AuthPage.test.tsx"
+    cases = [
+        RunCase("RUN-02", path, "AuthPage > the form > shows the error of the API", "Passed"),
+        RunCase("RUN-02", path, "AuthPage > the form > shows nothing", "Failed"),
+        RunCase("RUN-02", path, "AuthPage > after a login > shows the error of the page", "Passed"),
+    ]
+
+    def named(ref: str) -> tuple[str, list[str]]:
+        *_, results, _ = collect(repo, {}, f"| BB-01 | `AuthPage.test.tsx::{ref}` |\n", cases)
+        return results[0].status, results[0].problems
+
+    assert named("shows the error of the A…") == ("Passed", [])
+    assert named("the form > shows the error…") == ("Passed", [])
+    assert named("shows the error…") == (
+        "Not run",
+        ["`AuthPage.test.tsx::shows the error…` fits 2 tests"],
+    )
+    assert named("the error of the A…")[0] == "Not run"  # a title is cut only at its end
+
+
+def test_a_shortened_title_that_fits_two_tests_is_reported(repo: Path) -> None:
+    path = "tests/e2e/smoke.spec.ts"
+    cases = [
+        RunCase("RUN-03", path, "[phone-360] the map zooms in", "Passed"),
+        RunCase("RUN-03", path, "[desktop-1920] the map zooms in", "Passed"),
+    ]
+    spec = "| BB-01 | `smoke.spec.ts::the map…` |\n"
+
+    *_, named, _ = collect(repo, {}, spec, cases)
+    assert (named[0].status, named[0].problems) == ("Passed", [])  # one test in two browsers
+
+    cases.append(RunCase("RUN-03", path, "[phone-360] the map ends at the region", "Passed"))
+    *_, named, _ = collect(repo, {}, spec, cases)
+    assert (named[0].status, named[0].problems) == (
+        "Not run",
+        ["`smoke.spec.ts::the map…` fits 2 tests"],
+    )
+
+
+def test_a_shortened_pytest_name_covers_every_parameter_or_the_one_it_names(repo: Path) -> None:
+    path = "tests/integration/backend/auth/test_register.py"
+    common = "test_register_common_password_is_rejected"
+    cases = [
+        RunCase("RUN-01", path, f"{common}[Password123-422]", "Passed"),
+        RunCase("RUN-01", path, f"{common}[Password1234-422]", "Failed"),
+        RunCase("RUN-01", path, "test_register_invalid_email_is_rejected", "Passed"),
+    ]
+    spec = (
+        "| BB-01 | `test_register.py::test_register_common…` |\n"
+        "| BB-02 | `test_register.py::test_register_common…[Password123]` |\n"
+        "| BB-03 | `test_register.py::test_register…` |\n"
+    )
+
+    *_, named, _ = collect(repo, {}, spec, cases)
+
+    assert [(r.status, len(r.tests), r.problems) for r in named] == [
+        ("Failed", 2, []),
+        ("Passed", 1, []),
+        ("Failed", 3, ["`test_register.py::test_register…` fits 2 tests"]),
+    ]
+
+
+def test_a_scenario_test_is_found_by_its_name_alone(repo: Path) -> None:
+    name = "test_SC09_a_museum_card_is_chosen"
+    cases = [
+        RunCase("RUN-01", "tests/acceptance/test_SC09_museum_card.py", name, "Passed"),
+        RunCase("RUN-01", "tests/unit/scripts/test_check_traceability.py", name, "Failed"),
+    ]
+    spec = "| BB-28 | `test_SC09_a_museum…` |\n| BB-29 | see `test_SC09_museum_card.py` |\n"
+
+    *_, named, _ = collect(repo, {}, spec, cases)
+
+    assert [(r.id, r.status, len(r.tests)) for r in named] == [("BB-28", "Passed", 1)]
+
+
+def test_the_results_give_the_whole_path_and_title_of_a_shortened_reference(repo: Path) -> None:
+    cases = [
+        RunCase(
+            "RUN-01",
+            "tests/acceptance/test_SC09_museum_card.py",
+            "test_SC09_a_visit_without_a_price[at 19:00]",
+            "Passed",
+        ),
+        RunCase(
+            "RUN-03", "tests/e2e/smoke.spec.ts", "[phone-360] the map ends at a building", "Passed"
+        ),
+    ]
+    spec = (
+        "| BB-32 | `test_SC09_a_visit…[at 19:00]`, `smoke.spec.ts::the map ends…`, "
+        "`test_tokens.py::test_gone…` |\n"
+    )
+
+    *_, named, _ = collect(repo, {}, spec, cases)
+
+    assert named[0].title == (
+        "tests/acceptance/test_SC09_museum_card.py::test_SC09_a_visit_without_a_price[at 19:00], "
+        "tests/e2e/smoke.spec.ts::the map ends at a building, test_tokens.py::test_gone…"
+    )
 
 
 PROJECTS = """<?xml version="1.0" encoding="UTF-8"?>

@@ -464,6 +464,33 @@ def test_the_limit_is_30_a_day_and_stored_translations_stay_available(
     ).one() == (today, 1, 0, 0)
 
 
+@pytest.mark.parametrize(
+    ("used", "status"), [(28, "complete"), (29, "complete"), (30, "daily_limit")]
+)
+def test_the_30th_translation_of_a_day_is_the_last(
+    api_client: TestClient,
+    db_session: Session,
+    elena: User,
+    headers: dict[str, str],
+    places: list[int],
+    llm: ScriptedLLM,
+    used: int,
+    status: str,
+) -> None:
+    """FR-29: three points around the limit."""
+    route = planned(db_session, elena, places, PALACE)
+    db_session.execute(
+        text("UPDATE users SET usage_day = :d, translations = :used WHERE id = :id"),
+        {"d": today_in_istanbul(), "used": used, "id": elena.id},
+    )
+    db_session.expire_all()
+
+    assert ask(api_client, route, headers).json()["status"] == status
+
+    assert len(llm.calls) == (1 if used < 30 else 0)
+    assert translations_today(db_session, elena) == min(used + 1, 30)
+
+
 def test_translations_do_not_use_up_the_other_limits(
     api_client: TestClient,
     db_session: Session,

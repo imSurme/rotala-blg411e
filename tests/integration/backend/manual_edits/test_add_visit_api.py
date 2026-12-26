@@ -123,6 +123,28 @@ def test_a_13th_visit_is_accepted_and_a_14th_gets_422(
     assert snapshot(db_session, day.id) == before
 
 
+def test_a_12th_visit_is_accepted(
+    client: TestClient, db_session: Session, elena: Any, as_elena: dict[str, str]
+) -> None:
+    """BR-04: the point next to the limit of 13."""
+    fillers = [add_filler(db_session, number) for number in range(1, 13)]
+    day = store_one_day_route(db_session, elena, fillers[:11])
+
+    twelfth = ok(add_visit(client, day.id, fillers[11], 1, 1, as_elena))
+
+    assert len(visits(twelfth)[0]) == 12
+
+
+@pytest.mark.parametrize("day", [1, 2, 3])
+def test_a_place_can_be_added_to_every_day(
+    client: TestClient, route: Route, places: dict[str, int], as_elena: dict[str, str], day: int
+) -> None:
+    """FR-52: the first and the last day of the trip too; days 0 and 4 get 422 below."""
+    body = ok(add_visit(client, route.id, places["pera"], day, 1, as_elena))
+
+    assert [places["pera"] in visited for visited in visits(body)] == [d == day for d in (1, 2, 3)]
+
+
 @pytest.mark.parametrize(
     ("place", "day", "error_type"),
     [

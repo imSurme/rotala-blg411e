@@ -226,6 +226,15 @@ def test_a_day_ending_at_ten_is_inside_the_window() -> None:
     assert check_day_load(route, 480) == []
 
 
+@pytest.mark.parametrize(("ends", "inside"), [(1319, True), (1320, True), (1321, False)])
+def test_the_day_window_ends_at_ten(ends: int, inside: bool) -> None:
+    # FR-36, BR-11: 21:59, 22:00 and 22:01.
+    route = route_of([visit(1, 1, 1200, ends)])
+
+    expected = [] if inside else [(DAY_WINDOW_EXCEEDED, 1, 1)]
+    assert codes(check_day_load(route, 480)) == expected
+
+
 def test_the_first_stop_ending_after_ten_gets_day_window_exceeded() -> None:
     route = route_of(
         [

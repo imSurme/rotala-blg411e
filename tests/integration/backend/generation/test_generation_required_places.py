@@ -181,9 +181,29 @@ def test_ten_long_visits_on_one_day_still_give_a_route(
     assert visited(response.json()) == set(places)
 
 
+@pytest.mark.parametrize("count", [1, 2, 9, 10])
+def test_up_to_10_required_places_are_planned(
+    app: FastAPI, plan: Callable[..., Any], db_session: Session, count: int
+) -> None:
+    """FR-79: the points next to both limits; 11 places get 422 (next test)."""
+    places = insert_places(db_session, max(count, 2), "museum")[:count]
+    use_llm(app, ScriptedLLM(route_from_prompt(per_day=5)))
+
+    response = plan(places)
+
+    assert response.status_code == 201, response.text
+    assert visited(response.json()) >= set(places)
+    assert left_out(response.json()) == {}
+
+
 @pytest.mark.parametrize(
     ("required", "problem"),
-    [([999_999_999], "place_not_found"), (list(range(1, 12)), "too_long"), (["x"], "int_type")],
+    [
+        ([999_999_999], "place_not_found"),
+        (list(range(1, 12)), "too_long"),
+        (["x"], "int_type"),
+        ([0], "greater_than_equal"),
+    ],
 )
 def test_wrong_places_get_422_without_an_llm_call(
     app: FastAPI,

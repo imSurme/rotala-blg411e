@@ -15,6 +15,10 @@ The status of an ID follows the Test Specification (§4): **Failed** if one of i
 is a known deviation (`xfail`); otherwise **Blocked** if one was skipped, with the reason;
 otherwise **Passed**; **Not run** if no run has a test of it, or a test a case names is missing.
 A case without a named test is run by hand: its result comes from its run file, not from here.
+A long test title may be cut with an ellipsis (`file.spec.ts::the map ends…`) if only one test of
+the file starts that way; such a title may also leave out its describe blocks. A scenario test may
+stand without its file (`test_SC09_a_card…`), because it is always in `tests/acceptance/`. The
+results give the whole path and title.
 Standard library only.
 """
 
@@ -30,7 +34,9 @@ from scripts.build_test_index import AREAS, ROOT, _number, integration_area, rea
 
 ORDER = ("Failed", "Blocked", "Passed")  # the worst status of an ID's tests wins
 _CASE_ROW = re.compile(r"^\|\s*((?:BB|SEC)-\d{2,})\s*\|")
-_REF = re.compile(r"`([^`]+?::[^`]+)`")
+_REF = re.compile(r"`([^`]+?::[^`]+|test_SC\d+_[\w…]+(?:\[[^`]+\])?)`")
+_RESULTS_SECTION = re.compile(r"^## 4\. ", re.MULTILINE)
+_CUT = re.compile(r"(.*)…(\[.*\])?")  # a title cut short, perhaps with one parameter
 
 
 @dataclass(frozen=True)
@@ -136,10 +142,10 @@ def _case(root: Path, run: str, setup: str, host: str, case: ET.Element) -> RunC
 
 def spec_cases(text: str) -> tuple[dict[str, list[str]], list[str]]:
     """Each BB or SEC case of the document with the tests its row names (none: run by hand), and
-    the IDs used by more than one row."""
+    the IDs used by more than one row. Section 4 holds results, so its rows define nothing."""
     cases: dict[str, list[str]] = {}
     repeated: list[str] = []
-    for line in text.splitlines():
+    for line in _RESULTS_SECTION.split(text)[0].splitlines():
         if m := _CASE_ROW.match(line.strip()):
             if m.group(1) in cases:
                 repeated.append(m.group(1))
@@ -149,25 +155,58 @@ def spec_cases(text: str) -> tuple[dict[str, list[str]], list[str]]:
 
 def latest(cases: Iterable[RunCase]) -> list[RunCase]:
     """The last result of each test, with the runs in the order they were given (template §4.1:
-    only the latest applicable result counts; earlier runs stay in §4.2 and their run files)."""
-    last: dict[tuple[str, str, str], RunCase] = {}
+    only the latest applicable result counts; earlier runs stay in §4.2 and their run files).
+    Tests of one run that share a title (Vitest's `it.each`) are different tests: all count."""
+    last: dict[tuple[str, str, str], list[RunCase]] = {}
     for case in cases:
         key = (case.setup, case.file, case.name)
-        last.pop(key, None)
-        last[key] = case
-    return list(last.values())
+        same = [c for c in last.pop(key, []) if c.run == case.run]
+        last[key] = [*same, case]
+    return [case for same in last.values() for case in same]
+
+
+def _title(case: RunCase) -> str:
+    return re.sub(r"^\[[^\]]*\] ", "", case.name)  # without the browser project
+
+
+def _function(case: RunCase) -> str:
+    """The test's title without pytest's parameters."""
+    title = _title(case)
+    return re.sub(r"\[.*\]$", "", title) if case.file.endswith(".py") else title
 
 
 def _matches(case: RunCase, ref: str) -> bool:
-    """Whether a test case is the test a reference names (`path::name`, the path's end enough)."""
-    path, _, name = ref.partition("::")
-    path = path.strip().lstrip("./")
-    case_name = re.sub(r"^\[[^\]]*\] ", "", case.name)  # a reference covers every browser project
-    if not (case.file == path or case.file.endswith("/" + path)):
+    """Whether a test case is the test a reference names (`path::name`, the path's end enough;
+    a scenario test by its name alone)."""
+    path, separator, name = ref.partition("::")
+    if separator:
+        path = path.strip().lstrip("./")
+        if not (case.file == path or case.file.endswith("/" + path)):
+            return False
+    elif not case.file.startswith("tests/acceptance/"):
         return False
+    else:
+        name = ref
+    title = _title(case)  # a reference covers every browser project
+    if cut := _CUT.fullmatch(name):
+        blocks = title.split(" > ")  # Vitest: `describe > describe > test`
+        start = cut.group(1).rstrip()
+        if not any(" > ".join(blocks[i:]).startswith(start) for i in range(len(blocks))):
+            return False
+        name = _function(case) + (cut.group(2) or "")
     if name.endswith("]"):  # one parameter: `f[7]` is also pytest's `f[7-string_too_short-...]`
-        return case_name == name or case_name.startswith(name[:-1] + "-")
-    return case_name == name or case_name.startswith(name + "[")
+        return title == name or title.startswith(name[:-1] + "-")
+    return title == name or title.startswith(name + "[")
+
+
+def _whole_name(ref: str, found: Sequence[RunCase]) -> str:
+    """The reference with the whole path and title of the one test it selects."""
+    names = {f"{case.file}::{_function(case)}" for case in found}
+    if len(names) != 1:
+        return ref
+    name = names.pop()
+    parameter = re.search(r"\[[^\[]*\]$", ref) if ".py::" in name else None
+    return name + (parameter.group() if parameter else "")
 
 
 # --- results ------------------------------------------------------------------------------------
@@ -204,12 +243,19 @@ def collect(
     named: list[Result] = []
     spec_ids, repeated = spec_cases(spec)
     for case_id, refs in spec_ids.items():
-        result = Result(case_id, ", ".join(refs) if refs else "by hand")
+        result = Result(case_id, "by hand")
+        titles: list[str] = []
         for ref in refs:
             found = [c for c in cases if _matches(c, ref)]
             if not found:
                 result.problems.append(f"no run has `{ref}`")
+            functions = {(c.file, _function(c)) for c in found}
+            if "…" in ref and len(functions) > 1:
+                result.problems.append(f"`{ref}` fits {len(functions)} tests")
+            titles.append(_whole_name(ref, found))
             result.tests += found
+        if titles:
+            result.title = ", ".join(titles)
         if case_id in repeated:
             result.problems.append("the ID is used by more than one row")
         if refs or case_id in repeated:
@@ -300,7 +346,8 @@ def render(
         "setup. Each ID has the worst status of those results: Failed (a test failed, or is a "
         "known deviation marked xfail), then Blocked (a test was skipped), then Passed. Not run: "
         "no run has a test of it, or a test a case names is missing. Cases tested by hand are not "
-        "listed: their results are in their run files.",
+        "listed, and a case with a part tested by hand shows only its automated part: those "
+        "results are in the run files, and §4 of the Test Specification has the whole result.",
         "",
         "| Group | IDs | Passed | Failed | Blocked | Not run |",
         "|---|---:|---:|---:|---:|---:|",

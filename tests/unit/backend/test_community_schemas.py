@@ -26,6 +26,22 @@ def test_review_rejects_invalid_and_fractional_ratings(rating: object) -> None:
         ReviewUpsertRequest.model_validate({"rating": rating})
 
 
+def test_review_needs_a_rating() -> None:
+    with pytest.raises(ValidationError) as exc_info:
+        ReviewUpsertRequest.model_validate({"comment": "Nice"})
+    assert [(e["type"], e["loc"]) for e in exc_info.value.errors()] == [("missing", ("rating",))]
+
+
+@pytest.mark.parametrize(("comment", "stored"), [("", None), ("x", "x"), ("xy", "xy")])
+def test_review_stores_a_comment_from_1_character(comment: str, stored: str | None) -> None:
+    assert ReviewUpsertRequest(rating=5, comment=comment).comment == stored
+
+
+def test_review_accepts_a_comment_of_999_chars() -> None:
+    comment = "x" * (REVIEW_COMMENT_MAX_LENGTH - 1)
+    assert ReviewUpsertRequest(rating=5, comment=comment).comment == comment
+
+
 def test_review_accepts_1000_chars_with_turkish_letters_and_rejects_1001() -> None:
     turkish = "çğıöşüÇĞİÖŞÜ"
     exact = (turkish * 84)[:REVIEW_COMMENT_MAX_LENGTH]
@@ -36,6 +52,14 @@ def test_review_accepts_1000_chars_with_turkish_letters_and_rejects_1001() -> No
 
     with pytest.raises(ValidationError):
         ReviewUpsertRequest(rating=5, comment=exact + "a")
+
+
+def test_review_rejects_a_comment_that_is_not_text() -> None:
+    with pytest.raises(ValidationError) as exc_info:
+        ReviewUpsertRequest.model_validate({"rating": 4, "comment": 5})
+    assert [(e["type"], e["loc"]) for e in exc_info.value.errors()] == [
+        ("string_type", ("comment",))
+    ]
 
 
 def test_review_normalizes_blank_comment_to_none() -> None:

@@ -1,4 +1,4 @@
-"""CR-20: `GET /api/v1/routes/{route_id}/paths` with a real login and database; ORS is a fake.
+"""FR-80 (CR-20): `GET /api/v1/routes/{route_id}/paths`, real login and database, ORS a fake.
 
 The way of the walking and driving legs of one day along the streets, for the map. Another user's
 route gets the same 404 as an unknown one (FR-15), and the stored route never changes.

@@ -27,7 +27,7 @@ by git. Adding the run to CI is a separate step (Celil, `.github/workflows/`).
 | `smoke.spec.ts` | Log in, submit a valid trip request with the token (201 with a draft, or 503 with the API's message while no route can be planned, as without LLM keys); past date and no interest are named and the values stay (SC-05, FR-19, FR-20); a budget with a thousands separator is refused before sending (FR-18). axe on the login page, the registration page with the privacy notice, the trip form, and the trip form with field errors. |
 | `history.spec.ts` | The browser's Back and Forward between the form, My routes and a route (#274): the typed trip stays, each page opens at its top, two quick presses add no entry, the address stays the same. |
 | `visited.spec.ts` | A visit marked as visited (FR-81) with fixed API answers: the tick on the row and on the pin, still there after a reload of the route, no wider page, axe. |
-| `keyboard.spec.ts` | The login and the trip form with the keyboard only: each control is reached with Tab in reading order, and every stop on the way matches `:focus-visible` and looks different from the same element without the focus (an outline, ring or border on it or on its card); radios move with the arrow keys, checkboxes toggle with Space, the forms are sent with Enter, and both empty fields are named. |
+| `keyboard.spec.ts` | The login and the trip form with the keyboard only: each control is reached with Tab in reading order, and every stop on the way matches `:focus-visible` and looks different from the same element without the focus (an outline, ring or border on it or on its card); radios move with the arrow keys, checkboxes toggle with Space, the forms are sent with Enter, and both empty fields are named. A second test goes through the main flow with the keyboard only, against the real API as `real_api.spec.ts` (see below): plan, move a visit, change the route with a sentence, save and reopen. |
 | `journey.spec.ts` | The route view with fixed API answers: plan, move, details, save and reopen; a removal with and without motion; seven days, keyboard markers, the phone's list and the place search. |
 | `glass.spec.ts` | The Liquid Glass controls: the lens, the plan button, the cover, focus after a dialog and the phone's sheet. |
 | `language.spec.ts` | Every page in Turkish (#175): the typed values stay after the switch, the choice outlives a reload, the page's `lang`, the checks of each page, and no label wider than its button. |
@@ -46,7 +46,7 @@ saves, reloads the page, reopens the route and reads its explanations in Turkish
 The API, the database and the places are the real ones; `api_with_scripted_llm.py` replaces only
 the LLM's answers and leaves out the routing service, so the run is free and repeatable. It drops,
 creates and loads its own database, `rotala_e2e_test`, and needs port 8000, so stop the `api`
-container first. Without `E2E_SCRIPTED_API` the test is skipped.
+container first. Without `E2E_SCRIPTED_API` this test and the keyboard test of the main flow are skipped.
 
 ```bash
 docker compose up -d db
@@ -58,7 +58,7 @@ E2E_SCRIPTED_API=1 npm run e2e
 `VITE_CONTROLS=plain npm run e2e` runs the same pages with native controls instead of Liquid Glass
 (#168); `glass.spec.ts` is skipped then.
 
-## Keyboard walk-through (record, 8 Dec 2026)
+## Keyboard walk-through (record, 8 Dec 2026; the main flow added on 26 Dec)
 
 `keyboard.spec.ts` asserts this order, one target after the other: E-mail address, Password, then
 on the trip form Start date, Fewer days, Number of days, More days, Budget, Budget level, Pace,
@@ -74,6 +74,7 @@ order among themselves is not asserted. Run in Playwright's headless Chromium ag
 | Radios | One Tab stop per group; the arrows change the choice; the card shows the focus ring, also on the visitor type that is checked from the start |
 | Interests | Each checkbox is a Tab stop; Space toggles it; the pill shows the focus ring |
 | Enter on "Plan my trip" with empty fields | The start date and the number of days are named; the entered values stay |
+| Main flow (26 Dec, `v1.0.0`) | A trip planned, a visit moved, the route changed with a sentence, saved and reopened. Every stop shows its focus, except the wide invisible line over a path of the map, where only Chromium stops; the list has a button for the same way |
 
 **Not checked by axe or the tests. These are still to be checked by hand:**
 

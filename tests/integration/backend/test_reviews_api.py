@@ -175,6 +175,32 @@ def test_review_validation_ownership_and_no_log_or_prompt_leak(
     assert rows[0].rating == 4
 
 
+def test_a_guest_cannot_delete_a_review(
+    api_client: TestClient,
+    db_session: Session,
+    make_user: Callable[..., User],
+    issue_token: Callable[..., str],
+) -> None:
+    place = add_place(db_session, "Galata Kulesi", name_en="Galata Tower")
+    mine = f"{PLACES}/{place}/reviews/me"
+    alice_h = _auth(make_user("alice-guest@example.com"), issue_token)
+    assert api_client.put(mine, headers=alice_h, json={"rating": 4}).status_code == 200
+
+    assert api_client.delete(mine).status_code == 401
+
+    assert api_client.get(mine, headers=alice_h).json()["review"]["rating"] == 4
+
+
+def test_an_unknown_place_is_not_found(
+    api_client: TestClient, make_user: Callable[..., User], issue_token: Callable[..., str]
+) -> None:
+    unknown = f"{PLACES}/999999999/reviews"
+    headers = _auth(make_user("alice-unknown@example.com"), issue_token)
+
+    assert api_client.get(unknown).status_code == 404
+    assert api_client.put(f"{unknown}/me", headers=headers, json={"rating": 4}).status_code == 404
+
+
 def test_inactive_place_delete_own_review_and_account_delete_cascade(
     api_client: TestClient,
     db_session: Session,
