@@ -10,7 +10,7 @@
 | **Group name / number** | enAI |
 | **Group members** | Deniz İnan Doğan (150220115), İbrahim Mert Sürme (150220052), Celil Aslan (150210703), Mustafa Çağşak (150220060), Hikmet Gültekin (150220321) |
 | **Instructor** | Prof. Dr. Tolga Ovatman, Assoc. Prof. Dr. Ayşe Tosun |
-| **Submission date** | 2026-12-27 |
+| **Submission date** | 2026-12-28 |
 | **Document version** | 1.0 |
 
 ---
@@ -19,17 +19,17 @@
 
 | Version | Date | Author(s) | Section(s) affected | Change type | Description of change |
 |---|---|---|---|---|---|
-| 0.1 | 2026-12-21 | Celil Aslan | All | Added | Skeleton and first text |
+| 0.1 | 2026-12-21 | Celil Aslan | All | Added | Skeleton and initial draft |
 | 0.2 | 2026-12-21 | Celil Aslan | All | Updated | Worked example |
-| 0.3 | 2026-12-22 | Celil Aslan | §2, §3.1 | Added, updated | Traceability matrix, code structure, account cases and security tests |
-| 0.4 | 2026-12-22 | İbrahim Mert Sürme | §2.3, §3.1 | Added | Cases of UC-03, UC-05 and UC-13; SEC-10–SEC-14 |
-| 0.5 | 2026-12-22 | Mustafa Çağşak | §2.3, §2.4.2, §3.2, §3.3 | Added | Cases of UC-08, unit tests, test doubles, white-box example, performance and load plans |
-| 0.6 | 2026-12-23 | Hikmet Gültekin | §2.3, §3.1 | Added | Cases of UC-04 and NFR-19–NFR-21; SEC-15–SEC-17 |
-| 0.7 | 2026-12-23 | Celil Aslan | §1, §2, §3.1 | Updated | Aligned with `main`; IT-13 |
-| 0.8 | 2026-12-23 | Deniz İnan Doğan | §2.2, §2.3, §3.4 | Added | Cases of UC-06, UC-07, UC-09, UC-10 and UC-12; acceptance plan |
-| 0.9 | 2026-12-24 | Celil Aslan | All but §4 | Updated | Cases of UC-14 and late features |
-| 0.10 | 2026-12-25 | Celil Aslan | §1, §2 | Updated | Aligned with `v1.0.0` |
-| 1.0 | 2026-12-26 | Celil Aslan | All | Added, updated | Results on `v1.0.0`; non-functional requirements traced; a test for every class and boundary value |
+| 0.3 | 2026-12-22 | Celil Aslan | §2, §3.1 | Added, updated | Traceability, code structure, account and security cases |
+| 0.4 | 2026-12-22 | İbrahim Mert Sürme | §2.3, §3.1 | Added | UC-03, UC-05, UC-13; SEC-10–SEC-14 |
+| 0.5 | 2026-12-22 | Mustafa Çağşak | §2.3, §2.4.2, §3.2, §3.3 | Added | UC-08, unit index, mocks, white-box, perf and load |
+| 0.6 | 2026-12-23 | Hikmet Gültekin | §2.3, §3.1 | Added | UC-04, NFR-19–NFR-21; SEC-15–SEC-17 |
+| 0.7 | 2026-12-23 | Celil Aslan | §1, §2, §3.1 | Updated | Synced with `main`; IT-13 |
+| 0.8 | 2026-12-23 | Deniz İnan Doğan | §2.2, §2.3, §3.4 | Added | UC-06, UC-07, UC-09, UC-10, UC-12; UAT plan |
+| 0.9 | 2026-12-24 | Celil Aslan | All but §4 | Updated | UC-14 and late features |
+| 0.10 | 2026-12-25 | Celil Aslan | §1, §2 | Updated | Synced with `v1.0.0` |
+| 1.0 | 2026-12-28 | Celil Aslan, Deniz İnan Doğan | All | Added, updated | `v1.0.0` results, NFR traceability, boundary tests, flow legend and final polish |
 
 ---
 
@@ -51,7 +51,7 @@ The techniques follow the slides of weeks 11–12, Schach (Ch. 6) and Pressman a
 
 **Selected strategy:** incremental **sandwich integration** with test-first unit tests (test-driven development), regression testing of every change in continuous integration (CI), and system tests on the release build.
 
-**Rationale:** The data model and the route engine carry every route and had to be tested first; the pages show design faults first and could not wait for the backend. Sandwich integration serves both and, unlike big-bang integration, shows which added part causes a fault. The backend, which holds the operations, went bottom-up, driven by pytest and, for the API, FastAPI's `TestClient`: data model (CMP-08), then place data, accounts, route engine and candidate selection (CMP-07, CMP-02, CMP-05, CMP-03), then generation, saved routes and edits (CMP-04, CMP-06). The web app (CMP-01), which controls the flow, went top-down with stubs of the API. Between them, contract tests keep the web app's API types equal to the backend's OpenAPI description (R-05); some end-to-end tests and the Compose smoke test use the real API.
+**Rationale:** The data model and route engine underpin every route and had to be verified first, while pages reveal UI faults early and could not wait for the backend. Sandwich integration serves both and isolates faults better than big-bang integration. The backend progressed bottom-up with pytest and FastAPI's `TestClient`: CMP-08, then CMP-07, CMP-02, CMP-05 and CMP-03, then CMP-04 and CMP-06. The web app (CMP-01) progressed top-down with API stubs. Contract tests align web API types with the backend's OpenAPI schema (R-05); E2E and Compose smoke tests exercise the real API.
 
 | Stage | Components or behaviors under test | Environment and test data | Entry condition | Completion criterion |
 |---|---|---|---|---|
@@ -124,9 +124,9 @@ Scenario tests (`tests/acceptance/`) and end-to-end tests (`tests/e2e/`) impleme
 | UC-14 | FR-05, FR-70 | IT-05, IT-06 | BB-28–BB-36 |
 | UC-02–UC-07 | None; NFR-20, NFR-21 | – | BB-78, BB-79 |
 
-Every functional requirement has a black-box case (`docs/test/black-box-coverage.md`); `docs/test/requirement-matrix.md` lists all tests that name a requirement. Known gap: of the 104 Gherkin scenarios, 38 have a scenario test for the API's part only and 10 have none (`check_traceability` lists them); other tests cover all but parts of four.
+Every FR has a black-box case (`docs/test/black-box-coverage.md`); `docs/test/requirement-matrix.md` maps all tests to requirements. Gap: of 104 Gherkin scenarios, 38 test the API part only and 10 have no scenario test (`check_traceability` lists them); other tests cover all but parts of four.
 
-Other non-functional requirements: §3 tests NFR-01–NFR-03, NFR-12, NFR-13 and NFR-17. IT-04, IT-05, IT-07 and IT-08 make a change fail midway (NFR-05). IT-11 and CI's Compose smoke test check the local system, `warm_up.py` and `smoke_staging.py` the deployed one (NFR-06, NFR-25). The CI gate checks NFR-22, reviews and `check_traceability` NFR-24. IT-04 tests usage log and quota limits (NFR-26), UNIT-77 and UNIT-136 map credit and tile address (NFR-29).
+Other NFRs: §3 tests NFR-01–NFR-03, NFR-12, NFR-13 and NFR-17. IT-04, IT-05, IT-07 and IT-08 inject mid-change failures (NFR-05). IT-11 and Compose smoke check local setup; `warm_up.py` and `smoke_staging.py` check staging (NFR-06, NFR-25). CI enforces NFR-22, reviews and `check_traceability` NFR-24. IT-04 checks usage logs and quotas (NFR-26); UNIT-77 and UNIT-136 check map attribution and tiles (NFR-29).
 
 ### 2.3 Black Box Testing
 
@@ -234,6 +234,8 @@ The loader cuts longer names to 200 characters. A synthetic fee is our estimate 
 Here an invalid class gives a warning or a drive.
 
 #### 2.3.2 Black Box Test Cases
+
+Flow: `main`, alternative (`A`) or exception (`E`) flow in Requirements Specification §3.4; `post`: postcondition.
 
 **Accounts and administration**
 
@@ -585,7 +587,7 @@ Brackets count modules, excluding declaration files, `__init__.py` and the third
 | UNIT-138 | `test_build_test_index.py` | `scripts/build_test_index.py` |
 | UNIT-139 | `test_build_test_results.py` | `scripts/build_test_results.py` |
 
-Each row is a unit test module with the main code it tests (paths without `tests/unit/`, `backend/app/`, `frontend/src/`, `data/scripts/`). `docs/test/unit-index.md` lists all their code and test functions.
+Each row lists a unit test module and its primary target (omitting `tests/unit/`, `backend/app/`, `frontend/src/`, `data/scripts/`). Full module-to-function mappings live in `docs/test/unit-index.md`.
 
 | Test double | Replaces | Reason |
 |---|---|---|
@@ -708,7 +710,7 @@ Setup as in §2.1; SEC-09 and the staging parts of SEC-02, SEC-08 and SEC-10 (re
 
 Each ID counts once, with its latest result; it passes only if all its parts pass in every setup.
 
-#### Option 1 — Code Coverage Using a Test Tool
+#### Code Coverage Using a Test Tool
 
 **Tool, version, and command:** coverage.py 7.17.0 with pytest-cov 7.1.0, `uv run pytest --cov` (RUN-01); `@vitest/coverage-v8` 5.1.0, `npx vitest run --coverage` (RUN-02).<br>
 **Metric and scope:** branch coverage of `backend/app/` and `data/scripts/`. The web app (`frontend/src/`) has its own row: its tool counts branches differently. Excluded: migrations (IT-10 runs them); test tooling and `frontend/vendor/` (not our product code).
@@ -723,7 +725,7 @@ Each ID counts once, with its latest result; it passes only if all its parts pas
 | CMP-05 | 660 | 684 | 96.5% |
 | CMP-06 | 328 | 350 | 93.7% |
 | CMP-07 | 561 | 602 | 93.2% |
-| CMP-08 | 2 | 2 | 100% |
+| CMP-08 | 2 | 2 | 100.0% |
 | Shared | 299 | 316 | 94.6% |
 | **Total** | 3,153 | 3,392 | **93.0%** |
 | CMP-01 (web app) | 2,724 | 3,295 | 82.7% |
@@ -732,7 +734,7 @@ In the backend, CMP-04 is lowest, because rare LLM answers have no test; CMP-08 
 
 ### 4.2 Test Execution Results
 
-`docs/test/runs/` has a report of each run, `docs/test/results.md` the result of each ID, and `test-evidence-v1.0.0.zip` at the release `test-spec-v1.0` the raw outputs.
+`docs/test/runs/` holds each run report, `docs/test/results.md` every ID result, and `test-evidence-v1.0.0.zip` at release `test-spec-v1.0` the raw outputs. Section 3 runs (RUN-05–09, RUN-13) are reported in §4.3.
 
 | Run ID | Test ID | Expected result | Actual result | Status | Evidence / defect ID |
 |---|---|---|---|---|---|
@@ -778,4 +780,4 @@ The main risk is Safari: its engine crashed, and nobody has tried the browser it
 | PERF-03 | RUN-13 | 40 of 40, also 20 of 20 manual edits; slowest 0.4 s | 95% within 2 s | Passed |
 | UAT-01–02 | – | – | §3.4 | **Not run** |
 
-**Interpretation and next steps:** The security and performance criteria are met, the load criterion on a local computer. For one PERF-01 trip Gemini's answers failed the checks three times, so Rotala ordered the places itself (FR-25, FR-26). One PERF-02 edit got a question instead: it would have moved the Grand Bazaar to a Sunday, when it is closed (FR-45). Next: run UAT-01–02, try Safari, then fix #313 and the five answers of #270.
+**Interpretation and next steps:** Security, performance and local load criteria pass. One PERF-01 trip hit three invalid Gemini answers, triggering our own planner (FR-25, FR-26); one PERF-02 edit asked back instead of moving the Grand Bazaar to Sunday when closed (FR-45). Next: run UAT-01–02, check Safari, then fix #313 and #270's five wrong answers.
