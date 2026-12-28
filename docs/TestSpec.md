@@ -745,7 +745,7 @@ In the backend, CMP-04 is lowest, because rare LLM answers have no test; CMP-08 
 | RUN-03, RUN-04 | BB-36, BB-71, BB-75 | §2.3.2 in five browser setups | Pass in Chromium; Firefox and WebKit fail | **Failed** | #313–#315 |
 | RUN-15 | BB-36, BB-71, BB-75 | §2.3.2 in Firefox and WebKit, waiting 20 s | Firefox passes; WebKit fails BB-71, BB-75 | BB-36 Passed; BB-71, BB-75 **Failed** | #313, #314 |
 | RUN-16 | BB-78 | §2.3.2 | Firefox passes; Chromium too, except one map line without visible focus; WebKit crashes | **Failed** | #313, #314 |
-| RUN-12, RUN-16, RUN-20 | BB-79 | Main flow works | Works in Chrome, Edge and Safari 27, by keyboard in Firefox 159 | **Blocked**: no phone tested | `RUN-12.md`, `RUN-20.md` |
+| RUN-12, RUN-16, RUN-20 | BB-79 | Main flow works | Works in Chrome, Edge and Safari 27 (Mac, iPhone), by keyboard in Firefox 159 | **Blocked**: no Android phone | `RUN-12.md`, `RUN-20.md` |
 | RUN-10 | BB-62 | No place stored | 0 places, hours, fees | Passed | `RUN-10.md` |
 | RUN-01, RUN-11 | BB-116 | 300 or more places | 1,126 in 8 categories, with sources and dates | Passed | `RUN-11.md` |
 | RUN-14, RUN-18, RUN-19 | 18 unit modules, IT-13, parts of IT-04 and IT-07–09 | All tests pass | All 728, 811 and 243 pass; 132 tests are new | Passed | `results.md` |
@@ -760,9 +760,9 @@ No axe check found a serious or critical violation; in WebKit 3 of 11 axe tests 
 | #313 | BB-75, BB-78 | WebKit crashes in the animated page turn after "Plan my trip", not with reduced motion | Leave the animation out in WebKit | `v1.0.0`: RUN-15, RUN-16 | Open; not seen in Safari (RUN-20) |
 | #314 | BB-71, BB-78 | WebKit loses the focus when a dialog opened with the mouse closes; Chromium stops at an invisible map line | Hand the button to the dialog; take the line out of the Tab order | `v1.0.0`: RUN-15, RUN-16 | Open |
 | #315 | BB-36, BB-71, BB-75, SEC-15 | Firefox on Windows compiles the glass effect first: a route opened right after a page load takes 5.3 s (Chrome 0.9 s) | Start the effect later | `v1.0.0`: RUN-15 | Open; Firefox passes |
-| – | BB-79 | No phone tested | Test on an iPhone and an Android phone | `v1.0.0`: RUN-20 (Safari) | Blocked |
+| – | BB-79 | No Android phone at hand | Test in Chrome on Android | `v1.0.0`: RUN-20 (Safari) | Blocked |
 
-The main risk is Safari on phones: Playwright's WebKit crashed; Safari on a Mac did not (one manual run, RUN-20). UAT-01 (no session yet) and UAT-02 (no written decisions) are not run, so the system stage of §2.1 is incomplete. `RUN-15.md` explains four more WebKit failures outside the planned cases.
+The main risk is Safari: Playwright's WebKit crashed; Safari on a Mac and an iPhone did not, in one manual run each (RUN-20). UAT-01 (no session yet) and UAT-02 (no written decisions) are not run, so the system stage of §2.1 is incomplete. `RUN-15.md` explains four more WebKit failures outside the planned cases.
 
 ### 4.3 Additional Test Results
 
@@ -780,4 +780,4 @@ The main risk is Safari on phones: Playwright's WebKit crashed; Safari on a Mac 
 | PERF-03 | RUN-13 | 40 of 40, also 20 of 20 manual edits; slowest 0.4 s | 95% within 2 s | Passed |
 | UAT-01–02 | – | – | §3.4 | **Not run** |
 
-**Interpretation and next steps:** Security, performance and local load criteria pass. One PERF-01 trip hit three invalid Gemini answers, triggering our own planner (FR-25, FR-26); one PERF-02 edit asked back instead of moving the Grand Bazaar to Sunday when closed (FR-45). Next: run UAT-01–02, test on phones, then fix #313 and #270's five wrong answers.
+**Interpretation and next steps:** Security, performance and local load criteria pass. One PERF-01 trip hit three invalid Gemini answers, triggering our own planner (FR-25, FR-26); one PERF-02 edit asked back instead of moving the Grand Bazaar to Sunday when closed (FR-45). Next: run UAT-01–02, test on Android, then fix #313 and #270's five wrong answers.
