@@ -133,9 +133,11 @@ def test_ten_places_by_default_and_at_most_twenty(
 
     for search in ({"q": "tarihi"}, {"category": "museum"}):
         default = search_places(api_client, as_elena, route_id=route_id, **search)
+        fewer = search_places(api_client, as_elena, route_id=route_id, limit=19, **search)
         most = search_places(api_client, as_elena, route_id=route_id, limit=20, **search)
 
         assert len(names(default)) == 10, search
+        assert len(names(fewer)) == 19, search
         assert len(names(most)) == 20, search
 
 
@@ -147,8 +149,9 @@ def test_ten_places_by_default_and_at_most_twenty(
         ({"category": "zoo"}, "category"),
         ({"q": "muze", "limit": 0}, "limit"),
         ({"q": "muze", "limit": 21}, "limit"),
+        ({"q": "muze", "limit": "ten"}, "limit"),
     ],
-    ids=["q and category", "neither", "unknown category", "limit 0", "limit 21"],
+    ids=["q and category", "neither", "unknown category", "limit 0", "limit 21", "limit ten"],
 )
 def test_an_invalid_search_gets_422_on_the_query(
     api_client: TestClient,

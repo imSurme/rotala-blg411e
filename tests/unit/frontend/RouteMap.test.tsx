@@ -375,6 +375,23 @@ describe('RouteMap', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
+  it.each([
+    [0, false],
+    [1, true],
+    [2, true],
+  ])('with %i loaded tiles and one lost, the map is shown: %s (UC-04 A2, FR-56)', (loaded, works) => {
+    const tiles = vi.spyOn(L, 'tileLayer')
+    render(<RouteMap points={dayPoints(STORED, 1)} label="Map of day 1" />)
+    const layer = tiles.mock.results[0].value
+
+    act(() => {
+      for (let tile = 0; tile < loaded; tile++) layer.fire('tileload')
+      layer.fire('tileerror')
+    })
+
+    expect(screen.queryAllByRole('status')).toHaveLength(works ? 0 : 1)
+  })
+
   it('keeps a map that cannot be set up inside the map, e.g. with a wrong tile address (UC-04 A2)', () => {
     vi.spyOn(L, 'tileLayer').mockImplementation(() => {
       throw new Error('No value provided for variable {zoom}')

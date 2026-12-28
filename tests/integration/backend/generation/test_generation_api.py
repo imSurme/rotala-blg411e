@@ -336,6 +336,16 @@ def test_as_many_places_as_days_are_enough(
     assert plan(api_client, headers, interests=["market"]).status_code == 201
 
 
+def test_one_place_more_than_days_is_enough_too(
+    app: FastAPI, api_client: TestClient, db_session: Session, headers: dict[str, str]
+) -> None:
+    """FR-22: the point next to the limit; 2 places for 3 days get 422 above."""
+    insert_places(db_session, 4, "market")
+    use_llm(app, ScriptedLLM(route_from_prompt(per_day=1)))
+
+    assert plan(api_client, headers, interests=["market"]).status_code == 201
+
+
 # --- FR-29: the daily limit --------------------------------------------------------------------
 
 

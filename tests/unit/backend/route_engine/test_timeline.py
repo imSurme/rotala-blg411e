@@ -299,6 +299,38 @@ def test_a_meal_that_cannot_start_in_its_window_gets_a_warning() -> None:
     assert codes(warnings) == [(MEAL_OUTSIDE_WINDOW, 1, 2)]
 
 
+@pytest.mark.parametrize(
+    ("label", "start", "in_window"),
+    [
+        ("Lunch", 839, True),  # 13:59
+        ("Lunch", 840, True),  # 14:00, the latest start
+        ("Lunch", 841, False),
+        ("Dinner", 1199, True),  # 19:59
+        ("Dinner", 1200, True),  # 20:00, the latest start
+        ("Dinner", 1201, False),
+    ],
+)
+def test_a_meal_may_start_up_to_the_latest_start_of_its_window(
+    label: str, start: int, in_window: bool
+) -> None:
+    # FR-37, BR-11. Lunch follows visit 1 (from 09:00). Dinner follows visit 2, which starts at
+    # 13:00 after lunch at noon; its last entry is 13:00, so dinner cannot go before it.
+    lunch = label == "Lunch"
+    route, warnings = build_timeline(
+        [[1] if lunch else [1, 2]],
+        start_date=SATURDAY,
+        visit_minutes={1: start - 540} if lunch else {1: 180, 2: start - 780},
+        travel=symmetric({(1, 2): 0}, {(1, 2): 0}),
+        hours={1: ALWAYS_OPEN, 2: museum(780, 1260, 780)},
+        plan=PLAN,
+    )
+
+    assert route is not None
+    meal = next(s for s in route.days[0].stops if s.label == label)
+    assert meal.arrival_minute == start
+    assert codes(warnings) == ([] if in_window else [(MEAL_OUTSIDE_WINDOW, 1, meal.position)])
+
+
 def test_a_short_wait_for_noon_avoids_a_late_lunch() -> None:
     # 09:00-11:50, then a visit of 150 minutes: lunch waits ten minutes for 12:00 instead of
     # starting at 14:30 after the visit (third review of #46). Before, this day got the warning.
@@ -494,9 +526,9 @@ def test_the_days_that_fit_keep_their_warnings() -> None:
     ]
 
 
-@pytest.mark.parametrize(("last_minutes", "fits"), [(1740, True), (1741, False)])
+@pytest.mark.parametrize(("last_minutes", "fits"), [(1739, True), (1740, True), (1741, False)])
 def test_a_day_may_end_exactly_at_the_last_minute(last_minutes: int, fits: bool) -> None:
-    # 09:00-12:00, lunch, 13:00-18:00, dinner, then visit 3 from 19:00 ends at 2880 (or 2881).
+    # 09:00-12:00, lunch, 13:00-18:00, dinner, then visit 3 from 19:00 ends at 2879, 2880 or 2881.
     route, warnings = build_timeline(
         [[1, 2, 3]],
         start_date=SATURDAY,
@@ -507,7 +539,7 @@ def test_a_day_may_end_exactly_at_the_last_minute(last_minutes: int, fits: bool)
     )
     if fits:
         assert route is not None
-        assert route.days[0].stops[-1].departure_minute == 2880
+        assert route.days[0].stops[-1].departure_minute == 19 * 60 + last_minutes
         assert warnings == []
     else:
         assert route is None

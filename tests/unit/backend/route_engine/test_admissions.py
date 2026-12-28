@@ -411,6 +411,8 @@ def test_paid_combined_ticket_waivers_restore_after_moves_or_removal(visitor):
         (["2400"], "card", D("400")),  # one museum is enough when the card is cheaper (PO, 22 Dec)
         (["2000"], "single_tickets", None),
         (["1900"], "single_tickets", None),
+        (["1000", "999.99"], "single_tickets", None),  # just below the card's price of 2,000
+        (["1000", "1000.01"], "card", D("0.01")),  # just above it
     ],
 )
 def test_optional_card_is_bought_when_cheaper_and_compared_for_two_museums(
@@ -622,6 +624,26 @@ def test_night_and_venue_cutoff_preserve_tickets_and_leave_mandatory_admission_u
     optional = price(visits[:3] + visits[4:], tariff=catalog(coverage, price="300"))
     assert optional.purchase.covered_place_ids == (1, 5)
     assert optional.comparison.verified_saving_try == D("1800")
+
+
+@pytest.mark.parametrize(
+    ("last_entry", "minutes", "covered"),
+    [
+        ({}, 539, True),  # 18:59
+        ({}, 540, False),  # 19:00
+        ({}, 541, False),  # 19:01
+        ({"latest_entry_minute": 1125}, 524, True),  # 18:44, last entry 18:45
+        ({"latest_entry_minute": 1125}, 525, True),  # 18:45
+        ({"latest_entry_minute": 1125}, 526, False),  # 18:46
+    ],
+)
+def test_the_card_covers_an_entry_before_19_00_and_until_the_last_entry(
+    last_entry, minutes, covered
+):
+    """FR-70: three points around 19:00 and around a museum's earlier last entry."""
+    coverage = {("node", n): Coverage(source=SOURCE, **last_entry) for n in (1, 2)}
+    result = price([visit(1, "3000"), visit(2, "500", minutes=minutes)], tariff=catalog(coverage))
+    assert result.purchase.covered_place_ids == ((1, 2) if covered else (1,))
 
 
 def two_museums_and_a_late_card_only_visit():

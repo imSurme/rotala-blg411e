@@ -144,13 +144,20 @@ def test_the_print_page_is_a4_with_the_document_folder_as_image_base(tmp_path: P
     assert "<body><h1>T</h1></body>" in html
 
 
+def test_a_group_row_of_a_table_stays_with_the_row_after_it(tmp_path: Path) -> None:
+    # "| **UC-05** |  |  |" names the rows below it, so it must not be the last row of a page.
+    group_row = "tr:has(> td:first-child > strong):not(:has(> td + td:not(:empty)))"
+
+    assert f"{group_row} {{ break-after: avoid; }}" in page_html("", tmp_path)
+
+
 def test_the_print_page_keeps_table_headers_off_later_pages_and_has_no_document_rules(
     tmp_path: Path,
 ) -> None:
     html = page_html("", tmp_path)
 
     # Repeated headers would make the count depend on where the pages break.
-    assert "thead { display: table-row-group; }" in html
+    assert "thead { display: table-row-group; break-after: avoid; }" in html
     assert "tr { break-inside: avoid; }" in html
     for rule in ("1-introduction", "level-2-validate-route", "RequirementsAnalysis"):
         assert rule not in html
@@ -211,6 +218,7 @@ def test_ids_in_inline_code_headings_and_links_are_kept_whole_too(tmp_path: Path
         "<svg><text>FR-40</text></svg>",
         "<textarea>FR-40</textarea>",
         f'<a href="#x" title="<code>{"a" * 41}</code>">x</a>',
+        '<a href="#x" title="<code>test_a.py::test_b</code>">x</a>',
         f"<td><code>{'a' * 40}</code></td>",
         "<p>e-mail, Top-100, ui-03, 60-minute, 2026-27, 12026-11-290</p>",
     ],
@@ -223,14 +231,36 @@ def test_attributes_comments_and_other_hyphens_are_left_as_written(
 
 def test_long_code_without_a_space_is_marked_to_wrap_in_a_table(tmp_path: Path) -> None:
     name = "test_register.py::" + "a" * 23
-    assert printed_body(f"<td><code>{name}</code></td>", tmp_path) == (
-        f'<td><code class="long">{name}</code></td>'
-    )
     prefixed = f"uv run pytest tests/{name}"
     assert printed_body(f"<td><code>{prefixed}</code></td>", tmp_path) == (
         f'<td><code class="long">{prefixed}</code></td>'
     )
-    assert "td code.long { font-size: 7.5pt; overflow-wrap: anywhere; }" in page_html("", tmp_path)
+    assert "td code.long, td code.test { font-size: 7.5pt; overflow-wrap: anywhere; }" in page_html(
+        "", tmp_path
+    )
+
+
+@pytest.mark.parametrize(
+    ("name", "printed"),
+    [
+        # up to 52 characters on one line, so that the column never cuts the name in two words
+        ("test_a.py::" + "b" * 41, '<code class="test one-line">test_a.py::' + "b" * 41),
+        ("test_SC09_a_card…[at 19:00]", '<code class="test one-line">test_SC09_a_card…[at 19:00]'),
+        ("App.test.tsx::App &gt; " + "b" * 32, None),
+        # a longer one breaks after the file first; an ID in a title still stays whole
+        ("test_a.py::" + "b" * 42, '<code class="test">test_a.py::<wbr>' + "b" * 42),
+        (
+            "App.test.tsx::App &gt; after planning a trip (UC-03 step 9)",
+            '<code class="test">App.test.tsx::<wbr>App &gt; after planning a trip '
+            '(<span class="one-line">UC-03</span> step 9)',
+        ),
+    ],
+)
+def test_the_name_of_a_test_stays_on_one_line_or_breaks_after_its_file(
+    name: str, printed: str | None, tmp_path: Path
+) -> None:
+    printed = printed or f'<code class="test one-line">{name}'
+    assert printed_body(f"<td><code>{name}</code></td>", tmp_path) == (f"<td>{printed}</code></td>")
 
 
 def test_a_list_label_stays_with_its_first_item(tmp_path: Path) -> None:

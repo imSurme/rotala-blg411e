@@ -124,6 +124,14 @@ def test_day_with_max_visits_is_accepted() -> None:
     assert len(parsed.days[0].stops) == MAX_VISITS_PER_DAY
 
 
+@pytest.mark.parametrize("visits", [1, 2, MAX_VISITS_PER_DAY - 1])
+def test_day_with_1_to_12_visits_is_accepted(visits: int) -> None:
+    # BR-04: the points next to both limits; 0, 13 and 14 visits have their own tests.
+    parsed = LLMRoute.model_validate(route(day(1, *range(1, visits + 1))))
+
+    assert len(parsed.days[0].stops) == visits
+
+
 def test_day_with_more_than_max_visits_is_rejected() -> None:
     place_ids = range(1, MAX_VISITS_PER_DAY + 2)
 
@@ -183,6 +191,14 @@ def test_explanation_at_max_length_is_accepted() -> None:
     parsed = LLMRoute.model_validate(one_stop_route(stop(1, text)))
 
     assert parsed.days[0].stops[0].explanation == text
+
+
+@pytest.mark.parametrize("length", [1, 2, MAX_EXPLANATION_LENGTH - 1])
+def test_explanation_next_to_a_limit_is_accepted(length: int) -> None:
+    # FR-24: 200 characters have their own test above; 0 and 201 are refused below.
+    parsed = LLMRoute.model_validate(one_stop_route(stop(1, "x" * length)))
+
+    assert parsed.days[0].stops[0].explanation == "x" * length
 
 
 @pytest.mark.parametrize(

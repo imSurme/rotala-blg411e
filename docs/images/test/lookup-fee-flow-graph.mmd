@@ -1,0 +1,51 @@
+---
+config:
+  flowchart:
+    useMaxWidth: false
+    padding: 8
+    rankSpacing: 14
+    nodeSpacing: 12
+---
+%% Flow graph of lookup_fee (backend/app/route_engine/costs.py); each compound condition split.
+%% Rounded boxes are conditions, square boxes statements.
+%% The labels R1 to R10 of the regions are written into the PNG afterwards.
+flowchart TB
+  n1("1 rate is a Decimal?")
+  n2["2 raise TypeError"]
+  n3("3 kept quote?")
+  n4["4 return the quote"]
+  n5("5 row of the visitor type?")
+  n6["6 take the standard row"]
+  n7("7 row found?")
+  n8("8 in EUR?")
+  n9["9 amount × rate"]
+  n10["10 amount as it is"]
+  n11["11 return the row's fee"]
+  n12("12 status = default?")
+  n13("13 default fee missing?")
+  n14["14 use 0"]
+  n15["15 use the default"]
+  n16["16 return, assumed free"]
+  n17("17 status ≠ unknown?")
+  n18("18 default fee given?")
+  n19["19 return, assumed free"]
+  n20["20 return unknown"]
+  n21(["21 end"])
+  n1 -- no --> n2 --> n21
+  n1 -- yes --> n3
+  n3 -- yes --> n4 --> n21
+  n3 -- no --> n5
+  n5 -- yes --> n7
+  n5 -- no --> n6 --> n7
+  n7 -- yes --> n8
+  n8 -- yes --> n9 --> n11
+  n8 -- no --> n10 --> n11 --> n21
+  n7 -- no --> n12
+  n12 -- yes --> n13
+  n13 -- yes --> n14 --> n16
+  n13 -- no --> n15 --> n16 --> n21
+  n12 -- no --> n17
+  n17 -- yes --> n18
+  n18 -- yes --> n19 --> n21
+  n18 -- no --> n20
+  n17 -- no --> n20 --> n21

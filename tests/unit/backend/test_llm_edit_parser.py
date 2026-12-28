@@ -13,6 +13,7 @@ from typing import Any, get_args
 
 import litellm
 import pytest
+from pydantic import ValidationError
 from tests.unit.backend.edit_cases import (
     EXAMPLES,
     GALATA,
@@ -607,6 +608,39 @@ def test_walking_limit_above_20_minutes_does_not_stop_the_other_changes() -> Non
     assert result == accepted(
         notices=[EditNotice(code="walking_limit_ignored", minutes=30)], budget_try=Decimal("2600")
     )
+
+
+@pytest.mark.parametrize("length", [1, 2, MAX_REQUEST_LENGTH - 1, MAX_REQUEST_LENGTH])
+def test_a_request_of_1_to_1000_characters_is_accepted(length: int) -> None:
+    assert EditRequest(text="x" * length).text == "x" * length
+
+
+@pytest.mark.parametrize(
+    ("body", "error"),
+    [
+        ({}, "missing"),
+        ({"text": 5}, "string_type"),
+        ({"text": ""}, "string_too_short"),
+        ({"text": "x" * (MAX_REQUEST_LENGTH + 1)}, "string_too_long"),
+    ],
+)
+def test_a_request_without_text_or_over_1000_characters_is_refused(
+    body: dict[str, Any], error: str
+) -> None:
+    with pytest.raises(ValidationError) as caught:
+        EditRequest.model_validate(body)
+
+    assert [(e["type"], e["loc"]) for e in caught.value.errors()] == [(error, ("text",))]
+
+
+@pytest.mark.parametrize("day_count", [1, 2, 6, 7])
+def test_1_to_7_days_can_be_chosen(day_count: int) -> None:
+    # FR-45: the points at and next to both limits; 0 and 8 days are refused below.
+    three_days = ROUTE.model_copy(update={"day_count": 3})
+
+    result, _ = run(f"Make it {day_count} days", changes(days(day_count)), route=three_days)
+
+    assert result == accepted(day_count=day_count)
 
 
 @pytest.mark.parametrize(

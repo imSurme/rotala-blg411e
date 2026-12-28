@@ -1,4 +1,4 @@
-"""CR-20: which legs of a day are asked, how often, and what stays a straight line."""
+"""FR-80 (CR-20): which legs of a day are asked, how often, and what stays a straight line."""
 
 import logging
 import threading

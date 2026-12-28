@@ -1,8 +1,9 @@
 # Performance, reliability, security and usability tests (WBS-10.3, #151)
 
-The tests of #151 run on staging, deployed from the tag `v1.0.0` (Code Freeze, 24 Dec), by Mustafa
-and Deniz. Each result names its requirement for the Test Specification. Only a run on the tag is
-evidence; an earlier run is a rehearsal (#237). The local load baseline is in [`load/`](load/README.md).
+The tests of #151 run on staging, deployed from the tag `v1.0.0` (Code Freeze, 24 Dec). Each result
+names its requirement for the Test Specification. Only a run on the tag is evidence; an earlier run
+is a rehearsal (#237). The performance run on the tag is RUN-13 (`docs/test/runs/`). The local load
+baseline is in [`load/`](load/README.md).
 
 ## Performance (NFR-01, NFR-02, NFR-03)
 
@@ -16,9 +17,9 @@ UC-05 validation cases.
 
 Before the run:
 
-1. On staging, set `ROUTE_GENERATIONS_PER_DAY` and `TEXT_EDITS_PER_DAY` to 25: the run needs 21
-   generations and 20 text edits of one account, more than FR-29 allows a day. Set them back
-   afterwards.
+1. The run needs 21 generations and 20 text edits of one account on one day. FR-29 allows 5 and 50,
+   so `ROUTE_GENERATIONS_PER_DAY` must be at least 21 on staging (it is 30 there since 24 Dec, #47).
+   Set it back afterwards.
 2. Wake the API: `uv run python scripts/warm_up.py`. A cold start is excluded from the targets
    (EI-08).
 
@@ -31,8 +32,8 @@ uv run python scripts/measure_performance.py `
   --output perf-results.json `
   --commit <deployed sha or tag> `
   --version <app version> `
-  --config ROUTE_GENERATIONS_PER_DAY=25 `
-  --config TEXT_EDITS_PER_DAY=25 `
+  --config ROUTE_GENERATIONS_PER_DAY=30 `
+  --config TEXT_EDITS_PER_DAY=50 `
   --config LLM_ROUTE_MODELS=<staging chain>
 ```
 
@@ -86,7 +87,7 @@ PR #230 adapted the harness to CR-16 (#229):
 | Requirement | Evidence | Status |
 | --- | --- | --- |
 | NFR-04 (failures of external services) | `tests/integration/backend/generation/test_generation_api.py`, `tests/integration/backend/text_edits/test_text_edit_api.py` (mocked provider errors, timeouts and rate limits) | automated, runs in CI |
-| NFR-07 (passwords) | `tests/unit/backend/auth/test_passwords.py`, `tests/integration/backend/auth/test_login.py` (`test_logs_contain_no_email_password_hash_or_token`), `tests/integration/backend/auth/test_register.py`, `tests/unit/backend/test_request_log.py` | automated; the log scan on staging is still to do |
-| NFR-15 (privacy, prompt minimization, masking, logs and route ownership) | Prompt privacy: `tests/unit/backend/test_llm_prompts.py`, `tests/unit/backend/test_llm_edit_prompts.py`; masking (incl. retries and fallback): `tests/unit/backend/test_llm_masking.py`, `tests/unit/backend/test_llm_edit_parser.py`; log checks: `tests/unit/backend/test_request_log.py`, `tests/integration/backend/auth/test_login.py`, `tests/integration/backend/manual_edits/test_edit_routing.py`; route ownership: `tests/integration/backend/auth/test_route_ownership.py`, `tests/integration/backend/manual_edits/test_edit_access.py`, `tests/integration/backend/generation/test_generation_api.py` | automated, runs in CI; staging log scan after the run is still to do |
-| NFR-17 (usability, 5 users) | Task list, think-aloud notes, completion and time per participant | to do on 23–24 Dec |
-| NFR-26 (cost) | `tests/integration/backend/test_llm_call_log.py`; the LLM usage of the run from `GET /api/v1/admin/llm-usage` | to record after the run |
+| NFR-07 (passwords) | `tests/unit/backend/auth/test_passwords.py`, `tests/integration/backend/auth/test_login.py` (`test_logs_contain_no_email_password_hash_or_token`), `tests/integration/backend/auth/test_register.py`, `tests/unit/backend/test_request_log.py` | automated; staging logs searched in RUN-07 (`docs/test/runs/`) |
+| NFR-15 (privacy, prompt minimization, masking, logs and route ownership) | Prompt privacy: `tests/unit/backend/test_llm_prompts.py`, `tests/unit/backend/test_llm_edit_prompts.py`; masking (incl. retries and fallback): `tests/unit/backend/test_llm_masking.py`, `tests/unit/backend/test_llm_edit_parser.py`; log checks: `tests/unit/backend/test_request_log.py`, `tests/integration/backend/auth/test_login.py`, `tests/integration/backend/manual_edits/test_edit_routing.py`; route ownership: `tests/integration/backend/auth/test_route_ownership.py`, `tests/integration/backend/manual_edits/test_edit_access.py`, `tests/integration/backend/generation/test_generation_api.py` | automated, runs in CI; staging logs searched in RUN-07 (`docs/test/runs/`) |
+| NFR-17 (usability, 5 users) | Task list, think-aloud notes, completion and time per participant | UAT-01: guide and form in `tests/usability/`; result in the Test Specification §4 |
+| NFR-26 (cost) | `tests/integration/backend/test_llm_call_log.py`; the LLM calls of the performance run | automated, runs in CI; calls and tokens recorded in RUN-13 (`docs/test/runs/`) |

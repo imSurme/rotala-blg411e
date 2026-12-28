@@ -1,4 +1,4 @@
-/** The trip summary on the account page, UI-08 (CR-19, #267). */
+/** The trip summary on the account page, UI-08 (FR-71; CR-19, #267). */
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

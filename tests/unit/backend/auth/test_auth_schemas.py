@@ -1,9 +1,17 @@
 """Request and response bodies of register and login (WBS-2.2; FR-09, FR-10, NFR-08, NFR-12)."""
 
-import pytest
-from pydantic import ValidationError
+from typing import Any
 
-from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse
+import pytest
+from pydantic import BaseModel, ValidationError
+
+from app.schemas.auth import (
+    AccountDeletionRequest,
+    LoginRequest,
+    PasswordChangeRequest,
+    RegisterRequest,
+    TokenResponse,
+)
 
 EMAIL = "elena@example.com"
 PASSWORD = "correct horse battery"  # noqa: S105 - test credential
@@ -138,6 +146,67 @@ def test_login_limits(body: dict[str, str], error: tuple[str, tuple[str]]) -> No
         LoginRequest.model_validate(body)
 
     assert error_of(exc) == error
+
+
+@pytest.mark.parametrize(
+    ("email", "password"),
+    [(1, 8), (2, 8), (253, 8), (254, 8), (17, 1), (17, 2), (17, 127), (17, 128)],
+)
+def test_login_accepts_lengths_next_to_its_limits(email: int, password: int) -> None:
+    # The limits themselves are in the test above: 0 and 255 or 129 characters are refused.
+    request = LoginRequest(email="a" * email, password="p" * password)
+
+    assert (len(request.email), len(request.password)) == (email, password)
+
+
+@pytest.mark.parametrize(
+    ("body", "error"),
+    [
+        ({"password": PASSWORD}, ("missing", ("email",))),
+        ({"email": EMAIL}, ("missing", ("password",))),
+        ({"email": 1, "password": PASSWORD}, ("string_type", ("email",))),
+        ({"email": EMAIL, "password": None}, ("string_type", ("password",))),
+    ],
+)
+def test_login_needs_both_values_as_text(body: dict[str, Any], error: tuple[str, Any]) -> None:
+    with pytest.raises(ValidationError) as exc:
+        LoginRequest.model_validate(body)
+
+    assert error_of(exc) == error
+
+
+@pytest.mark.parametrize(
+    ("schema", "field", "others"),
+    [
+        (AccountDeletionRequest, "password", {}),
+        (PasswordChangeRequest, "current_password", {"new_password": PASSWORD}),
+    ],
+)
+def test_a_deletion_and_a_password_change_need_the_current_password(
+    schema: type[BaseModel], field: str, others: dict[str, str]
+) -> None:
+    """FR-17, FR-76: a missing password is refused, and so is one that no account can have."""
+    for body, problem in (
+        (others, "missing"),
+        ({**others, field: ""}, "string_too_short"),
+        ({**others, field: "x" * 129}, "string_too_long"),
+        ({**others, field: None}, "string_type"),
+    ):
+        with pytest.raises(ValidationError) as exc:
+            schema.model_validate(body)
+
+        assert error_of(exc) == (problem, (field,))
+
+
+@pytest.mark.parametrize("length", [1, 2, 127, 128])
+def test_a_current_password_of_1_to_128_characters_is_accepted(length: int) -> None:
+    # FR-17, FR-76. The test above refuses 0 and 129 characters.
+    password = "p" * length
+
+    deletion = AccountDeletionRequest(password=password)
+    change = PasswordChangeRequest(current_password=password, new_password=PASSWORD)
+
+    assert deletion.password == change.current_password == password
 
 
 def test_token_response_shape() -> None:

@@ -50,6 +50,7 @@ def test_drafts_unchanged_for_7_days_are_deleted_and_saved_routes_kept(
 
     routes = {
         "draft 8 days": route(elena, timedelta(days=8)),
+        "draft 1 µs over 7 days": route(elena, WEEK + MICROSECOND),
         "draft exactly 7 days": route(elena, WEEK),
         "draft 1 µs short of 7 days": route(elena, WEEK - MICROSECOND),
         "draft 6 days": route(elena, timedelta(days=6)),
@@ -61,7 +62,7 @@ def test_drafts_unchanged_for_7_days_are_deleted_and_saved_routes_kept(
     deleted = delete_expired_drafts(session, now)
     session.commit()
 
-    assert deleted == 3
+    assert deleted == 4
     assert remaining(session, routes) == {
         "draft 1 µs short of 7 days",
         "draft 6 days",

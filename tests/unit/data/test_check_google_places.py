@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import math
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -133,6 +134,26 @@ def test_compare_place_with_google_rejects_distant_namesake_over_300m() -> None:
     near_res = compare_place_with_google(place, nearby_closed)
     assert near_res.status == "permanently_closed"
     assert near_res.hours_status == "verified"
+
+
+@pytest.mark.parametrize(
+    ("meters", "status"),
+    [(299, "permanently_closed"), (300, "permanently_closed"), (301, "not_found")],
+)
+def test_compare_place_with_google_accepts_a_match_up_to_300_m_away(
+    meters: int, status: str
+) -> None:
+    """UC-10: three points around the limit, due north of the stored position."""
+    place = _sample_place()
+    found = {
+        "businessStatus": "CLOSED_PERMANENTLY",
+        "location": {
+            "latitude": place["lat"] + math.degrees(meters / 6_371_000),
+            "longitude": place["lon"],
+        },
+    }
+
+    assert compare_place_with_google(place, found).status == status
 
 
 def test_compare_place_with_google_covers_all_statuses() -> None:

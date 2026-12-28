@@ -128,6 +128,30 @@ def test_load_places_idempotent_upsert_and_deactivation(db_session: Session) -> 
     assert gulhane_active is False
 
 
+def test_a_place_needs_a_name_and_keeps_its_first_200_characters(db_session: Session) -> None:
+    """BR-09: names of 0, 1, 2, 199, 200 and 201 characters; the longest is cut, not refused."""
+    batch = [
+        {
+            "osm_type": "node",
+            "osm_id": 1000 + length,
+            "name": "x" * length,
+            "category_code": "park",
+            "lat": 41.0130,
+            "lon": 28.9810,
+            "popularity_score": 0.5,
+            "hours_status": "default",
+            "fee_status": "default",
+        }
+        for length in (0, 1, 2, 199, 200, 201)
+    ]
+
+    stats = load_places_to_db(batch, db_session)
+
+    assert (stats["places_upserted"], stats["places_rejected"]) == (5, 1)
+    stored = db_session.execute(text("SELECT osm_id - 1000, length(name) FROM places ORDER BY 1"))
+    assert [tuple(row) for row in stored] == [(1, 1), (2, 2), (199, 199), (200, 200), (201, 200)]
+
+
 def test_load_cleaned_places_artifact_into_postgis(db_session: Session) -> None:
     places_data = json.loads(CLEANED_PLACES_PATH.read_text(encoding="utf-8"))
     stats = load_places_to_db(places_data, db_session)

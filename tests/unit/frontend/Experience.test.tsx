@@ -195,6 +195,14 @@ it('moves a visit with its current version, then handles a conflict on removal (
   expect(fetcher.mock.calls[1][0]).toMatch(/visits\/12\?version=5$/)
   expect(screen.getByRole('button', { name: 'Reload' })).toBeEnabled()
 })
+it('cannot move the first visit of a day up or the last one down (UC-06 A3)', async () => {
+  setup()
+  expect(await screen.findByRole('button', { name: 'Move Sultan Ahmed Mosque up' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Move Sultan Ahmed Mosque down' })).toBeEnabled()
+  // Dinner comes after the last visit, but meal breaks do not count.
+  expect(screen.getByRole('button', { name: 'Move İstanbul Arkeoloji Müzeleri up' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Move İstanbul Arkeoloji Müzeleri down' })).toBeDisabled()
+})
 it('filters existing places and adds to the chosen day (FR-52)', async () => {
   const { user, fetcher } = setup()
   fetcher
@@ -388,6 +396,30 @@ it('drops the last refusal when a new place search starts (FR-52)', async () => 
 
   expect(await screen.findByRole('button', { name: 'Add Süleymaniye Camii' })).toBeEnabled()
   expect(screen.queryByText('This day is full.')).toBeNull()
+})
+
+it.each([
+  ['https://example.org/museum', 'https://example.org/museum'],
+  [null, null],
+])('with the website %s, the visit details link to %s (FR-55, NFR-12)', async (website, href) => {
+  const { user, fetcher } = setup()
+  fetcher.mockResolvedValueOnce(
+    response({
+      place_id: 11,
+      date: '2026-12-26',
+      arrival_minute: 546,
+      departure_minute: 591,
+      planned_cost_try: '0',
+      website,
+      address: 'Example square',
+      hours: { status: 'verified', visit_status: 'open', intervals: [], source_url: null },
+      current_fee: { amount_try: null, synthetic: false, assumed_free: false, source_url: null },
+    }),
+  )
+  await user.click(await screen.findByRole('button', { name: 'Details for Sultan Ahmed Mosque' }))
+  const panel = within(await screen.findByRole('dialog'))
+  expect(await panel.findByText('Example square')).toBeVisible()
+  expect(panel.queryByRole('link', { name: 'Website' })?.getAttribute('href') ?? null).toBe(href)
 })
 
 it('says that a place is closed all day, not only outside its hours (FR-55)', async () => {
